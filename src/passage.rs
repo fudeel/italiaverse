@@ -309,9 +309,13 @@ impl Game {
                 o.from >= n
                     || o.to >= n
                     || o.region >= 20
-                    || o.trip
-                        .as_ref()
-                        .is_some_and(|t| !w.valid_trip(t, o.from, o.to))
+                    || o.trip.as_ref().is_some_and(|t| {
+                        !if o.kind == crate::game::Mission::Attack {
+                            w.valid_attack(t, o.from, o.to)
+                        } else {
+                            w.valid_trip(t, o.from, o.to)
+                        }
+                    })
             })
         {
             return Err("Invalid passage rights or march route".into());

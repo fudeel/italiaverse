@@ -54,7 +54,11 @@ pub fn init(w: &World) {
     for (k, a) in w.areas.iter().enumerate() {
         write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
     }
-    for (key, hue) in [("granted", "#7dffc4"), ("closed", "#ff6b6b")] {
+    for (key, hue) in [
+        ("granted", "#7dffc4"),
+        ("closed", "#ff6b6b"),
+        ("seized", "#fff3d6"),
+    ] {
         write!(s,r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
     s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
@@ -111,7 +115,9 @@ pub fn init(w: &World) {
             .unwrap()
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="areanames">{names}</g><g id="borders"></g><g id="selection"></g></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="areanames">{names}</g><g id="borders"></g><g id="selection"></g></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    // Weather floats above the map in a layer of its own, so its animations repaint only it.
+    write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
 }
 impl App {
@@ -151,7 +157,10 @@ impl App {
         let left = bound(x - fw * self.anchor(), fw, 1000.);
         let top = bound(y - fh * self.mid(), fh, 850. * self.pitch());
         self.center = (left + fw * self.anchor(), top + fh * self.mid());
-        attr("atlas", "viewBox", &format!("{left} {top} {fw} {fh}"));
+        let frame = format!("{left} {top} {fw} {fh}");
+        attr("atlas", "viewBox", &frame);
+        attr("weather", "viewBox", &frame);
+        self.fx_scale();
         let detail = if z >= 3.2 {
             "2"
         } else if z >= 1.25 {
@@ -658,7 +667,11 @@ impl App {
                 continue;
             }
             let (x, y) = self.at(o.from);
-            let (a, b) = self.at(o.to);
+            // Attacks end at the border of their target, where the siege begins.
+            let (a, b) = match o.trip.as_ref().and_then(|t| t.stops.last()) {
+                Some(&k) => self.spot(k),
+                None => self.at(o.to),
+            };
             let t = (self.g.now - o.start) as f32 / (o.end - o.start) as f32;
             let model = if o.kind.armed() {
                 MODELS[main_unit(o.army)]
@@ -718,8 +731,62 @@ impl App {
             };
             write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
         }
+        if matches!(self.layer, 0 | 3) {
+            for siege in &self.g.sieges {
+                self.siege_marker(&mut s, siege)
+            }
+        }
         html("commerce", &lines);
         html("movement", &s);
         self.route_view()
+    }
+    /// What a siege is doing, and who fights whom.
+    pub fn siege_text(&self, siege: &crate::siege::Siege) -> (String, String) {
+        let area = &self.w.areas[siege.area()].name;
+        let title = if siege.fighting {
+            format!("Battle for {area}")
+        } else {
+            format!(
+                "Occupying {area} · {} of {}",
+                siege.taken + 1,
+                siege.path.len()
+            )
+        };
+        let detail = format!(
+            "{} vs {} · {} troops",
+            REGIONS[siege.region],
+            REGIONS[siege.defender],
+            number(siege.men() as i64)
+        );
+        (title, detail)
+    }
+    /// The besieging army in the area it fights over, the road still to occupy and the time
+    /// left in this stage.
+    fn siege_marker(&self, s: &mut String, siege: &crate::siege::Siege) {
+        let q = 1. / self.scale;
+        let hue = if siege.fighting { "#ff9b78" } else { "#ffd38a" };
+        let rest = &siege.path[siege.taken..];
+        if rest.len() > 1 {
+            let mut d = String::new();
+            for (j, &a) in rest.iter().enumerate() {
+                let (x, y) = self.spot(a);
+                write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
+            }
+            let (x, y) = self.spot(*rest.last().unwrap());
+            write!(s,r##"<path d="{d}" stroke="#45301c" stroke-width="4"/><path d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##,4.*q).unwrap()
+        }
+        let (x, y) = self.spot(siege.area());
+        let (title, detail) = self.siege_text(siege);
+        let left = super::duration(siege.until - self.g.now);
+        let label = if siege.fighting {
+            format!("Battle · {left}")
+        } else {
+            format!("{}/{} · {left}", siege.taken + 1, siege.path.len())
+        };
+        let width = (label.chars().count() as i32 * 7 + 12).max(64);
+        let done = siege.progress(self.g.now) * (width - 4) as f32;
+        let model = MODELS[main_unit(siege.army)];
+        let color = PALETTE[siege.region];
+        write!(s,r##"<g class="town siege" data-action="open:active" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
     }
 }

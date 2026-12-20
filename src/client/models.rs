@@ -14,6 +14,8 @@ struct Model {
     rgba: Vec<u8>,
     depth: Vec<f32>,
     angle: f32,
+    /// Flames and sparks light themselves.
+    glow: bool,
 }
 impl Model {
     fn new(angle: f32) -> Self {
@@ -21,6 +23,7 @@ impl Model {
             rgba: vec![0; 4 * N * N],
             depth: vec![-1000.; N * N],
             angle,
+            glow: false,
         }
     }
     fn project(&self, [x, y, z]: V) -> V {
@@ -42,9 +45,13 @@ impl Model {
             return;
         }
         let (dx, dy) = ((v * k - w * j) / det, (w * i - u * k) / det);
-        let light = (0.56
-            + 0.58 * ((0.67 - dx * 0.55 - dy * 0.76) / (1. + dx * dx + dy * dy).sqrt()).max(0.))
-        .min(1.22);
+        let light = if self.glow {
+            1.08
+        } else {
+            (0.56
+                + 0.58 * ((0.67 - dx * 0.55 - dy * 0.76) / (1. + dx * dx + dy * dy).sqrt()).max(0.))
+            .min(1.22)
+        };
         let rgb = [16, 8, 0].map(|s| (((color >> s) & 255) as f32 * light).min(255.) as u8);
         for py in ((y + v.min(j).min(0.)).floor() as usize)
             ..((y + v.max(j).max(0.)).ceil() as usize).min(N)
@@ -490,6 +497,298 @@ impl Model {
             _ => self.block([23., 72., 5.], [25., 11., 8.], steel),
         }
     }
+    /// A thin spar between two points: two crossed strips, so it shows from every heading.
+    fn rod(&mut self, a: V, b: V, r: f32, c: u32) {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let cross = |p: V, q: V| {
+            [
+                p[1] * q[2] - p[2] * q[1],
+                p[2] * q[0] - p[0] * q[2],
+                p[0] * q[1] - p[1] * q[0],
+            ]
+        };
+        let unit = |p: V| {
+            let n = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt().max(1e-6);
+            p.map(|v| v * r / n)
+        };
+        let mut u = cross(d, [0., 1., 0.]);
+        if u.iter().all(|v| v.abs() < 1e-4) {
+            u = [1., 0., 0.]
+        }
+        let u = unit(u);
+        let v = unit(cross(d, u));
+        for o in [u, v] {
+            let at = |p: V, k: f32| [p[0] + o[0] * k, p[1] + o[1] * k, p[2] + o[2] * k];
+            self.quad(at(a, -1.), at(a, 1.), at(b, 1.), at(b, -1.), c)
+        }
+    }
+    /// A surface of revolution through rings of (height, radius). `paint` colors each
+    /// band by ring and segment, which draws stripes and bands.
+    fn lathe(&mut self, [x, y, z]: V, rings: &[(f32, f32)], paint: impl Fn(usize, usize) -> u32) {
+        const SEGMENTS: usize = 18;
+        let at = |(h, r): (f32, f32), i: usize| {
+            let (s, c) = (TAU * i as f32 / SEGMENTS as f32).sin_cos();
+            [x + s * r, y + h, z + c * r]
+        };
+        for (j, pair) in rings.windows(2).enumerate() {
+            for i in 0..SEGMENTS {
+                let color = paint(j, i);
+                self.quad(
+                    at(pair[0], i),
+                    at(pair[0], i + 1),
+                    at(pair[1], i + 1),
+                    at(pair[1], i),
+                    color,
+                )
+            }
+        }
+    }
+    /// A boat hull from the keel to the deck, pointed at the bow along +x.
+    fn hull(&mut self, len: f32, beam: f32, depth: f32, bottom: u32, top: u32, deck: u32) {
+        let outline = |y: f32, inset: f32| -> Vec<V> {
+            let (h, b) = (len / 2. * (1. - inset * 0.35), beam / 2. * (1. - inset));
+            [
+                (-h, 0.84),
+                (-h * 0.5, 1.),
+                (h * 0.15, 1.),
+                (h * 0.6, 0.74),
+                (h, 0.),
+            ]
+            .iter()
+            .map(|&(x, k)| [x, y, b * k])
+            .collect()
+        };
+        let keel = outline(0., 0.55);
+        let mid = outline(depth * 0.45, 0.12);
+        let rim = outline(depth, 0.);
+        let mirror = |p: V| [p[0], p[1], -p[2]];
+        for (lo, hi, c) in [(&keel, &mid, bottom), (&mid, &rim, top)] {
+            for k in 0..lo.len() - 1 {
+                for m in [|p: V| p, mirror] {
+                    self.quad(m(lo[k]), m(lo[k + 1]), m(hi[k + 1]), m(hi[k]), c)
+                }
+            }
+            self.quad(lo[0], mirror(lo[0]), mirror(hi[0]), hi[0], c);
+        }
+        for k in 0..rim.len() - 1 {
+            self.quad(rim[k], rim[k + 1], mirror(rim[k + 1]), mirror(rim[k]), deck)
+        }
+    }
+    fn yacht(&mut self) {
+        self.hull(96., 28., 12., 0x173a63, 0xf6f8fb, 0xc68a52);
+        self.block([-31., 12., 0.], [22., 3., 18.], 0xe9eef2);
+        self.block([4., 12., 0.], [32., 8., 17.], 0xf8fbff);
+        self.block([4., 16., 0.], [33., 3., 17.6], 0x1b2c3f);
+        self.block([-40., 12., 0.], [4., 9., 4.], 0xc0ccd6);
+        let top = [8., 94., 0.];
+        self.rod([8., 12., 0.], top, 0.9, 0xc9d3dc);
+        self.rod([8., 25., 0.], [-36., 25., 0.], 0.8, 0x8796a3);
+        self.triangle([8., 27., 0.], [8., 92., 0.], [-35., 27., 0.], 0xfffcf2);
+        self.triangle([8., 27., 0.], [-35., 27., 0.], [-24., 33., 0.], 0x2e7fd9);
+        self.triangle([9., 86., 0.], [46., 13., 0.], [13., 22., 0.], 0xf7f4ea);
+        for z in [-13., 13.] {
+            self.rod(top, [10., 12., z], 0.35, 0x52606c);
+        }
+        self.block([-49., 12., 0.], [2., 9., 1.], 0x52606c);
+        self.block([-52., 18., 0.], [7., 4., 1.], RED);
+    }
+    fn motor_yacht(&mut self) {
+        self.hull(108., 30., 15., 0x0f2d4f, 0xf7f9fc, 0xd9b48a);
+        self.block([-48., 2., 0.], [12., 3., 26.], 0xd9b48a);
+        self.block([-8., 15., 0.], [58., 12., 24.], 0xf7fafc);
+        self.block([-8., 19., 0.], [59., 4.5, 24.8], 0x13263a);
+        self.block([-14., 27., 0.], [40., 9., 20.], 0xf2f6fa);
+        self.block([-14., 30., 0.], [41., 3.5, 20.6], 0x1d3c57);
+        self.block([-18., 36., 0.], [26., 2., 18.], 0xe8edf2);
+        self.block([30., 15., 0.], [16., 2., 16.], 0xf0e2c8);
+        for z in [-8., 8.] {
+            self.rod([-24., 38., z], [-18., 50., 0.], 0.9, 0xdfe6ec);
+        }
+        self.block([-18., 50., 0.], [6., 2., 6.], 0x9fb0bf);
+        self.block([-56., 15., 0.], [2., 8., 1.], 0x52606c);
+        self.block([-59., 20., 0.], [7., 4., 1.], 0x1f7a3a);
+    }
+    fn balloons(&mut self) {
+        self.block([0., 0., 0.], [14., 11., 14.], 0xff4f7a);
+        self.block([0., 0., 0.], [15., 11.5, 3.], GOLD);
+        self.block([0., 0., 0.], [3., 11.5, 15.], GOLD);
+        for (i, (x, y, z)) in [
+            (-13., 66., -4.),
+            (2., 86., 2.),
+            (15., 70., 6.),
+            (-4., 74., 13.),
+            (6., 60., -12.),
+            (-16., 84., 9.),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let c = [0xff3b5c, 0xffc83d, 0x3fa9ff, 0x9c5cff, 0x3ddc84, 0xff7ad9][i];
+            self.rod([0., 12., 0.], [x, y - 10., z], 0.25, 0xf2f2f2);
+            self.cone([x, y - 11., z], 1.2, 2.6, 2.5, c);
+            self.ball([x, y, z], 8.5, 10., c);
+            self.ball([x - 3., y + 4., z + 3.], 2., 2.2, 0xffffff);
+        }
+    }
+    fn hot_air(&mut self) {
+        let rings = [
+            (0., 6.),
+            (6., 13.),
+            (16., 22.),
+            (28., 27.),
+            (40., 27.5),
+            (50., 23.),
+            (58., 15.),
+            (63., 5.),
+            (64., 0.),
+        ];
+        self.lathe([0., 30., 0.], &rings, |j, i| {
+            if j == 3 {
+                0x2f6fd6
+            } else if i % 2 == 0 {
+                0xe8402f
+            } else {
+                0xffd23f
+            }
+        });
+        self.block([0., 8., 0.], [13., 10., 13.], 0x8a5a2b);
+        self.block([0., 17., 0.], [14., 1.5, 14.], 0x5e3a19);
+        for (x, z) in [(-6., -6.), (6., -6.), (-6., 6.), (6., 6.)] {
+            self.rod([x, 18., z], [x * 0.8, 30., z * 0.8], 0.3, 0x3c2a1a);
+        }
+        self.glow = true;
+        self.cone([0., 22., 0.], 2.5, 0.5, 7., 0xffb347);
+        self.glow = false;
+    }
+    /// Heavy industry beside the barracks: a sawtooth hall, chimneys and a cooling tower.
+    fn works(&mut self) {
+        self.block([0., 0., 0.], [104., 3., 76.], 0x454b52);
+        self.block([-12., 3., 12.], [62., 18., 38.], 0x8d7f74);
+        for k in 0..4 {
+            let x = -40. + k as f32 * 15.;
+            self.quad(
+                [x, 21., -7.],
+                [x + 15., 21., -7.],
+                [x + 15., 21., 31.],
+                [x, 21., 31.],
+                0x5a5f66,
+            );
+            self.quad(
+                [x, 21., -7.],
+                [x, 29., -7.],
+                [x, 29., 31.],
+                [x, 21., 31.],
+                0x9fc7d9,
+            );
+            self.quad(
+                [x, 29., -7.],
+                [x + 15., 21., -7.],
+                [x + 15., 21., 31.],
+                [x, 29., 31.],
+                0x6c727a,
+            );
+        }
+        self.cylinder([30., 0., 24.], 12., 34., false, 0x55693f, 0x3f4f30);
+        self.lathe(
+            [-32., 3., -22.],
+            &[(0., 17.), (18., 12.5), (34., 10.5), (44., 12.), (47., 12.5)],
+            |_, _| 0xc4c0b8,
+        );
+        for (i, (x, z, h)) in [(14., -20., 72.), (28., -14., 62.), (40., -24., 54.)]
+            .into_iter()
+            .enumerate()
+        {
+            let rings = [(0., 6.), (h * 0.8, 4.4), (h * 0.86, 4.3), (h, 4.)];
+            self.lathe([x, 3., z], &rings, |j, _| {
+                if j == 1 {
+                    0xf1ede6
+                } else if i == 0 {
+                    0xb3402f
+                } else {
+                    0x8c3b2e
+                }
+            });
+        }
+        for (x, z) in [(10., 2.), (-2., -30.)] {
+            self.lathe([x, 3., z], &[(0., 7.), (16., 7.), (17., 0.)], |_, _| {
+                0xa8b1b9
+            });
+        }
+        self.rod([-20., 26., -22.], [14., 26., -20.], 1.3, 0x6e7781);
+    }
+    /// A soft cluster of balls for smoke, smog and fog, grown around the middle of the texture.
+    fn cloud(&mut self, lumps: &[(f32, f32, f32, f32)], k: f32, color: u32) {
+        for &(x, y, z, r) in lumps {
+            self.ball(
+                [x * k, 38. + (y - 38.) * k, z * k],
+                r * k,
+                r * k * 0.86,
+                color,
+            )
+        }
+    }
+    fn fire(&mut self) {
+        self.glow = true;
+        for (x, z, h, r, c) in [
+            (0., 0., 52., 16., 0xff4a1a),
+            (-14., 8., 34., 12., 0xff7b22),
+            (13., -6., 40., 12., 0xff6018),
+            (0., 0., 34., 11., 0xffa92e),
+            (-3., 3., 20., 8., 0xffe680),
+            (6., 9., 16., 6., 0xffd04a),
+        ] {
+            self.cone([x, 0., z], r, 0., h, c)
+        }
+        self.glow = false;
+    }
+    /// Blur color and coverage together so the silhouette dissolves at its edge.
+    fn soften(&mut self, radius: usize) {
+        let mut px: Vec<[f32; 4]> = self
+            .rgba
+            .chunks(4)
+            .map(|p| {
+                let a = p[3] as f32 / 255.;
+                [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, a]
+            })
+            .collect();
+        let width = (2 * radius + 1) as f32;
+        for _ in 0..3 {
+            for (step, span) in [(1, N), (N, 1)] {
+                for line in 0..N {
+                    let start = line * span;
+                    let mut sum = [0f32; 4];
+                    let at = |i: isize| start + (i.clamp(0, N as isize - 1) as usize) * step;
+                    for i in -(radius as isize)..=radius as isize {
+                        let p = px[at(i)];
+                        (0..4).for_each(|c| sum[c] += p[c]);
+                    }
+                    let mut out = vec![[0f32; 4]; N];
+                    for (i, o) in out.iter_mut().enumerate() {
+                        *o = sum.map(|v| v / width);
+                        let (add, sub) = (
+                            px[at(i as isize + radius as isize + 1)],
+                            px[at(i as isize - radius as isize)],
+                        );
+                        (0..4).for_each(|c| sum[c] += add[c] - sub[c]);
+                    }
+                    for (i, o) in out.into_iter().enumerate() {
+                        px[start + i * step] = o
+                    }
+                }
+            }
+        }
+        for (p, q) in self.rgba.chunks_mut(4).zip(px) {
+            let a = q[3].clamp(0., 1.);
+            for c in 0..3 {
+                p[c] = if a > 0.001 {
+                    (q[c] / a).min(255.) as u8
+                } else {
+                    0
+                }
+            }
+            p[3] = (a * 255.) as u8
+        }
+    }
     fn encode(&self) -> String {
         let mut data = vec![];
         {
@@ -586,6 +885,11 @@ pub fn definitions() -> String {
     add("foundry", 0.55, |m| m.depot(0xe9a34b));
     add("tower", 0.32, |m| m.station(false));
     add("castle", 0.48, |m| m.station(true));
+    add("yacht", 0.95, Model::yacht);
+    add("cruiser", -0.62, Model::motor_yacht);
+    add("balloons", 0.3, Model::balloons);
+    add("hotair", 0.4, Model::hot_air);
+    add("works", 0.62, Model::works);
     add("cavalry", 0.48, |m| m.armor(false));
     add("cannon", 0.58, |m| m.armor(true));
     // Cache the real model from twelve headings. The map changes heading at each junction.
@@ -603,5 +907,57 @@ pub fn definitions() -> String {
             );
         }
     }
+    out
+}
+/// Lumps of a smoke puff, a smog haze and a fog bank around the middle of the texture.
+const PUFF: [(f32, f32, f32, f32); 7] = [
+    (0., 38., 0., 16.),
+    (-12., 32., 4., 12.),
+    (12., 34., -3., 13.),
+    (-4., 48., -5., 12.),
+    (8., 46., 6., 11.),
+    (-15., 42., -6., 9.),
+    (15., 28., 5., 9.),
+];
+const HAZE: [(f32, f32, f32, f32); 7] = [
+    (-26., 34., 0., 14.),
+    (-8., 38., 5., 17.),
+    (10., 37., -4., 17.),
+    (28., 33., 2., 13.),
+    (0., 45., 0., 13.),
+    (-18., 44., -6., 10.),
+    (20., 44., 7., 10.),
+];
+const BANK: [(f32, f32, f32, f32); 9] = [
+    (-40., 33., 0., 13.),
+    (-22., 37., 4., 17.),
+    (0., 39., -2., 19.),
+    (22., 36., 3., 17.),
+    (40., 32., -2., 13.),
+    (-10., 46., 0., 12.),
+    (12., 47., 2., 12.),
+    (-30., 29., 6., 10.),
+    (30., 29., -6., 10.),
+];
+/// Translucent sprites for the weather layer: smoke, chimney fumes, smog, fog and fire.
+pub fn sprites() -> String {
+    let mut out = String::new();
+    let mut add = |key: &str, base: bool, soft: usize, draw: &dyn Fn(&mut Model)| {
+        let mut m = Model::new(0.4);
+        draw(&mut m);
+        if soft > 0 {
+            m.soften(soft)
+        }
+        let y = if base { -96.5 } else { -64. };
+        out += &format!(
+            r#"<image id="w{key}" x="-64" y="{y}" width="128" height="128" href="data:image/png;base64,{}"/>"#,
+            m.encode()
+        )
+    };
+    add("smoke", false, 5, &|m| m.cloud(&PUFF, 1.75, 0x4a4542));
+    add("ash", false, 5, &|m| m.cloud(&PUFF, 1.75, 0xb7b2aa));
+    add("smog", false, 7, &|m| m.cloud(&HAZE, 1.45, 0x9a8963));
+    add("fog", false, 8, &|m| m.cloud(&BANK, 1.1, 0xe9f0f5));
+    add("fire", true, 2, &|m| m.fire());
     out
 }

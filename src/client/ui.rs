@@ -187,7 +187,11 @@ impl App {
                     )
                 } else {
                     String::new()
-                }) + &button("out", "minus", "Zoom out (−)", "only")
+                }) + &format!(
+                    "<button data-action='effects' title='Weather and effects' aria-pressed='{}'>{}</button>",
+                    self.effects,
+                    icon("cloud")
+                ) + &button("out", "minus", "Zoom out (−)", "only")
                     + &button("fit", "map", "Fit Italy (F)", "only")
                     + &button("in", "plus", "Zoom in (+)", "only")
             },
@@ -305,6 +309,28 @@ impl App {
                     self.w.places[o.to].city()
                 ),
                 &duration(o.end - g.now),
+            )
+        }
+        for siege in g
+            .sieges
+            .iter()
+            .filter(|s| s.province == i && matches!(self.layer, 0 | 3))
+        {
+            let (title, detail) = self.siege_text(siege);
+            body += &link(
+                "open:active",
+                if siege.fighting { "swords" } else { "flag" },
+                &title,
+                &detail,
+                &duration(siege.until - g.now),
+            );
+            body += &gauge(
+                if siege.fighting {
+                    "Battle"
+                } else {
+                    "Occupation"
+                },
+                (siege.progress(g.now) * 100.) as u32,
             )
         }
         match self.layer {

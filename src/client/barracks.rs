@@ -491,10 +491,11 @@ impl App {
         }
         s
     }
-    /// The march being planned and the areas it would cross without passage.
+    /// The march being planned and the areas it would cross without passage. An attack
+    /// halts in the first local area of its target.
     pub fn march_route(&self) -> (Trip, Vec<usize>) {
         self.g
-            .route(&self.w, self.source, self.selected, self.travel())
+            .march_route(&self.w, self.source, self.selected, self.travel())
     }
     /// An attack or a trespass starts a conflict, so the plan asks once more.
     pub fn hostile(&self, closed: &[usize]) -> bool {
@@ -578,6 +579,7 @@ impl App {
             time(g.now + eta),
             self.odds()
         );
+        s += &self.conquest_note(self.travel(), self.source, &trip, eta);
         for (owner, areas) in g.closed_by_owner(&self.w, &closed) {
             write!(
                 s,

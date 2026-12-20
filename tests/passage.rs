@@ -350,7 +350,14 @@ fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts()
         region: LAZIO,
         target: Some(milan),
     };
-    let (route, closed) = g.route(&w, rome, milan, travel);
+    // The attack halts in the first area of Milano. Only areas on the way count.
+    let (route, closed) = g.march_route(&w, rome, milan, travel);
+    assert_eq!(w.areas[*route.stops.last().unwrap()].province, milan);
+    assert!(
+        route.stops[..route.stops.len() - 1]
+            .iter()
+            .all(|&a| w.areas[a].province != milan)
+    );
     let preview = g.provocations(&w, LAZIO, Some(victim), &closed);
     assert_eq!(preview[0], (victim, preview[0].1, Cause::Attacked));
     let crossed = g.closed_by_owner(&w, &closed);

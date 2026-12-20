@@ -437,6 +437,7 @@ impl Game {
             }
         }
         self.check_field()?;
+        self.check_sieges(w)?;
         self.check_diplomacy()?;
         self.check_routes(w)?;
         self.check_trade(w)
@@ -534,6 +535,7 @@ impl Game {
             .chain(self.camps.iter().filter_map(Camp::next))
             .chain(self.field_events())
             .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
+            .chain(self.sieges.iter().map(|s| s.until - self.now))
             .chain((!self.trade.routes.is_empty()).then_some(1440 - self.now % 1440))
             .min()
     }
@@ -844,14 +846,17 @@ impl Game {
                 region: self.region,
                 target,
             };
-            // Without consent to trespass, a closed area blocks the march.
-            trip = Some(if trespass {
-                let (route, blocked) = self.route(w, from, to, travel);
-                closed = blocked;
-                route
-            } else {
-                self.passable(w, from, to, travel)?
-            });
+            // Without consent to trespass, a closed area blocks the march. Attacks halt at
+            // the border of their target and take it area by area.
+            let (route, blocked) = self.march_route(w, from, to, travel);
+            if !trespass && !blocked.is_empty() {
+                return Err(format!(
+                    "No permitted route · {}",
+                    self.closure(w, &blocked)
+                ));
+            }
+            trip = Some(route);
+            closed = blocked;
             if kind == Mission::Transfer && self.room(to) < men {
                 return Err("Destination garrison full".into());
             }

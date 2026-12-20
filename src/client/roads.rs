@@ -35,17 +35,70 @@ impl App {
             _ => None,
         }
     }
+    /// The force a plan moves: the one chosen, or the whole army of the province.
+    fn marching_army(&self, from: usize) -> Army {
+        if count(self.force) > 0 {
+            self.force
+        } else {
+            self.g.camps[from].army
+        }
+    }
     fn minutes(&self, travel: Travel, from: usize, trip: &Trip) -> i64 {
         match travel {
             Travel::Cargo { .. } => trip.duration(self.g.rules.travel_pct),
             Travel::Troops { .. } => {
-                let army = if count(self.force) > 0 {
-                    self.force
-                } else {
-                    self.g.camps[from].army
-                };
-                march_minutes(self.g.rules.marching(trip), army)
+                march_minutes(self.g.rules.marching(trip), self.marching_army(from))
             }
+        }
+    }
+    /// After an attack reaches the border: the road it occupies to the seat and the minutes
+    /// until the province falls, None when the battle would be lost.
+    fn conquest(
+        &self,
+        travel: Travel,
+        from: usize,
+        trip: &Trip,
+    ) -> Option<(Vec<usize>, Option<i64>)> {
+        let Travel::Troops {
+            region,
+            target: Some(t),
+        } = travel
+        else {
+            return None;
+        };
+        let entry = *trip.stops.last()?;
+        if self.w.areas[entry].province != t {
+            return None;
+        }
+        let army = self.marching_army(from);
+        let estimate = self.g.siege_estimate(&self.w, region, entry, army);
+        Some((self.w.invasion(entry), estimate))
+    }
+    /// How long the conquest lasts once the attack reaches the border.
+    pub fn conquest_note(&self, travel: Travel, from: usize, trip: &Trip, eta: i64) -> String {
+        let Some((road, estimate)) = self.conquest(travel, from, trip) else {
+            return String::new();
+        };
+        let capital = road
+            .last()
+            .is_some_and(|&a| self.w.occupation(a) == crate::siege::CAPITAL_MINUTES);
+        let areas = format!(
+            "{} to occupy{}",
+            plural(road.len(), "area"),
+            if capital { ", capital 12h" } else { "" }
+        );
+        match estimate {
+            Some(m) => format!(
+                "<small class='conquest'>{} Conquest takes {} more · {areas} · falls {} {}</small>",
+                icon("flag"),
+                duration(m),
+                date(self.g.now + eta + m),
+                time(self.g.now + eta + m)
+            ),
+            None => format!(
+                "<small class='conquest'>{} Win the battle first · then {areas}</small>",
+                icon("flag")
+            ),
         }
     }
     /// Color of the leg that enters an area: home roads, open foreign roads, the target or
@@ -67,7 +120,7 @@ impl App {
         let mut line = String::new();
         let mut closures = String::new();
         if let Some((travel, from, to)) = self.planned() {
-            let (trip, closed) = self.g.route(&self.w, from, to, travel);
+            let (trip, closed) = self.g.march_route(&self.w, from, to, travel);
             let z = 1. / self.scale;
             let point = |a: usize| {
                 let (x, y) = self.spot(a);
@@ -98,14 +151,37 @@ impl App {
                 let (x, y) = self.spot(a);
                 write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
             }
+            let minutes = self.minutes(travel, from, &trip);
+            let eta = duration(minutes);
+            // An attack halts at the border, then occupies its way to the seat.
+            let mut fall = String::new();
+            if let Some((road, estimate)) = self.conquest(travel, from, &trip) {
+                let d: String = road
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &a)| format!("{}{}", if j == 0 { "M" } else { "L" }, point(a)))
+                    .collect();
+                let seat = *road.last().unwrap();
+                let (x, y) = self.spot(seat);
+                let tone = match estimate {
+                    Some(m) => {
+                        fall = format!(" · falls in {}", duration(minutes + m));
+                        "#ffd38a"
+                    }
+                    None => {
+                        fall = " · battle lost".into();
+                        "#ff8f8f"
+                    }
+                };
+                write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><title>{} · {} to occupy</title><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##,self.w.areas[seat].name,plural(road.len(), "area")).unwrap();
+            }
             let (sx, sy) = self.spot(trip.stops[0]);
             let (x, y) = self.spot(*trip.stops.last().unwrap());
             let hue = self.leg_hue(travel, *trip.stops.last().unwrap(), &[]);
-            let eta = duration(self.minutes(travel, from, &trip));
             let (label, tone) = match (travel, closed.len()) {
-                (_, 0) => (eta, hue),
+                (_, 0) => (format!("{eta}{fall}"), hue),
                 (Travel::Cargo { .. }, n) => (format!("{} closed", plural(n, "area")), "#ff8f8f"),
-                (_, n) => (format!("{eta} · ⚠ {n} closed"), "#ff8f8f"),
+                (_, n) => (format!("{eta} · ⚠ {n} closed{fall}"), "#ff8f8f"),
             };
             let half = label.chars().count() as i32 * 4 + 10;
             write!(line,r##"<circle cx="{sx}" cy="{sy}" r="{}" fill="{hue}"/><g class="endpoint" transform="translate({x} {y}) scale({z})"><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,5.*z,half*2).unwrap();
@@ -118,8 +194,12 @@ impl App {
         let Some((travel, from, to)) = self.planned() else {
             return;
         };
-        let (trip, _) = self.g.route(&self.w, from, to, travel);
-        let points: Vec<Point> = trip.stops.iter().map(|&a| self.spot(a)).collect();
+        let (trip, _) = self.g.march_route(&self.w, from, to, travel);
+        let mut stops = trip.stops.clone();
+        if let Some((road, _)) = self.conquest(travel, from, &trip) {
+            stops.extend(road)
+        }
+        let points: Vec<Point> = stops.iter().map(|&a| self.spot(a)).collect();
         self.frame(&points);
         self.view();
         self.labels();
@@ -147,7 +227,7 @@ impl App {
             .join("<i>›</i>")
     }
     /// Route summary for the march plan: time, distance and arrival. Troops may still cross
-    /// closed areas, as a trespass.
+    /// closed areas, as a trespass. An attack arrives at the border and adds its conquest.
     pub fn route_card(&self, travel: Travel, from: usize, trip: &Trip, closed: &[usize]) -> String {
         let g = &self.g;
         let eta = self.minutes(travel, from, trip);
@@ -186,6 +266,7 @@ impl App {
             )
             .unwrap()
         }
+        s += &self.conquest_note(travel, from, trip, eta);
         s += "</div>";
         s + &self.stop_list(trip, closed)
     }

@@ -139,6 +139,10 @@ pub fn definitions() -> String {
             "layers",
             r#"<path d="M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17"/>"#,
         ),
+        (
+            "cloud",
+            r#"<path d="M7 18H17.5A4 4 0 0 0 17 10A6 6 0 0 0 5.6 11.5A3.3 3.3 0 0 0 7 18Z"/><path d="M4 21H11M14 21H20"/>"#,
+        ),
     ];
     for (k, path) in icons {
         write!(s,r#"<symbol id="i-{k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{path}</symbol>"#).unwrap()
