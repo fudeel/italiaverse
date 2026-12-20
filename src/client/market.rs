@@ -330,8 +330,8 @@ impl App {
             )
         } else {
             format!(
-                "<b class='missing'>No permitted route</b><small>{} without passage</small>",
-                plural(closed.len(), "local area")
+                "<b class='missing'>No passage</b><small>{} closed · ask below</small>",
+                plural(closed.len(), "area")
             )
         };
         write!(

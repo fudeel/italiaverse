@@ -64,6 +64,14 @@ pub fn definitions() -> String {
             "settings",
             r#"<path d="M3 5H8M13 5H21M3 12H14M19 12H21M3 19H6M11 19H21"/><circle cx="10.5" cy="5" r="2.4"/><circle cx="16.5" cy="12" r="2.4"/><circle cx="8.5" cy="19" r="2.4"/>"#,
         ),
+        (
+            "alert",
+            r#"<path d="M12 2L23 21H1Z"/><path stroke-width="2.4" d="M12 9V14M12 17.5V18"/>"#,
+        ),
+        (
+            "keys",
+            r#"<rect x="1" y="6" width="22" height="13" rx="2"/><path d="M5 10H6M9 10H10M13 10H14M18 10H19M7 15H17"/>"#,
+        ),
         ("chev", r#"<path d="M6 9L12 15L18 9"/>"#),
         ("right", r#"<path d="M9 6L15 12L9 18"/>"#),
         ("plus", r#"<path d="M5 12H19M12 5V19"/>"#),

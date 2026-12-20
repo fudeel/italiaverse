@@ -55,7 +55,7 @@ impl App {
         for (i, (key, label)) in MODES.iter().enumerate() {
             write!(s,"<button data-action='mode:{i}' aria-pressed='{}' title='{label} ({})'>{}<span>{label}</span></button>",i==self.layer,i+1,icon(key)).unwrap()
         }
-        write!(s,"</nav><div class='control'><button class='calendar' data-action='open:time'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>{}{}{}{}{}",date(g.now),time(g.now),if g.speed==0{"Paused".into()}else{format!("{}×",g.speed)},button("play",if g.speed==0{"play"}else{"pause"},if g.speed==0{"Play"}else{"Pause"},"only run"),button("next","fast","Skip to next event","only next"),button("open:log","scroll","Campaign history","only history"),button("open:help","book","Guide","only"),button("open:admin","settings","Administration","only")).unwrap();
+        write!(s,"</nav><div class='control'><button class='calendar' data-action='open:time'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>{}{}{}{}{}",date(g.now),time(g.now),if g.speed==0{"Paused".into()}else{format!("{}×",g.speed)},button("play",if g.speed==0{"play"}else{"pause"},if g.speed==0{"Play (Space)"}else{"Pause (Space)"},"only run"),button("next","fast","Next event (N)","only next"),button("open:log","scroll","History (L)","only history"),button("open:help","keys","Controls (?)","only"),button("open:admin","settings","Admin","only")).unwrap();
         s += "</div>";
         html("bar", &s)
     }
@@ -151,7 +151,7 @@ impl App {
             "only",
         );
         s += &button("open:find", "search", "Find province", "only");
-        s += &button("home", "focus", "Home province", "only");
+        s += &button("home", "focus", "Home (H)", "only");
         html("tools", &s);
         let local = self.layer == 3 && self.local;
         attr("stage", "data-local", if local { "true" } else { "false" });
@@ -181,39 +181,39 @@ impl App {
             } else {
                 (if self.layer <= 1 {
                     format!(
-                        "<button data-action='tilt' title='Change map projection' aria-pressed='{}'>{}</button>",
+                        "<button data-action='tilt' title='Tilt map' aria-pressed='{}'>{}</button>",
                         self.inclined,
                         if self.inclined { "3D" } else { "2D" }
                     )
                 } else {
                     String::new()
-                }) + &button("out", "minus", "Zoom out", "only")
-                    + &button("fit", "map", "Fit Italy", "only")
-                    + &button("in", "plus", "Zoom in", "only")
+                }) + &button("out", "minus", "Zoom out (−)", "only")
+                    + &button("fit", "map", "Fit Italy (F)", "only")
+                    + &button("in", "plus", "Zoom in (+)", "only")
             },
         );
+        // One short line on what a click does now. Empty when the map speaks for itself.
         let hint = match self.layer {
-            0 => "Select a province to see its opinion of your rule.",
-            1 if self.tracking.is_some() => "A · Departure    →    B · Arrival",
-            1 if self.goods.is_some() => "Daily surplus in green, deficit in red.",
-            1 => "Wealth by color · Daily income by province",
-            2 => "Select a province to see what shapes local happiness.",
-            _ if self.group.is_some() => {
+            1 if self.tracking.is_some() => "A departure · B arrival",
+            1 if self.goods.is_some() => "Daily surplus · deficit in red",
+            _ if self.planning() => "Click the map to change target · Esc to cancel",
+            3 if self.group.is_some() => {
                 if local {
-                    "Choose a workplace or switch to Italy to send workers."
+                    "Click a work site · Esc to cancel"
                 } else {
-                    "Choose a friendly province for your workers."
+                    "Click a town of yours · Esc to cancel"
                 }
             }
-            _ if count(self.force) > 0 => {
+            3 if count(self.force) > 0 => {
                 if local {
-                    "Click open ground or a fort to post troops. Choose Italy to march."
+                    "Click ground to post troops · Esc to cancel"
                 } else {
-                    "Select a bordering province to review your march."
+                    "Click or drop on any province · Esc to cancel"
                 }
             }
-            _ if local => "Drag workers to a site or select a plot to build.",
-            _ => "Drag soldiers to any highlighted province. The best road appears at once.",
+            3 if local => "Drag workers to a site",
+            3 => "Drag troops onto the map · A selects all",
+            _ => "",
         };
         html("hint", hint);
     }
@@ -297,7 +297,7 @@ impl App {
                 if own {
                     body += &pair("Geographic region", REGIONS[place.region]);
                     body += &pair("Population", number(p.population as i64));
-                    body += "<h3>Across the border</h3>";
+                    body += "<h3>Neighbors</h3>";
                     let mut ids = place.neighbors.clone();
                     ids.sort_by_key(|&j| (g.owns(j), -g.approval(j, r)));
                     for j in ids {
@@ -310,17 +310,14 @@ impl App {
                             &council::score(g.approval(j, r)),
                         )
                     }
-                    body += "<p>Build support in foreign provinces. A mission that reaches the threshold brings the province under your control.</p>";
                     body += &self.area_rights(i);
                 } else {
-                    body += "<h3>Peaceful accession</h3>";
+                    body += "<h3>Win peacefully</h3>";
                     body += &gauge("Support", p.support(r).min(100));
                     write!(
                         body,
-                        "<p>Reach {}% support when a mission arrives to bring {} into {}.</p>",
-                        g.rules.threshold,
-                        place.city(),
-                        REGIONS[r]
+                        "<p class='tip'>{}% when a mission arrives wins it</p>",
+                        g.rules.threshold
                     )
                     .unwrap();
                     for (key, k) in [
@@ -371,7 +368,6 @@ impl App {
                     )
                 } else {
                     body += &pair("Tax rate", format!("{}%", p.taxes));
-                    body += "<p>Only the controlling region can change these accounts.</p>"
                 }
             }
             2 => {
@@ -396,14 +392,7 @@ impl App {
                     body += "<h3>Local services</h3>";
                     body += &self.civic(Project::Relief, "+8 happiness now · once per day");
                     body += &self.civic(Project::Water, "8h · permanent +8 to target");
-                    body += &button(
-                        "open:wellbeing",
-                        "heart",
-                        "Review provinces at risk",
-                        "secondary",
-                    )
-                } else {
-                    body += "<p>Local services are managed by the controlling region.</p>"
+                    body += &button("open:wellbeing", "heart", "Lowest happiness", "secondary")
                 }
             }
             _ => {
@@ -411,17 +400,17 @@ impl App {
                     s += &self.army_tabs();
                     body += &self.army_ui()
                 } else {
-                    body += "<h3>Enemy garrison</h3>";
+                    body += "<h3>Garrison</h3>";
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
                     body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
                     body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
                     // The march plan shows the road, or the passage still needed to reach it.
                     if g.active_region(r) {
-                        body += &button("order:war", "swords", "Plan attack", "primary")
+                        body += &button("order:war", "swords", "Attack", "primary")
                     } else {
-                        body += "<p>Your region needs a province before attacking.</p>"
+                        body += "<p class='missing'>You hold no province to attack from</p>"
                     }
-                    body += &button("open:army", "shield", "Find your troops", "secondary")
+                    body += &button("open:army", "shield", "Your armies", "secondary")
                 }
             }
         }

@@ -1,6 +1,7 @@
 //! Provincial camp and mixed-force dispatch views.
 use super::{art::icon, ui::button, *};
 use crate::passage::Travel;
+use crate::shipping::Trip;
 use std::fmt::Write;
 
 pub fn model(name: &str) -> String {
@@ -193,7 +194,7 @@ impl App {
         let c = &g.camps[id];
         let n = count(self.force);
         let mut s = format!(
-            "<div class='line'><b>{} troops</b><span>{} defense</span></div><p>Choose your force, then drag it to any highlighted province or pick a target below. The best road appears at once. Review the march before dispatch.</p>",
+            "<div class='line'><b>{} troops</b><span>{} defense</span></div>",
             number(count(c.army) as i64),
             number(g.defense_at(id, [0; 3]) as i64)
         );
@@ -206,30 +207,28 @@ impl App {
             "<div class='line'><b id='chosen'>{n} selected</b>{}{}{}</div>",
             action("portion:0", "Clear", "tiny", false),
             action("portion:50", "Half", "tiny", false),
-            action("portion:100", "All", "tiny fill", false)
+            action("portion:100", "All <kbd>A</kbd>", "tiny fill", false)
         )
         .unwrap();
+        if n > 0 && !self.local {
+            s += "<p class='tip'>Drag onto the map or click a province</p>"
+        }
         if let Some(p) = c.post {
             write!(
                 s,
-                "<p>{} posted · +{} cover defense</p>",
+                "<p>{} posted · +{} cover</p>",
                 roster(p.army, g.levels[g.region]),
                 c.cover()
             )
             .unwrap();
-            s += &button("regroup", "flag", "Regroup at town hall", "secondary")
+            s += &button("regroup", "flag", "Regroup", "secondary")
         }
         if self.local {
-            s += "<p>Click open ground to position one detachment. A radar post or bunker adds 10% of its headcount to defense.</p>"
+            s += "<p class='tip'>Click ground to post troops · near a radar or bunker adds 10% cover</p>"
         } else {
-            s += &button(
-                "view:1",
-                "focus",
-                "Position troops in province",
-                "secondary",
-            )
+            s += &button("view:1", "focus", "Post troops in province", "secondary")
         }
-        s += "<h3>March routes</h3>";
+        s += "<h3>Neighbors</h3>";
         s += &self.march_list();
         s
     }
@@ -244,14 +243,22 @@ impl App {
             g.inbound(id)
         );
         if let Some(r) = self.group {
-            write!(s,"<div class='line selection'><b>{}</b>{}<b>{}</b>{}{}{} </div><p>Choose a work site on the province map or send this group to another town.</p>",JOBS[r],action("fewer","−","tiny",self.qty<=1),self.qty,action("more","+","tiny",self.qty>=c.group(r)),action("whole","All","tiny",false),button("clear","close","Deselect workers","only")).unwrap();
+            write!(
+                s,
+                "<div class='line selection'><b>{}</b>{}<b>{}</b>{}{}{} </div>",
+                JOBS[r],
+                action("fewer", "−", "tiny", self.qty <= 1),
+                self.qty,
+                action("more", "+", "tiny", self.qty >= c.group(r)),
+                action("whole", "All", "tiny", false),
+                button("clear", "close", "Deselect workers", "only")
+            )
+            .unwrap();
             s += &if self.local {
-                button("view:0", "map", "Choose destination in Italy", "secondary")
+                button("view:0", "map", "Send to another town", "secondary")
             } else {
-                button("view:1", "focus", "Return to local work sites", "secondary")
+                button("view:1", "focus", "Back to work sites", "secondary")
             }
-        } else {
-            s += "<p>Choose workers below or drag a group on the province map. Each group can be split before reassignment.</p>"
         }
         for r in [IDLE, 0, 1, 2, 4, 3] {
             let n = c.group(r);
@@ -276,7 +283,7 @@ impl App {
         }
         s += &self.quote_ui(Task::Hire, "hire", "Hire worker");
         if self.group.is_some() {
-            s += "<h3>Transfer to town hall</h3>";
+            s += "<h3>Send to</h3>";
             for i in 0..g.camps.len() {
                 if i != id && g.owns(i) {
                     write!(s,"<button class='row' data-action='pick:{i}'><div><b>{}</b><small>{} places free</small></div><strong>{}</strong>{}</button>",self.w.places[i].city(),g.worker_room(i),duration(g.rules.travel(Mission::Transfer,&self.w,id,i)),icon("right")).unwrap()
@@ -309,9 +316,7 @@ impl App {
         let from = self.selected;
         let home = &self.w.places[from];
         let rally = self.g.camps[from].rally.unwrap_or(from);
-        let mut s = String::from(
-            "<p>Choose where new troops gather. Each company marches there when training finishes. Troops already stationed here stay put.</p>",
-        );
+        let mut s = String::from("<p class='tip'>New troops march here when trained</p>");
         let travel = Travel::Troops {
             region: self.g.region,
             target: None,
@@ -324,11 +329,8 @@ impl App {
                 "Stay in camp".into()
             } else {
                 match self.g.passable(&self.w, from, to, travel) {
-                    Ok(trip) => format!(
-                        "{} away by infantry",
-                        duration(self.g.rules.marching(&trip))
-                    ),
-                    Err(_) => "No permitted route".into(),
+                    Ok(trip) => duration(self.g.rules.marching(&trip)),
+                    Err(_) => "No passage".into(),
                 }
             };
             let selected = to == rally;
@@ -336,7 +338,7 @@ impl App {
             write!(s,r#"<button class="row" data-action="rally:{to}" aria-pressed="{selected}">{}<div><b>{label}</b><small>{note}</small></div><strong>{tail}</strong></button>"#,icon(if selected{"flag"}else{"shield"})).unwrap();
         }
         if !home.neighbors.iter().any(|&n| self.g.owns(n)) {
-            s += "<p>You need a friendly neighboring province to rally elsewhere.</p>";
+            s += "<p class='tip'>Needs a neighboring province of yours</p>";
         }
         s += &button("tab:0", "swords", "Back to training", "secondary");
         s
@@ -346,7 +348,7 @@ impl App {
         let c = &g.camps[self.selected];
         let destination = self.w.places[c.rally.unwrap_or(self.selected)].city();
         let mut s = format!(
-            r#"<button class="rally-point" data-action="tab:6">{}<span>Rally point</span><b>{destination}</b>{}</button><p>Each upgrade adds 25% base strength to that troop type across your region.</p>"#,
+            r#"<button class="rally-point" data-action="tab:6">{}<span>Rally point</span><b>{destination}</b>{}</button><p class='tip'>Upgrades: +25% strength per level, everywhere</p>"#,
             icon("flag"),
             icon("right")
         );
@@ -398,12 +400,9 @@ impl App {
             self.free_plot()
         };
         let mut s = if let Some(i) = slot {
-            format!(
-                "<p><b>Plot {} selected.</b> Choose a building below, or tap another empty plot to change location.</p>",
-                i + 1
-            )
+            format!("<p class='tip'>Building on plot {}</p>", i + 1)
         } else {
-            String::from("<p>All plots occupied. Select a building to upgrade or remove it.</p>")
+            String::from("<p class='tip'>No free plot · pick a building to upgrade or remove</p>")
         };
         for (i, k) in KINDS.into_iter().enumerate() {
             write!(
@@ -431,7 +430,7 @@ impl App {
         let Some(b) = c.plots[i] else {
             if let Some(job) = c.building_job(i) {
                 return format!(
-                    "<p>{} on plot {}. Builders are working through your queue. Use Skip to completion to advance the clock.</p>",
+                    "<p class='tip'>{} · plot {} · in the queue</p>",
                     job.task.label(c),
                     i + 1
                 );
@@ -447,18 +446,23 @@ impl App {
             USES[b.kind as usize]
         );
         if self.tab == 5 {
-            s += "<p>Demolishing frees the plot permanently. You lose this building and its upgrades. No resources are refunded.</p>";
-            s += &button("remove", "close", "Confirm demolition", "danger");
-            s += &action(&format!("plot:{i}"), "Keep building", "secondary", false);
+            s += "<p class='shortage'>Demolish? No refund. Upgrades are lost.</p>";
+            s += &button("remove", "close", "Demolish", "danger");
+            s += &action(&format!("plot:{i}"), "Keep", "secondary", false);
             return s;
         }
         if b.kind.unit().is_some() {
-            s += &button("tab:0", "swords", "Train and upgrade troops", "primary");
-            s += "<p>Upgrading this building speeds up future training here. Level 2 doubles speed and level 3 triples it.</p>"
+            s += &button("tab:0", "swords", "Train troops", "primary");
+            write!(
+                s,
+                "<p class='tip'>Training speed {}× · upgrade for more</p>",
+                b.level
+            )
+            .unwrap()
         } else {
             write!(
                 s,
-                "<p>This building adds {} defense. Each upgrade adds another {}.</p>",
+                "<p class='tip'>+{} defense · +{} per upgrade</p>",
                 b.kind.bonus() * b.level as u32,
                 b.kind.bonus()
             )
@@ -471,7 +475,7 @@ impl App {
                 &format!("Upgrade · Lv {}", b.level + 1),
             )
         } else {
-            s += "<p>Maximum building level reached.</p>"
+            s += "<p class='tip'>Max level</p>"
         }
         if !c.queue.iter().any(|j| j.task.site() == Some(i)) {
             s += &action("demolish", "Remove building", "textlink", false)
@@ -479,9 +483,7 @@ impl App {
         s
     }
     fn march_list(&self) -> String {
-        let mut s = String::from(
-            "<p>Bordering provinces. Drag troops onto the map to reach any other province by road.</p>",
-        );
+        let mut s = String::new();
         for &i in &self.w.places[self.selected].neighbors {
             let own = self.g.owns(i);
             let action = if own { "Reinforce" } else { "Attack" };
@@ -489,35 +491,66 @@ impl App {
         }
         s
     }
+    /// The march being planned and the areas it would cross without passage.
+    pub fn march_route(&self) -> (Trip, Vec<usize>) {
+        self.g
+            .route(&self.w, self.source, self.selected, self.travel())
+    }
+    /// An attack or a trespass starts a conflict, so the plan asks once more.
+    pub fn hostile(&self, closed: &[usize]) -> bool {
+        self.mission == Mission::Attack || !closed.is_empty()
+    }
+    pub fn launch(&self) {
+        let (_, closed) = self.march_route();
+        send(Command::March {
+            from: self.source,
+            to: self.selected,
+            kind: self.mission,
+            army: self.force,
+            trespass: !closed.is_empty(),
+        })
+    }
+    pub fn plan_title(&self) -> String {
+        let city = self.w.places[self.selected].city();
+        match (self.mission, self.confirming) {
+            (Mission::Attack, false) => format!("Attack {city}"),
+            (Mission::Attack, true) => format!("Confirm attack on {city}"),
+            (_, false) => format!("March to {city}"),
+            _ => format!("Confirm march to {city}"),
+        }
+    }
     pub fn dispatch(&self, ids: Vec<usize>) -> String {
+        if self.confirming {
+            return self.review();
+        }
         let g = &self.g;
         let id = self.selected;
         let from = self.source;
         let mut s = String::from(
-            "<form class='dispatch'><input type='hidden' name='form' value='march'><div class='fields'><label>March from<select data-change='origin'>",
+            "<form class='dispatch'><input type='hidden' name='form' value='march'><div class='fields'><label>From<select data-change='origin'>",
         );
         let travel = self.travel();
         for n in ids {
             let open = g.route(&self.w, n, id, travel).1.is_empty();
             write!(
                 s,
-                "<option value='{n}' {}>{} · {} troops{}</option>",
+                "<option value='{n}' {}>{} · {}{}</option>",
                 if from == n { "selected" } else { "" },
                 self.w.places[n].city(),
                 number(g.provinces[n].troops as i64),
-                if open { "" } else { " · needs passage" }
+                if open { "" } else { " · no passage" }
             )
             .unwrap()
         }
         let suggest = if self.mission == Mission::Attack {
-            action("suggest", "Suggest", "tiny fill", false)
+            let none = g.suggested_force(from, id).is_none();
+            action("suggest", "Win", "tiny fill", none)
         } else {
             String::new()
         };
         write!(
             s,
-            "</select></label></div><div class='choose-force'><b>To {}</b>{}{}{}{suggest}</div>",
-            self.w.places[id].city(),
+            "</select></label></div><div class='choose-force'><b>Force</b>{}{}{}{suggest}</div>",
             action("preset:0", "Clear", "tiny", false),
             action("preset:50", "Half", "tiny", false),
             action("preset:100", "All", "tiny", false)
@@ -537,9 +570,75 @@ impl App {
         }
         s
     }
+    /// The last look before a conflict starts: who marches where, the odds and every
+    /// government that turns against you.
+    fn review(&self) -> String {
+        let g = &self.g;
+        let (trip, closed) = self.march_route();
+        let eta = self.marching(&trip);
+        let n = count(self.force);
+        let mut s = format!(
+            "<div class='brief'><div class='line'><b>{} troops</b><span>{} gold</span></div><small>{} → {} · {} · arrives {} {}</small>{}</div>",
+            number(n as i64),
+            self.mission.cost(n).0,
+            self.w.places[self.source].city(),
+            self.w.places[self.selected].city(),
+            duration(eta),
+            date(g.now + eta),
+            time(g.now + eta),
+            self.odds()
+        );
+        for (owner, areas) in g.closed_by_owner(&self.w, &closed) {
+            write!(
+                s,
+                "<p class='shortage'>Crosses {} of {} without passage</p>",
+                crate::passage::plural(areas.len(), "area"),
+                REGIONS[owner]
+            )
+            .unwrap()
+        }
+        let victim = (self.mission == Mission::Attack).then(|| g.provinces[self.selected].owner);
+        let list = self.conflicts(victim, &closed);
+        if !list.is_empty() {
+            write!(
+                s,
+                "<div class='fallout'><b>{} Conflicts at dispatch</b>{list}</div>",
+                icon("alert")
+            )
+            .unwrap()
+        }
+        write!(
+            s,
+            "<div class='duo'>{}{}</div>",
+            action("review", "Back <kbd>Esc</kbd>", "secondary", false),
+            action(
+                "launch",
+                &format!(
+                    "{} <kbd>Enter</kbd>",
+                    if self.mission == Mission::Attack {
+                        "Attack"
+                    } else {
+                        "March"
+                    }
+                ),
+                "danger",
+                false
+            )
+        )
+        .unwrap();
+        s
+    }
     pub fn preview(&self) {
-        html("preview", &self.forecast());
-        self.route_view()
+        if self.confirming {
+            self.dialog_view()
+        } else {
+            html("preview", &self.forecast());
+            self.route_view()
+        }
+    }
+    /// Minutes the chosen force needs for a trip.
+    fn marching(&self, trip: &Trip) -> i64 {
+        march_minutes(self.g.rules.marching(trip), self.force)
     }
     /// Attacks may enter their target. Every other area on the way needs your roads or passage.
     pub fn travel(&self) -> Travel {
@@ -548,22 +647,95 @@ impl App {
             target: (self.mission == Mission::Attack).then_some(self.selected),
         }
     }
-    /// The route comes first. Dispatch stays disabled until a permitted road exists.
+    /// Route, odds and conflicts on one card. Closed areas no longer block the march: the
+    /// plan names who you trespass on and asks again before dispatch.
     fn forecast(&self) -> String {
         let g = &self.g;
         let from = self.source;
         let travel = self.travel();
-        let (trip, closed) = g.route(&self.w, from, self.selected, travel);
+        let (trip, closed) = self.march_route();
         let mut s = self.route_card(travel, from, &trip, &closed);
         let outlook = self.outlook();
-        let ready = outlook.is_ok() && closed.is_empty();
-        s += &outlook.unwrap_or_else(|why| format!("<p>{why}</p>"));
+        let ready = outlook.is_ok();
+        s += &outlook.unwrap_or_else(|why| format!("<p class='missing'>{why}</p>"));
+        let victim = (self.mission == Mission::Attack).then(|| g.provinces[self.selected].owner);
+        let list = self.conflicts(victim, &closed);
+        if !list.is_empty() {
+            write!(
+                s,
+                "<div class='fallout'><b>{} Conflicts</b>{list}</div>",
+                icon("alert")
+            )
+            .unwrap()
+        }
+        let label = match (self.mission, closed.is_empty()) {
+            (Mission::Attack, _) => "Attack…",
+            (_, false) => "March without passage…",
+            _ => "March",
+        };
         write!(
             s,
-            "<button class='primary' type='submit' {}>Dispatch troops</button>",
-            if ready { "" } else { "disabled" }
+            "<button class='{}' type='submit' {}>{}{label}</button>",
+            if self.hostile(&closed) {
+                "danger"
+            } else {
+                "primary"
+            },
+            if ready { "" } else { "disabled" },
+            icon(if self.mission == Mission::Attack {
+                "swords"
+            } else {
+                "shield"
+            })
         )
         .unwrap();
+        if !closed.is_empty() {
+            s += "<h3>Or ask for passage</h3>";
+            s += &self.offers(&closed)
+        }
+        s
+    }
+    /// Battle odds of the chosen force against the current defense.
+    fn odds(&self) -> String {
+        let g = &self.g;
+        let id = self.selected;
+        let n = count(self.force);
+        if self.mission != Mission::Attack || n == 0 {
+            return String::new();
+        }
+        let battle = g.battle(g.region, id, self.force);
+        let survivors = count(battle.survivors);
+        let outcome = if battle.won() {
+            format!(
+                "−{} · {} hold {}",
+                number((n - survivors) as i64),
+                number(survivors as i64),
+                self.w.places[id].city()
+            )
+        } else {
+            format!("All lost · {} defenders left", number(survivors as i64))
+        };
+        let mut s = format!(
+            "<div class='odds {}'><b>{}</b><span>{} vs {}</span></div><small>{outcome}</small>",
+            if battle.won() { "win" } else { "lose" },
+            if battle.won() {
+                "Victory likely"
+            } else {
+                "Defeat likely"
+            },
+            number(battle.attack as i64),
+            number(battle.defense as i64)
+        );
+        let fort = g.camps[id].fort();
+        if fort > 0 {
+            write!(
+                s,
+                "<small>Artillery bypasses {} of {} fort</small>",
+                number((self.force[2] * 4).min(fort) as i64),
+                number(fort as i64)
+            )
+            .unwrap()
+        }
         s
     }
     fn outlook(&self) -> Result<String, String> {
@@ -576,70 +748,36 @@ impl App {
             .zip(g.camps[from].army)
             .any(|(&n, have)| n > have)
         {
-            return Err("You selected more units than are ready.".into());
+            return Err("More units than are ready".into());
         }
         let n = count(army);
         if n == 0 {
-            return Err("Select troops to see the forecast.".into());
+            return Err("Choose troops".into());
         }
-        let left = number((g.provinces[from].troops - n) as i64);
+        let cost = self.mission.cost(n).0;
+        if cost > g.regions[g.region].gold {
+            return Err(format!("Needs {cost} gold"));
+        }
+        if self.mission == Mission::Transfer && g.room(id) < n {
+            return Err("Not enough room there".into());
+        }
         let mut s = format!(
-            "<b>{} troops · {} gold</b>",
+            "<div class='brief'><div class='line'><b>{} troops</b><span>{}</span></div><small>{} stay in {}</small>{}</div>",
             number(n as i64),
-            self.mission.cost(n).0
-        );
-        if self.mission == Mission::Attack {
-            let battle = g.battle(g.region, id, army);
-            let survivors = count(battle.survivors);
-            let outcome = if battle.won() {
-                format!(
-                    "{} losses · {} occupy {}",
-                    number((n - survivors) as i64),
-                    number(survivors as i64),
-                    self.w.places[id].city()
-                )
+            if cost > 0 {
+                format!("{cost} gold")
             } else {
-                format!(
-                    "All attackers lost · {} defenders remain",
-                    number(survivors as i64)
-                )
-            };
-            write!(
-                s,
-                "<div class='{}'>{} attack vs {} defense · {}</div><small>{outcome}</small>",
-                if battle.won() { "green" } else { "missing" },
-                number(battle.attack as i64),
-                number(battle.defense as i64),
-                if battle.won() {
-                    "Favored"
-                } else {
-                    "Likely defeat"
-                }
-            )
-            .unwrap();
-            let fort = g.camps[id].fort();
-            if fort > 0 {
-                write!(
-                    s,
-                    "<small>Artillery bypasses {} of {} fort defense.</small>",
-                    number((army[2] * 4).min(fort) as i64),
-                    number(fort as i64)
-                )
-                .unwrap()
+                "Free".into()
+            },
+            number((g.provinces[from].troops - n) as i64),
+            self.w.places[from].city(),
+            self.odds()
+        );
+        if self.mission == Mission::Attack && !g.battle(g.region, id, army).won() {
+            s += match g.suggested_force(from, id) {
+                Some(_) => "<p class='shortage'>Too weak to win. Press Win for enough troops.</p>",
+                None => "<p class='shortage'>Too weak to win from here. Pick another origin.</p>",
             }
-            s += "<small>Estimates use current conditions. Combat resolves on arrival.</small>";
-            s += &self.fallout(g.provinces[id].owner);
-        } else if g.room(id) < n {
-            s += "<div class='missing'>The destination has too little space.</div>";
-        }
-        write!(
-            s,
-            "<small>{left} stay behind in {}.</small>",
-            self.w.places[from].city()
-        )
-        .unwrap();
-        if self.mission.cost(n).0 > g.regions[g.region].gold {
-            s += "<div class='missing'>Not enough gold for this attack.</div>"
         }
         Ok(s)
     }

@@ -179,6 +179,28 @@ impl App {
         self.select_border();
         self.frame_route()
     }
+    /// A march plan is open and docked beside the map.
+    pub fn planning(&self) -> bool {
+        self.dialog == "send" && self.mission.armed()
+    }
+    /// While planning, a click on the map moves the target there and redraws the whole road.
+    pub fn retarget(&mut self, i: usize) {
+        if i == self.source || i == self.selected {
+            return;
+        }
+        self.selected = i;
+        self.mission = if self.g.owns(i) {
+            Mission::Transfer
+        } else {
+            Mission::Attack
+        };
+        self.confirming = false;
+        self.dialog_view();
+        self.tools();
+        self.panel();
+        self.select_border();
+        self.frame_route()
+    }
     pub fn interact(&mut self, key: &str, i: usize, x: f32, y: f32) {
         if self.layer != 3 {
             return;

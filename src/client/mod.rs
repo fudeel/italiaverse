@@ -94,6 +94,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 force: [0; 3],
                 aim: None,
                 negotiating: false,
+                confirming: false,
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -132,6 +133,8 @@ struct App {
     aim: Option<(usize, usize)>,
     /// Keep the planning dialog open while a passage request is answered.
     negotiating: bool,
+    /// The march plan shows its conflicts once more before an attack or a trespass.
+    confirming: bool,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -210,9 +213,9 @@ impl App {
             self.local = false;
             self.view();
             notice(if g.speed == 0 {
-                "Order sent. Play or skip to arrival."
+                "On the way · Space to play"
             } else {
-                "Order sent."
+                "On the way"
             })
         }
         if ok
@@ -257,12 +260,12 @@ impl App {
             self.tracking = None;
             self.focus(self.selected);
             self.view();
-            notice("Shipment delivered. Receipt added to Fleet.");
+            notice("Shipment delivered");
         }
         if worker_move {
             self.reset_selection();
             self.local = false;
-            notice("Workers dispatched. They will be idle at the destination.")
+            notice("Workers on the way")
         }
         if self.dialog != "send" {
             if !self.g.owns(self.selected) {
@@ -289,7 +292,7 @@ impl App {
                 || self.g.owns(id) != (self.mission == Mission::Transfer)
             {
                 self.open("");
-                notice("Control changed. Choose a new route.")
+                notice("Control changed · plan again")
             } else if self.mission.armed() {
                 self.preview()
             } else if changes {
@@ -300,7 +303,7 @@ impl App {
                 !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
             }) {
                 self.open("");
-                notice("Control changed. Please select a new route.");
+                notice("Control changed · plan again");
             } else {
                 html("terms", &self.terms());
             }
@@ -404,12 +407,17 @@ impl App {
     fn order(&mut self, k: Mission) {
         self.mission = k;
         self.source = self.origins().first().copied().unwrap_or(0);
-        self.force = resize(
-            self.g.camps[self.source].army,
-            self.g.provinces[self.source].troops / 2,
-        );
+        self.default_force();
         self.open("send");
         self.frame_route()
+    }
+    /// Attacks start with enough troops to win, when the garrison has them, otherwise half.
+    fn default_force(&mut self) {
+        let from = self.source;
+        self.force = (self.mission == Mission::Attack)
+            .then(|| self.g.suggested_force(from, self.selected))
+            .flatten()
+            .unwrap_or_else(|| resize(self.g.camps[from].army, self.g.provinces[from].troops / 2));
     }
     fn open(&mut self, dialog: &str) {
         if dialog == "camp" {
@@ -417,11 +425,15 @@ impl App {
             return;
         }
         self.negotiating = false;
+        self.confirming = false;
         if self.dialog == "send" && dialog.is_empty() {
             self.reset_selection()
         }
         self.dialog = dialog.into();
-        self.dialog_view()
+        self.dialog_view();
+        if self.initialized {
+            self.tools()
+        }
     }
     fn handle(&mut self, s: &str, x: f32, y: f32, z: f32) {
         let (cmd, data) = s.split_once(':').unwrap_or((s, ""));
@@ -454,6 +466,11 @@ impl App {
                 self.height * self.mid(),
             ),
             "key" => match data {
+                "Escape" if self.confirming => {
+                    self.confirming = false;
+                    self.dialog_view()
+                }
+                "Enter" if self.confirming => self.launch(),
                 "Escape" => {
                     if self.dialog.is_empty() {
                         self.tracking = None;
@@ -468,11 +485,24 @@ impl App {
                 }
                 "1" | "2" | "3" | "4" => self.mode(data.parse::<usize>().unwrap() - 1),
                 " " => self.toggle(),
-                "+" => self.handle("in", 0., 0., 0.),
+                "+" | "=" => self.handle("in", 0., 0., 0.),
                 "-" => self.handle("out", 0., 0., 0.),
-                "Home" => self.handle("home", 0., 0., 0.),
+                "Home" | "h" => self.handle("home", 0., 0., 0.),
+                "f" => self.handle("fit", 0., 0., 0.),
+                "n" => self.handle("next", 0., 0., 0.),
+                "l" => self.open("log"),
+                "?" => self.open("help"),
+                "a" if self.layer == 3 && self.dialog.is_empty() && self.g.owns(self.selected) => {
+                    self.choose_force(self.g.camps[self.selected].army);
+                    self.redraw()
+                }
                 _ => {}
             },
+            "review" => {
+                self.confirming = false;
+                self.dialog_view()
+            }
+            "launch" if self.confirming => self.launch(),
             "home" => self.pick(self.g.home(&self.w), true),
             "fit" => {
                 self.scale = self.fit_scale();
@@ -490,6 +520,7 @@ impl App {
                 self.labels();
                 self.movement()
             }
+            "pick" if self.planning() => self.retarget(id),
             "pick" => self.destination(id),
             "aim" => {
                 // The bridge reports the dragged token and the province under the pointer.
@@ -514,6 +545,9 @@ impl App {
                     self.negotiating = !self.dialog.is_empty();
                     send(Command::Passage(owner, areas))
                 }
+            }
+            "soldiers" if self.planning() && id != self.selected && self.g.owns(id) => {
+                self.handle(&format!("origin:{id}"), 0., 0., 0.)
             }
             "soldiers" | "hands"
                 if id != self.selected && (self.group.is_some() || count(self.force) > 0) =>
@@ -696,7 +730,7 @@ impl App {
                     self.force = army;
                     self.dialog_view();
                 } else {
-                    notice("Even the full garrison falls short. Train or reinforce first.")
+                    notice("Not enough troops here to win")
                 }
             }
             "force" => {
@@ -708,7 +742,8 @@ impl App {
             "invest" => send(Command::Invest(self.selected)),
             "origin" => {
                 self.source = id;
-                self.force = resize(self.g.camps[id].army, self.g.provinces[id].troops / 2);
+                self.confirming = false;
+                self.default_force();
                 self.dialog_view();
                 self.frame_route()
             }
@@ -759,12 +794,21 @@ impl App {
             "rate" => Command::Speed(v("rate")),
             "jump" => Command::Advance(v("hours") as i64 * 60),
             "tax" => Command::Tax(id, v("tax")),
-            "march" => Command::March {
-                from: self.source,
-                to: id,
-                kind: self.mission,
-                army: [v("unit0"), v("unit1"), v("unit2")],
-            },
+            "march" => {
+                self.force = [v("unit0"), v("unit1"), v("unit2")];
+                let (_, closed) = self.march_route();
+                if self.hostile(&closed) {
+                    self.confirming = true;
+                    return self.dialog_view();
+                }
+                Command::March {
+                    from: self.source,
+                    to: id,
+                    kind: self.mission,
+                    army: self.force,
+                    trespass: false,
+                }
+            }
             "send" => Command::Send {
                 from: self.source,
                 to: id,

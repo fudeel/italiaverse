@@ -817,6 +817,7 @@ impl Game {
         to: usize,
         kind: Mission,
         army: Army,
+        trespass: bool,
     ) -> Result<(), String> {
         if !self.owns(from) || to >= self.provinces.len() || from == to {
             return Err("Choose a different province you control as origin".into());
@@ -833,6 +834,7 @@ impl Game {
         }
         let men = count(army);
         let mut trip = None;
+        let mut closed = vec![];
         if kind.armed() {
             if men == 0 {
                 return Err("Select troops to dispatch".into());
@@ -842,7 +844,14 @@ impl Game {
                 region: self.region,
                 target,
             };
-            trip = Some(self.passable(w, from, to, travel)?);
+            // Without consent to trespass, a closed area blocks the march.
+            trip = Some(if trespass {
+                let (route, blocked) = self.route(w, from, to, travel);
+                closed = blocked;
+                route
+            } else {
+                self.passable(w, from, to, travel)?
+            });
             if kind == Mission::Transfer && self.room(to) < men {
                 return Err("Destination garrison full".into());
             }
@@ -850,8 +859,9 @@ impl Game {
             return Err("Civilian missions travel without troops".into());
         }
         self.pay(kind.cost(men))?;
-        if kind == Mission::Attack {
-            self.aggression(self.region, self.provinces[to].owner, to)
+        let victim = (kind == Mission::Attack).then(|| self.provinces[to].owner);
+        if victim.is_some() || !closed.is_empty() {
+            self.aggression(w, self.region, victim, &closed, to)
         }
         let mut remain = self.camps[from].army;
         for j in 0..3 {

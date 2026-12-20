@@ -232,29 +232,50 @@ impl App {
         ));
     }
     pub fn fallout(&self, b: usize) -> String {
-        let a = self.g.region;
-        let d = &self.g.diplomacy;
-        let mut s = String::from("<div class='fallout'><b>If you attack</b>");
-        for (c, v) in self.g.reactions(a, b) {
-            let loss = if v <= diplomacy::CLOSED && d.block(a, c).is_none() {
+        format!(
+            "<div class='fallout'><b>If you attack</b>{}</div>",
+            self.conflicts(Some(b), &[])
+        )
+    }
+    /// Governments that change their view of you when the march leaves, worst first, and the
+    /// ties each change ends. The host applies the same list at dispatch.
+    pub fn conflicts(&self, victim: Option<usize>, closed: &[usize]) -> String {
+        let g = &self.g;
+        let a = g.region;
+        let d = &g.diplomacy;
+        let mut list = g.provocations(&self.w, a, victim, closed);
+        list.sort_by_key(|e| e.1);
+        let mut s = String::new();
+        for (c, v, cause) in list {
+            let mut ends = vec![];
+            if v <= diplomacy::CLOSED && d.block(a, c).is_none() {
                 if d.pact(a, c) {
-                    " · pact lost, trade closes"
-                } else {
-                    " · trade closes"
+                    ends.push("pact")
                 }
-            } else {
-                ""
-            };
+                ends.push("trade");
+                if d.passage
+                    .iter()
+                    .any(|p| p.owner == c && p.guest == a && g.passage_valid(&self.w, p))
+                {
+                    ends.push("passage")
+                }
+            }
             write!(
                 s,
-                "<div class='line'><span>{}{loss}</span><b class='{}'>{:+} → {v:+}</b></div>",
+                "<div class='conflict'>{}<span><b>{}</b><small>{}{}</small></span><b class='{}'>{:+} → {v:+}</b></div>",
+                crest(c),
                 REGIONS[c],
+                cause.label(),
+                if ends.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · ends {}", ends.join(", "))
+                },
                 tone(v),
                 d.opinion[c][a]
             )
             .unwrap()
         }
-        s += "<small>Opinions change at dispatch, even if the attack fails.</small></div>";
         s
     }
 }

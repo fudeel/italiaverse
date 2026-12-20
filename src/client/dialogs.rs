@@ -63,7 +63,7 @@ impl App {
                 s += &self.manifest();
                 s += &self.routes(false);
                 if s.is_empty() {
-                    s += "<p>No standing contracts. Choose seven deliveries in the exchange to schedule a route.</p>"
+                    s += "<p class='tip'>No contracts yet · pick 7 deliveries in an exchange</p>"
                 } else {
                     s += &btn(
                         &format!("jump:{}", 1440 - g.now % 1440),
@@ -80,12 +80,12 @@ impl App {
                 "Shipments &amp; contracts".into()
             }
             "regions" => {
-                s += "<p>Take command of a region in this campaign. The current map, resources and orders carry over.</p><div class='choices'>";
+                s += "<div class='choices'>";
                 for (i, label) in REGIONS.iter().enumerate() {
                     let count = g.provinces.iter().filter(|p| p.owner == i).count();
                     write!(s,r#"<button class="{}" data-action="switch:{i}">{}<span>{label}</span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},crest(i)).unwrap()
                 }
-                s += "</div><p>Numbers show provinces controlled. To start over, use Admin and reset the campaign.</p>";
+                s += "</div><p class='tip'>Number of provinces held</p>";
                 "Choose your region".into()
             }
             "admin" => {
@@ -149,14 +149,19 @@ impl App {
                 "Admin controls".into()
             }
             "confirm" => {
-                write!(s,"<p>Reset the entire campaign and start as {}? All progress, orders and admin edits in this save will be lost.</p>",REGIONS[r]).unwrap();
+                write!(
+                    s,
+                    "<p class='shortage'>Start over as {}? This save is lost.</p>",
+                    REGIONS[r]
+                )
+                .unwrap();
                 s += &button("reset", "flag", "Reset and start again", "danger");
                 s += &btn("open:admin", "close", "Cancel");
                 "Reset campaign?".into()
             }
             "rules" => {
                 let rules = g.rules;
-                s += "<p>These settings affect all regions. Travel changes apply to new orders. Defense and support are checked on arrival.</p>";
+                s += "<p class='tip'>All regions · travel applies to new orders</p>";
                 let fields = field("threshold", "Support needed %", rules.threshold, 1, 100)
                     + &field("defense", "Defense strength %", rules.defense_pct, 0, 500)
                     + &field("travel", "Travel time %", rules.travel_pct, 0, 1000)
@@ -180,7 +185,12 @@ impl App {
                     fields += &field(key, label, v, 0, 100)
                 }
                 write!(fields,"<label class='wide'><input type='checkbox' name='whole'> Apply the last four values across {}</label>",REGIONS[self.w.places[id].region]).unwrap();
-                write!(s,"<p>Campaign points add to local support for {}. Changing owner clears past campaigns. Regional edits use geographic borders.</p>",REGIONS[r]).unwrap();
+                write!(
+                    s,
+                    "<p class='tip'>Campaign points add to support for {}</p>",
+                    REGIONS[r]
+                )
+                .unwrap();
                 s += &form("edit", fields, "Apply changes");
                 format!("Edit {name}")
             }
@@ -196,7 +206,13 @@ impl App {
                 format!("{} reserves", REGIONS[r])
             }
             "time" => {
-                write!(s,"<p>{} at {} · {}× speed. At 1×, six seconds pass per game hour.</p><div class='quick'>",date(g.now),time(g.now),g.speed).unwrap();
+                write!(
+                    s,
+                    "<p class='tip'>{} {} · 1× = 6 s per game hour</p><div class='quick'>",
+                    date(g.now),
+                    time(g.now)
+                )
+                .unwrap();
                 for v in [0, 1, 5, 20, 100] {
                     write!(
                         s,
@@ -230,7 +246,7 @@ impl App {
             "orders" | "active" => {
                 let all = self.dialog == "orders";
                 if g.next_event().is_none() {
-                    s += "<p>No current orders.</p>"
+                    s += "<p class='tip'>Nothing under way</p>"
                 } else {
                     let mut rows = Vec::new();
                     for (n, c) in g.camps.iter().enumerate() {
@@ -361,7 +377,7 @@ impl App {
                             "primary",
                         )
                     } else {
-                        s += "<p>No current orders in this view.</p>"
+                        s += "<p class='tip'>Nothing under way here</p>"
                     }
                     for (_, row) in rows {
                         s += &row;
@@ -394,11 +410,11 @@ impl App {
             "transfer" => {
                 let to = self.source;
                 let room = g.worker_room(to);
-                write!(s,"<p>{} workers from <b>{}</b> to <b>{}</b>.</p><p>{} travel · {room} places available. Workers leave their jobs now and arrive at the town hall ready for assignment.</p>",self.qty,self.w.places[id].city(),self.w.places[to].city(),duration(g.rules.travel(Mission::Transfer,&self.w,id,to))).unwrap();
+                write!(s,"<div class='brief'><div class='line'><b>{} workers</b><span>{}</span></div><small>{} → {} · {room} free places · arrive idle</small></div>",self.qty,duration(g.rules.travel(Mission::Transfer,&self.w,id,to)),self.w.places[id].city(),self.w.places[to].city()).unwrap();
                 if room >= self.qty && self.qty > 0 && g.owns(to) {
                     s += &button("relocate", "people", "Send workers", "primary")
                 } else {
-                    s += "<p>Choose fewer workers or another friendly town.</p>"
+                    s += "<p class='missing'>Not enough room there</p>"
                 }
                 "Move workers".into()
             }
@@ -406,10 +422,11 @@ impl App {
                 let k = self.mission;
                 let ids = self.origins();
                 if ids.is_empty() {
-                    s += "<p>No eligible origin. Armies march by road from another province you control. Civilian missions can reach any province from any territory you control.</p>";
-                    s += &btn("open:", "map", "Return to map")
+                    s += "<p class='missing'>You need another province to march from</p>";
+                    s += &btn("open:", "map", "Back to map")
                 } else if k.armed() {
-                    s += &self.dispatch(ids)
+                    s += &self.dispatch(ids);
+                    return self.show_dialog(self.plan_title(), s);
                 } else {
                     let origin = self.source;
 
@@ -425,20 +442,9 @@ impl App {
                     }
                     fields += "</select></label>";
                     let cost = k.cost(0);
-                    write!(
-                        s,
-                        "<p>Destination <b>{name}</b> · Travel time <b>{}</b></p>",
-                        duration(g.rules.travel(k, &self.w, origin, id))
-                    )
-                    .unwrap();
-                    {
-                        let gain = g.mission_gain(id, r, k);
-                        write!(s,"<p>Projected support <b>{}% → {}%</b> · {}% needed. Local conditions are checked again on arrival.</p><p>Base +{} · government opinion modifier {:+}<br>{} opinion of {} on arrival <b>{:+}</b></p><p>Cost <b>{} gold · {} influence</b></p>",p.support(r).min(100),(p.support(r)+gain).min(100),threshold,k.gain(p),gain as i32-k.gain(p) as i32,REGIONS[p.owner],REGIONS[r],k.goodwill(),cost.0,cost.1).unwrap()
-                    }
+                    let gain = g.mission_gain(id, r, k);
+                    write!(s,"<div class='brief'><div class='line'><b>Support {}% → {}%</b><span>{threshold}% wins</span></div><small>{} · {} gold · {} influence · {} opinion {:+}</small></div>",p.support(r).min(100),(p.support(r)+gain).min(100),duration(g.rules.travel(k, &self.w, origin, id)),cost.0,cost.1,REGIONS[p.owner],k.goodwill()).unwrap();
                     s += &form("send", fields, "Send mission");
-                    if g.speed == 0 {
-                        s += "<p>The clock is paused. Play or fast-forward to resolve this order.</p>"
-                    }
                 }
                 k.title().into()
             }
@@ -452,14 +458,37 @@ impl App {
                 let mut ids: Vec<usize> = (0..self.w.places.len())
                     .filter(|&i| all || g.owns(i) != peace)
                     .collect();
-                match mode{
- "wellbeing"=>{ids.sort_by_key(|&i|g.provinces[i].happiness);s+="<p>Lowest happiness first. Select a province to review services.</p>"},
- "nation"=>{write!(s,"<p>{} of {} provinces controlled. Unite every province under one government to win.</p>",ids.len(),self.w.places.len()).unwrap()},
- "peace"=>{ids.sort_by_key(|&i|std::cmp::Reverse(g.provinces[i].support(r)));s+="<p>Foreign provinces by support for your rule. Send a peaceful mission and reach the campaign threshold to win a province.</p>"},
- "army"=>{s+="<p>Select a province to manage workers, build defenses, train or march.</p>";s+=&btn("open:active","scroll","View army orders")},
- "economy"=>{s+=&self.accounts();s+="<h3>Province budgets</h3><p>Tax revenue less daily garrison upkeep of 1 gold per 500 troops.</p>";ids.sort_by_key(|&i|g.rules.income(&g.provinces[i]))},
- _=>{ids.sort_by_key(|&i|&self.w.places[i].name);s+=&btn("fit","map","Show all of Italy")}
- }
+                match mode {
+                    "wellbeing" => {
+                        ids.sort_by_key(|&i| g.provinces[i].happiness);
+                        s += "<p class='tip'>Lowest first</p>"
+                    }
+                    "nation" => write!(
+                        s,
+                        "<p class='tip'>{} of {} provinces · hold all to win</p>",
+                        ids.len(),
+                        self.w.places.len()
+                    )
+                    .unwrap(),
+                    "peace" => {
+                        ids.sort_by_key(|&i| std::cmp::Reverse(g.provinces[i].support(r)));
+                        write!(
+                            s,
+                            "<p class='tip'>Most support first · {threshold}% wins</p>"
+                        )
+                        .unwrap()
+                    }
+                    "army" => s += &btn("open:active", "scroll", "Army orders"),
+                    "economy" => {
+                        s += &self.accounts();
+                        s += "<h3>Daily net · taxes − upkeep</h3>";
+                        ids.sort_by_key(|&i| g.rules.income(&g.provinces[i]))
+                    }
+                    _ => {
+                        ids.sort_by_key(|&i| &self.w.places[i].name);
+                        s += &btn("fit", "map", "Show all of Italy")
+                    }
+                }
                 if ids.is_empty() {
                     s += "<p>No provinces in this list.</p>"
                 }
@@ -505,22 +534,31 @@ impl App {
                 .into()
             }
             "help" => {
-                s += match self.layer {
-                    0 => {
-                        "<h3>Political</h3><p>Green provinces welcome your rule. Red provinces oppose it. At home the score reflects happiness, employment, wealth and taxes. Abroad it blends the government's opinion with local support for joining you. Support is checked when a mission arrives.</p><p>Relations shows each government's opinion of you. Friends of your target condemn an attack at dispatch. State visits, aid and trade can mend ties. At +30 on both sides you can sign a trade pact. Negative opinion breaks the pact. At −50 either way, trade closes.</p><p>Each province splits into local areas joined by roads. Your troops and cargo may cross another government's areas only with its passage. It weighs its opinion of you, a pact and how many areas you ask for. A grant lasts seven days, a refusal waits a day, and hostility or a revocation closes the roads.</p>"
-                    }
-                    1 => {
-                        "<h3>Economy</h3><p>Choose Food, Timber or Stone to map daily production less demand. Workers in Army supply the same stores. A shortage at midnight costs 3 happiness, 2 employment or 2 wealth respectively.</p><p>Choose Dispatch to arrange imports, exports or internal transfers. Cargo leaves immediately and reserves space in the receiving warehouse. Foreign buyers pay at dispatch. Sellers collect on arrival. Use Fleet to track a truck or its armored payment. Press Play to move, or skip to arrival. Cargo follows roads between local areas and ferry links. Your own areas and your partner's are always open. Areas of any other government need its passage. Best offer finds the best foreign price including freight and duty. A market hall cuts freight. Pacts eliminate duty and pay both parties 12 gold daily. Contracts lock today's price for seven shipments and end if either side cannot deliver.</p><p>Budget sets local taxes. Accounts shows regional totals. Taxes below 20% raise employment, above 55% they reduce it.</p>"
-                    }
-                    2 => {
-                        "<h3>Happiness</h3><p>Happiness moves one point toward its target at midnight. Food relief helps today. Fountains raise the target permanently.</p>"
-                    }
-                    _ => {
-                        "<h3>Army</h3><p>Drag a soldier to any highlighted province to march. The best road through local areas appears while you drag. Or choose exact numbers and click a destination. Review the forecast and dispatch.</p><p>Troops cross your own areas freely. An attack may enter its target. Every other government's areas are impassable until it grants passage. Ask from the march dialog or the province panel.</p><p>Open Province for buildings and workers. Drag a worker group to a site, or choose a group, adjust its size and assign it. Switch to Italy to send it to a friendly town. Drag a box around soldier types, then click open ground to position them.</p>"
-                    }
-                };
-                s += "<p>1–4 change modes. Escape clears a selection. Space toggles time. Home centers the capital. Drag to pan and scroll to zoom. Click the date to change speed. The game saves automatically.</p><p>Fictional modern Italian campaign starting in 2026. Italian boundaries © ISTAT via geojson-italy, CC BY 4.0, adapted for play. Surrounding land from Natural Earth.</p>";
-                "Campaign guide".into()
+                s += "<div class='keys'>";
+                for (k, what) in [
+                    ("Space", "Play or pause"),
+                    ("N", "Skip to next event"),
+                    ("1–4", "Political, Economy, Happiness, Army"),
+                    ("A", "Select all troops here"),
+                    ("Esc", "Cancel or go back"),
+                    ("Enter", "Confirm an attack"),
+                    ("H", "Home province"),
+                    ("F", "Fit Italy"),
+                    ("+ −", "Zoom"),
+                    ("L", "Event log"),
+                    ("?", "This sheet"),
+                ] {
+                    write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
+                }
+                s += "</div><h3>";
+                s += [
+                    "Political</h3><p>Green welcomes you, red opposes you. Missions raise support; at the threshold the province joins you.</p>",
+                    "Economy</h3><p>Pick a good to see daily surplus. Dispatch trades it; Fleet follows the trucks.</p>",
+                    "Happiness</h3><p>Happiness moves one point a day toward its target. Relief helps today, fountains for good.</p>",
+                    "Army</h3><p>Drag troops onto any province, or select troops and click it. The plan draws the whole road. Red legs cross land without passage: marching there angers its owner, so the game asks you to confirm.</p>",
+                ][self.layer];
+                s += "<p class='tip'>Drag to pan, scroll to zoom. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
+                "Controls".into()
             }
             _ => {
                 html("overlay", "");
@@ -528,17 +566,20 @@ impl App {
                 return;
             }
         };
+        self.show_dialog(title, s)
+    }
+    /// Mount a dialog. Route planners dock over the inspector so the whole road stays in view.
+    fn show_dialog(&self, title: String, s: String) {
         html(
             "overlay",
             &format!(
                 r#"<section class="frame dialog{}" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
-                // Route planners leave the map visible beside the dialog.
                 if self.planned().is_some() {
                     " planner"
                 } else {
                     ""
                 },
-                button("open:", "close", "Close", "only"),
+                button("open:", "close", "Close (Esc)", "only"),
                 self.dialog
             ),
         );

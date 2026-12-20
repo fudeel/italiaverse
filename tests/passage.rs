@@ -1,6 +1,6 @@
 use versalis::{
     camp::march_minutes,
-    diplomacy::Policy::*,
+    diplomacy::{Cause, Policy::*, trespass},
     economy::Deal,
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
@@ -313,4 +313,54 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
     let err = g.apply(&w, attack(w.id("MI"))).unwrap_err();
     assert!(err.contains("passage needed"), "{err}");
     assert_eq!(g, before);
+}
+
+#[test]
+fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts() {
+    let (w, mut g, rome, pisa) = exclave();
+    let army = [g.camps[rome].army[0] / 2, 0, 0];
+    let march = |to, kind, trespass| March {
+        from: rome,
+        to,
+        kind,
+        army,
+        trespass,
+    };
+    let before = g.clone();
+    assert!(g.apply(&w, march(pisa, Transfer, false)).is_err());
+    assert_eq!(g, before);
+    let (route, closed) = g.route(&w, rome, pisa, MARCH);
+    let old = g.diplomacy.opinion[TOSCANA][LAZIO];
+    let preview = g.provocations(&w, LAZIO, None, &closed);
+    assert_eq!(preview, vec![(TOSCANA, trespass(old), Cause::Trespassed)]);
+    g.apply(&w, march(pisa, Transfer, true)).unwrap();
+    assert_eq!(g.orders[0].trip.as_ref(), Some(&route));
+    assert_eq!(g.diplomacy.opinion[TOSCANA][LAZIO], trespass(old));
+    assert!(g.diplomacy.block(TOSCANA, LAZIO).is_some());
+    assert!(g.log.iter().any(|e| {
+        e.message
+            .starts_with("Lazio marched without passage · Toscana")
+    }));
+
+    // An attack across a third government angers the victim, its friends and the trespassed.
+    let (w, mut g, rome, _) = exclave();
+    let milan = w.id("MI");
+    let victim = g.provinces[milan].owner;
+    let travel = Travel::Troops {
+        region: LAZIO,
+        target: Some(milan),
+    };
+    let (route, closed) = g.route(&w, rome, milan, travel);
+    let preview = g.provocations(&w, LAZIO, Some(victim), &closed);
+    assert_eq!(preview[0], (victim, preview[0].1, Cause::Attacked));
+    let crossed = g.closed_by_owner(&w, &closed);
+    assert!(crossed.iter().any(|(o, _)| *o != victim));
+    for (owner, _) in &crossed {
+        assert!(preview.iter().any(|e| e.0 == *owner && e.1 <= -60));
+    }
+    g.apply(&w, march(milan, Attack, true)).unwrap();
+    assert_eq!(g.orders[0].trip.as_ref(), Some(&route));
+    for (r, v, _) in preview {
+        assert_eq!(g.diplomacy.opinion[r][LAZIO], v, "{r}");
+    }
 }
