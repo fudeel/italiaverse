@@ -60,6 +60,7 @@ impl App {
                 "Goods exchange".into()
             }
             "routes" => {
+                s += &self.manifest();
                 s += &self.routes(false);
                 if s.is_empty() {
                     s += "<p>No standing contracts. Choose seven deliveries in the exchange to schedule a route.</p>"
@@ -76,7 +77,7 @@ impl App {
                     "New exchange",
                     "primary",
                 );
-                "Contracts".into()
+                "Shipments &amp; contracts".into()
             }
             "regions" => {
                 s += "<p>Take command of a region in this campaign. The current map, resources and orders carry over.</p><div class='choices'>";
@@ -328,6 +329,24 @@ impl App {
                         }
                     }
                     if all || self.layer == 1 {
+                        for cargo in g.trade.shipments.iter().filter(|a| a.visible(g.region)) {
+                            let (a, b) = cargo.deal.endpoints();
+                            let left = cargo.end - g.now;
+                            rows.push((
+                                left,
+                                item(
+                                    &format!("track:{}", cargo.id),
+                                    "truck",
+                                    &format!("{} {}", cargo.deal.amount, SUPPLIES[cargo.deal.good]),
+                                    &format!(
+                                        "{} → {}",
+                                        self.w.places[a].city(),
+                                        self.w.places[b].city()
+                                    ),
+                                    &duration(left),
+                                ),
+                            ))
+                        }
                         let routes = self.routes(all);
                         if !routes.is_empty() {
                             rows.push((1440 - g.now % 1440, routes))
@@ -491,7 +510,7 @@ impl App {
                         "<h3>Political</h3><p>Green provinces welcome your rule. Red provinces oppose it. At home the score reflects happiness, employment, wealth and taxes. Abroad it blends the government's opinion with local support for joining you. Support is checked when a mission arrives.</p><p>Relations shows each government's opinion of you. Friends of your target condemn an attack at dispatch. State visits, aid and trade can mend ties. At +30 on both sides you can sign a trade pact. Negative opinion breaks the pact. At −50 either way, trade closes.</p>"
                     }
                     1 => {
-                        "<h3>Economy</h3><p>Choose Food, Timber or Stone to map daily production less demand. Workers in Army supply the same stores. A shortage at midnight costs 3 happiness, 2 employment or 2 wealth respectively.</p><p>Trade goods compares imports, exports and internal transfers. Best offer finds the best foreign price including freight and duty. A market hall cuts freight. Pacts eliminate duty and pay both parties 12 gold daily. Routes lock today's price for seven shipments and end if either side cannot deliver.</p><p>Accounts shows your budget. Taxes below 20% raise employment, above 55% they reduce it.</p>"
+                        "<h3>Economy</h3><p>Choose Food, Timber or Stone to map daily production less demand. Workers in Army supply the same stores. A shortage at midnight costs 3 happiness, 2 employment or 2 wealth respectively.</p><p>Choose Dispatch to arrange imports, exports or internal transfers. Cargo leaves immediately and reserves space in the receiving warehouse. Foreign buyers pay at dispatch. Sellers collect on arrival. Use Fleet to track a truck or its armored payment. Press Play to move, or skip to arrival. Routes use province centers and ferry links. Best offer finds the best foreign price including freight and duty. A market hall cuts freight. Pacts eliminate duty and pay both parties 12 gold daily. Contracts lock today's price for seven shipments and end if either side cannot deliver.</p><p>Budget sets local taxes. Accounts shows regional totals. Taxes below 20% raise employment, above 55% they reduce it.</p>"
                     }
                     2 => {
                         "<h3>Happiness</h3><p>Happiness moves one point toward its target at midnight. Food relief helps today. Fountains raise the target permanently.</p>"
@@ -500,7 +519,7 @@ impl App {
                         "<h3>Army</h3><p>Drag a soldier to a neighbouring province to march. Or choose exact numbers and click a destination. Review the forecast and dispatch.</p><p>Open Province for buildings and workers. Drag a worker group to a site, or choose a group, adjust its size and assign it. Switch to Italy to send it to a friendly town. Drag a box around soldier types, then click open ground to position them.</p>"
                     }
                 };
-                s += "<p>1–4 change modes. Escape clears a selection. Space toggles time. Home centers the capital. Drag to pan and scroll to zoom. Click the date to change speed. The game saves automatically.</p><p>Fictional 1861 scenario with modern borders. Italian boundaries © ISTAT via geojson-italy, CC BY 4.0, adapted for play. Surrounding land from Natural Earth.</p>";
+                s += "<p>1–4 change modes. Escape clears a selection. Space toggles time. Home centers the capital. Drag to pan and scroll to zoom. Click the date to change speed. The game saves automatically.</p><p>Fictional modern Italian campaign starting in 2026. Italian boundaries © ISTAT via geojson-italy, CC BY 4.0, adapted for play. Surrounding land from Natural Earth.</p>";
                 "Campaign guide".into()
             }
             _ => {

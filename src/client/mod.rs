@@ -2,6 +2,7 @@
 mod art;
 mod barracks;
 mod council;
+mod fleet;
 mod market;
 use crate::camp::*;
 mod dialogs;
@@ -80,6 +81,9 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 goods: None,
                 deal: None,
                 weekly: false,
+                tracking: None,
+                ledger: 0,
+                inclined: true,
                 qty: 0,
                 speed: 1,
                 source: 0,
@@ -111,6 +115,9 @@ struct App {
     goods: Option<usize>,
     deal: Option<crate::economy::Deal>,
     weekly: bool,
+    tracking: Option<(u32, bool)>,
+    ledger: usize,
+    inclined: bool,
     qty: u32,
     speed: u32,
     source: usize,
@@ -131,7 +138,7 @@ fn time(m: i64) -> String {
 }
 fn date(m: i64) -> String {
     let mut days = m / 1440;
-    let mut year = 1861;
+    let mut year = 2026;
     loop {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let count = 365 + leap as i64;
@@ -183,8 +190,8 @@ impl App {
             self.speed = 1
         }
         if ok && self.dialog == "send" && orders {
-            let a = self.w.places[self.source].seat;
-            let b = self.w.places[id].seat;
+            let a = self.at(self.source);
+            let b = self.at(id);
             self.scale = (self.width.min(self.height) * 0.63 / distance(a, b).max(1.))
                 .clamp(self.min_scale(), 4.4);
             self.center = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5 - 16. / self.scale);
@@ -197,17 +204,29 @@ impl App {
             })
         }
         if ok
-            && matches!(
-                self.dialog.as_str(),
-                "" | "relations" | "exchange" | "routes"
-            )
+            && matches!(self.dialog.as_str(), "" | "relations" | "routes")
             && self.g.log != g.log
             && let Some(item) = g.log.first()
         {
             notice(&item.message)
         }
+        let launched = if ok && self.dialog == "exchange" {
+            g.trade
+                .shipments
+                .iter()
+                .rev()
+                .find(|s| {
+                    Some(s.deal) == self.deal
+                        && !self.g.trade.shipments.iter().any(|old| old.id == s.id)
+                })
+                .map(|s| s.id)
+        } else {
+            None
+        };
         self.g = g;
         if switching {
+            self.tracking = None;
+            self.ledger = 0;
             self.deal = None;
             self.goods = None;
             self.selected = self.g.home(&self.w);
@@ -217,6 +236,16 @@ impl App {
             self.tab = 3;
             self.reset_selection();
             self.local = false;
+        }
+        if let Some(id) = launched {
+            self.follow(id, false);
+        } else if let Some((id, _)) = self.tracking
+            && self.g.trade.shipments.iter().all(|s| s.id != id)
+        {
+            self.tracking = None;
+            self.focus(self.selected);
+            self.view();
+            notice("Shipment delivered. Receipt added to Fleet.");
         }
         if worker_move {
             self.reset_selection();
@@ -293,17 +322,27 @@ impl App {
         if redraw
             || self.layer == 3 && fresh
             || self.layer == 1 && fresh
+            || self.layer == 1 && !self.g.trade.shipments.is_empty()
             || !self.g.orders.is_empty()
             || self.g.field_events().next().is_some()
         {
             self.panel()
         }
-        if changes || orders || !self.g.orders.is_empty() || !self.g.parties.is_empty() {
+        if changes
+            || orders
+            || !self.g.orders.is_empty()
+            || !self.g.parties.is_empty()
+            || self.layer == 1 && !self.g.trade.shipments.is_empty()
+        {
             self.movement()
         }
     }
     fn pick(&mut self, id: usize, focus: bool) {
         self.open("");
+        self.tracking = None;
+        if self.ledger == 1 {
+            self.ledger = 0;
+        }
         self.reset_selection();
         self.local = false;
         self.tab = 3;
@@ -312,8 +351,8 @@ impl App {
         if focus {
             self.focus(id);
             self.view();
-            self.movement()
         }
+        self.movement();
         self.labels();
         self.select_border();
         self.tools();
@@ -372,9 +411,14 @@ impl App {
                 self.width = x;
                 self.height = y.max(120.);
                 self.scale = self.scale.max(self.min_scale());
+                if self.tracking.is_some() {
+                    self.frame_shipment()
+                }
                 self.view();
                 if self.initialized {
-                    self.tools()
+                    self.tools();
+                    self.labels();
+                    self.movement()
                 }
             }
             "state" | "ok" => self.receive(data, cmd == "ok"),
@@ -392,6 +436,7 @@ impl App {
             "key" => match data {
                 "Escape" => {
                     if self.dialog.is_empty() {
+                        self.tracking = None;
                         if self.group.is_none() && count(self.force) == 0 {
                             self.local = false
                         }
@@ -413,7 +458,7 @@ impl App {
                 self.scale = self.fit_scale();
                 self.center = (
                     11. + (self.anchor() - 0.5) * self.width / self.scale,
-                    68. + (self.mid() - 0.46) * self.height / self.scale,
+                    68. * self.pitch() + (self.mid() - 0.46) * self.height / self.scale,
                 );
                 self.open("");
                 self.local = false;
@@ -440,7 +485,12 @@ impl App {
             {
                 self.post_force(LOTS[id].0 as f32, LOTS[id].1 as f32)
             }
-            "go" => self.pick(id, true),
+            "go" => {
+                if self.dialog == "economy" {
+                    self.ledger = 2;
+                }
+                self.pick(id, true)
+            }
             "target" => {
                 if count(self.force) == 0 {
                     self.choose_force(resize(
@@ -462,6 +512,34 @@ impl App {
                 }
             }
             "mode" => self.mode(id),
+            "tilt" => {
+                let old = self.pitch();
+                self.inclined = !self.inclined;
+                self.center.1 *= self.pitch() / old;
+                self.frame_shipment();
+                self.view();
+                self.redraw()
+            }
+            "ledger" => {
+                self.ledger = id;
+                if self.tracking.take().is_some() && id != 1 {
+                    self.focus(self.selected);
+                    self.view();
+                }
+                self.redraw();
+            }
+            "track" | "guard" => {
+                if self.layer != 1 {
+                    self.mode(1)
+                }
+                self.open("");
+                self.follow(id as u32, cmd == "guard");
+                self.redraw()
+            }
+            "deselect" => {
+                self.tracking = None;
+                self.redraw()
+            }
             "policy" => self.policy(data),
             "supply" => send(Command::LocalSupply(self.selected, id)),
             "council" => {
@@ -476,6 +554,11 @@ impl App {
                 self.open("relations")
             }
             "goods" => {
+                self.ledger = 0;
+                if self.tracking.take().is_some() {
+                    self.focus(self.selected);
+                    self.view();
+                }
                 self.goods = (id < 3).then_some(id);
                 self.redraw()
             }
@@ -487,6 +570,7 @@ impl App {
                     && k < 3
                 {
                     self.goods = Some(k);
+                    self.ledger = 0;
                     self.pick(i, true);
                     self.redraw();
                 }
@@ -535,6 +619,7 @@ impl App {
             | "hands" => self.interact(cmd, id, x, y),
             "play" => self.toggle(),
             "speed" => send(Command::Speed(id as u32)),
+            "arrive" => send(Command::AwaitShipment(id as u32)),
             "jump" => send(Command::Advance(id as i64)),
             "next" => {
                 if self.g.next_event().is_some() {

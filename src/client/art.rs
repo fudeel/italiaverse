@@ -6,36 +6,28 @@ pub fn icon(id: &str) -> String {
 }
 pub fn crest(r: usize) -> String {
     let color = super::map::PALETTE[r];
+    let code = crate::geo::CAPITALS[r];
     format!(
-        r##"<svg class="crest" viewBox="0 0 60 68"><path fill="{color}" stroke="url(#metal)" stroke-width="3" d="M4 5Q17 9 30 3Q44 9 56 5L54 37Q53 55 30 65Q7 55 6 37Z"/><path fill="#061321" opacity=".37" d="M6 7Q17 10 30 5Q44 10 54 7L52 37Q51 54 30 62Q9 54 8 37Z"/><path stroke="#f8d992" stroke-width="1" opacity=".85" fill="none" d="M9 10Q18 14 30 8Q43 14 51 10L50 37Q49 52 30 60Q11 52 10 37Z"/><use href="#eagle" x="9" y="12" width="42" height="42" fill="url(#metal)"/></svg>"##
+        r##"<svg class="crest" viewBox="0 0 52 52"><rect x="1" y="1" width="50" height="50" rx="13" fill="#122d42" stroke="{color}" stroke-width="2"/><text x="26" y="31" font-size="21" font-family="DM" font-weight="800" text-anchor="middle" fill="#f3faff">{code}</text><path d="M11 40h10" stroke="#17cb9a" stroke-width="3"/><path d="M21 40h10" stroke="white" stroke-width="3"/><path d="M31 40h10" stroke="#fd6977" stroke-width="3"/></svg>"##
     )
 }
 pub fn definitions() -> String {
     let mut s = String::from(
-        r##"<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
- <linearGradient id="metal" x2=".28" y2="1"><stop stop-color="#ffe4a0"/><stop offset=".27" stop-color="#deae54"/><stop offset=".5" stop-color="#fff0b0"/><stop offset="1" stop-color="#ad752c"/></linearGradient>
- <symbol id="eagle" viewBox="0 0 48 48"><path d="M24 13Q26 8 21 9L18 10Q18 4 25 6L29 5L27 8L29 15Q36 16 45 4L43 12L37 17L46 13L43 19L35 23L45 20L40 26L32 27L39 29L35 32L29 27L28 30L34 36L31 37L26 33L31 41L24 45L17 41L22 33L17 37L14 36L20 30L19 27L13 32L9 29L16 27L8 26L3 20L13 23L5 19L2 13L11 17L5 12L3 4Q13 17 20 15Z"/></symbol>
- <symbol id="emblem" viewBox="0 0 84 78"><g fill="url(#metal)">"##,
+        r#"<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>"#,
     );
-    for side in ["", "translate(84 0) scale(-1 1)"] {
-        write!(
-            s,
-            r#"<g transform="{side}"><path d="M46 74Q5 65 11 22Q9 61 46 72Z"/>"#
-        )
-        .unwrap();
-        for i in 0..10 {
-            let t = i as f32 * 0.14;
-            let x = 10. + 32. * (1. - t.cos());
-            let y = 21. + 48. * t.sin();
-            write!(s,r#"<path transform="translate({x} {y}) rotate({})" d="M0 5Q-10 0 -7-8Q-1-4 0 5Q1-5 5-7Q7-1 0 5Z"/>"#,-i*7).unwrap()
-        }
-        s += "</g>"
-    }
-    s += r##"<path d="M24 7L32 12L35 4L42 11L49 4L52 12L60 7L56 18H28Z"/>
- <path stroke="url(#metal)" stroke-width="4" fill="ivory" d="M21 22H63V41Q63 55 42 65Q21 55 21 41Z"/>
- <path fill="#127052" d="M23 24H36V59Q23 50 23 41Z"/><path fill="#b8322b" d="M61 24H48V59Q61 50 61 41Z"/>
- </g></symbol>"##;
     let icons = [
+        (
+            "truck",
+            r#"<path d="M3 17H2V5H15V17H9M15 9H19L22 13V17H21"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/>"#,
+        ),
+        (
+            "chart",
+            r#"<path d="M3 20V4M3 20H22M7 15l4-6 4 3 6-8M16 4h5v5"/>"#,
+        ),
+        (
+            "globe",
+            r#"<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>"#,
+        ),
         (
             "swords",
             r#"<path fill="currentColor" stroke="none" d="M2 1L7 3L19 16L16 19L3 7ZM22 1L21 7L15 13L12 10L17 3ZM9 13L12 16L7 20L4 17Z"/><path stroke-width="2.4" d="M14 20L20 14M4 14L10 20M18 18L22 22M6 18L2 22"/>"#,

@@ -4,6 +4,7 @@ pub mod economy;
 pub mod field;
 pub mod game;
 pub mod geo;
+pub mod shipping;
 
 #[cfg(target_arch = "wasm32")]
 mod client;

@@ -34,7 +34,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 4;
+pub const SAVE_VERSION: u32 = 5;
 pub const MAX_MEN: u32 = 10_000_000;
 pub const MAX_FUNDS: i64 = 1_000_000_000;
 type Outcome = Result<(), String>;
@@ -169,6 +169,9 @@ pub struct Event {
     pub icon: String,
     pub message: String,
     pub place: Option<usize>,
+    /// Original trading regions can identify their receipts even if the warehouse changes hands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<[usize; 2]>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Game {
@@ -211,6 +214,7 @@ pub enum Command {
     Configure(Rules),
     Speed(u32),
     Advance(i64),
+    AwaitShipment(u32),
     Next,
     Switch(usize),
     Reset(usize),
@@ -380,6 +384,15 @@ impl Game {
             + self.pact_income(r)
     }
     pub fn record(&mut self, icon: &str, message: String, place: Option<usize>) {
+        self.record_event(icon, message, place, None);
+    }
+    pub(crate) fn record_event(
+        &mut self,
+        icon: &str,
+        message: String,
+        place: Option<usize>,
+        receipt: Option<[usize; 2]>,
+    ) {
         self.log.insert(
             0,
             Event {
@@ -387,6 +400,7 @@ impl Game {
                 icon: icon.into(),
                 message,
                 place,
+                receipt,
             },
         );
         self.log.truncate(100);
@@ -440,6 +454,17 @@ impl Game {
                     "Advance between one minute and one year",
                 )?;
                 self.tick(w, dt);
+            }
+            AwaitShipment(id) => {
+                let end = self
+                    .trade
+                    .shipments
+                    .iter()
+                    .find(|s| s.id == id && s.visible(self.region))
+                    .ok_or("Shipment already delivered or unavailable")?
+                    .end;
+                self.tick(w, end - self.now);
+                self.speed = 0;
             }
             Next => {
                 let dt = self.next_event().ok_or("No pending orders")?;
@@ -563,8 +588,9 @@ impl Game {
             } => {
                 region(n)?;
                 check(
-                    (0..=MAX_FUNDS).contains(&gold) && (0..=MAX_FUNDS).contains(&power),
-                    "Enter between 0 and 1 billion",
+                    (0..=self.trade.gold_limit(n)).contains(&gold)
+                        && (0..=MAX_FUNDS).contains(&power),
+                    "Limit is 1 billion including incoming gold",
                 )?;
                 self.regions[n] = Region { gold, power };
                 self.record("coins", format!("{} reserves updated", REGIONS[n]), None);
@@ -584,10 +610,15 @@ impl Game {
             self.work(w, self.now - before);
             self.finish_field(w);
             if self.now == night {
+                self.trade.yesterday = std::mem::take(&mut self.trade.today);
+                self.trade.partners = [0; 20];
+            }
+            self.unload(w);
+            if self.now == night {
                 for r in 0..20 {
                     let income = self.income(r);
                     let region = &mut self.regions[r];
-                    region.gold = (region.gold + income).clamp(0, MAX_FUNDS);
+                    region.gold = (region.gold + income).clamp(0, self.trade.gold_limit(r));
                     region.power = (region.power + self.rules.influence_daily).min(MAX_FUNDS)
                 }
                 self.settle_trade(w);

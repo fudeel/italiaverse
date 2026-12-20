@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub type Army = [u32; 3];
 pub type Levels = [u8; 3];
-pub const UNITS: [&str; 3] = ["Infantry", "Cavalry", "Artillery"];
+pub const UNITS: [&str; 3] = ["Infantry", "Armor", "Artillery"];
 pub const MODELS: [&str; 3] = ["soldier", "cavalry", "cannon"];
 pub const ROLES: [&str; 4] = ["Farmers", "Woodcutters", "Quarry workers", "Builders"];
 pub const SUPPLIES: [&str; 3] = ["Food", "Timber", "Stone"];
@@ -37,7 +37,13 @@ pub const KINDS: [Kind; 5] = [
 ];
 impl Kind {
     pub fn name(self) -> &'static str {
-        ["Barracks", "Stable", "Foundry", "Watchtower", "Castle"][self as usize]
+        [
+            "Barracks",
+            "Motor pool",
+            "Arsenal",
+            "Radar post",
+            "Command bunker",
+        ][self as usize]
     }
     pub fn model(self) -> &'static str {
         ["barracks", "stable", "foundry", "tower", "castle"][self as usize]
@@ -247,10 +253,10 @@ impl Camp {
             }
         }
     }
-    fn advance(&mut self, dt: i64) {
+    fn advance(&mut self, dt: i64, inbound: [i64; 3]) {
         for (i, v) in self.stores.iter_mut().enumerate() {
             *v = (*v + dt * (self.assigned[i] + if i == 0 { self.fishing * 2 } else { 0 }) as i64)
-                .min(MAX_STOCK * 5)
+                .min((MAX_STOCK - inbound[i]) * 5)
         }
         let mut busy = [false; PLOTS + 2];
         for job in &mut self.queue {
@@ -266,9 +272,9 @@ impl Camp {
             }
         }
     }
-    fn refund(&mut self, price: Price) {
-        for (v, cost) in self.stores.iter_mut().zip(price.materials()) {
-            *v = (*v + cost * 5).min(MAX_STOCK * 5)
+    fn refund(&mut self, price: Price, inbound: [i64; 3]) {
+        for (i, (v, cost)) in self.stores.iter_mut().zip(price.materials()).enumerate() {
+            *v = (*v + cost * 5).min((MAX_STOCK - inbound[i]) * 5)
         }
     }
     pub fn reserved(&self) -> u32 {
@@ -421,7 +427,7 @@ impl Game {
         }
         self.check_field()?;
         self.check_diplomacy()?;
-        self.check_trade()
+        self.check_trade(w)
     }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
         let p = &self.provinces[i];
@@ -515,6 +521,7 @@ impl Game {
             .into_iter()
             .chain(self.camps.iter().filter_map(Camp::next))
             .chain(self.field_events())
+            .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
             .chain((!self.trade.routes.is_empty()).then_some(1440 - self.now % 1440))
             .min()
     }
@@ -649,9 +656,9 @@ impl Game {
         }
         let c = &mut self.camps[i];
         let j = c.queue.remove(index);
-        c.refund(j.price);
+        c.refund(j.price, self.trade.incoming(i));
         let r = &mut self.regions[self.region];
-        r.gold = (r.gold + j.price.0).min(crate::game::MAX_FUNDS);
+        r.gold = (r.gold + j.price.0).min(self.trade.gold_limit(self.region));
         Ok(())
     }
     pub fn clear_plot(&mut self, i: usize, slot: usize) -> Result<(), String> {
@@ -668,7 +675,7 @@ impl Game {
     }
     pub fn work(&mut self, w: &World, dt: i64) {
         for i in 0..self.camps.len() {
-            self.camps[i].advance(dt);
+            self.camps[i].advance(dt, self.trade.incoming(i));
             while let Some(index) = self.camps[i].queue.iter().position(|j| j.left <= 0) {
                 let c = &mut self.camps[i];
                 let j = c.queue.remove(index);

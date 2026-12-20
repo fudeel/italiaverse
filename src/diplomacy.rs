@@ -1,6 +1,6 @@
 //! Directional opinion. The first index is always the observer, the second the subject.
 use crate::{
-    game::{Game, MAX_FUNDS, Mission},
+    game::{Game, Mission},
     geo::REGIONS,
 };
 use serde::{Deserialize, Serialize};
@@ -244,7 +244,7 @@ impl Game {
                     (d.visits[a][b] - self.now + 59) / 60
                 ));
             }
-            Policy::Visit if self.regions[b].gold > MAX_FUNDS - 100 => {
+            Policy::Visit if self.regions[b].gold > self.trade.gold_limit(b) - 100 => {
                 return Err("Their treasury is full".into());
             }
             Policy::Pact if d.pact(a, b) => return Err("Pact already signed".into()),

@@ -19,40 +19,23 @@ fn path(points: &[Point], close: bool) -> String {
 }
 fn hue(v: u32) -> &'static str {
     match v {
-        0..=24 => "#b6473d",
-        25..=49 => "#d68555",
-        50..=64 => "#dfbc68",
-        65..=79 => "#99b96d",
-        _ => "#38916b",
+        0..=24 => "#d94564",
+        25..=49 => "#fa9478",
+        50..=64 => "#8daec5",
+        65..=79 => "#40c9a3",
+        _ => "#119477",
     }
 }
 fn opinion_color(v: i16) -> &'static str {
     match v {
-        ..=-50 => "#af343e",
-        -49..=-30 => "#d25048",
-        -29..=-10 => "#ea9174",
-        -9..=9 => "#e9cf92",
-        10..=29 => "#a9ce83",
-        30..=59 => "#57b578",
-        _ => "#239774",
+        ..=-50 => "#b52f4a",
+        -49..=-30 => "#ec5b60",
+        -29..=-10 => "#fa937e",
+        -9..=9 => "#b0bfd0",
+        10..=29 => "#78d8ac",
+        30..=59 => "#26c090",
+        _ => "#099577",
     }
-}
-fn compass() -> String {
-    let mut s = String::from(
-        r##"<g transform="translate(-175 38)" fill="#f3d9a0" opacity=".58" stroke="#f3d9a0" stroke-width=".48"><circle r="35" fill="none"/><circle r="33" fill="none"/><circle r="30" fill="none" stroke-dasharray=".46 1.1" stroke-width="2"/><circle r="24" fill="none"/>"##,
-    );
-    for i in 0..16 {
-        let l = if i % 4 == 0 {
-            43
-        } else if i % 2 == 0 {
-            31
-        } else {
-            22
-        };
-        write!(s,r##"<g transform="rotate({})"><path d="M0 -{l}L-4 -5L0 0Z"/><path d="M0 -{l}L4 -5L0 0Z" fill="#213e4d"/></g>"##,i as f32*22.5).unwrap()
-    }
-    s += r##"<circle r="5" fill="#1e3e4f"/><circle r="2"/><g stroke="none" text-anchor="middle" font-family="Cinzel" font-size="8" font-weight="700"><text y="-47">N</text><text x="50" y="3">E</text><text y="53">S</text><text x="-50" y="3">W</text></g></g>"##;
-    s
 }
 pub fn init(w: &World) {
     let mut s = String::from(r##"<svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##);
@@ -62,14 +45,27 @@ pub fn init(w: &World) {
         for ring in &p.rings {
             d += &path(&w.ring(ring), true)
         }
-        write!(s, r#"<path id="p{i}" fill-rule="evenodd" d="{d}"/>"#).unwrap()
+        write!(
+            s,
+            r#"<path id="p{i}" vector-effect="non-scaling-stroke" fill-rule="evenodd" d="{d}"/>"#
+        )
+        .unwrap()
     }
-    s += r##"<pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#ffe8b5" opacity=".2" stroke-width=".44"/></pattern>
- </defs><image x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/><rect x="-1000" y="-850" width="2000" height="1700" stroke="#1b2634" stroke-width="14" fill="none"/><rect x="-996" y="-846" width="1992" height="1692" stroke="#d8ae6b" stroke-width="2" fill="none"/>"##;
-    for i in 0..12 {
-        write!(s,r##"<path d="M-875 38H525" transform="rotate({} -175 38)" stroke="#ffedc5" opacity=".14" stroke-width=".34"/>"##,i*15).unwrap()
+    s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
+    let mut shores = String::new();
+    for arc in w.arcs.iter().filter(|a| a.sides.len() == 1) {
+        shores += &path(&arc.points, false);
+        for (x, y) in arc.points.iter().rev() {
+            write!(shores, "L{x:.2},{:.2}", y + 5.).unwrap()
+        }
+        shores.push('Z')
     }
-    s += &compass();
+    write!(
+        s,
+        r##"<path class="shelf" d="{shores}" fill="#173448" stroke="#22475b" stroke-width=".5"/>"##
+    )
+    .unwrap();
+
     for (x, y, a, name) in [
         (191, -118, 28, "Mare Adriatico"),
         (-68, 142, 14, "Mar Tirreno"),
@@ -83,11 +79,28 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    s += r#"<g id="provinces"></g><g id="borders"></g><g id="selection"></g><g id="commerce"></g><g id="labels"></g><g id="movement"></g></svg>"#;
+    s += r#"<g id="provinces"></g><g id="borders"></g><g id="selection"></g></g><g id="labels"></g><g id="commerce"></g><g id="movement"></g></svg>"#;
     html("map", &s)
 }
 impl App {
+    pub fn pitch(&self) -> f32 {
+        if self.layer <= 1 && self.inclined {
+            0.78
+        } else {
+            1.
+        }
+    }
+    pub fn at(&self, i: usize) -> Point {
+        let (x, y) = self.w.places[i].seat;
+        (x, y * self.pitch())
+    }
     pub fn view(&mut self) {
+        attr("plane", "transform", &format!("scale(1 {})", self.pitch()));
+        attr(
+            "stage",
+            "data-tilt",
+            if self.pitch() < 1. { "true" } else { "false" },
+        );
         let (x, y) = self.center;
         let z = self.scale;
         let (fw, fh) = (self.width / z, self.height / z);
@@ -99,7 +112,7 @@ impl App {
             }
         };
         let left = bound(x - fw * self.anchor(), fw, 1000.);
-        let top = bound(y - fh * self.mid(), fh, 850.);
+        let top = bound(y - fh * self.mid(), fh, 850. * self.pitch());
         self.center = (left + fw * self.anchor(), top + fh * self.mid());
         attr("atlas", "viewBox", &format!("{left} {top} {fw} {fh}"))
     }
@@ -110,18 +123,18 @@ impl App {
         0.5
     }
     pub fn fit_scale(&self) -> f32 {
-        ((self.height - 118.) / 1190.)
+        ((self.height - 118.) / (1190. * self.pitch()))
             .min((self.width - 60.) / 945.)
             .max(0.15)
     }
     pub fn min_scale(&self) -> f32 {
         (self.width / 1940.)
-            .max(self.height / 1680.)
+            .max(self.height / (1680. * self.pitch()))
             .min(self.fit_scale())
             .max(0.15)
     }
     pub fn focus(&mut self, id: usize) {
-        self.center = self.w.places[id].seat;
+        self.center = self.at(id);
         self.scale = if self.width < 800. {
             1.63
         } else {
@@ -170,7 +183,7 @@ impl App {
                 2 => hue(p.happiness),
                 _ => PALETTE[p.owner],
             };
-            write!(s,r##"<use href="#p{i}" fill="{color}" stroke="#473222" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
+            write!(s,r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
         }
         html("provinces", &s);
         let mut lines = [String::new(), String::new(), String::new()];
@@ -191,9 +204,9 @@ impl App {
         }
         let mut b = String::new();
         for (i, line) in lines.iter().enumerate() {
-            let width = [1.6, 2.8, 4.0][i];
-            let color = ["#f8e6ab", "#ffdf9c", "#ffe595"][i];
-            write!(b,r##"<path d="{line}" stroke="#322722" stroke-width="{width}"/><path d="{line}" stroke="{color}" stroke-width="{}"/>"##,width*0.43).unwrap()
+            let width = [1.4, 2.4, 4.2][i];
+            let color = ["#ebf5ff", "#d9f4f6", "#92fff3"][i];
+            write!(b,r##"<path d="{line}" stroke="#102c41" stroke-width="{width}"/><path d="{line}" stroke="{color}" stroke-width="{}"/>"##,width*0.43).unwrap()
         }
         html("borders", &b);
     }
@@ -219,11 +232,142 @@ impl App {
             }
         }
         if self.show {
-            write!(s,r##"<use href="#p{i}" stroke="#fff094" stroke-width="2.1" fill="#ffef92" fill-opacity=".12"/>"##).unwrap()
+            write!(s,r##"<use href="#p{i}" stroke="#ffffff" stroke-width="2.6" fill="#bffffb" fill-opacity=".12"/>"##).unwrap()
         }
         html("selection", &s)
     }
+    fn strategic_labels(&self) {
+        let home = self.g.home(&self.w);
+        let z = self.scale;
+        let mut occupied: Vec<(f32, f32, f32, f32)> = vec![];
+        let mut markers = String::new();
+        let mut names = String::new();
+        let mut ids = (0..self.w.places.len()).collect::<Vec<_>>();
+        ids.sort_by_key(|&i| {
+            (
+                i != self.selected,
+                i != home,
+                !self.w.places[i].capital(),
+                !self.g.owns(i),
+            )
+        });
+        let tracked = self
+            .tracking
+            .and_then(|(id, _)| self.g.trade.shipments.iter().find(|s| s.id == id));
+        for i in ids {
+            let p = &self.w.places[i];
+            let city = p.city();
+            let (x, y) = self.at(i);
+            let province = &self.g.provinces[i];
+            let main = i == self.selected;
+            let hub = p.capital() || i == home;
+            let highlight = main || i == home;
+            let status = if self.layer == 0 {
+                self.g.approval(i, self.g.region) as i64
+            } else if let Some(k) = self.goods {
+                self.g.daily_balance(i, k)
+            } else {
+                self.g.rules.income(province)
+            };
+            let hue = if self.layer == 0 && status.abs() < 10 {
+                "#d5e5f6"
+            } else if status < 0 {
+                "#ff9b9b"
+            } else if status == 0 {
+                "#e6f4ff"
+            } else {
+                "#75f4bc"
+            };
+            let k = 1. / z;
+            let own = if self.g.owns(i) { "#9effef" } else { "#fff" };
+            let group = format!(
+                r#"<g class="town" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})"><title>{city} · {} · {status:+}</title>"#,
+                REGIONS[province.owner]
+            );
+            let tx = x * z;
+            let ty = y * z;
+            let model = tracked.is_none()
+                && self.inclined
+                && (highlight
+                    || (hub && z > 1.05)
+                    || (z > 2.65 || (self.layer == 1 && province.civic.market && z > 1.5)));
+            let height = if model {
+                if highlight { 99. } else { 74. }
+            } else {
+                34.
+            };
+            let cy = ty + if model { 26. - height * 0.5 } else { 16. };
+            let show_score = z > 1.05 || highlight;
+            let width = city.chars().count() as f32 * if highlight { 8. } else { 7. }
+                + if show_score { 58. } else { 18. };
+            let crowded = occupied.iter().any(|&(a, b, w, h)| {
+                (a - tx).abs() < (w + width) * 0.5 + 5. && (b - cy).abs() < (h + height) * 0.5 + 3.
+            });
+            if let Some(s) = tracked
+                && s.trip.stops.contains(&i)
+            {
+                continue;
+            }
+            if crowded || (z < 1.08 && !hub && !main) || (tracked.is_some() && z < 2.8 && !hub) {
+                if z > 0.85 || hub {
+                    write!(markers,r##"{group}<circle r="3" fill="#102841" stroke="{own}" stroke-width="1.3"/></g>"##).unwrap()
+                }
+                continue;
+            }
+            occupied.push((tx, cy, width, height));
+            names += &group;
+            if model {
+                let key = if self.layer == 0 {
+                    if i == home || p.code == "RM" {
+                        "rome"
+                    } else {
+                        "town"
+                    }
+                } else if highlight || province.civic.market {
+                    "warehouse"
+                } else if let Some(good) = self.goods {
+                    ["farm", "forest", "quarry"][good]
+                } else {
+                    "bank"
+                };
+                let size = if highlight { 1.04 } else { 0.68 };
+                write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model"/>"##,46.*size,15.*size).unwrap();
+            } else {
+                write!(
+                    names,
+                    r##"<circle r="4" fill="#0c2135" stroke="{own}" stroke-width="2"/>"##
+                )
+                .unwrap()
+            }
+            let border = if main { "#8cfff8" } else { "#d9f6ff66" };
+            let fill = if main { "#06353f" } else { "#0d2134ea" };
+            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17}else{0},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
+            if show_score {
+                write!(
+                    names,
+                    r##"<text x="{}" y="{}" font-size="12" fill="{hue}">{status:+}</text>"##,
+                    width / 2. - 20.,
+                    if highlight { 23 } else { 21 }
+                )
+                .unwrap();
+            }
+            names += "</g>";
+        }
+        html("labels", &(markers + &names))
+    }
     pub fn labels(&self) {
+        attr(
+            "stage",
+            "data-follow",
+            if self.tracking.is_some() {
+                "true"
+            } else {
+                "false"
+            },
+        );
+        if self.layer <= 1 {
+            return self.strategic_labels();
+        }
         let z = self.scale;
         let u = (z / 1.82).clamp(0.72, 1.42);
         let k = u / z;
@@ -257,64 +401,6 @@ impl App {
                     let dy = if slot < 3 { -86. } else { 70. };
                     fits(x + dx * k, y + (dy - 14.) * k, 52. * k, 60. * k, true);
                     sites.push((slot, b, dx, dy));
-                }
-            }
-        }
-        // Label anchors sit inside the geographic regions, even if political control changes.
-        let positions = [
-            (-352., -305., -45),
-            (-386., -379., 0),
-            (-217., -377., -12),
-            (-93., -435., -9),
-            (-22., -368., -15),
-            (48., -414., 0),
-            (-250., -234., -16),
-            (-86., -259., 10),
-            (-95., -120., -28),
-            (-10., -83., 17),
-            (59., -131., 48),
-            (-6., -25., 3),
-            (117., -11., 26),
-            (173., 14., 21),
-            (180., 98., 27),
-            (327., 72., 34),
-            (287., 156., -15),
-            (284., 290., 74),
-            (112., 449., -9),
-            (-276., 183., 78),
-        ];
-        if self.layer == 0 && z >= 1.05 {
-            for (r, (x, y, a)) in positions.into_iter().enumerate() {
-                if self.g.provinces[self.w.id(CAPITALS[r])].owner != r {
-                    continue;
-                }
-                let name = match r {
-                    3 => "Trentino",
-                    5 => "Friuli",
-                    7 => "Emilia",
-                    _ => REGIONS[r],
-                };
-                let size = if r == self.g.region {
-                    12.
-                } else if [1, 6, 9, 13].contains(&r) {
-                    8.
-                } else {
-                    10.
-                };
-                let font = (size * z).clamp(11., 27.) / z;
-                let spaced = if r == self.g.region { 0.28 } else { 0.15 };
-                let w = font * name.chars().count() as f32 * (0.6 + spaced);
-                if z < 1.38 && [1, 6, 9, 13].contains(&r) {
-                    continue;
-                }
-                if fits(
-                    x,
-                    y - font * 0.35,
-                    w,
-                    font * 1.1 + w * (a as f32).to_radians().sin().abs() * 0.44,
-                    false,
-                ) {
-                    write!(s,r#"<text class="region" transform="translate({x} {y}) rotate({a})" font-size="{font}" letter-spacing="{spaced}em">{}</text>"#,name.to_uppercase()).unwrap()
                 }
             }
         }
@@ -354,12 +440,11 @@ impl App {
             let main = i == self.selected && self.show;
             let rome = p.code == "RM";
             let city = p.city();
-            let tw =
-                (city.chars().count() as f32 * 7.5 + 12.).max(if matches!(self.layer, 1 | 2) {
-                    66.
-                } else {
-                    44.
-                });
+            let tw = (city.chars().count() as f32 * 7.5 + 12.).max(if self.layer == 2 {
+                66.
+            } else {
+                44.
+            });
             let scale = if i == home {
                 0.83
             } else if capital {
@@ -367,32 +452,22 @@ impl App {
             } else {
                 0.40
             };
-            let town = matches!(self.layer, 0 | 3) && (capital || main) && z >= 1.02;
+            let town = self.layer == 3 && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
-            } else if matches!(self.layer, 1 | 2) {
+            } else if self.layer == 2 {
                 46.
             } else {
                 20.
             };
-            let above = self.layer == 0 && !town && z >= 1.4;
             let dy = if town {
                 16. - h * 0.5
-            } else if matches!(self.layer, 1 | 2) {
+            } else if self.layer == 2 {
                 -4.
-            } else if above {
-                -11.
             } else {
                 7.
             };
-            let draw = (main || capital || z >= 1.4)
-                && fits(
-                    x,
-                    y + dy * k,
-                    tw * k,
-                    h * k,
-                    main || self.layer == 0 && i == home,
-                );
+            let draw = (main || capital || z >= 1.4) && fits(x, y + dy * k, tw * k, h * k, main);
             if !draw && !capital && z < 1.05 {
                 continue;
             }
@@ -403,7 +478,7 @@ impl App {
             } else {
                 write!(
                     s,
-                    r##"<circle r="{}" fill="#392518" stroke="#fff0b8" stroke-width="1.25"/>"##,
+                    r##"<circle r="{}" fill="#0a1c30" stroke="#c2efff" stroke-width="1.25"/>"##,
                     if capital { 4. } else { 2.8 }
                 )
                 .unwrap();
@@ -411,42 +486,21 @@ impl App {
             if draw {
                 if main || i == home {
                     let w = tw + 23.;
-                    write!(s,r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#f4ce79" stroke-width="1.4"/><text x="{}" y="5" font-size="15" fill="#fce38c">★</text><text class="primarycity" x="8" y="5">{city}</text></g>"##,-w/2.,12.-w/2.).unwrap();
+                    write!(s,r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#70d7ff" stroke-width="1.4"/><text x="{}" y="5" font-size="15" fill="#7ddaff">★</text><text class="primarycity" x="8" y="5">{city}</text></g>"##,-w/2.,12.-w/2.).unwrap();
                 } else {
                     write!(
                         s,
                         r#"<text y="{}" class="city {}">{city}</text>"#,
-                        if above { -7 } else { 16 },
+                        16,
                         if capital { "big" } else { "" }
                     )
                     .unwrap()
                 }
             }
-            if draw && self.layer == 0 && (main || z >= 1.35) {
-                let v = self.g.approval(i, self.g.region);
-                let y = if main || i == home {
-                    36.
-                } else if above {
-                    14.
-                } else {
-                    30.
-                };
-                if fits(x, y * k + self.w.places[i].seat.1, 43. * k, 18. * k, main) {
-                    write!(s,r##"<g transform="translate(0 {y})"><rect x="-20" y="-9" width="40" height="18" rx="8" fill="#17252e" stroke="{}" stroke-width="1.5"/><text class="unitcount" y="4">{v:+}</text></g>"##,opinion_color(v)).unwrap()
-                }
-            }
-            if draw && matches!(self.layer, 1 | 2) {
-                let value = if self.layer == 1
-                    && let Some(k) = self.goods
-                {
-                    format!("{:+}", self.g.daily_balance(i, k))
-                } else if self.layer == 1 {
-                    format!("{:+} g", self.g.rules.income(state))
-                } else {
-                    format!("{}%", state.happiness)
-                };
+            if draw && self.layer == 2 {
+                let value = format!("{}%", state.happiness);
                 let width = (value.len() as i32 * 7 + 14).max(43);
-                write!(s,r##"<rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#f1da98"/><text class="unitcount" y="-12">{value}</text>"##,-width/2).unwrap()
+                write!(s,r##"<rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text>"##,-width/2).unwrap()
             }
             s += "</g>";
             if self.layer == 3
@@ -496,7 +550,7 @@ impl App {
                     };
                     let badge = number(state.troops as i64);
                     let width = (badge.len() as i32 * 7 + 10).max(44);
-                    write!(s,r##"<g class="town" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title><ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#ffe396" stroke-width="1.4" fill="{color}"/><use href="#eagle" x="-9" y="-56" width="14" height="14" fill="#fff3ba"/><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#ebcc88"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#efcf8e"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
+                    write!(s,r##"<g class="town" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title><ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
                 }
             }
         }
@@ -510,7 +564,7 @@ impl App {
             } else {
                 ("pick", i)
             };
-            write!(s,r##"<g class="town" data-drop="pick:{province}" data-action="{click}:{i}" transform="translate({x} {y}) scale({k}) translate({dx} {dy})"><title>{city} · {} · Lv {}</title><use href="#m{}" class="model" transform="scale(.48)"/><rect x="-15" y="0" width="30" height="13" rx="2" fill="#192528" stroke="#efcf8e"/><text y="10" class="unitcount">Lv {}</text></g>"##,b.kind.name(),b.level,b.kind.model(),b.level).unwrap()
+            write!(s,r##"<g class="town" data-drop="pick:{province}" data-action="{click}:{i}" transform="translate({x} {y}) scale({k}) translate({dx} {dy})"><title>{city} · {} · Lv {}</title><use href="#m{}" class="model" transform="scale(.48)"/><rect x="-15" y="0" width="30" height="13" rx="2" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">Lv {}</text></g>"##,b.kind.name(),b.level,b.kind.model(),b.level).unwrap()
         }
         html("labels", &s)
     }
@@ -518,38 +572,22 @@ impl App {
         let mut s = String::new();
         let mut lines = String::new();
         if self.layer == 1 {
-            for route in &self.g.trade.routes {
-                let d = route.deal;
-                if ![d.region, d.partner].contains(&self.g.region)
-                    || self.goods.is_some_and(|k| k != d.good)
-                {
-                    continue;
-                }
-                let (from, to) = d.endpoints();
-                let (x, y) = self.w.places[from].seat;
-                let (a, b) = self.w.places[to].seat;
-                let h = distance((x, y), (a, b)) * 0.16;
-                let line = format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - h);
-                write!(lines,r##"<path d="{line}" stroke="#142c32" stroke-width="4"/><path d="{line}" stroke="#96ffe1" stroke-width="2.4" stroke-dasharray="6 4"/>"##).unwrap();
-                if distance((x, y), (a, b)) * self.scale > 90. {
-                    write!(s,r##"<g class="town" data-action="open:routes" transform="translate({} {}) scale({})"><rect x="-38" y="-10" width="76" height="20" rx="6" fill="#123836" stroke="#96ffe1"/><text class="unitcount" y="4">{} {}</text></g>"##,(x+a)*0.5,(y+b-h)*0.5,1./self.scale,d.amount,crate::camp::SUPPLIES[d.good]).unwrap()
-                }
-            }
+            self.freight_map(&mut lines, &mut s)
         }
         if self.layer == 3 {
             for a in &self.g.parties {
-                let (x, y) = self.w.places[a.from].seat;
-                let (u, v) = self.w.places[a.to].seat;
+                let (x, y) = self.at(a.from);
+                let (u, v) = self.at(a.to);
                 let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray="5 5"/><g transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
             }
         }
         for o in &self.g.orders {
             if !matches!(self.layer, 0 | 3) || o.kind.armed() != (self.layer == 3) {
                 continue;
             }
-            let (x, y) = self.w.places[o.from].seat;
-            let (a, b) = self.w.places[o.to].seat;
+            let (x, y) = self.at(o.from);
+            let (a, b) = self.at(o.to);
             let t = (self.g.now - o.start) as f32 / (o.end - o.start) as f32;
             let model = if o.kind.armed() {
                 MODELS[main_unit(o.army)]
@@ -559,7 +597,7 @@ impl App {
             let color = if o.kind == Mission::Attack {
                 "#ff9b78"
             } else {
-                "#fff5b3"
+                "#9ff6fc"
             };
             let q = 1. / self.scale;
             let mut formation = String::new();
@@ -591,7 +629,7 @@ impl App {
             }
             let mid = distance((x, y), (a, b)) * 0.22;
             let line = format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid);
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray="6 4"/><g transform="translate({} {}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,x+(a-x)*t,y+(b-y)*t-2.*mid*t*(1.-t),super::duration(o.end-self.g.now)).unwrap()
+            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g transform="translate({} {}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,x+(a-x)*t,y+(b-y)*t-2.*mid*t*(1.-t),super::duration(o.end-self.g.now)).unwrap()
         }
         html("commerce", &lines);
         html("movement", &s)

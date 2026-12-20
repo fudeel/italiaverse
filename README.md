@@ -2,7 +2,7 @@
 
 A browser strategy game about uniting Italy. This build is a single local admin campaign. Start in Lazio, move troops between neighboring provinces, or win support through diplomacy, propaganda and economic aid. Take control of any of the 20 regions to test both sides.
 
-**Scenario** — 1 January 1861, 08:00, paused. The date sets the theme. The borders are modern, and population, economics, armies, heraldry and rules are fictional. All 110 provinces can change hands.
+**New campaigns** start on 1 January 2026 at 08:00, paused. The regional rivalries, population, economics and armed forces are fictional. All 110 provinces can change hands.
 
 ## Start playing
 
@@ -24,7 +24,7 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to force off
 | 1 · Political | Read the red-to-green opinion map. Choose Relations to negotiate with another government. In a new Lazio campaign, a diplomatic mission to Terni can win the province peacefully. |
 | 2 · Economy | Select Roma and choose Food. Check tonight's demand, import goods, transfer supplies between provinces or schedule a route. Preview the effect of taxes on income and opinion. |
 | 3 · Happiness | Check the target and its causes. Provide food relief today or fund public fountains for a lasting improvement. |
-| 4 · Army | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and select a plot for a watchtower. |
+| 4 · Army | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and select a plot for a radar post. |
 
 In **Army → Italy**, drag a soldier to a neighbouring province to review a march. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
 
@@ -32,18 +32,24 @@ In **Army → Italy**, drag a soldier to a neighbouring province to review a mar
 
 Read [GUIDE.md](GUIDE.md) for walkthroughs, admin experiments and build instructions. [HANDOFF.md](HANDOFF.md) tracks the release, verification and remaining work.
 
+## Track a shipment
+
+1. Open **Economy → Goods** and choose **Timber → Dispatch**. Select a partner, review the road or ferry itinerary and confirm the quote. The initial suggestion favors existing partners, pacts and road routes. **Best offer** ranks foreign quotes by net price.
+2. Press **Play**. Select the truck on the map or open **Fleet**. The dotted line and arrows run from A (departure) to B (arrival). Click the protected payment to follow the armored truck in the opposite direction. Use **Skip to arrival** to pause at delivery.
+3. Switch between **3D** and **2D** to change the projection. Use **Budget** for provincial taxes and investments and **Accounts** for regional income and shortages. **Routes** lists active shipments and seven-dispatch contracts.
+
 ## Campaign controls
 
 | Control | Effect |
 | --- | --- |
-| Upper-left shield | Command another region in this same save. Use Admin → Reset campaign after switching for a fresh start as that region. |
+| Upper-left region tile | Command another region in this same save. Use Admin → Reset campaign after switching for a fresh start as that region. |
 | Above the map | Compare provinces, review active orders for this mode, find a name or province code, or return home. |
 | Click a province | View the selected subject for that province. Foreign provinces offer diplomacy in Political and attack planning in Army. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, clears a selection or returns to the national map. |
 | Drag, wheel, + or − | Move and zoom the map. Home returns to your capital. The folded map at bottom right fits Italy. |
 | Play or Space | Run or pause. At 1× one game hour lasts six real seconds. |
 | Date or speed | Select 1×, 5×, 20×, 100×, a custom rate up to 10,000×, or advance time immediately. |
-| Double-chevron | Jump to the next arrival, completed order or scheduled delivery. With an empty queue it opens time controls. |
+| Double-chevron | Jump to the next arrival, completed order or scheduled dispatch. With an empty queue it opens time controls. |
 | Admin | Edit a province, change regional funds, configure rules, switch sides, see events or reset the campaign. |
 
 ## Development status
@@ -68,7 +74,7 @@ The native Rust host is authoritative. The Rust client compiles to WebAssembly a
 
 The admin game has one shared perspective. All tabs control the same side. Other regions defend and their economies evolve, but they issue no orders by themselves. Switch sides to create competing orders. The server binds to loopback and accepts administrator commands without credentials. Keep this build local.
 
-Version 4 loads campaigns from versions 1–3. Existing campaigns begin with the scenario's diplomatic ties and no contracts. Existing supplies are preserved. When upgrading from version 1, existing soldiers become level-one infantry, including units in transit. Each province receives a town hall and local workers. Historical regional capitals start with a barracks and stable. The host keeps the first pre-upgrade save for each version, for example `saves/admin-v3.backup.json`. Stop older servers before starting this version.
+Version 5 loads versions 1–4. A version 4 campaign keeps its elapsed days, stores, diplomacy and standing contracts. The calendar now counts from 2026. Saves from versions 1–3 receive initial diplomatic ties and start without contracts. When upgrading from version 1, existing soldiers become level-one infantry, including units in transit. Each province receives a town hall and local workers. Regional capitals start with a barracks and motor pool. The host keeps the first pre-upgrade save for each version, for example `saves/admin-v4.backup.json`. Stop older servers before starting this version.
 
 The host saves to `saves/admin.json` after accepted commands and approximately every two real seconds during play. Pause before closing the console with Ctrl+C. Closing a tab leaves a running server active. Restarting loads the save paused, with no offline progression. To back up a campaign, stop the server and copy the save. Reset replaces this campaign and its rules.
 
@@ -77,7 +83,7 @@ The host saves to `saves/admin.json` after accepted commands and approximately e
 - Italian administrative boundaries © ISTAT, 1 January 2026 edition via [geojson-italy](https://github.com/guglielmo/geojson-italy), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Province TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_provinces.topo.json) stored locally in `data/italy.topo.json`, upstream blob `c77852f99245c03a5dbf15a83e51ecc7bc733fce`. The client reprojects, colors and labels boundaries. Shared arcs determine adjacency.
 - Surrounding land from [Natural Earth 1:50m](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson), public domain. The local extract clips and rounds the geometry, replacing the Italian coast with the ISTAT shapes. Seat coordinates and sea crossings are approximate game anchors. Relief is procedural and illustrative.
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
-- Province paintings generated for this project. The four scenes represent Roma and three broad landscape types. A Rust software renderer generates the city, worker, fortification, production building, soldier and field gun miniatures from meshes and caches the projected views for the map.
+- A Rust software renderer generates modern city skylines, logistics depots, military units and production facilities from meshes. Each type of freight truck, armored vehicle and cargo ferry has twelve projected travel headings. The map uses an angled orthographic view or a flat plan view. Distances are illustrative and roads follow the game’s provincial connections.
 
 #   i t a l i a v e r s e  
  

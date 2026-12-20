@@ -4,6 +4,16 @@
 
 The project root contains the active Rust host, WebAssembly client, web assets, saves and Windows release. Use the root source tree. For playtests, copy the portable build to a separate directory and use a separate port. A different port alone does not isolate a save.
 
+## Version 5
+
+The campaign calendar now starts in 2026. Older campaigns retain their elapsed minutes. Version 4 diplomacy, prices on existing contracts and inventory are preserved. Save files gain in-transit cargo and a shipment ID counter. Existing enum keys for modernized army units and buildings stay unchanged for compatibility.
+
+The simulation in `src/shipping.rs` computes a time-weighted route over province adjacency and the six ferry links. A launch reserves storage and treasury capacity, removes cargo and debits the buyer. At delivery it credits goods to the destination and protected proceeds to the original seller. Changes in ownership and trade restrictions affect future dispatches. Only eligible arrivals generate goodwill. Recheck reservations whenever adding sources of stock or gold.
+
+In Economy, Goods, Fleet and Budget share the inspector. `src/client/fleet.rs` handles route framing, tracking, leg direction and the inspector. `src/client/models.rs` builds meshes and projects each vehicle at twelve headings into cached SVG image definitions. The browser interpolates rendered positions between server updates. The regions, cities, routes and picking use the same camera pitch. Rebuild the release WASM first and the portable binary second, as described in GUIDE.md.
+
+On 20 December 2026 all 46 Rust tests passed, including contract timing, arrival, migration, protected payments, storage reservations and route pricing. Formatting and native and WASM Clippy checks passed. Tested the Windows portable build in WebKit using a separate save directory. Verified v4 migration, v5 transit after restart, direct vehicle selection, reverse route labels, ferry travel, narrow layout, cancellation after midnight, receipts, budgets, switching regions and Army commands. The game map uses stylized links between seats, with no street-level routing or free orbit camera.
+
 ## Version 4
 
 The Political map evaluates each province against the current command region. Government opinion is directional. Index the observer first and the subject second. Attack consequences apply at dispatch. Orders remember the defender so the same attack does not trigger a second penalty on arrival. The Army forecast uses the same reaction list. The scenario's friends and rivals are fictional.

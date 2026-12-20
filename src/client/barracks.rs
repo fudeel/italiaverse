@@ -24,12 +24,12 @@ fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
 }
 const HINTS: [&str; 3] = [
     "Affordable line troops",
-    "60% more power. Faster when riding alone",
+    "60% more power. Faster in an armored column",
     "Each gunner bypasses 4 fort defense",
 ];
 const USES: [&str; 5] = [
     "Trains infantry",
-    "Trains cavalry",
+    "Deploys armor",
     "Trains artillery",
     "+450 defense per level",
     "+1,200 defense per level",
@@ -39,6 +39,7 @@ impl App {
     pub fn pending(&self) -> usize {
         self.g.field_events().count()
             + self.g.trade.routes.len()
+            + self.g.trade.shipments.len()
             + self.g.orders.len()
             + self.g.camps.iter().map(|c| c.queue.len()).sum::<usize>()
     }
@@ -218,7 +219,7 @@ impl App {
             s += &button("regroup", "flag", "Regroup at town hall", "secondary")
         }
         if self.local {
-            s += "<p>Click open ground to position one detachment. Post it near a tower or castle for +10% of its headcount in defense.</p>"
+            s += "<p>Click open ground to position one detachment. A radar post or bunker adds 10% of its headcount to defense.</p>"
         } else {
             s += &button(
                 "view:1",

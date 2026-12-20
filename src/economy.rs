@@ -2,8 +2,8 @@
 use crate::{
     camp::{Camp, MAX_STOCK, SUPPLIES},
     diplomacy::FRIEND,
-    game::{Game, MAX_FUNDS, Province},
-    geo::{REGIONS, World, distance},
+    game::{Game, Province},
+    geo::{REGIONS, World},
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,10 @@ pub struct Route {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Trade {
     pub routes: Vec<Route>,
+    #[serde(default)]
+    pub shipments: Vec<crate::shipping::Shipment>,
+    #[serde(default)]
+    pub(crate) next_shipment: u32,
     next_id: u32,
     pub today: [i64; 20],
     pub yesterday: [i64; 20],
@@ -130,26 +134,29 @@ impl Game {
         self.camps[i].hourly(k) * 24 - self.provinces[i].needs(i)[k]
     }
     pub fn route_balance(&self, i: usize, k: usize) -> i64 {
-        self.trade
-            .routes
+        // Only cargo already arriving by midnight can cover that day's consumption.
+        let midnight = self.now + 1440 - self.now % 1440;
+        let incoming: i64 = self
+            .trade
+            .shipments
             .iter()
-            .filter(|r| r.deal.good == k)
-            .map(|r| {
-                let (src, dst) = r.deal.endpoints();
-                if src == i {
-                    -r.deal.amount
-                } else if dst == i {
-                    r.deal.amount
-                } else {
-                    0
-                }
-            })
-            .sum()
+            .filter(|s| s.end <= midnight && s.deal.good == k && s.deal.endpoints().1 == i)
+            .map(|s| s.deal.amount)
+            .sum();
+        incoming
+            - self
+                .trade
+                .routes
+                .iter()
+                .filter(|r| r.deal.good == k && r.deal.endpoints().0 == i)
+                .map(|r| r.deal.amount)
+                .sum::<i64>()
     }
     pub fn forecast_stock(&self, i: usize, k: usize) -> i64 {
         let c = &self.camps[i];
         let produced = c.hourly(k) * (1440 - self.now % 1440) / 12;
-        ((c.stores[k] + produced) / 5).min(MAX_STOCK) + self.route_balance(i, k)
+        ((c.stores[k] + produced) / 5).min(MAX_STOCK - self.trade.incoming(i)[k])
+            + self.route_balance(i, k)
             - self.provinces[i].needs(i)[k]
     }
     pub(crate) fn province_day(&mut self) {
@@ -171,24 +178,22 @@ impl Game {
         }
     }
     pub fn route_net(&self, region: usize) -> i64 {
-        self.trade
-            .routes
+        let night = self.now + 1440 - self.now % 1440;
+        let income: i64 = self
+            .trade
+            .shipments
             .iter()
-            .map(|r| {
-                let d = r.deal;
-                if d.region == region {
-                    r.quote.net(d)
-                } else if d.partner == region {
-                    if d.import {
-                        r.quote.value
-                    } else {
-                        -r.quote.value
-                    }
-                } else {
-                    0
-                }
-            })
-            .sum()
+            .filter(|s| s.end <= night && s.deal.seller() == region)
+            .map(|s| s.quote.proceeds(s.deal))
+            .sum();
+        income
+            - self
+                .trade
+                .routes
+                .iter()
+                .filter(|r| r.deal.buyer() == region)
+                .map(|r| r.quote.payment(r.deal))
+                .sum::<i64>()
     }
     fn check_deal(&self, d: Deal) -> Result<(), String> {
         if d.home == d.other
@@ -216,7 +221,11 @@ impl Game {
         let (src, dst) = d.endpoints();
         let k = d.good;
         let stock = self.camps[src].stores[k] / 5;
-        let room = (MAX_STOCK * 5 - self.camps[dst].stores[k]) / 5;
+        let inbound = self.trade.incoming(dst)[k];
+        let room = (MAX_STOCK * 5 - self.camps[dst].stores[k]) / 5 - inbound;
+        if self.trade.next_shipment == u32::MAX {
+            return Err("Shipment limit reached".into());
+        }
         if stock < d.amount {
             return Err(format!("Only {stock} units available at origin"));
         }
@@ -228,24 +237,27 @@ impl Game {
             if d.import && stock - d.amount < reserve / 5 {
                 return Err(format!("Seller keeps {} units in reserve", reserve / 5));
             }
-            if !d.import && self.camps[dst].stores[k] / 5 + d.amount > 2 * reserve {
+            if !d.import && self.camps[dst].stores[k] / 5 + inbound + d.amount > 2 * reserve {
                 return Err(
                     "Buyer already has two days of supplies or this sale exceeds that limit".into(),
                 );
             }
             let partner = self.regions[d.partner].gold + if d.import { q.value } else { -q.value };
-            if partner > MAX_FUNDS {
+            if partner > self.trade.gold_limit(d.partner) {
                 return Err("Partner treasury full".into());
             }
             if !d.import && partner < 100 {
                 return Err("Buyer needs to keep 100 gold in reserve".into());
             }
         }
+        if !d.domestic() && q.proceeds(d) <= 0 {
+            return Err("Freight exceeds the sale price".into());
+        }
         let treasury = self.regions[d.region].gold + q.net(d);
         if treasury < 0 {
             return Err("Not enough gold for this shipment".into());
         }
-        if treasury > MAX_FUNDS {
+        if treasury > self.trade.gold_limit(d.region) {
             return Err("Your treasury is full".into());
         }
         Ok(())
@@ -253,18 +265,20 @@ impl Game {
     pub fn quote(&self, w: &World, d: Deal) -> Result<Quote, String> {
         self.check_deal(d)?;
         let lots = d.amount / LOT;
-        let km = distance(w.places[d.home].seat, w.places[d.other].seat).round() as i64;
+        let trip = w.itinerary(d.home, d.other);
+        let distance_fee = i64::from(trip.km) / 140 + trip.crossings(w) as i64;
         let halls = i64::from(self.provinces[d.home].civic.market)
             + i64::from(self.provinces[d.other].civic.market);
         let mut q = Quote {
             value: 0,
-            freight: (2 + km / 140 - halls).max(1) * lots,
+            freight: (2 + distance_fee - halls).max(1) * lots,
             duty: 0,
         };
         if !d.domestic() {
             let merchant = &self.provinces[d.other];
             let demand = merchant.needs(d.other)[d.good];
-            let stock = self.camps[d.other].stores[d.good] / 5;
+            let stock =
+                self.camps[d.other].stores[d.good] / 5 + self.trade.incoming(d.other)[d.good];
             // Price each lot at its midpoint so selling it back cannot exploit a price step.
             for lot in 0..lots {
                 let step = LOT * lot + LOT / 2;
@@ -290,39 +304,6 @@ impl Game {
     }
     pub fn goodwill_available(&self, d: Deal) -> bool {
         !d.domestic() && self.trade.partners[d.region] & (1 << d.partner) == 0
-    }
-    fn deliver(&mut self, w: &World, d: Deal, q: Quote) {
-        let (from, to) = d.endpoints();
-        self.camps[from].stores[d.good] -= 5 * d.amount;
-        self.camps[to].stores[d.good] += 5 * d.amount;
-        let n = q.net(d);
-        self.regions[d.region].gold += n;
-        self.trade.today[d.region] += n;
-        let mut bonus = "";
-        if !d.domestic() {
-            let other = if d.import { q.value } else { -q.value };
-            self.regions[d.partner].gold += other;
-            self.trade.today[d.partner] += other;
-            if self.goodwill_available(d) {
-                for (a, b) in [(d.region, d.partner), (d.partner, d.region)] {
-                    self.trade.partners[a] |= 1 << b;
-                    self.diplomacy.adjust(a, b, GOODWILL);
-                }
-                bonus = " · goodwill +3";
-            }
-        }
-        self.record(
-            "coins",
-            format!(
-                "{} {} · {} → {} · {} {n:+} gold{bonus}",
-                d.amount,
-                SUPPLIES[d.good],
-                w.places[from].city(),
-                w.places[to].city(),
-                REGIONS[d.region]
-            ),
-            Some(d.home),
-        );
     }
     pub(crate) fn exchange(
         &mut self,
@@ -356,7 +337,7 @@ impl Game {
                 left: DELIVERIES - 1,
             });
         }
-        self.deliver(w, d, q);
+        self.launch(w, d, q);
         Ok(())
     }
     pub(crate) fn end_route(&mut self, id: u32) -> Result<(), String> {
@@ -391,8 +372,6 @@ impl Game {
         }
     }
     pub(crate) fn settle_trade(&mut self, w: &World) {
-        self.trade.yesterday = std::mem::take(&mut self.trade.today);
-        self.trade.partners = [0; 20];
         for mut r in std::mem::take(&mut self.trade.routes) {
             let d = r.deal;
             if let Err(why) = self.check_deal(d).and_then(|_| self.available(d, r.quote)) {
@@ -407,7 +386,7 @@ impl Game {
                 );
                 continue;
             }
-            self.deliver(w, d, r.quote);
+            self.launch(w, d, r.quote);
             r.left -= 1;
             if r.left > 0 {
                 self.trade.routes.push(r)
@@ -415,7 +394,7 @@ impl Game {
                 self.record(
                     "coins",
                     format!(
-                        "{} contract fulfilled in {}",
+                        "{} contract fully dispatched in {}",
                         SUPPLIES[d.good],
                         w.places[d.home].city()
                     ),
@@ -424,7 +403,56 @@ impl Game {
             }
         }
     }
-    pub(crate) fn check_trade(&self) -> Result<(), String> {
+    pub(crate) fn check_trade(&self, w: &World) -> Result<(), String> {
+        let mut last = None;
+        for s in &self.trade.shipments {
+            let d = s.deal;
+            let (src, dst) = d.endpoints();
+            let q = s.quote;
+            if src == dst
+                || src >= self.camps.len()
+                || dst >= self.camps.len()
+                || d.region >= 20
+                || d.partner >= 20
+                || d.good >= 3
+                || !(LOT..=MAX_LOTS * LOT).contains(&d.amount)
+                || d.amount % LOT != 0
+                || s.id >= self.trade.next_shipment
+                || last.is_some_and(|id| id >= s.id)
+                || s.start < 0
+                || s.start > self.now
+                || s.end <= self.now
+                || s.end - s.start > 100_000
+                || !(0..=600).contains(&q.value)
+                || !(1..=200).contains(&q.freight)
+                || !(0..=120).contains(&q.duty)
+                || (q.value == 0) != d.domestic()
+                || q.proceeds(d) < 0
+                || s.trip != w.itinerary(src, dst)
+            {
+                return Err("Invalid shipment".into());
+            }
+            last = Some(s.id);
+        }
+        for (i, c) in self.camps.iter().enumerate() {
+            if self
+                .trade
+                .incoming(i)
+                .iter()
+                .zip(c.stores)
+                .any(|(n, v)| n * 5 + v > MAX_STOCK * 5)
+            {
+                return Err("Inbound freight exceeds capacity".into());
+            }
+        }
+        if self
+            .regions
+            .iter()
+            .enumerate()
+            .any(|(r, b)| b.gold > self.trade.gold_limit(r))
+        {
+            return Err("Incoming payments exceed treasury capacity".into());
+        }
         for (i, r) in self.trade.routes.iter().enumerate() {
             self.check_deal(r.deal)?;
             let q = r.quote;

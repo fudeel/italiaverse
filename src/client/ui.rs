@@ -22,10 +22,10 @@ pub fn compact(v: i64) -> String {
     }
 }
 const MODES: [(&str, &str); 4] = [
-    ("flag", "Political"),
-    ("coins", "Economy"),
+    ("globe", "Political"),
+    ("chart", "Economy"),
     ("happy", "Happiness"),
-    ("swords", "Army"),
+    ("shield", "Army"),
 ];
 fn gauge(label: &str, n: u32) -> String {
     format!(
@@ -69,7 +69,7 @@ impl App {
             .filter(|(i, _)| g.owns(*i))
             .collect();
         let n = own.len();
-        let cash = number(g.regions[r].gold);
+        let cash = compact(g.regions[r].gold);
         let stats = match self.layer {
             0 => [
                 ("Provinces", format!("{n} / {}", g.provinces.len())),
@@ -80,11 +80,13 @@ impl App {
                 ("Treasury", cash),
                 ("Midnight", format!("{:+}", g.income(r) + g.route_net(r))),
                 (
-                    "Employment",
-                    format!(
-                        "{}%",
-                        own.iter().map(|(_, p)| p.jobs).sum::<u32>() / n.max(1) as u32
-                    ),
+                    "In transit",
+                    g.trade
+                        .shipments
+                        .iter()
+                        .filter(|s| s.visible(r))
+                        .count()
+                        .to_string(),
                 ),
             ],
             2 => [
@@ -142,7 +144,7 @@ impl App {
             "clock",
             [
                 "Political missions",
-                "Economic projects",
+                "Shipments and projects",
                 "Local services",
                 "Army orders",
             ][self.layer],
@@ -177,15 +179,24 @@ impl App {
             &if local {
                 String::new()
             } else {
-                button("out", "minus", "Zoom out", "only")
+                (if self.layer <= 1 {
+                    format!(
+                        "<button data-action='tilt' title='Change map projection' aria-pressed='{}'>{}</button>",
+                        self.inclined,
+                        if self.inclined { "3D" } else { "2D" }
+                    )
+                } else {
+                    String::new()
+                }) + &button("out", "minus", "Zoom out", "only")
                     + &button("fit", "map", "Fit Italy", "only")
                     + &button("in", "plus", "Zoom in", "only")
             },
         );
         let hint = match self.layer {
             0 => "Select a province to see its opinion of your rule.",
+            1 if self.tracking.is_some() => "A · Departure    →    B · Arrival",
             1 if self.goods.is_some() => "Daily surplus in green, deficit in red.",
-            1 => "Wealth by color, daily income in gold.",
+            1 => "Wealth by color · Daily income by province",
             2 => "Select a province to see what shapes local happiness.",
             _ if self.group.is_some() => {
                 if local {
@@ -213,27 +224,54 @@ impl App {
         let p = &g.provinces[i];
         let own = g.owns(i);
         let place = &self.w.places[i];
-        let banner = if place.code == "RM" {
-            ""
-        } else if place.region < 8 {
-            "north"
-        } else if place.region < 13 {
-            "central"
+        let building = if self.layer == 1 {
+            "warehouse"
+        } else if place.capital() {
+            "rome"
         } else {
-            "south"
+            "town"
         };
-        let mut s = format!(
-            "<div class='scene {banner}'><div>{}<div><small>{} · {}</small><h1>{}</h1></div>{}</div></div>",
-            crest(p.owner),
-            REGIONS[p.owner],
-            if own {
-                "Your province"
-            } else {
-                "Foreign province"
-            },
-            place.city(),
-            button(&format!("go:{i}"), "focus", "Center on province", "only")
-        );
+        let mut s = if let Some((id, _)) = self.tracking {
+            let id = id + 1;
+            format!(
+                "<div class='scene fleet-scene'><div>{}<div><small>{} · Logistics</small><h1>Shipment #{id:03}</h1></div>{}</div></div>",
+                crest(r),
+                REGIONS[r],
+                button("deselect", "close", "Close tracking", "only")
+            )
+        } else {
+            format!(
+                "<div class='scene'>{}<div>{}<div><small>{} · {}</small><h1>{}</h1></div>{}</div></div>",
+                barracks::model(building),
+                crest(p.owner),
+                REGIONS[p.owner],
+                if own {
+                    "Your province"
+                } else {
+                    "Foreign province"
+                },
+                place.city(),
+                button(&format!("go:{i}"), "focus", "Center on province", "only")
+            )
+        };
+        if self.layer == 1 {
+            let count = g.trade.shipments.iter().filter(|s| s.visible(r)).count();
+            s += "<nav class='ledger' aria-label='Economy'>";
+            for (j, key) in ["Goods", "Fleet", "Budget"].iter().enumerate() {
+                write!(
+                    s,
+                    "<button data-action='ledger:{j}' aria-pressed='{}'>{key}{}</button>",
+                    self.ledger == j,
+                    if j == 1 {
+                        format!("<b>{count}</b>")
+                    } else {
+                        String::new()
+                    }
+                )
+                .unwrap();
+            }
+            s += "</nav>"
+        }
         let mut body = String::new();
         for o in g
             .orders
@@ -302,8 +340,9 @@ impl App {
                     body += &self.fallout(p.owner);
                 }
             }
+            1 if self.ledger == 0 => body += &self.inventory(),
+            1 if self.ledger == 1 => body += &self.fleet_panel(),
             1 => {
-                body += &self.inventory();
                 body += "<h3>Daily accounts</h3>";
                 body += &pair(
                     "Tax revenue",
@@ -385,9 +424,14 @@ impl App {
         }
         write!(
             s,
-            "<section class='details' data-scroll id='detail-{}-{i}-{}'>{body}</section>",
+            "<section class='details' data-scroll id='detail-{}-{i}-{}-{}'>{body}</section>",
             self.layer,
-            if self.layer == 3 { self.tab } else { 0 }
+            if self.layer == 3 {
+                self.tab
+            } else {
+                self.ledger
+            },
+            self.tracking.map_or(0, |t| t.0 + 1)
         )
         .unwrap();
         html("panel", &s);

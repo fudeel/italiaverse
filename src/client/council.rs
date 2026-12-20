@@ -87,7 +87,7 @@ impl App {
             .collect();
         ids.sort_by_key(|&b| -d.opinion[b][a]);
         let mut s = format!(
-            "<p>Governments ranked by their opinion of <b>{}</b>. Choose a crest to negotiate or inspect their friends and rivals.</p>",
+            "<p>Governments ranked by their opinion of <b>{}</b>. Choose a region to negotiate or inspect their friends and rivals.</p>",
             REGIONS[a]
         );
         if ids.is_empty() {
@@ -148,6 +148,15 @@ impl App {
             )
             .unwrap()
         }
+        let freight = g
+            .trade
+            .shipments
+            .iter()
+            .filter(|s| s.visible(a) && s.visible(b))
+            .count();
+        if freight > 0 {
+            write!(s,"<button class='freight-row' data-action='open:routes'>{}<span><b>Shipments in transit · {freight}</b><small>Goods and payments already on the way will arrive even under an embargo.</small></span>{}</button>",fleet::vehicle(3),icon("right")).unwrap()
+        }
         s += &self.fallout(b);
         write!(s, "<h3>{}</h3>", self.trade_state(b)).unwrap();
         if let Some(reason) = d.block(a, b) {
@@ -184,7 +193,7 @@ impl App {
                 (
                     "ban",
                     Policy::Embargo,
-                    "5 influence · end all routes and pacts with them · their opinion −20",
+                    "5 influence · stop future dispatches and end pacts · their opinion −20",
                 )
             },
         ] {

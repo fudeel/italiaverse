@@ -54,7 +54,18 @@ const host = {
     const action=node.contains(active) && active.dataset.action;
     const offsets = Array.from(node.querySelectorAll("[data-scroll]"), e=>[e.id,e.scrollTop,e.scrollLeft]);
     const old=node.id==="field"&&node.querySelector("[data-town]")&&Array.from(node.querySelectorAll(".resource,.posted"));
+    // Ease between the server's last two positions. Pausing and changing the camera snap to the map.
+    const rigs=node.id==="movement" && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? new Map(Array.from(node.querySelectorAll("[data-vehicle]"),e=>[e.dataset.vehicle,e.getAttribute("transform")])) : null;
     node.innerHTML=markup;
+    if(rigs?.size) for(const unit of node.querySelectorAll('[data-vehicle][data-running="true"]')){
+      const from=rigs.get(unit.dataset.vehicle),to=unit.getAttribute("transform");
+      if(!from||from===to)continue;
+      const coords=t=>t.slice(10,-1).split(" ").map(Number);
+      const [x,y]=coords(from),[u,v]=coords(to);
+      if(Math.hypot(u-x,v-y)<45)
+        unit.animate([{transform:"translate("+x+"px,"+y+"px)"},{transform:"translate("+u+"px,"+v+"px)"}],{duration:390,easing:"linear"});
+    }
     if(old && node.querySelector("[data-town]") && old[0]?.parentNode.querySelector("[data-town]").dataset.town===node.querySelector("[data-town]").dataset.town && !matchMedia("(prefers-reduced-motion: reduce)").matches){
       const sites=Array.from(node.querySelectorAll(".resource"));
       const from=sites.findIndex((n,i)=>+n.dataset.count < +old[i].dataset.count);

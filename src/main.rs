@@ -104,9 +104,7 @@ fn handle(mut req: Request, g: &mut Game, w: &World, wasm: &[u8], port: u16) {
         }
         "/meadow.png" => ("image/png", include_bytes!("../web/meadow.png")),
         "/relief.png" => ("image/png", include_bytes!("../web/relief.png")),
-        "/scenes.png" => ("image/png", include_bytes!("../web/scenes.png")),
         "/dm.ttf" => ("font/ttf", include_bytes!("../web/dm.ttf")),
-        "/cin.ttf" => ("font/ttf", include_bytes!("../web/cin.ttf")),
         _ => return reply(req, 404, "text/plain", b"Not found"),
     };
     reply(req, 200, mime, bytes)
