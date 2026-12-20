@@ -1,0 +1,27 @@
+[package]
+name = "italiaversalis"
+version = "0.1.0"
+edition = "2024"
+default-run = "italiaversalis"
+
+[features]
+# Build the WebAssembly library first, then bundle it into a portable host.
+portable = []
+
+[lib]
+name = "versalis"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.18"
+base64 = "0.22"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tiny_http = "0.12"
+
+[profile.release]
+opt-level = 3
+strip = true
+

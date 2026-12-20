@@ -1,0 +1,46 @@
+# ItaliaVersalis • Politics and trade
+
+## Current work
+
+The project root contains the active Rust host, WebAssembly client, web assets, saves and Windows release. Use the root source tree. For playtests, copy the portable build to a separate directory and use a separate port. A different port alone does not isolate a save.
+
+## Version 4
+
+The Political map evaluates each province against the current command region. Government opinion is directional. Index the observer first and the subject second. Attack consequences apply at dispatch. Orders remember the defender so the same attack does not trigger a second penalty on arrival. The Army forecast uses the same reaction list. The scenario's friends and rivals are fictional.
+
+The economy uses the camp's fifths of a unit for storage and whole units for quotes. Both treasuries and both stores settle together. Each pair can earn goodwill once daily. Contracts lock in the initial quote and repeat on the next six midnights. Each midnight processes camp work and local projects, income including pact dividends, scheduled deliveries, provincial demand and social changes, then arrivals. See GUIDE.md for examples and the source map.
+
+On 20 December 2026 all 40 Rust tests passed. Native and WebAssembly Clippy and Rust formatting checks passed. An isolated copy of the version 3 campaign loaded with full warehouses. The backup matched the original byte for byte. Exercised spending stock, importing, switching perspectives, visits, signing a pact, closing and reopening markets, scheduled shipments, cancellation, domestic transfers, foreign sales, attack forecasts and peaceful accession in headless Windows WebKit. Restarted a version 4 campaign with a route in progress and advanced to the next delivery. Rechecked worker dragging, construction, troop training, defensive posting, reinforcement and capture. The desktop and narrow browser checks used simulated input.
+
+## Version 3 checklist
+
+- [x] Inspect the existing version 2 simulation, unit models, map, camp, save and client controls.
+- [x] Implement worker parties, map resources, transit, capacity, takeover handling, and local troop positions.
+- [x] Add independent actions and projections for Political, Economy and Happiness.
+- [x] Rebuild navigation, map overlays, responsive inspector and mode-specific help.
+- [x] Connect Army selection, drag orders, mouse and touch alternatives, resource sites, construction, recruitment and upgrades.
+- [x] Test persistence, campaign replay, input validation, native and WebAssembly builds.
+- [x] Playtest desktop and phone layouts, update player documentation, rebuild and verify the portable executable.
+
+## Design decisions
+
+Use one selected province and preserve the camera as players change subjects. Political handles borders and diplomacy. Economy handles taxes, jobs, investment and forecasts. Happiness handles wellbeing, local pressures and relief. Army handles soldiers, workers, resources, construction, training and movement. Keep time, command region and administration common. The campaign map remains the strategic view. An Army province view provides room to work with units and sites. Keep existing troop routes and the daily economy intact.
+
+## Verification
+
+On 19 December 2026 the full native suite passed (29 tests including seven new field tests). Rust format and Clippy on native and WebAssembly targets passed. The portable build was run on its own ports. A version 2 campaign copy was loaded, backed up byte for byte, advanced, saved and restarted paused with 110 provinces. The original save was unchanged. WebKit exercised diplomacy, tax, market, relief, fountains, splitting workers, drag assignment, transfers, building and upgrading a tower, training cavalry, box selection, defensive posting, reinforcement and capturing L'Aquila. Checked layouts from 320 to 1440 pixels wide. Also exercised the province search, filtered order lists, speed controls, keyboard mode selection, unit research and entering a precise troop count in the phone layout. Tests used a headless Windows WebKit browser, including simulated pointer inputs. Physical touchscreen behaviour and other browsers remain unverified.
+
+## Implementation notes
+
+Version 3 adds civilian travel, job reassignment, a local defensive detachment and civic projects in src/field.rs. Assignments within a province are immediate. Transfers to other friendly towns take time and arrive idle. There are three fishing spots per settlement. src/client/ui.rs renders four dashboards. src/client/field.rs handles local and map input, and src/client/barracks.rs manages the army inspector. web/bridge.js forwards pointer and keyboard events. The server now accepts --port for isolated local tests. Use an isolated working directory as well.
+
+## Continuing the project
+
+Run instructions, release commands and the source map are in GUIDE.md. The project root contains the source and build. Exclude saves and target from distribution. The test scripts and captured screens under target/qa are local scratch files. The portable binary embeds the WebAssembly and web assets. Rebuild the library first, then the native binary, and relaunch the host to see UI changes.
+
+Current boundaries and possible next work
+
+- One local campaign with administrator controls. Each browser tab shares the active region. AI commanders, networked multiplayer and player accounts are outside this release.
+- The province map is a local tactical layout. The Italy map uses province borders and predefined sea links. Attacks resolve on arrival. One posted detachment can be positioned per province. Local job changes take effect immediately, while worker transfers travel between town halls.
+- If expanding combat, decide how multiple independent formations should share the garrison and fort cover. Keep the existing deterministic arrival tests and add tests for the chosen policy before replacing the one-post rule.
+- Check physical touch devices, browser zoom, small landscape screens and accessibility with a screen reader. Test older saves with the actual dataset order intact.

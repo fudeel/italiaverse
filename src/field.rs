@@ -1,0 +1,323 @@
+//! Provincial orders and their simulation events. Transit reserves places at the destination.
+use crate::{
+    camp::{Army, Camp, MAX_WORKERS, Task, count},
+    game::{Game, Mission},
+    geo::World,
+};
+use serde::{Deserialize, Serialize};
+
+pub const IDLE: usize = 5;
+pub const JOBS: [&str; 6] = [
+    "Farmers",
+    "Woodcutters",
+    "Quarry workers",
+    "Builders",
+    "Fishers",
+    "Idle workers",
+];
+pub const SITES: [&str; 6] = [
+    "Farm",
+    "Forest",
+    "Quarry",
+    "Build sites",
+    "Fishing pond",
+    "Town hall",
+];
+pub const LOTS: [(u8, u8); 6] = [(29, 31), (49, 25), (69, 31), (29, 65), (49, 71), (69, 65)];
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Post {
+    pub army: Army,
+    pub x: u8,
+    pub y: u8,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Party {
+    pub from: usize,
+    pub to: usize,
+    pub region: usize,
+    pub amount: u32,
+    pub start: i64,
+    pub end: i64,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub enum Project {
+    Market,
+    Water,
+    Relief,
+}
+impl Project {
+    pub fn price(self) -> i64 {
+        match self {
+            Self::Market => 320,
+            Self::Water => 260,
+            Self::Relief => 80,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Market => "Market hall",
+            Self::Water => "Public fountains",
+            Self::Relief => "Food relief",
+        }
+    }
+}
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Civic {
+    #[serde(default)]
+    pub supplied: [Option<i64>; 3],
+    pub market: bool,
+    pub water: bool,
+    pub market_end: Option<i64>,
+    pub water_end: Option<i64>,
+    pub relief_day: Option<i64>,
+}
+
+impl Camp {
+    pub fn group(&self, r: usize) -> u32 {
+        match r {
+            0..=3 => self.assigned[r],
+            4 => self.fishing,
+            IDLE => self.idle(),
+            _ => 0,
+        }
+    }
+    fn allocate(&mut self, r: usize, n: u32) {
+        match r {
+            0..=3 => self.assigned[r] = n,
+            4 => self.fishing = n,
+            _ => {}
+        }
+    }
+    pub fn valid_post(&self, p: Post) -> bool {
+        (6..=94).contains(&p.x)
+            && (8..=90).contains(&p.y)
+            && p.army.iter().zip(self.army).all(|(&n, max)| n <= max)
+            && count(p.army) > 0
+    }
+    // A detachment within ten map units of a fort gets extra cover.
+    pub fn cover(&self) -> u32 {
+        let Some(p) = self.post else { return 0 };
+        if LOTS.iter().zip(self.plots).any(|(&(x, y), lot)| {
+            lot.is_some_and(|b| b.kind.bonus() > 0)
+                && (p.x as i32 - x as i32).pow(2) + (p.y as i32 - y as i32).pow(2) <= 100
+        }) {
+            count(p.army) / 10
+        } else {
+            0
+        }
+    }
+}
+impl Game {
+    pub fn check_field(&self) -> Result<(), String> {
+        if self.parties.iter().any(|a| {
+            a.to >= self.camps.len()
+                || a.from >= self.camps.len()
+                || a.region >= 20
+                || a.amount == 0
+                || a.amount > MAX_WORKERS
+                || a.start > self.now
+                || a.end <= self.now
+        }) || self
+            .camps
+            .iter()
+            .any(|c| c.post.is_some_and(|p| !c.valid_post(p)))
+            || self.field_events().any(|t| t <= 0)
+        {
+            return Err("Invalid orders in save".into());
+        }
+        Ok(())
+    }
+    pub fn field_events(&self) -> impl Iterator<Item = i64> + '_ {
+        self.parties
+            .iter()
+            .map(|a| a.end)
+            .chain(self.provinces.iter().flat_map(|p| {
+                [p.civic.market_end, p.civic.water_end]
+                    .into_iter()
+                    .flatten()
+            }))
+            .map(|t| t - self.now)
+    }
+    pub fn inbound(&self, i: usize) -> u32 {
+        self.parties
+            .iter()
+            .filter(|a| a.to == i && a.region == self.provinces[i].owner)
+            .map(|a| a.amount)
+            .sum()
+    }
+    pub fn worker_room(&self, i: usize) -> u32 {
+        let c = &self.camps[i];
+        MAX_WORKERS.saturating_sub(
+            c.workers
+                + self.inbound(i)
+                + c.queue
+                    .iter()
+                    .filter(|j| matches!(j.task, Task::Hire))
+                    .count() as u32,
+        )
+    }
+    pub fn deploy(&mut self, i: usize, post: Option<Post>) -> Result<(), String> {
+        if !self.owns(i) || post.is_some_and(|p| !self.camps[i].valid_post(p)) {
+            return Err("Choose available soldiers and a position inside your province".into());
+        }
+        self.camps[i].post = post;
+        Ok(())
+    }
+    pub fn reassign(
+        &mut self,
+        w: &World,
+        from: usize,
+        to: usize,
+        source: usize,
+        role: usize,
+        amount: u32,
+    ) -> Result<(), String> {
+        if !self.owns(from) || !self.owns(to) {
+            return Err("Workers can travel only to your provinces".into());
+        }
+        let c = &self.camps[from];
+        if role > IDLE || amount == 0 || amount > c.group(source) {
+            return Err("Choose available workers".into());
+        }
+        if source == 3
+            && amount == c.assigned[3]
+            && c.queue
+                .iter()
+                .any(|j| matches!(j.task, Task::Build(..) | Task::Improve(_)))
+        {
+            return Err("Keep a builder on active construction".into());
+        }
+        let remaining = c.group(source) - amount;
+        if from == to {
+            if source == role {
+                return Err("Choose a different job".into());
+            }
+            if role == 4 && c.fishing + amount > 3 {
+                return Err("The pond has three fishing spots".into());
+            }
+            let next = c.group(role) + amount;
+            let c = &mut self.camps[from];
+            c.allocate(source, remaining);
+            c.allocate(role, next);
+            self.record(
+                "people",
+                format!(
+                    "{} · {amount} workers → {}",
+                    w.places[from].city(),
+                    SITES[role]
+                ),
+                Some(from),
+            );
+        } else {
+            if role != IDLE || amount > self.worker_room(to) {
+                return Err("Check free places at the destination town hall".into());
+            }
+            let end = self.now + self.rules.travel(Mission::Transfer, w, from, to);
+            self.camps[from].allocate(source, remaining);
+            self.camps[from].workers -= amount;
+            self.parties.push(Party {
+                from,
+                to,
+                amount,
+                region: self.region,
+                start: self.now,
+                end,
+            });
+            self.record(
+                "people",
+                format!("{amount} workers travelling to {}", w.places[to].city()),
+                Some(to),
+            );
+        }
+        Ok(())
+    }
+    pub fn project(&mut self, w: &World, i: usize, kind: Project) -> Result<(), String> {
+        if !self.owns(i) {
+            return Err("Choose your own province".into());
+        }
+        let p = &self.provinces[i];
+        let c = &p.civic;
+        let day = self.now / 1440;
+        if match kind {
+            Project::Market => c.market || c.market_end.is_some(),
+            Project::Water => c.water || c.water_end.is_some(),
+            Project::Relief => p.happiness == 100 || c.relief_day == Some(day),
+        } {
+            return Err("Already provided or at capacity".into());
+        }
+        self.pay((kind.price(), 0))?;
+        let p = &mut self.provinces[i];
+        match kind {
+            Project::Market => p.civic.market_end = Some(self.now + 720),
+            Project::Water => p.civic.water_end = Some(self.now + 480),
+            Project::Relief => {
+                p.happiness = (p.happiness + 8).min(100);
+                p.civic.relief_day = Some(day)
+            }
+        }
+        self.record(
+            "bank",
+            format!("{} funded in {}", kind.name(), w.places[i].city()),
+            Some(i),
+        );
+        Ok(())
+    }
+    pub fn finish_field(&mut self, w: &World) {
+        while let Some(index) = self.parties.iter().position(|a| a.end <= self.now) {
+            let a = self.parties.remove(index);
+            // If the destination changed hands, try home and then other owned towns.
+            let mut left = a.amount;
+            for i in [a.to, a.from].into_iter().chain(0..self.camps.len()) {
+                if self.provinces[i].owner != a.region {
+                    continue;
+                }
+                let n = left.min(self.worker_room(i));
+                if n == 0 {
+                    continue;
+                }
+                self.camps[i].workers += n;
+                left -= n;
+                self.record(
+                    "people",
+                    format!("{n} workers ready at {} town hall", w.places[i].city()),
+                    Some(i),
+                );
+                if left == 0 {
+                    break;
+                }
+            }
+            if left > 0 {
+                self.record(
+                    "people",
+                    format!("{left} workers dispersed after losing their destination"),
+                    Some(a.to),
+                )
+            }
+        }
+        for i in 0..self.provinces.len() {
+            let p = &mut self.provinces[i];
+            if p.civic.market_end == Some(self.now) {
+                p.civic.market = true;
+                p.civic.market_end = None;
+                p.jobs = (p.jobs + 18).min(100);
+                p.wealth = (p.wealth + 14).min(100);
+                self.record(
+                    "coins",
+                    format!("Market opened in {}", w.places[i].city()),
+                    Some(i),
+                )
+            }
+            if self.provinces[i].civic.water_end == Some(self.now) {
+                let c = &mut self.provinces[i].civic;
+                c.water = true;
+                c.water_end = None;
+                self.record(
+                    "heart",
+                    format!("Fountains opened in {}", w.places[i].city()),
+                    Some(i),
+                )
+            }
+        }
+    }
+}

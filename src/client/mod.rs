@@ -1,0 +1,647 @@
+//! All control flow, view state and interface generation live in Rust.
+mod art;
+mod barracks;
+mod council;
+mod market;
+use crate::camp::*;
+mod dialogs;
+mod field;
+use crate::field::*;
+use field::PEOPLE;
+mod map;
+mod models;
+mod ui;
+use crate::{game::*, geo::*};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+#[link(wasm_import_module = "host")]
+unsafe extern "C" {
+    #[link_name = "html"]
+    fn mount(p: *const u8, n: usize, q: *const u8, m: usize);
+    #[link_name = "attr"]
+    fn attribute(p: *const u8, n: usize, q: *const u8, m: usize, v: *const u8, k: usize);
+    fn post(p: *const u8, n: usize);
+    fn alert(p: *const u8, n: usize);
+}
+fn html(id: &str, s: &str) {
+    unsafe { mount(id.as_ptr(), id.len(), s.as_ptr(), s.len()) }
+}
+fn attr(id: &str, k: &str, v: &str) {
+    unsafe {
+        attribute(
+            id.as_ptr(),
+            id.len(),
+            k.as_ptr(),
+            k.len(),
+            v.as_ptr(),
+            v.len(),
+        )
+    }
+}
+fn notice(s: &str) {
+    unsafe { alert(s.as_ptr(), s.len()) }
+}
+fn send(cmd: Command) {
+    let s = serde_json::to_string(&cmd).unwrap();
+    unsafe { post(s.as_ptr(), s.len()) }
+}
+thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
+#[unsafe(no_mangle)]
+pub extern "C" fn allocate(n: usize) -> *mut u8 {
+    Box::into_raw(vec![0u8; n].into_boxed_slice()) as *mut u8
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32) {
+    // The bridge returns the allocation issued above once, unchanged in size.
+    let bytes = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) };
+    let s = std::str::from_utf8(&bytes).unwrap();
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        if let Some(data) = s.strip_prefix("geo:") {
+            let w = World::new(data);
+            let g = Game::new(&w, 11);
+            html("art", &art::definitions());
+            map::init(&w);
+            *app = Some(App {
+                selected: g.home(&w),
+                w,
+                g,
+                center: (0., 0.),
+                scale: 1.8,
+                width: 0.,
+                height: 0.,
+                show: true,
+                initialized: false,
+                dialog: String::new(),
+                layer: 0,
+                local: false,
+                group: None,
+                tax_draft: None,
+                goods: None,
+                deal: None,
+                weekly: false,
+                qty: 0,
+                speed: 1,
+                source: 0,
+                mission: Mission::Attack,
+                tab: 0,
+                plot: 2,
+                force: [0; 3],
+            });
+        } else if let Some(a) = app.as_mut() {
+            a.handle(s, x, y, z)
+        }
+    })
+}
+struct App {
+    w: World,
+    g: Game,
+    selected: usize,
+    show: bool,
+    initialized: bool,
+    center: Point,
+    scale: f32,
+    width: f32,
+    height: f32,
+    dialog: String,
+    layer: usize,
+    local: bool,
+    group: Option<usize>,
+    tax_draft: Option<u32>,
+    goods: Option<usize>,
+    deal: Option<crate::economy::Deal>,
+    weekly: bool,
+    qty: u32,
+    speed: u32,
+    source: usize,
+    mission: Mission,
+    tab: usize,
+    plot: usize,
+    force: Army,
+}
+fn duration(m: i64) -> String {
+    if m >= 60 {
+        format!("{}h {:02}m", m / 60, m % 60)
+    } else {
+        format!("{m}m")
+    }
+}
+fn time(m: i64) -> String {
+    format!("{:02}:{:02}", m % 1440 / 60, m % 60)
+}
+fn date(m: i64) -> String {
+    let mut days = m / 1440;
+    let mut year = 1861;
+    loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let count = 365 + leap as i64;
+        if days < count {
+            for (mo, len) in [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ]
+            .into_iter()
+            .zip([31, 28 + leap as i64, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+            {
+                if days < len {
+                    return format!("{} {mo} {year}", days + 1);
+                }
+                days -= len
+            }
+        }
+        days -= count;
+        year += 1;
+    }
+}
+impl App {
+    fn receive(&mut self, s: &str, ok: bool) {
+        let g: Game = serde_json::from_str(s).unwrap();
+        let switching =
+            !self.initialized || self.g.region != g.region || ok && self.dialog == "confirm";
+        let orders = g.orders != self.g.orders || g.parties != self.g.parties;
+        let changes = switching
+            || g.diplomacy != self.g.diplomacy
+            || g.trade != self.g.trade
+            || g.now / 1440 != self.g.now / 1440
+            || g.provinces != self.g.provinces
+            || g.levels != self.g.levels
+            || g.rules != self.g.rules;
+        let redraw = changes
+            || ok
+            || orders
+            || g.speed != self.g.speed
+            || g.regions != self.g.regions
+            || self.g.log != g.log;
+        let id = self.selected;
+        let fresh = g.camps[id] != self.g.camps[id];
+        let jobs_changed = g.camps[id].assigned != self.g.camps[id].assigned
+            || g.camps[id].fishing != self.g.camps[id].fishing;
+        let worker_move = ok && self.dialog == "transfer";
+        if g.speed > 0 {
+            self.speed = g.speed
+        }
+        if ok && self.dialog == "confirm" {
+            self.speed = 1
+        }
+        if ok && self.dialog == "send" && orders {
+            let a = self.w.places[self.source].seat;
+            let b = self.w.places[id].seat;
+            self.scale = (self.width.min(self.height) * 0.63 / distance(a, b).max(1.))
+                .clamp(self.min_scale(), 4.4);
+            self.center = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5 - 16. / self.scale);
+            self.local = false;
+            self.view();
+            notice(if g.speed == 0 {
+                "Order sent. Play or skip to arrival."
+            } else {
+                "Order sent."
+            })
+        }
+        if ok
+            && matches!(
+                self.dialog.as_str(),
+                "" | "relations" | "exchange" | "routes"
+            )
+            && self.g.log != g.log
+            && let Some(item) = g.log.first()
+        {
+            notice(&item.message)
+        }
+        self.g = g;
+        if switching {
+            self.deal = None;
+            self.goods = None;
+            self.selected = self.g.home(&self.w);
+            self.focus(self.selected);
+            self.view();
+            self.initialized = true;
+            self.tab = 3;
+            self.reset_selection();
+            self.local = false;
+        }
+        if worker_move {
+            self.reset_selection();
+            self.local = false;
+            notice("Workers dispatched. They will be idle at the destination.")
+        }
+        if self.dialog != "send" {
+            if !self.g.owns(self.selected) {
+                self.local = false;
+                self.reset_selection()
+            }
+            if let Some(r) = self.group {
+                let max = self.g.camps[self.selected].group(r);
+                if max == 0 || ok && jobs_changed {
+                    self.reset_selection()
+                } else {
+                    self.qty = self.qty.min(max)
+                }
+            }
+            for (v, n) in self.force.iter_mut().zip(self.g.camps[self.selected].army) {
+                *v = (*v).min(n)
+            }
+        }
+        if ok || switching {
+            self.tax_draft = None;
+            self.open("")
+        } else if self.dialog == "send" && redraw {
+            if !self.origins().contains(&self.source)
+                || self.g.owns(id) != (self.mission == Mission::Transfer)
+            {
+                self.open("");
+                notice("Control changed. Choose a new route.")
+            } else if self.mission.armed() {
+                self.preview()
+            } else if changes {
+                self.dialog_view()
+            }
+        } else if self.dialog == "exchange" {
+            if self.deal.is_some_and(|d| {
+                !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
+            }) {
+                self.open("");
+                notice("Control changed. Please select a new route.");
+            } else {
+                html("terms", &self.terms());
+            }
+        } else if matches!(
+            self.dialog.as_str(),
+            "orders" | "active" | "transfer" | "relations" | "routes"
+        ) || matches!(
+            self.dialog.as_str(),
+            "log" | "economy" | "peace" | "governments" | "nation"
+        ) && redraw
+        {
+            self.dialog_view()
+        }
+        if redraw {
+            self.header();
+            self.tools()
+        } else {
+            html("date", &date(self.g.now));
+            html("time", &time(self.g.now))
+        }
+        if changes
+            || orders
+            || ok
+            || redraw && self.layer == 3
+            || self.layer == 1 && self.goods.is_some() && fresh
+        {
+            self.land();
+            self.labels();
+            self.select_border()
+        }
+        if redraw
+            || self.layer == 3 && fresh
+            || self.layer == 1 && fresh
+            || !self.g.orders.is_empty()
+            || self.g.field_events().next().is_some()
+        {
+            self.panel()
+        }
+        if changes || orders || !self.g.orders.is_empty() || !self.g.parties.is_empty() {
+            self.movement()
+        }
+    }
+    fn pick(&mut self, id: usize, focus: bool) {
+        self.open("");
+        self.reset_selection();
+        self.local = false;
+        self.tab = 3;
+        self.selected = id;
+        self.show = true;
+        if focus {
+            self.focus(id);
+            self.view();
+            self.movement()
+        }
+        self.labels();
+        self.select_border();
+        self.tools();
+        self.panel()
+    }
+    fn toggle(&self) {
+        send(Command::Speed(if self.g.speed == 0 {
+            self.speed
+        } else {
+            0
+        }))
+    }
+    fn origins(&self) -> Vec<usize> {
+        let mut ids: Vec<_> = (0..self.w.places.len())
+            .filter(|&i| {
+                self.g.owns(i)
+                    && i != self.selected
+                    && (!self.mission.armed()
+                        || self.w.places[self.selected].neighbors.contains(&i))
+            })
+            .collect();
+        ids.sort_by_key(|&i| {
+            if self.mission.armed() {
+                -(self.g.provinces[i].troops as i64)
+            } else {
+                distance(self.w.places[i].seat, self.w.places[self.selected].seat) as i64
+            }
+        });
+        ids
+    }
+    fn order(&mut self, k: Mission) {
+        self.mission = k;
+        self.source = self.origins().first().copied().unwrap_or(0);
+        self.force = resize(
+            self.g.camps[self.source].army,
+            self.g.provinces[self.source].troops / 2,
+        );
+        self.open("send")
+    }
+    fn open(&mut self, dialog: &str) {
+        if dialog == "camp" {
+            self.start_camp();
+            return;
+        }
+        if self.dialog == "send" && dialog.is_empty() {
+            self.reset_selection()
+        }
+        self.dialog = dialog.into();
+        self.dialog_view()
+    }
+    fn handle(&mut self, s: &str, x: f32, y: f32, z: f32) {
+        let (cmd, data) = s.split_once(':').unwrap_or((s, ""));
+        let id = data.parse::<usize>().unwrap_or_default();
+        match cmd {
+            "resize" => {
+                self.width = x;
+                self.height = y.max(120.);
+                self.scale = self.scale.max(self.min_scale());
+                self.view();
+                if self.initialized {
+                    self.tools()
+                }
+            }
+            "state" | "ok" => self.receive(data, cmd == "ok"),
+            "wheel" => self.zoom(if z < 0. { 1.17 } else { 1. / 1.17 }, x, y),
+            "pan" => {
+                self.center.0 -= x / self.scale;
+                self.center.1 -= y / self.scale;
+                self.view()
+            }
+            "in" | "out" => self.zoom(
+                if cmd == "in" { 1.3 } else { 1. / 1.3 },
+                self.width * self.anchor(),
+                self.height * self.mid(),
+            ),
+            "key" => match data {
+                "Escape" => {
+                    if self.dialog.is_empty() {
+                        if self.group.is_none() && count(self.force) == 0 {
+                            self.local = false
+                        }
+                        self.reset_selection();
+                        self.redraw()
+                    } else {
+                        self.open("")
+                    }
+                }
+                "1" | "2" | "3" | "4" => self.mode(data.parse::<usize>().unwrap() - 1),
+                " " => self.toggle(),
+                "+" => self.handle("in", 0., 0., 0.),
+                "-" => self.handle("out", 0., 0., 0.),
+                "Home" => self.handle("home", 0., 0., 0.),
+                _ => {}
+            },
+            "home" => self.pick(self.g.home(&self.w), true),
+            "fit" => {
+                self.scale = self.fit_scale();
+                self.center = (
+                    11. + (self.anchor() - 0.5) * self.width / self.scale,
+                    68. + (self.mid() - 0.46) * self.height / self.scale,
+                );
+                self.open("");
+                self.local = false;
+                self.show = true;
+                self.tools();
+                self.select_border();
+                self.panel();
+                self.view();
+                self.labels();
+                self.movement()
+            }
+            "pick" => self.destination(id),
+            "soldiers" | "hands"
+                if id != self.selected && (self.group.is_some() || count(self.force) > 0) =>
+            {
+                self.destination(id)
+            }
+            "plot" if self.group.is_some() => self.work_here(3),
+            "plot"
+                if self.local
+                    && count(self.force) > 0
+                    && self.g.camps[self.selected].plots[id]
+                        .is_some_and(|b| b.kind.bonus() > 0) =>
+            {
+                self.post_force(LOTS[id].0 as f32, LOTS[id].1 as f32)
+            }
+            "go" => self.pick(id, true),
+            "target" => {
+                if count(self.force) == 0 {
+                    self.choose_force(resize(
+                        self.g.camps[self.selected].army,
+                        self.g.provinces[self.selected].troops / 2,
+                    ))
+                }
+                if count(self.force) > 0 {
+                    self.destination(id)
+                } else {
+                    notice("Train troops here first")
+                }
+            }
+            "open" => {
+                let send = self.dialog == "send";
+                self.open(data);
+                if send {
+                    self.redraw()
+                }
+            }
+            "mode" => self.mode(id),
+            "policy" => self.policy(data),
+            "supply" => send(Command::LocalSupply(self.selected, id)),
+            "council" => {
+                if self.layer != 0 {
+                    self.mode(0)
+                }
+                self.pick(id, true);
+                self.open("relations")
+            }
+            "compare" => {
+                self.mode(0);
+                self.open("relations")
+            }
+            "goods" => {
+                self.goods = (id < 3).then_some(id);
+                self.redraw()
+            }
+            "trade" => self.start_trade(id),
+            "stockroom" => {
+                if let Some((i, k)) = data.split_once(':')
+                    && let (Ok(i), Ok(k)) = (i.parse(), k.parse())
+                    && self.g.owns(i)
+                    && k < 3
+                {
+                    self.goods = Some(k);
+                    self.pick(i, true);
+                    self.redraw();
+                }
+            }
+            "dealhome" | "dealer" | "cargo" | "lots" | "direction" | "weekly" | "best" => {
+                self.trade_change(cmd, id)
+            }
+            "exchange" => {
+                if let (Some(d), Ok(net)) = (self.deal, data.parse()) {
+                    send(Command::Exchange(d, net, self.weekly));
+                }
+            }
+            "endroute" => send(Command::EndRoute(id as u32)),
+            "taxpreview" => {
+                self.tax_draft = Some(id as u32);
+                html("taxvalue", &format!("{id}%"));
+                html("taxpreview", &self.tax_preview(id as u32))
+            }
+            "market" | "water" | "relief" => send(Command::Civic(
+                self.selected,
+                match cmd {
+                    "market" => Project::Market,
+                    "water" => Project::Water,
+                    _ => Project::Relief,
+                },
+            )),
+            "amount0" | "amount1" | "amount2" => {
+                let u = cmd.as_bytes()[6] as usize - 48;
+                self.force[u] = (id as u32).min(self.g.camps[self.selected].army[u]);
+                html("chosen", &format!("{} selected", count(self.force)));
+                self.tools();
+                self.field();
+                self.select_border();
+                self.labels()
+            }
+            "drop" => self.drop_order(data, x, y),
+            "box" => {
+                let c = &self.g.camps[self.selected];
+                self.choose_force(std::array::from_fn(|j| {
+                    if id & (1 << j) != 0 { c.army[j] } else { 0 }
+                }));
+                self.redraw()
+            }
+            "view" | "ground" | "posted" | "unit" | "regroup" | "site" | "group" | "work"
+            | "relocate" | "more" | "fewer" | "whole" | "clear" | "portion" | "soldiers"
+            | "hands" => self.interact(cmd, id, x, y),
+            "play" => self.toggle(),
+            "speed" => send(Command::Speed(id as u32)),
+            "jump" => send(Command::Advance(id as i64)),
+            "next" => {
+                if self.g.next_event().is_some() {
+                    send(Command::Next)
+                } else {
+                    self.open("time")
+                }
+            }
+            "switch" => send(Command::Switch(id)),
+            "reset" => send(Command::Reset(self.g.region)),
+            "rally" => {
+                let target = (id != self.selected).then_some(id);
+                self.tab = 0;
+                send(Command::Rally(self.selected, target));
+            }
+            "default-rules" => send(Command::Configure(Rules::default())),
+            "tab" | "plot" | "build" | "train" | "tech" | "improve" | "hire" | "worker+"
+            | "worker-" | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
+                self.camp_action(cmd, id)
+            }
+            "preset" => {
+                self.force = resize(
+                    self.g.camps[self.source].army,
+                    (self.g.provinces[self.source].troops as u64 * id as u64 / 100) as u32,
+                );
+                self.dialog_view()
+            }
+            "suggest" => {
+                if let Some(army) = self.g.suggested_force(self.source, self.selected) {
+                    self.force = army;
+                    self.dialog_view();
+                } else {
+                    notice("Even the full garrison falls short. Train or reinforce first.")
+                }
+            }
+            "force" => {
+                if let Ok(v) = serde_json::from_str::<Army>(data) {
+                    self.force = v;
+                    self.preview()
+                }
+            }
+            "invest" => send(Command::Invest(self.selected)),
+            "origin" => {
+                self.source = id;
+                self.force = resize(self.g.camps[id].army, self.g.provinces[id].troops / 2);
+                self.dialog_view()
+            }
+            "order" => self.order(match data {
+                "war" => Mission::Attack,
+                "move" => Mission::Transfer,
+                "talk" => Mission::Diplomacy,
+                "ad" => Mission::Propaganda,
+                _ => Mission::Aid,
+            }),
+            "form" => self.form(data),
+            _ => {}
+        }
+    }
+    fn form(&mut self, data: &str) {
+        let f: BTreeMap<String, String> = serde_json::from_str(data).unwrap();
+        let v = |s: &str| {
+            f.get(s)
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or_default()
+        };
+        let id = self.selected;
+        send(match f["form"].as_str() {
+            "rules" => Command::Configure(Rules {
+                threshold: v("threshold"),
+                defense_pct: v("defense"),
+                travel_pct: v("travel"),
+                revenue_pct: v("revenue"),
+                influence_daily: v("daily") as i64,
+            }),
+            "funds" => Command::Funds {
+                region: v("region") as usize,
+                gold: v("gold") as i64,
+                power: v("power") as i64,
+            },
+            "edit" => Command::Edit {
+                target: id,
+                owner: v("owner") as usize,
+                population: v("pop"),
+                troops: v("men"),
+                jobs: v("jobs"),
+                happiness: v("happy"),
+                taxes: v("tax"),
+                wealth: v("wealth"),
+                support: v("support"),
+                whole: f.contains_key("whole"),
+            },
+            "rate" => Command::Speed(v("rate")),
+            "jump" => Command::Advance(v("hours") as i64 * 60),
+            "tax" => Command::Tax(id, v("tax")),
+            "march" => Command::March {
+                from: self.source,
+                to: id,
+                kind: self.mission,
+                army: [v("unit0"), v("unit1"), v("unit2")],
+            },
+            "send" => Command::Send {
+                from: self.source,
+                to: id,
+                kind: self.mission,
+                men: v("men"),
+            },
+            _ => return,
+        })
+    }
+}

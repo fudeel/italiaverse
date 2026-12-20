@@ -1,0 +1,674 @@
+//! Rules shared by the authoritative Rust host and WebAssembly order previews.
+use crate::camp::{Army, Camp, Levels, Task, resize};
+use crate::geo::{REGIONS, World, distance};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Rules {
+    pub threshold: u32,
+    pub defense_pct: u32,
+    pub travel_pct: u32,
+    pub revenue_pct: u32,
+    pub influence_daily: i64,
+}
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            threshold: 75,
+            defense_pct: 100,
+            travel_pct: 100,
+            revenue_pct: 100,
+            influence_daily: 5,
+        }
+    }
+}
+impl Rules {
+    pub fn travel(self, mission: Mission, w: &World, from: usize, to: usize) -> i64 {
+        (mission.duration(w, from, to) * self.travel_pct as i64 / 100).max(1)
+    }
+    pub fn defense(self, p: &Province) -> u32 {
+        (p.defense() as u64 * self.defense_pct as u64 / 100) as u32
+    }
+    pub fn income(self, p: &Province) -> i64 {
+        p.revenue() * self.revenue_pct as i64 / 100 - p.troops as i64 / 500
+    }
+}
+pub const START: i64 = 480;
+pub const SAVE_VERSION: u32 = 4;
+pub const MAX_MEN: u32 = 10_000_000;
+pub const MAX_FUNDS: i64 = 1_000_000_000;
+type Outcome = Result<(), String>;
+fn check(ok: bool, msg: &str) -> Outcome {
+    if ok { Ok(()) } else { Err(msg.into()) }
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Province {
+    pub owner: usize,
+    #[serde(default)]
+    pub civic: crate::field::Civic,
+    pub population: u32,
+    pub troops: u32,
+    pub jobs: u32,
+    pub happiness: u32,
+    pub taxes: u32,
+    pub wealth: u32,
+    pub influence: [u32; 20],
+}
+impl Province {
+    fn revenue(&self) -> i64 {
+        self.population as i64 * self.taxes as i64 * self.jobs as i64 * self.wealth as i64
+            / 1_000_000_000
+    }
+    pub fn support(&self, r: usize) -> u32 {
+        ((100 - self.happiness) * 30
+            + (100 - self.jobs) * 20
+            + self.taxes * 20
+            + (100 - self.wealth) * 10)
+            / 100
+            + self.influence[r]
+    }
+    pub fn defense(&self) -> u32 {
+        self.troops * (110 + self.happiness / 5) / 100
+    }
+    pub fn target(&self) -> u32 {
+        (30 + self.jobs / 2 + self.wealth / 3 + if self.civic.water { 8 } else { 0 })
+            .saturating_sub(self.taxes)
+            .min(100)
+    }
+    pub(crate) fn day(&mut self) {
+        self.happiness = approach(self.happiness, self.target());
+        if self.taxes > 55 {
+            self.jobs = self.jobs.saturating_sub(1)
+        } else if self.taxes < 20 {
+            self.jobs = (self.jobs + 1).min(100)
+        }
+        self.wealth = approach(self.wealth, (self.jobs + self.happiness) / 2);
+    }
+}
+fn approach(v: u32, goal: u32) -> u32 {
+    match v.cmp(&goal) {
+        std::cmp::Ordering::Less => v + 1,
+        std::cmp::Ordering::Greater => v - 1,
+        _ => v,
+    }
+}
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Region {
+    pub gold: i64,
+    pub power: i64,
+}
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Mission {
+    Attack,
+    Transfer,
+    Diplomacy,
+    Propaganda,
+    Aid,
+}
+impl Mission {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Attack => "Military attack",
+            Self::Transfer => "Move troops",
+            Self::Diplomacy => "Diplomatic mission",
+            Self::Propaganda => "Propaganda",
+            Self::Aid => "Economic aid",
+        }
+    }
+    pub fn armed(self) -> bool {
+        matches!(self, Self::Attack | Self::Transfer)
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Attack | Self::Transfer => "swords",
+            Self::Diplomacy => "scroll",
+            Self::Propaganda => "horn",
+            Self::Aid => "coins",
+        }
+    }
+    pub fn cost(self, men: u32) -> (i64, i64) {
+        match self {
+            Self::Attack => (50 + men as i64 / 100, 0),
+            Self::Transfer => (0, 0),
+            Self::Diplomacy => (40, 15),
+            Self::Propaganda => (90, 8),
+            Self::Aid => (250, 0),
+        }
+    }
+    pub fn gain(self, p: &Province) -> u32 {
+        match self {
+            Self::Diplomacy => 20 + p.taxes / 5,
+            Self::Propaganda => 14 + (100 - p.happiness) / 4,
+            Self::Aid => 18 + (100 - p.jobs) / 4 + (100 - p.wealth) / 6,
+            _ => 0,
+        }
+    }
+    pub fn duration(self, w: &World, from: usize, to: usize) -> i64 {
+        let d = distance(w.places[from].seat, w.places[to].seat);
+        60 + (d * if self.armed() { 5. } else { 3. }).round() as i64
+    }
+}
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Order {
+    pub region: usize,
+    #[serde(default)]
+    pub defender: Option<usize>,
+    pub from: usize,
+    pub to: usize,
+    pub kind: Mission,
+    pub men: u32,
+    #[serde(default)]
+    pub army: Army,
+    pub start: i64,
+    pub end: i64,
+}
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Event {
+    pub at: i64,
+    pub icon: String,
+    pub message: String,
+    pub place: Option<usize>,
+}
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+pub struct Game {
+    #[serde(default)]
+    pub diplomacy: crate::diplomacy::Diplomacy,
+    #[serde(default)]
+    pub trade: crate::economy::Trade,
+    #[serde(default)]
+    pub camps: Vec<Camp>,
+    #[serde(default = "initial_levels")]
+    pub levels: [Levels; 20],
+    #[serde(default)]
+    pub rules: Rules,
+    #[serde(default)]
+    pub parties: Vec<crate::field::Party>,
+    pub version: u32,
+    pub region: usize,
+    pub now: i64,
+    pub speed: u32,
+    pub provinces: Vec<Province>,
+    pub regions: Vec<Region>,
+    pub orders: Vec<Order>,
+    pub log: Vec<Event>,
+}
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub enum Command {
+    ForeignPolicy(usize, crate::diplomacy::Policy),
+    Exchange(crate::economy::Deal, i64, bool),
+    EndRoute(u32),
+    LocalSupply(usize, usize),
+    Workers {
+        from: usize,
+        to: usize,
+        source: usize,
+        role: usize,
+        amount: u32,
+    },
+    Deploy(usize, Option<crate::field::Post>),
+    Civic(usize, crate::field::Project),
+    Configure(Rules),
+    Speed(u32),
+    Advance(i64),
+    Next,
+    Switch(usize),
+    Reset(usize),
+    Assign(usize, usize, bool),
+    Rally(usize, Option<usize>),
+    Queue(usize, Task),
+    Cancel(usize, usize),
+    CancelJob(usize, u32),
+    ClearPlot(usize, usize),
+    March {
+        from: usize,
+        to: usize,
+        kind: Mission,
+        army: Army,
+    },
+    Invest(usize),
+    Tax(usize, u32),
+    Send {
+        from: usize,
+        to: usize,
+        kind: Mission,
+        men: u32,
+    },
+    Edit {
+        target: usize,
+        owner: usize,
+        population: u32,
+        troops: u32,
+        jobs: u32,
+        happiness: u32,
+        taxes: u32,
+        wealth: u32,
+        support: u32,
+        whole: bool,
+    },
+    Funds {
+        region: usize,
+        gold: i64,
+        power: i64,
+    },
+}
+fn initial_levels() -> [Levels; 20] {
+    [[1; 3]; 20]
+}
+impl Game {
+    pub fn new(w: &World, r: usize) -> Self {
+        let provinces: Vec<Province> = w
+            .places
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let n = i as u32 * 37;
+                let mut province = Province {
+                    owner: p.region,
+                    civic: Default::default(),
+                    population: 100000 + (n * 3517) % 410000,
+                    troops: 1200 + n % 15 * 100,
+                    jobs: 48 + n % 43,
+                    happiness: 42 + n % 47,
+                    taxes: 16 + n % 21,
+                    wealth: 40 + n % 51,
+                    influence: [0; 20],
+                };
+                if p.capital() {
+                    province.troops = if p.code == "AQ" {
+                        5600
+                    } else {
+                        3200 + (n % 29) * 100
+                    };
+                    province.population += 600000;
+                }
+                match p.code.as_str() {
+                    "RM" => {
+                        province.troops = 8400;
+                        province.population = 1280000;
+                        province.happiness = 78;
+                        province.taxes = 22;
+                        province.jobs = 84;
+                        province.wealth = 76
+                    }
+                    "RI" => province.troops = 3600,
+                    "VT" => province.troops = 3200,
+                    "FR" => province.troops = 2900,
+                    "LT" => province.troops = 2400,
+                    "TR" => {
+                        province.troops = 1600;
+                        province.jobs = 32;
+                        province.happiness = 29;
+                        province.taxes = 56;
+                        province.wealth = 31
+                    }
+                    _ => {}
+                }
+                province
+            })
+            .collect();
+        let mut g = Self {
+            rules: Rules::default(),
+            version: SAVE_VERSION,
+            diplomacy: Default::default(),
+            trade: Default::default(),
+            parties: vec![],
+            camps: provinces
+                .iter()
+                .zip(&w.places)
+                .map(|(p, place)| Camp::new(p.troops, place.capital()))
+                .collect(),
+            levels: initial_levels(),
+            region: r,
+            now: START,
+            speed: 0,
+            provinces,
+            regions: vec![
+                Region {
+                    gold: 2450,
+                    power: 120
+                };
+                20
+            ],
+            orders: vec![],
+            log: vec![],
+        };
+        let capital = g.home(w);
+        g.record(
+            "flag",
+            format!("{} is under your command", REGIONS[r]),
+            Some(capital),
+        );
+        g.record(
+            "swords",
+            format!(
+                "{} troops ready in {}",
+                number(g.provinces[capital].troops as i64),
+                w.places[capital].city()
+            ),
+            Some(capital),
+        );
+        g.record(
+            "crown",
+            format!("{} established as capital", w.places[capital].city()),
+            Some(capital),
+        );
+        g
+    }
+    pub fn home(&self, w: &World) -> usize {
+        let id = w.id(crate::geo::CAPITALS[self.region]);
+        if self.owns(id) {
+            id
+        } else {
+            self.provinces
+                .iter()
+                .position(|p| p.owner == self.region)
+                .unwrap_or(id)
+        }
+    }
+    pub fn owns(&self, id: usize) -> bool {
+        self.provinces
+            .get(id)
+            .is_some_and(|p| p.owner == self.region)
+    }
+    pub fn income(&self, r: usize) -> i64 {
+        self.provinces
+            .iter()
+            .filter(|p| p.owner == r)
+            .map(|p| self.rules.income(p))
+            .sum::<i64>()
+            + self.pact_income(r)
+    }
+    pub fn record(&mut self, icon: &str, message: String, place: Option<usize>) {
+        self.log.insert(
+            0,
+            Event {
+                at: self.now,
+                icon: icon.into(),
+                message,
+                place,
+            },
+        );
+        self.log.truncate(100);
+    }
+    pub(crate) fn pay(&mut self, (gold, power): (i64, i64)) -> Outcome {
+        let r = &mut self.regions[self.region];
+        check(r.gold >= gold, "Not enough gold")?;
+        check(r.power >= power, "Not enough influence")?;
+        r.gold -= gold;
+        r.power -= power;
+        Ok(())
+    }
+    pub fn apply(&mut self, w: &World, cmd: Command) -> Outcome {
+        use Command::*;
+        let valid = |id: usize| check(id < w.places.len(), "Unknown province");
+        let region = |id: usize| check(id < 20, "Unknown region");
+        let r = self.region;
+        match cmd {
+            ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
+            Exchange(deal, expected, weekly) => self.exchange(w, deal, expected, weekly)?,
+            EndRoute(id) => self.end_route(id)?,
+            LocalSupply(i, k) => self.local_supply(w, i, k)?,
+            Workers {
+                from,
+                to,
+                source,
+                role,
+                amount,
+            } => self.reassign(w, from, to, source, role, amount)?,
+            Deploy(i, post) => self.deploy(i, post)?,
+            Civic(i, project) => self.project(w, i, project)?,
+            Configure(rules) => {
+                check(
+                    (1..=100).contains(&rules.threshold)
+                        && rules.defense_pct <= 500
+                        && rules.travel_pct <= 1000
+                        && rules.revenue_pct <= 1000
+                        && (0..=10000).contains(&rules.influence_daily),
+                    "Settings outside simulation limits",
+                )?;
+                self.rules = rules;
+                self.record("settings", "Campaign rules updated".into(), None);
+            }
+            Speed(v) => {
+                check(v <= 10000, "Choose a speed up to 10,000×")?;
+                self.speed = v;
+            }
+            Advance(dt) => {
+                check(
+                    (1..=525600).contains(&dt),
+                    "Advance between one minute and one year",
+                )?;
+                self.tick(w, dt);
+            }
+            Next => {
+                let dt = self.next_event().ok_or("No pending orders")?;
+                self.tick(w, dt);
+            }
+            Switch(n) => {
+                region(n)?;
+                self.region = n;
+                self.record("flag", format!("Assumed command of {}", REGIONS[n]), None)
+            }
+            Reset(n) => {
+                region(n)?;
+                *self = Self::new(w, n)
+            }
+            Assign(i, role, add) => self.assign(i, role, add)?,
+            Rally(from, to) => self.set_rally(w, from, to)?,
+            Queue(i, t) => self.enqueue(w, i, t)?,
+            Cancel(i, index) => self.cancel(i, index)?,
+            CancelJob(i, key) => self.cancel_job(i, key)?,
+            ClearPlot(i, slot) => self.clear_plot(i, slot)?,
+            March {
+                from,
+                to,
+                kind,
+                army,
+            } => {
+                check(kind.armed(), "Choose a military mission")?;
+                self.march(w, from, to, kind, army)?
+            }
+            Invest(id) | Tax(id, _) => {
+                check(self.owns(id), "Select a province you control")?;
+                let name = w.places[id].city();
+                let (icon, msg) = match cmd {
+                    Invest(_) => {
+                        let p = &self.provinces[id];
+                        check(
+                            p.jobs < 100 || p.wealth < 100 || p.happiness < 100,
+                            "Fully developed",
+                        )?;
+                        self.pay((200, 0))?;
+                        let p = &mut self.provinces[id];
+                        p.jobs = (p.jobs + 12).min(100);
+                        p.wealth = (p.wealth + 8).min(100);
+                        p.happiness = (p.happiness + 5).min(100);
+                        ("bank", format!("New jobs funded in {name}"))
+                    }
+                    Tax(_, v) => {
+                        check(v <= 100, "Tax must be 0–100%")?;
+                        self.provinces[id].taxes = v;
+                        ("coins", format!("Taxes set to {v}% in {name}"))
+                    }
+                    _ => unreachable!(),
+                };
+                self.record(icon, msg, Some(id));
+            }
+            Send {
+                from,
+                to,
+                kind,
+                men,
+            } => {
+                valid(from)?;
+                check(men <= self.provinces[from].troops, "Invalid troop count")?;
+                self.march(w, from, to, kind, resize(self.camps[from].army, men))?;
+            }
+            Edit {
+                target,
+                owner,
+                population,
+                troops,
+                jobs,
+                happiness,
+                taxes,
+                wealth,
+                support,
+                whole,
+            } => {
+                valid(target)?;
+                region(owner)?;
+                check(
+                    [jobs, happiness, taxes, wealth, support]
+                        .into_iter()
+                        .all(|v| v <= 100),
+                    "Percentages and campaign points must be 0–100",
+                )?;
+                check(
+                    (1..=100_000_000).contains(&population) && troops <= MAX_MEN,
+                    "Population or garrison outside allowed range",
+                )?;
+                check(
+                    owner != self.provinces[target].owner
+                        || troops + self.camps[target].reserved() <= MAX_MEN,
+                    "Cancel pending training before exceeding the garrison limit",
+                )?;
+                self.change_owner(target, owner);
+                self.set_army(target, resize(self.camps[target].army, troops));
+                let area = w.places[target].region;
+                for (i, p) in self.provinces.iter_mut().enumerate() {
+                    if i == target || whole && w.places[i].region == area {
+                        if i == target {
+                            p.population = population;
+                            p.influence[r] = support
+                        }
+                        p.jobs = jobs;
+                        p.happiness = happiness;
+                        p.taxes = taxes;
+                        p.wealth = wealth;
+                    }
+                }
+                let name = if whole {
+                    REGIONS[area]
+                } else {
+                    w.places[target].city()
+                };
+                self.record("settings", format!("Admin updated {name}"), Some(target));
+            }
+            Funds {
+                region: n,
+                gold,
+                power,
+            } => {
+                region(n)?;
+                check(
+                    (0..=MAX_FUNDS).contains(&gold) && (0..=MAX_FUNDS).contains(&power),
+                    "Enter between 0 and 1 billion",
+                )?;
+                self.regions[n] = Region { gold, power };
+                self.record("coins", format!("{} reserves updated", REGIONS[n]), None);
+            }
+        }
+        Ok(())
+    }
+    /// Step across exact arrivals and midnights. Fast-forwarding produces identical outcomes.
+    pub fn tick(&mut self, w: &World, minutes: i64) {
+        let end = self.now + minutes;
+        while self.now < end {
+            let night = (self.now / 1440 + 1) * 1440;
+            let before = self.now;
+            self.now = end
+                .min(night)
+                .min(self.next_event().map_or(end, |dt| before + dt));
+            self.work(w, self.now - before);
+            self.finish_field(w);
+            if self.now == night {
+                for r in 0..20 {
+                    let income = self.income(r);
+                    let region = &mut self.regions[r];
+                    region.gold = (region.gold + income).clamp(0, MAX_FUNDS);
+                    region.power = (region.power + self.rules.influence_daily).min(MAX_FUNDS)
+                }
+                self.settle_trade(w);
+                self.province_day();
+            }
+            while self.orders.first().is_some_and(|o| o.end <= self.now) {
+                let o = self.orders.remove(0);
+                self.arrive(w, o)
+            }
+        }
+    }
+    fn arrive(&mut self, w: &World, o: Order) {
+        let r = o.region;
+        let owner = self.provinces[o.to].owner;
+        let name = w.places[o.to].city();
+        let mut taken = false;
+        let msg = if owner == r {
+            self.add_army(o.to, o.army);
+            if o.kind.armed() {
+                format!("{} arrived in {name}", number(o.men as i64))
+            } else {
+                format!("{name} already joined {}", REGIONS[r])
+            }
+        } else if o.kind == Mission::Transfer {
+            if self.provinces[o.from].owner == r {
+                self.add_army(o.from, o.army);
+                format!("Transfer to {name} turned back")
+            } else {
+                format!("Transfer to {name} intercepted")
+            }
+        } else if o.kind == Mission::Attack {
+            if o.defender != Some(owner) {
+                self.aggression(r, owner, o.to);
+            }
+            let result = self.battle(r, o.to, o.army);
+            let p = &mut self.provinces[o.to];
+            p.happiness = p.happiness.saturating_sub(15);
+            p.wealth = p.wealth.saturating_sub(8);
+            self.set_army(o.to, result.survivors);
+            if result.won() {
+                taken = true;
+                format!("{} captured {name}", REGIONS[r])
+            } else {
+                format!("{name} repelled an attack")
+            }
+        } else {
+            let gain = self.mission_gain(o.to, r, o.kind);
+            self.mission_relations(r, owner, o.kind);
+            let p = &mut self.provinces[o.to];
+            p.influence[r] = (p.influence[r] + gain).min(100);
+            let support = p.support(r).min(100);
+            if support >= self.rules.threshold {
+                taken = true;
+                p.happiness = (p.happiness + 12).min(100);
+                format!("{name} joined {} peacefully", REGIONS[r])
+            } else {
+                format!("{name} • {support}% support for {}", REGIONS[r])
+            }
+        };
+        if taken {
+            self.change_owner(o.to, r);
+        }
+        self.record(if taken { "flag" } else { o.kind.icon() }, msg, Some(o.to));
+        if taken && self.provinces.iter().all(|p| p.owner == r) {
+            self.speed = 0;
+            self.record("crown", format!("{} unified Italy!", REGIONS[r]), None)
+        }
+    }
+}
+pub fn number(v: i64) -> String {
+    let s = v.abs().to_string();
+    let mut out = if v < 0 {
+        String::from("−")
+    } else {
+        String::new()
+    };
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',')
+        }
+        out.push(c)
+    }
+    out
+}

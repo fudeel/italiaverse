@@ -1,0 +1,381 @@
+//! Directional opinion. The first index is always the observer, the second the subject.
+use crate::{
+    game::{Game, MAX_FUNDS, Mission},
+    geo::REGIONS,
+};
+use serde::{Deserialize, Serialize};
+
+pub const FRIEND: i16 = 30;
+pub const ENEMY: i16 = -30;
+pub const CLOSED: i16 = -50;
+pub const DIVIDEND: i64 = 12;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Diplomacy {
+    pub opinion: [[i16; 20]; 20],
+    pub pacts: Vec<(usize, usize)>,
+    pub embargoes: Vec<(usize, usize)>,
+    pub visits: [[i64; 20]; 20],
+}
+impl Default for Diplomacy {
+    fn default() -> Self {
+        // Fictional starting ties. Every government has friends and rivals, regardless of seat.
+        let mut opinion = std::array::from_fn(|a| {
+            std::array::from_fn(|b| {
+                if a == b {
+                    100
+                } else {
+                    (((a + b) * 13 + a * b * 3) % 39) as i16 - 19
+                }
+            })
+        });
+        for (score, ties) in [
+            (
+                42,
+                &[
+                    (0, 1),
+                    (0, 6),
+                    (2, 3),
+                    (2, 7),
+                    (3, 4),
+                    (4, 5),
+                    (6, 19),
+                    (7, 8),
+                    (8, 9),
+                    (9, 10),
+                    (9, 11),
+                    (11, 19),
+                    (10, 12),
+                    (12, 13),
+                    (13, 15),
+                    (14, 16),
+                    (14, 18),
+                    (15, 16),
+                    (16, 17),
+                    (17, 18),
+                    (18, 19),
+                    (8, 11),
+                ][..],
+            ),
+            (
+                -42,
+                &[
+                    (0, 2),
+                    (1, 3),
+                    (2, 4),
+                    (5, 7),
+                    (6, 8),
+                    (7, 10),
+                    (9, 12),
+                    (10, 11),
+                    (11, 12),
+                    (11, 14),
+                    (13, 14),
+                    (15, 17),
+                    (16, 18),
+                    (17, 19),
+                ][..],
+            ),
+        ] {
+            for &(a, b) in ties {
+                opinion[a][b] = score;
+                opinion[b][a] = score;
+            }
+        }
+        Self {
+            opinion,
+            pacts: vec![],
+            embargoes: vec![],
+            visits: [[0; 20]; 20],
+        }
+    }
+}
+
+pub fn stance(v: i16) -> &'static str {
+    match v {
+        ..=-50 => "Hostile",
+        -49..=-30 => "Rival",
+        -29..=-10 => "Cool",
+        -9..=9 => "Neutral",
+        10..=29 => "Warm",
+        30..=59 => "Friendly",
+        _ => "Devoted",
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub enum Policy {
+    Visit,
+    Pact,
+    Withdraw,
+    Embargo,
+    Lift,
+}
+impl Policy {
+    pub fn cost(self) -> (i64, i64) {
+        match self {
+            Self::Visit => (100, 8),
+            Self::Pact => (0, 15),
+            Self::Embargo => (0, 5),
+            _ => (0, 0),
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Visit => "State visit",
+            Self::Pact => "Sign trade pact",
+            Self::Withdraw => "Leave trade pact",
+            Self::Embargo => "Impose embargo",
+            Self::Lift => "Lift embargo",
+        }
+    }
+}
+
+impl Diplomacy {
+    pub fn pact(&self, a: usize, b: usize) -> bool {
+        self.pacts.contains(&(a.min(b), a.max(b)))
+    }
+    pub fn barred(&self, a: usize, b: usize) -> bool {
+        self.embargoes.contains(&(a, b))
+    }
+    pub fn mutual(&self, a: usize, b: usize) -> i16 {
+        self.opinion[a][b].min(self.opinion[b][a])
+    }
+    pub fn block(&self, a: usize, b: usize) -> Option<&'static str> {
+        if self.barred(a, b) {
+            Some("You imposed an embargo")
+        } else if self.barred(b, a) {
+            Some("Your partner imposed an embargo")
+        } else if self.mutual(a, b) <= CLOSED {
+            Some("Both opinions must be above −50")
+        } else {
+            None
+        }
+    }
+    pub fn adjust(&mut self, observer: usize, subject: usize, delta: i16) {
+        let v = &mut self.opinion[observer][subject];
+        *v = (*v + delta).clamp(-100, 100);
+    }
+}
+
+impl Game {
+    pub fn active_region(&self, r: usize) -> bool {
+        self.provinces.iter().any(|p| p.owner == r)
+    }
+    pub fn pact_income(&self, r: usize) -> i64 {
+        self.diplomacy
+            .pacts
+            .iter()
+            .filter(|&&(a, b)| a == r || b == r)
+            .count() as i64
+            * DIVIDEND
+    }
+    pub(crate) fn check_diplomacy(&self) -> Result<(), String> {
+        let d = &self.diplomacy;
+        if d.opinion
+            .iter()
+            .flatten()
+            .any(|v| !(-100..=100).contains(v))
+            || (0..20).any(|i| d.opinion[i][i] != 100)
+            || d.embargoes.iter().enumerate().any(|(i, &(a, b))| {
+                a >= 20 || b >= 20 || a == b || d.embargoes[..i].contains(&(a, b))
+            })
+            || d.pacts.iter().enumerate().any(|(i, &(a, b))| {
+                a >= b
+                    || b >= 20
+                    || d.pacts[..i].contains(&(a, b))
+                    || !self.active_region(a)
+                    || !self.active_region(b)
+                    || d.block(a, b).is_some()
+                    || d.mutual(a, b) < 0
+            })
+        {
+            return Err("Invalid diplomatic ties".into());
+        }
+        Ok(())
+    }
+    pub(crate) fn retire_region(&mut self, r: usize) {
+        let d = &mut self.diplomacy;
+        d.pacts.retain(|&(a, b)| a != r && b != r);
+        d.embargoes.retain(|&(a, b)| a != r && b != r);
+    }
+    /// Return the government and local components independently for the map inspector.
+    pub fn sentiment(&self, id: usize, player: usize) -> (i16, i16) {
+        let p = &self.provinces[id];
+        if p.owner == player {
+            (
+                0,
+                p.happiness as i16 - 50 + (p.jobs as i16 + p.wealth as i16 - 120) / 3 + 25
+                    - p.taxes as i16,
+            )
+        } else {
+            (
+                self.diplomacy.opinion[p.owner][player],
+                (p.support(player).min(100) as i16 * 2 - 50).clamp(-25, 65),
+            )
+        }
+    }
+    pub fn approval(&self, id: usize, player: usize) -> i16 {
+        let (government, local) = self.sentiment(id, player);
+        (government + local).clamp(-100, 100)
+    }
+    pub fn mission_gain(&self, id: usize, player: usize, k: Mission) -> u32 {
+        let p = &self.provinces[id];
+        if k.armed() {
+            return 0;
+        }
+        let bonus = self.diplomacy.opinion[p.owner][player] / 10;
+        (k.gain(p) as i16 + bonus).max(1) as u32
+    }
+    pub(crate) fn mission_relations(&mut self, r: usize, other: usize, k: Mission) {
+        self.diplomacy.adjust(other, r, k.goodwill());
+        self.review_ties();
+    }
+    pub fn policy_check(&self, b: usize, k: Policy) -> Result<(), String> {
+        let a = self.region;
+        let d = &self.diplomacy;
+        if b >= 20 || a == b || !self.active_region(b) || !self.active_region(a) {
+            return Err("Choose another active government".into());
+        }
+        match k {
+            Policy::Visit if d.visits[a][b] > self.now => {
+                return Err(format!(
+                    "Available in {}h",
+                    (d.visits[a][b] - self.now + 59) / 60
+                ));
+            }
+            Policy::Visit if self.regions[b].gold > MAX_FUNDS - 100 => {
+                return Err("Their treasury is full".into());
+            }
+            Policy::Pact if d.pact(a, b) => return Err("Pact already signed".into()),
+            Policy::Pact if d.block(a, b).is_some() || d.mutual(a, b) < FRIEND => {
+                return Err("Requires open trade and both opinions at +30".into());
+            }
+            Policy::Withdraw if !d.pact(a, b) => return Err("No active pact".into()),
+            Policy::Embargo if d.barred(a, b) => return Err("Already imposed".into()),
+            Policy::Lift if !d.barred(a, b) => return Err("No embargo to lift".into()),
+            _ => {}
+        }
+        let (gold, power) = k.cost();
+        if self.regions[a].gold < gold || self.regions[a].power < power {
+            return Err("Insufficient gold or influence".into());
+        }
+        Ok(())
+    }
+    pub(crate) fn foreign_policy(&mut self, b: usize, k: Policy) -> Result<(), String> {
+        self.policy_check(b, k)?;
+        let a = self.region;
+        self.pay(k.cost())?;
+        let d = &mut self.diplomacy;
+        let pair = (a.min(b), a.max(b));
+        match k {
+            Policy::Visit => {
+                self.regions[b].gold += 100;
+                d.visits[a][b] = self.now + 1440;
+                d.adjust(b, a, 20);
+                d.adjust(a, b, 10);
+            }
+            Policy::Pact => {
+                d.pacts.push(pair);
+                d.adjust(b, a, 5);
+                d.adjust(a, b, 5);
+            }
+            Policy::Withdraw => {
+                d.pacts.retain(|&p| p != pair);
+                d.adjust(b, a, -15);
+            }
+            Policy::Embargo => {
+                d.embargoes.push((a, b));
+                d.adjust(b, a, -20);
+            }
+            Policy::Lift => {
+                d.embargoes.retain(|&p| p != (a, b));
+                d.adjust(b, a, 5);
+            }
+        }
+        self.review_ties();
+        self.record(
+            "branch",
+            format!(
+                "{} · {} and {} · their opinion {:+}",
+                k.title(),
+                REGIONS[a],
+                REGIONS[b],
+                self.diplomacy.opinion[b][a]
+            ),
+            None,
+        );
+        Ok(())
+    }
+    fn review_ties(&mut self) {
+        for (a, b) in std::mem::take(&mut self.diplomacy.pacts) {
+            if self.diplomacy.mutual(a, b) < 0 || self.diplomacy.block(a, b).is_some() {
+                self.record(
+                    "coins",
+                    format!("Trade pact ended between {} and {}", REGIONS[a], REGIONS[b]),
+                    None,
+                );
+            } else {
+                self.diplomacy.pacts.push((a, b))
+            }
+        }
+        self.close_invalid_routes();
+    }
+
+    /// Snapshot reactions before changing any ties. A failed attack is still an act of aggression.
+    pub fn reactions(&self, attacker: usize, victim: usize) -> Vec<(usize, i16)> {
+        let d = &self.diplomacy;
+        let old = d.opinion[victim][attacker];
+        let mut result = vec![(victim, (old - 35).clamp(-100, -70))];
+        for observer in 0..20 {
+            if observer == attacker || observer == victim || !self.active_region(observer) {
+                continue;
+            }
+            let tie = d.opinion[observer][victim];
+            let before = d.opinion[observer][attacker];
+            let after = if tie >= FRIEND || d.pact(observer, victim) {
+                (before - 20)
+                    .min(if d.pact(observer, victim) { -65 } else { -50 })
+                    .max(-100)
+            } else if tie <= ENEMY && old > CLOSED {
+                (before + 8).min(100)
+            } else {
+                continue;
+            };
+            if after != before {
+                result.push((observer, after))
+            }
+        }
+        result
+    }
+    pub(crate) fn aggression(&mut self, a: usize, b: usize, place: usize) {
+        let mut report = vec![];
+        for (r, score) in self.reactions(a, b) {
+            self.diplomacy.opinion[r][a] = score;
+            report.push(format!("{} {score:+}", REGIONS[r]));
+        }
+        self.diplomacy.adjust(a, b, -25);
+        self.review_ties();
+        self.record(
+            "swords",
+            format!(
+                "{} attacked {} · opinions of {} · {}",
+                REGIONS[a],
+                REGIONS[b],
+                REGIONS[a],
+                report.join(", ")
+            ),
+            Some(place),
+        );
+    }
+}
+impl Mission {
+    pub fn goodwill(self) -> i16 {
+        match self {
+            Self::Diplomacy => 4,
+            Self::Aid => 10,
+            Self::Propaganda => -15,
+            _ => 0,
+        }
+    }
+}

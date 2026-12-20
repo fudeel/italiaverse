@@ -1,0 +1,181 @@
+# ItaliaVersalis • playtesting and developer handoff
+
+The [README](README.md) contains launch instructions, controls, credits and the completion checklist. This guide gives repeatable scenarios, expected outcomes and the implementation path for the next contributor.
+
+## 1. Start a test campaign
+
+1. Start the Windows executable or run `cargo run --locked -- --open` from the project directory.
+2. Open [the local campaign](http://127.0.0.1:8080/) if it did not appear automatically. No account is required.
+3. Check the region shield. The first launch selects Lazio and centers Roma. Click the shield to take control of another region.
+4. For repeatable tests, switch to Lazio, then choose **Admin → Reset campaign → Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
+5. The clock should show 1 Jan 1861, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 20,500 troops.
+
+## 2. Manage workers and armies
+
+Choose **Army** and select an owned province. Switch between **Italy** for strategic orders and **Province** for local work. Army keeps your workers and troops separate inside the same inspector. The following practice steps are independent of the capture example below.
+
+1. Choose **Workers** in Roma. A camp starts with 12 workers, including one idle worker. Click the town hall and then **Build sites** to assign the idle worker. A four-person crew finishes a foundry in 90 game minutes. At least one builder must remain during construction.
+2. Select an empty plot on the meadow. Choose **Build** beside the foundry. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
+3. Choose **Train** and queue infantry and artillery. Production buildings operate independently while construction and hiring continue. Each building processes up to five orders in sequence, sharing its queue with unit research. The builders share one queue. The town hall hires workers up to a total of 24. Click the cross on a pending order to cancel it and reclaim its cost, subject to storage limits.
+4. To send newly trained troops to the frontier, click **Rally point** and select Rieti. New troops begin a normal reinforcement march upon completion. Selecting Roma again keeps them home. A full destination leaves the new troops at home. Losing either province clears the route.
+5. Click a completed building in the camp to improve it or remove it. Zoom in on the selected province on the main map to see and inspect completed buildings. Use **Train** to research a troop upgrade for every province you control, including existing and traveling units. Level 2 gives 25% extra base strength and level 3 gives 50%.
+
+| Site | Function | Base output or bonus |
+| --- | --- | --- |
+| Town hall | Hire one worker in one hour | 30 gold and 40 food |
+| Barracks | Infantry | 500 in 60 minutes |
+| Stable | Cavalry | 250 in 90 minutes |
+| Foundry | Artillery | 100 in 120 minutes |
+| Watchtower | Local defense | +450 per level |
+| Castle | Local defense | +1,200 per level |
+
+Every province has six plots in addition to the town hall. Multiple watchtowers are allowed. Each other building has a limit of one per province. Training time divides by the level of the building. A building under renovation cannot train troops. Demolition frees the plot without a refund. On a change of government, workers, completed structures and supplies remain in place. Unfinished work and rally orders clear.
+
+Farmers, woodcutters and quarry workers each produce 12 food, timber or stone per game hour, stored locally up to 9,999 per resource. More builders shorten construction time. These assignments leave employment and tax calculations intact. The regional treasury pays gold costs. Garrison upkeep still depends on troop count.
+
+### Split a crew and move workers
+
+On the province map, choose the farm, adjust the worker count and choose the pond. A pond holds three fishers who each generate 24 food per hour. Clicking or dragging to the town hall frees workers for other jobs. A local assignment changes production immediately. Builders work on the shared building queue in order.
+
+To move people between provinces, select workers at any job and switch to **Italy**. Select a friendly province with space and confirm the transfer. Workers stop producing when they leave. They travel directly, reserve capacity against the 24-worker limit and arrive idle. If control changes, they try their home and then other friendly towns. If every friendly town is full they disperse. The mode's clock button lists active transfers and other army work.
+
+### Position a detachment
+
+In **Province**, choose a soldier type or drag a box around multiple troop markers. You can set exact numbers in Troops. Click a position or drag the force. One posted detachment per province can take cover within ten local map units of a watchtower or castle. It adds 10% of its headcount to base defense. The displayed troop totals already include this detachment. Repositioning replaces its previous post. Regroup clears the post. Marching and combat reduce the posted counts when fewer soldiers remain.
+
+### Capture a province near Roma
+
+1. Select **Roma → Army → Troops → Reinforce Rieti**. Enter **4,400** infantry. The origin immediately drops to 4,000. The soldiers are in transit.
+2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron at the top or **Admin → Active orders → Skip to next event**.
+3. Rieti now has **8,000** troops. Select **Rieti → Army → Troops → Attack L'Aquila**. Send **7,800** troops.
+4. Skip to the next arrival. The province changes to Lazio's color. Rieti has 200 troops left. Open the event log to verify the result.
+5. For a losing case, reset and send just 2,800 troops from Rieti directly into L'Aquila. The defenders hold. Combat reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero.
+
+Attack strength must **exceed** defense at arrival. Infantry contribute 1 strength per soldier, cavalry 1.6 and artillery 1.3, before regional upgrades. The defender gains 10% plus one percentage point per five happiness points. Each artillery soldier bypasses four points of fort defense. The campaign defense multiplier applies to the combined result. Pure cavalry takes two thirds of normal travel time. Artillery slows a column by 25%.
+
+**Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 1 per complete 100 troops.
+
+Troops move one border at a time. Shared boundary arcs and the six links in `src/geo.rs` define valid moves. Civilian missions can reach any foreign province. Distances use projected city anchors. No real road network is required.
+
+## 3. Win a province without fighting
+
+1. Start with fresh Lazio. Choose **Political → Missions** from an owned province. The directory ranks targets by support for your rule. Choose **Terni**, or click it north of Roma.
+2. Under **Peaceful accession**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
+3. Send the envoy. Skip to arrival. Terni joins Lazio with all 1,600 defenders preserved. No battle occurred.
+4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
+5. To see the opposite outcome, start over and edit Terni. Set employment, prosperity and happiness to 100 and tax to 0. With zero campaign points the same diplomat now reaches just 24%. The province stays in Umbria.
+
+Support starts with 30% of unhappiness, 20% of unemployment, 20% of the tax rate and 10% of lost prosperity. The sum rounds down. The sender's previous campaign points are added. Each mission checks the current conditions when it **arrives**.
+
+| Mission | Gold | Influence | Campaign points |
+| --- | ---: | ---: | --- |
+| Diplomatic mission | 40 | 15 | 20 plus 1 per 5 tax points |
+| Propaganda | 90 | 8 | 14 plus 1 per 4 unhappiness points |
+| Economic aid | 250 | 0 | 18 plus 1 per 4 unemployment points and 1 per 6 lost prosperity points |
+
+A successful peaceful transfer raises happiness by up to 12 points. All campaign points on a province clear when it changes owner. Each region tracks its own progress. At the default settings reaching 75% on arrival wins the province. Entering high numbers in the editor alone does not trigger a transfer.
+
+### Public opinion and government relations
+
+The Political map always looks toward the region you command. A green province welcomes your rule, a red one opposes it and a gold one is undecided. The bright border traces your territory. Switch sides with the shield to see a different perspective. **Army** still colors provinces by controller.
+
+At home, opinion combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, start with the owner's opinion of you. Add twice the local accession support percentage minus 50, limited to −25 through +65. The final score stays between −100 and +100. The separate support percentage determines peaceful accession.
+
+Governments have their own views of each other. In **Political → Relations**, pick a region to see both opinions, governments that favor or oppose it, and the consequences of an attack. Each full ten points of the owner's opinion of you adds or subtracts one point from the base mission gain above. On arrival, diplomacy adds 4 to their opinion, aid adds 10 and propaganda costs 15.
+
+| Action | Consequence |
+| --- | --- |
+| State visit | Transfer 100 gold and spend 8 influence. Their opinion rises 20 and yours rises 10. Each pair can host a visit from the same sender once every 24 game hours. |
+| Sign a trade pact | Requires open markets and at least +30 both ways. Spend 15 influence. Both sides gain 5 opinion, pay no duties on new contracts and receive 12 gold each midnight. Negative opinion on either side ends the pact. Voluntary withdrawal costs 15 opinion. |
+| Embargo | Spend 5 influence, lose 20 opinion and close all bilateral trade and pacts. Lifting your own embargo restores 5 opinion. Both governments must lift their restrictions. |
+| Attack | The target's opinion drops to −70 or worse and yours falls 25. Governments friendly to the target (+30 or more), including pact partners, turn hostile toward you. Rivals at −30 or below can gain 8 opinion if the target was above −50. |
+
+Try **Army → Rieti → Attack Terni** as Lazio in a new game. Review the forecast. Toscana starts friendly to both Lazio and Umbria. Dispatching the attack turns Toscana against Lazio and closes its markets, even if the troops lose. This happens once at dispatch. If the destination changes hands before combat, the new defender also reacts on arrival. The campaign history records the reactions.
+
+### Exchange goods and manage shortages
+
+1. Open **Economy**, select a province and choose **Food**, **Timber** or **Stone**. The signed map values show a full day of worker output minus demand. The inspector projects the next midnight using current stocks, production for the remaining hours and scheduled shipments. **Accounts** lists likely shortages across your territory.
+2. Choose **Trade goods**. Select your province and another town. Choose import or export and a quantity of 50–500 in lots of 50. **Best offer** compares valid foreign offers after expenses. For domestic transfers, choose one of your other towns. You pay only freight.
+3. Check both stock counts, the goods value, fees and the treasury forecast. Goods and gold move immediately. A foreign seller keeps at least one fifth of daily demand. A foreign buyer keeps 100 gold and buys up to two days of demand. Full warehouses cannot receive shipments.
+4. Choose **7 deliveries** for one shipment now and six more at midnight. The quote locks in for the contract. **Routes** lets either participant cancel future deliveries. Lost ownership, a closed market, insufficient funds or unavailable goods or storage end a contract without charging for the missing shipment. Forecasts assume deliveries succeed.
+
+Market prices respond to the foreign town's stock, demand and wealth. Freight increases with distance. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first foreign shipment per pair each day improves both opinions by 3.
+
+Households and workshops consume local goods after deliveries. Unmet food demand costs 3 happiness, a timber shortage costs 2 employment and a stone shortage costs 2 wealth. Daily demand varies with local specialization, population, troops, employment and wealth. Assign workers in **Army** to increase supply. Alternatively, spend 300 units once per good per day on community kitchens (+6 happiness), workshop grants (+6 employment) or road repairs (+6 wealth). This also makes space for imports in a full warehouse.
+
+### Economy and Happiness
+
+**Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. Use the tax slider for a preview, then apply the rate. A market hall costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
+
+**Happiness** maps current happiness. The Wellbeing list starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
+
+## 4. Exercise the admin controls
+
+1. **Province editor** — Select a province and choose **Admin → Province editor**. Change owner, garrison, population, campaign points, happiness, employment, tax rate and prosperity. The campaign points belong to the region currently under your command.
+2. **Regional economy** — Tick the checkbox at the bottom of the province editor. Happiness, employment, taxes and prosperity apply across its original geographic region, even after conquest. Owner, population, campaign points and troops apply only to the selected province. Switch to Economy or Happiness to inspect the result.
+3. **Regional reserves** — Take command of the region you want to change. In Admin, edit its gold and influence. The command applies immediately.
+4. **Campaign rules** — Adjust the support threshold, defense percentage, travel time, tax revenue and daily influence. 100% is the base multiplier. 0% travel time schedules arrival one game minute later. Use Skip to next event for instant resolution. Existing orders retain their arrival times. Defense and support use the current rules at resolution.
+5. **Simulation clock** — Use custom speed, jump by hours, advance one or seven days, or resolve just the next group of simultaneous arrivals. One day is 1,440 game minutes. A jump does not change the play/pause setting.
+6. **Economy** — On your own land, **Economy** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
+7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
+8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
+
+## 5. Build, test and package
+
+Use current stable Rust with Edition 2024 support, the native linker and the WebAssembly standard library. Development uses a local Rust host plus a WebAssembly library. The normal host launch builds the client automatically. To use a client you already built, run `cargo run --locked -- --skip-build`.
+
+```powershell
+cargo fmt --all -- --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --lib --target wasm32-unknown-unknown -- -D warnings
+```
+
+The Windows build embeds all game assets. Stop any running copy before replacing it. Run both builds in order after changing the client or shared rules.
+
+```powershell
+cargo build --locked --release --lib --target wasm32-unknown-unknown --target-dir target
+cargo build --locked --release --features portable --bin italiaversalis --target-dir target
+Copy-Item -LiteralPath target/release/italiaversalis.exe -Destination ItaliaVersalis.exe
+```
+
+The portable binary saves beside itself under `saves/`. Pass `--no-open` to suppress automatic browser launch. For an isolated test, copy the portable executable to a separate directory and use `--no-open --port 15886`. Only the separate directory isolates the save. When redistributing the binary keep the map attribution and font licenses with it. The generated executable, Cargo build outputs and saves are excluded from source control.
+
+If port 8080 is busy, stop the previous host before starting another instance. For a damaged save, stop the host and move the save to a backup location. Starting with the save absent creates a clean campaign. If a browser still shows previous artwork after a rebuild, use Ctrl+F5.
+
+## 6. Source map
+
+| Location | Responsibility |
+| --- | --- |
+| `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
+| `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
+| `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and treaties |
+| `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
+| `tests/statecraft.rs` | Political, trade, migration and replay checks |
+| `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
+| `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
+| `src/geo.rs` | Province identity, topology, projection, adjacency, capitals, island links and connectivity test |
+| `src/main.rs` | Native HTTP host, clock integration, file persistence, request restrictions and static assets |
+| `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |
+| `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Header, province panel, orders, admin forms and SVG icons |
+| `src/client/map.rs` | SVG paths, camera, label placement, units and moving order overlays |
+| `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures |
+| `src/bin/terrain.rs` | Procedural terrain and sea texture. Regenerate with `cargo run --release --bin terrain` when changing the projection or geography. |
+| `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
+| `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
+| `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
+
+**Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the complete state. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}` and `"Next"`. The browser polls while visible. This interface grants full admin authority to the local player.
+
+**Save compatibility** - Version 4 migrates version 1–3 saves. The host preserves the first backup for each original version, for example `saves/admin-v3.backup.json`. Existing campaigns start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+
+## 7. Verification and next milestones
+
+- [x] Test map connectivity, all 20 region choices, both battle outcomes, preserving peaceful garrisons, accumulated campaigns, invalid commands, sea routes, daily rules, bulk edits, saving and replay, victory and reset.
+- [x] Check desktop and narrow browser layouts. Exercise switching, clock changes, changing resources, regional edits, investing, recruiting, reinforcements, combat and peaceful transfers.
+- [ ] Add persistent user accounts and server-side authorization. Keep admin commands restricted to an explicit admin role in any networked build.
+- [ ] Introduce a match ID and one player seat per region. Split the active region out of shared game state. Associate authenticated accounts with their active matches.
+- [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, reconnect handling, per-player visibility and rate limits.
+- [ ] Introduce a lobby and active-game list, then multiplayer updates and load testing. Keep the current deterministic solo scenarios as regression tests.
+- [ ] Add autonomous opponents and richer conflict, trade and diplomatic rules if desired. The current ships are decorative, and miniatures use fixed projected views. A free camera and naval combat remain open work.
+

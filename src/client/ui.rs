@@ -1,0 +1,460 @@
+use super::{
+    art::{crest, icon},
+    *,
+};
+use std::fmt::Write;
+pub fn button(action: &str, symbol: &str, label: &str, class: &str) -> String {
+    format!(
+        r#"<button type="button" class="{class}" data-action="{action}" title="{label}" aria-label="{label}">{}{}</button>"#,
+        icon(symbol),
+        if class.contains("only") {
+            String::new()
+        } else {
+            format!("<span>{label}</span>")
+        }
+    )
+}
+pub fn compact(v: i64) -> String {
+    if v >= 1_000_000 {
+        format!("{:.2}M", v as f64 / 1e6)
+    } else {
+        number(v)
+    }
+}
+const MODES: [(&str, &str); 4] = [
+    ("flag", "Political"),
+    ("coins", "Economy"),
+    ("happy", "Happiness"),
+    ("swords", "Army"),
+];
+fn gauge(label: &str, n: u32) -> String {
+    format!(
+        "<div class='gauge'><span>{label}</span><div class='track'><i style='width:{n}%'></i></div><b>{n}%</b></div>"
+    )
+}
+fn pair(label: &str, v: impl std::fmt::Display) -> String {
+    format!("<div class='datum'><span>{label}</span><b>{v}</b></div>")
+}
+fn link(cmd: &str, k: &str, title: &str, detail: &str, tail: &str) -> String {
+    format!(
+        "<button class='row' data-action='{cmd}'>{}<div><b>{title}</b><small>{detail}</small></div><strong>{tail}</strong>{}</button>",
+        icon(k),
+        icon("right")
+    )
+}
+impl App {
+    pub fn header(&self) {
+        let g = &self.g;
+        attr("game", "data-mode", &self.layer.to_string());
+        let mut s = format!(
+            "<button class='realm' data-action='open:regions' title='Change command'><span class='shield'>{}</span><div><small>ItaliaVersalis</small><strong>{}</strong></div>{}</button><nav aria-label='Mode'>",
+            crest(g.region),
+            REGIONS[g.region],
+            icon("chev")
+        );
+        for (i, (key, label)) in MODES.iter().enumerate() {
+            write!(s,"<button data-action='mode:{i}' aria-pressed='{}' title='{label} ({})'>{}<span>{label}</span></button>",i==self.layer,i+1,icon(key)).unwrap()
+        }
+        write!(s,"</nav><div class='control'><button class='calendar' data-action='open:time'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>{}{}{}{}{}",date(g.now),time(g.now),if g.speed==0{"Paused".into()}else{format!("{}×",g.speed)},button("play",if g.speed==0{"play"}else{"pause"},if g.speed==0{"Play"}else{"Pause"},"only run"),button("next","fast","Skip to next event","only next"),button("open:log","scroll","Campaign history","only history"),button("open:help","book","Guide","only"),button("open:admin","settings","Administration","only")).unwrap();
+        s += "</div>";
+        html("bar", &s)
+    }
+    pub fn tools(&self) {
+        let g = &self.g;
+        let r = g.region;
+        let own: Vec<_> = g
+            .provinces
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| g.owns(*i))
+            .collect();
+        let n = own.len();
+        let cash = number(g.regions[r].gold);
+        let stats = match self.layer {
+            0 => [
+                ("Provinces", format!("{n} / {}", g.provinces.len())),
+                ("Influence", number(g.regions[r].power)),
+                ("Treasury", cash),
+            ],
+            1 => [
+                ("Treasury", cash),
+                ("Midnight", format!("{:+}", g.income(r) + g.route_net(r))),
+                (
+                    "Employment",
+                    format!(
+                        "{}%",
+                        own.iter().map(|(_, p)| p.jobs).sum::<u32>() / n.max(1) as u32
+                    ),
+                ),
+            ],
+            2 => [
+                (
+                    "Average",
+                    format!(
+                        "{}%",
+                        own.iter().map(|(_, p)| p.happiness).sum::<u32>() / n.max(1) as u32
+                    ),
+                ),
+                (
+                    "Below 50%",
+                    own.iter()
+                        .filter(|(_, p)| p.happiness < 50)
+                        .count()
+                        .to_string(),
+                ),
+                ("Treasury", cash),
+            ],
+            _ => [
+                (
+                    "Troops",
+                    compact(own.iter().map(|(_, p)| p.troops as i64).sum()),
+                ),
+                (
+                    "Workers",
+                    own.iter()
+                        .map(|(i, _)| g.camps[*i].workers)
+                        .sum::<u32>()
+                        .to_string(),
+                ),
+                (
+                    "Idle",
+                    own.iter()
+                        .map(|(i, _)| g.camps[*i].idle())
+                        .sum::<u32>()
+                        .to_string(),
+                ),
+            ],
+        };
+        let mut s = String::new();
+        for (k, v) in stats {
+            write!(s, "<div><small>{k}</small><b>{v}</b></div>").unwrap()
+        }
+        html("stats", &s);
+        let key = ["nation", "economy", "wellbeing", "army"][self.layer];
+        s = button(
+            &format!("open:{key}"),
+            "layers",
+            ["Territories", "Accounts", "Wellbeing", "Forces"][self.layer],
+            "index",
+        );
+        s += &button(
+            "open:active",
+            "clock",
+            [
+                "Political missions",
+                "Economic projects",
+                "Local services",
+                "Army orders",
+            ][self.layer],
+            "only",
+        );
+        s += &button("open:find", "search", "Find province", "only");
+        s += &button("home", "focus", "Home province", "only");
+        html("tools", &s);
+        let local = self.layer == 3 && self.local;
+        attr("stage", "data-local", if local { "true" } else { "false" });
+        let mut nav = String::new();
+        if self.layer == 3 {
+            write!(nav,"<button data-action='view:0' aria-pressed='{}'>Italy</button><button data-action='view:1' aria-pressed='{}' {}>Province</button>",!local,local,if g.owns(self.selected){""}else{"disabled"}).unwrap()
+        } else if self.layer == 0 {
+            nav += "<span class='key political-key'><small>Hostile</small><i></i><small>Supportive</small></span>";
+            nav += &button("open:governments", "branch", "Relations", "directory")
+        } else if self.layer == 1 {
+            for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Timber"), (2, "Stone")] {
+                write!(
+                    nav,
+                    "<button data-action='goods:{j}' aria-pressed='{}'>{label}</button>",
+                    self.goods.unwrap_or(3) == j
+                )
+                .unwrap();
+            }
+        } else {
+            nav += "<span class='key'>Happiness <small>0</small><i></i><small>100%</small></span>"
+        }
+        html("layers", &nav);
+        html(
+            "zoom",
+            &if local {
+                String::new()
+            } else {
+                button("out", "minus", "Zoom out", "only")
+                    + &button("fit", "map", "Fit Italy", "only")
+                    + &button("in", "plus", "Zoom in", "only")
+            },
+        );
+        let hint = match self.layer {
+            0 => "Select a province to see its opinion of your rule.",
+            1 if self.goods.is_some() => "Daily surplus in green, deficit in red.",
+            1 => "Wealth by color, daily income in gold.",
+            2 => "Select a province to see what shapes local happiness.",
+            _ if self.group.is_some() => {
+                if local {
+                    "Choose a workplace or switch to Italy to send workers."
+                } else {
+                    "Choose a friendly province for your workers."
+                }
+            }
+            _ if count(self.force) > 0 => {
+                if local {
+                    "Click open ground or a fort to post troops. Choose Italy to march."
+                } else {
+                    "Select a bordering province to review your march."
+                }
+            }
+            _ if local => "Drag workers to a site or select a plot to build.",
+            _ => "Drag soldiers to a neighbour or open Province for local orders.",
+        };
+        html("hint", hint);
+    }
+    pub fn panel(&self) {
+        let g = &self.g;
+        let i = self.selected;
+        let r = g.region;
+        let p = &g.provinces[i];
+        let own = g.owns(i);
+        let place = &self.w.places[i];
+        let banner = if place.code == "RM" {
+            ""
+        } else if place.region < 8 {
+            "north"
+        } else if place.region < 13 {
+            "central"
+        } else {
+            "south"
+        };
+        let mut s = format!(
+            "<div class='scene {banner}'><div>{}<div><small>{} · {}</small><h1>{}</h1></div>{}</div></div>",
+            crest(p.owner),
+            REGIONS[p.owner],
+            if own {
+                "Your province"
+            } else {
+                "Foreign province"
+            },
+            place.city(),
+            button(&format!("go:{i}"), "focus", "Center on province", "only")
+        );
+        let mut body = String::new();
+        for o in g
+            .orders
+            .iter()
+            .filter(|o| o.to == i || o.from == i)
+            .filter(|o| matches!(self.layer, 0 | 3) && o.kind.armed() == (self.layer == 3))
+        {
+            body += &link(
+                "open:active",
+                o.kind.icon(),
+                o.kind.title(),
+                &format!(
+                    "{} → {}",
+                    self.w.places[o.from].city(),
+                    self.w.places[o.to].city()
+                ),
+                &duration(o.end - g.now),
+            )
+        }
+        match self.layer {
+            0 => {
+                body += &self.opinion_card();
+                if own {
+                    body += &pair("Geographic region", REGIONS[place.region]);
+                    body += &pair("Population", number(p.population as i64));
+                    body += "<h3>Across the border</h3>";
+                    let mut ids = place.neighbors.clone();
+                    ids.sort_by_key(|&j| (g.owns(j), -g.approval(j, r)));
+                    for j in ids {
+                        let q = &g.provinces[j];
+                        body += &link(
+                            &format!("go:{j}"),
+                            if g.owns(j) { "flag" } else { "branch" },
+                            self.w.places[j].city(),
+                            REGIONS[q.owner],
+                            &council::score(g.approval(j, r)),
+                        )
+                    }
+                    body += "<p>Build support in foreign provinces. A mission that reaches the threshold brings the province under your control.</p>";
+                } else {
+                    body += "<h3>Peaceful accession</h3>";
+                    body += &gauge("Support", p.support(r).min(100));
+                    write!(
+                        body,
+                        "<p>Reach {}% support when a mission arrives to bring {} into {}.</p>",
+                        g.rules.threshold,
+                        place.city(),
+                        REGIONS[r]
+                    )
+                    .unwrap();
+                    for (key, k) in [
+                        ("talk", Mission::Diplomacy),
+                        ("ad", Mission::Propaganda),
+                        ("aid", Mission::Aid),
+                    ] {
+                        let (a, b) = k.cost(0);
+                        body += &link(
+                            &format!("order:{key}"),
+                            k.icon(),
+                            k.title(),
+                            &format!("{a} gold · {b} influence"),
+                            &format!("+{} pts", g.mission_gain(i, r, k)),
+                        )
+                    }
+                    body += &button("trade:0", "coins", "Exchange goods", "secondary");
+                    body += &self.fallout(p.owner);
+                }
+            }
+            1 => {
+                body += &self.inventory();
+                body += "<h3>Daily accounts</h3>";
+                body += &pair(
+                    "Tax revenue",
+                    format!("{} gold", number(g.rules.income(p) + p.troops as i64 / 500)),
+                );
+                body += &pair("Garrison upkeep", format!("−{} gold", p.troops / 500));
+                body += &pair("Net income", format!("{:+} gold", g.rules.income(p)));
+                body += &gauge("Employment", p.jobs);
+                body += &gauge("Wealth", p.wealth);
+                if own {
+                    let tax = self.tax_draft.unwrap_or(p.taxes);
+                    write!(body,"<form class='taxform'><input type='hidden' name='form' value='tax'><label>Tax rate <output id='taxvalue'>{}%</output></label><input aria-label='Tax rate' data-live='taxpreview' type='range' min='0' max='100' value='{}' name='tax'><div id='taxpreview'>{}</div><button class='secondary'>Apply tax rate</button></form>",tax,tax,self.tax_preview(tax)).unwrap();
+                    body += "<h3>Development</h3>";
+                    body += &link(
+                        "invest",
+                        "jobs",
+                        "Fund local jobs",
+                        "+12 jobs · +8 wealth · +5 happiness",
+                        "200 gold",
+                    );
+                    body += &self.civic(
+                        Project::Market,
+                        "12h · +18 jobs, +14 wealth and lower freight",
+                    )
+                } else {
+                    body += &pair("Tax rate", format!("{}%", p.taxes));
+                    body += "<p>Only the controlling region can change these accounts.</p>"
+                }
+            }
+            2 => {
+                let target = p.target();
+                write!(body,"<div class='mood' style='--pct:{}%'><strong>{}%</strong><div><b>{}</b><small>Long-term target · {target}%</small></div></div>",p.happiness,p.happiness,if target>p.happiness{"Rising · +1 base"}else if target<p.happiness{"Falling · -1 base"}else{"Stable"}).unwrap();
+                if g.forecast_stock(i, 0) < 0 {
+                    body +=
+                        "<p class='shortage'>Food shortage expected at midnight · −3 happiness</p>";
+                    body += &button("trade:0", "coins", "Arrange food deliveries", "secondary");
+                }
+                body += "<h3>What shapes the target</h3>";
+                for (k, v) in [
+                    ("Base quality of life", 30),
+                    ("Employment", (p.jobs / 2) as i32),
+                    ("Wealth", (p.wealth / 3) as i32),
+                    ("Tax burden", -(p.taxes as i32)),
+                    ("Public fountains", if p.civic.water { 8 } else { 0 }),
+                ] {
+                    body += &pair(k, format!("{v:+}"))
+                }
+                if own {
+                    body += "<h3>Local services</h3>";
+                    body += &self.civic(Project::Relief, "+8 happiness now · once per day");
+                    body += &self.civic(Project::Water, "8h · permanent +8 to target");
+                    body += &button(
+                        "open:wellbeing",
+                        "heart",
+                        "Review provinces at risk",
+                        "secondary",
+                    )
+                } else {
+                    body += "<p>Local services are managed by the controlling region.</p>"
+                }
+            }
+            _ => {
+                if own {
+                    s += &self.army_tabs();
+                    body += &self.army_ui()
+                } else {
+                    body += "<h3>Enemy garrison</h3>";
+                    body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
+                    body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
+                    body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
+                    if place.neighbors.iter().any(|&n| g.owns(n)) {
+                        body += &button("order:war", "swords", "Plan attack", "primary")
+                    } else {
+                        body += "<p>Move troops to a bordering province before attacking.</p>"
+                    }
+                    body += &button("open:army", "shield", "Find your troops", "secondary")
+                }
+            }
+        }
+        write!(
+            s,
+            "<section class='details' data-scroll id='detail-{}-{i}-{}'>{body}</section>",
+            self.layer,
+            if self.layer == 3 { self.tab } else { 0 }
+        )
+        .unwrap();
+        html("panel", &s);
+        self.field()
+    }
+    pub fn tax_preview(&self, tax: u32) -> String {
+        let mut p = self.g.provinces[self.selected].clone();
+        p.taxes = tax;
+        format!(
+            "<b>{:+} gold / day</b> · {}<br>Local opinion {:+} → {:+}",
+            self.g.rules.income(&p),
+            if tax > 55 {
+                "−1 job point daily"
+            } else if tax < 20 {
+                "+1 job point daily"
+            } else {
+                "Stable employment"
+            },
+            self.g.approval(self.selected, self.g.region),
+            (self.g.sentiment(self.selected, self.g.region).1
+                + self.g.provinces[self.selected].taxes as i16
+                - tax as i16)
+                .clamp(-100, 100)
+        )
+    }
+    fn civic(&self, k: Project, desc: &str) -> String {
+        let g = &self.g;
+        let p = &g.provinces[self.selected];
+        let c = &p.civic;
+        let (cmd, done, end) = match k {
+            Project::Market => ("market", c.market, c.market_end),
+            Project::Water => ("water", c.water, c.water_end),
+            Project::Relief => (
+                "relief",
+                c.relief_day == Some(g.now / 1440) || p.happiness == 100,
+                None,
+            ),
+        };
+        if let Some(t) = end {
+            return link(
+                &format!("jump:{}", t - g.now),
+                "clock",
+                k.name(),
+                "Skip to completion",
+                &duration(t - g.now),
+            );
+        }
+        if done {
+            return pair(
+                k.name(),
+                if k == Project::Relief {
+                    "Covered today"
+                } else {
+                    "Complete"
+                },
+            );
+        }
+        link(
+            cmd,
+            if k == Project::Market {
+                "bank"
+            } else {
+                "heart"
+            },
+            k.name(),
+            desc,
+            &format!("{} gold", k.price()),
+        )
+    }
+}

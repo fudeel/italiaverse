@@ -1,0 +1,347 @@
+use versalis::{
+    camp::MAX_STOCK,
+    diplomacy::{CLOSED, ENEMY, FRIEND, Policy::*},
+    economy::Deal,
+    game::{Command::*, Game, Mission::*, SAVE_VERSION},
+    geo::{REGIONS, World},
+};
+const LAZIO: usize = 11;
+const UMBRIA: usize = 9;
+const TOSCANA: usize = 8;
+const ABRUZZO: usize = 12;
+fn start() -> (World, Game, Deal) {
+    let w = World::new(include_str!("../data/italy.topo.json"));
+    let g = Game::new(&w, LAZIO);
+    let d = Deal {
+        region: LAZIO,
+        home: w.id("RM"),
+        other: w.id("TR"),
+        partner: UMBRIA,
+        good: 0,
+        amount: 100,
+        import: true,
+    };
+    (w, g, d)
+}
+fn execute(w: &World, g: &mut Game, d: Deal, weekly: bool) -> i64 {
+    let net = g.quote(w, d).unwrap().net(d);
+    g.apply(w, Exchange(d, net, weekly)).unwrap();
+    net
+}
+#[test]
+fn every_seat_sees_local_approval_and_a_distinct_foreign_network() {
+    let (w, mut g, d) = start();
+    let original = g.approval(d.other, LAZIO);
+    assert!(original > 30);
+    assert!(g.approval(d.other, ABRUZZO) < original);
+    for (a, name) in REGIONS.iter().enumerate() {
+        g.apply(&w, Switch(a)).unwrap();
+        let ties = g.diplomacy.opinion[a];
+        assert!((0..20).any(|b| a != b && ties[b] >= FRIEND), "{}", name);
+        assert!(ties.iter().any(|&v| v <= ENEMY));
+        let ratings: Vec<_> = (0..g.provinces.len())
+            .map(|i| g.approval(i, g.region))
+            .collect();
+        assert!(ratings.iter().any(|&v| v <= -10) && ratings.iter().any(|&v| v >= 10));
+    }
+    g.apply(&w, Switch(LAZIO)).unwrap();
+    assert_eq!(original, g.approval(d.other, g.region));
+    let before = g.approval(d.home, g.region);
+    g.apply(&w, Tax(d.home, 99)).unwrap();
+    assert!(g.approval(d.home, g.region) < before)
+}
+#[test]
+fn even_a_failed_attack_costs_friends_pacts_and_routes_on_dispatch() {
+    let (w, mut g, d) = start();
+    g.apply(&w, ForeignPolicy(TOSCANA, Pact)).unwrap();
+    let friend = Deal {
+        other: w.id("FI"),
+        partner: TOSCANA,
+        ..d
+    };
+    execute(&w, &mut g, friend, true);
+    let before = g.clone();
+    let predicted = g.reactions(LAZIO, UMBRIA);
+    let attack = |men| Send {
+        from: w.id("RI"),
+        to: d.other,
+        kind: Attack,
+        men,
+    };
+    assert!(g.apply(&w, attack(0)).is_err());
+    assert_eq!(g, before);
+    g.apply(&w, attack(1)).unwrap();
+    for (who, opinion) in predicted {
+        assert_eq!(g.diplomacy.opinion[who][LAZIO], opinion)
+    }
+    assert!(g.diplomacy.opinion[UMBRIA][LAZIO] <= -70);
+    assert!(g.diplomacy.opinion[TOSCANA][LAZIO] <= CLOSED);
+    assert!(g.diplomacy.opinion[ABRUZZO][LAZIO] > before.diplomacy.opinion[ABRUZZO][LAZIO]);
+    assert!(g.approval(friend.other, LAZIO) < 0);
+    assert!(g.trade.routes.is_empty() && g.diplomacy.pacts.is_empty());
+    assert!(g.quote(&w, friend).is_err());
+    let ties = g.diplomacy.clone();
+    g.apply(&w, Switch(TOSCANA)).unwrap();
+    g.apply(&w, Next).unwrap();
+    assert_eq!(g.diplomacy, ties);
+    assert_eq!(g.provinces[d.other].owner, UMBRIA);
+}
+#[test]
+fn missions_use_the_original_sender_and_the_actual_government_at_arrival() {
+    let (w, mut g, d) = start();
+    let to = w.id("PG");
+    let gain = g.mission_gain(to, LAZIO, Diplomacy);
+    g.apply(
+        &w,
+        Send {
+            from: d.home,
+            to,
+            kind: Diplomacy,
+            men: 0,
+        },
+    )
+    .unwrap();
+    g.apply(&w, Switch(ABRUZZO)).unwrap();
+    g.change_owner(to, ABRUZZO);
+    let actual = g.mission_gain(to, LAZIO, Diplomacy);
+    assert!(actual < gain);
+    let old = g.diplomacy.opinion[ABRUZZO][LAZIO];
+    g.apply(&w, Next).unwrap();
+    assert_eq!(g.provinces[to].influence[LAZIO], actual);
+    assert_eq!(g.diplomacy.opinion[ABRUZZO][LAZIO], old + 4);
+    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 42)
+}
+#[test]
+fn pact_visit_and_embargo_change_both_treasuries_and_access() {
+    let (w, mut g, d) = start();
+    let income = g.income(LAZIO);
+    let duty = g.quote(&w, d).unwrap().duty;
+    assert!(duty > 0);
+    g.apply(&w, ForeignPolicy(UMBRIA, Pact)).unwrap();
+    assert_eq!(g.income(LAZIO), income + 12);
+    assert_eq!(g.quote(&w, d).unwrap().duty, 0);
+    g.tick(&w, 1440 - g.now);
+    assert_eq!(g.regions[LAZIO].gold, 2450 + income + 12);
+    let buyer = g.regions[LAZIO].gold;
+    let seller = g.regions[UMBRIA].gold;
+    g.apply(&w, ForeignPolicy(UMBRIA, Visit)).unwrap();
+    assert_eq!(g.regions[LAZIO].gold, buyer - 100);
+    assert_eq!(g.regions[UMBRIA].gold, seller + 100);
+    assert!(g.apply(&w, ForeignPolicy(UMBRIA, Visit)).is_err());
+    g.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
+    assert_eq!(g.pact_income(UMBRIA), 0);
+    assert!(g.quote(&w, d).is_err());
+    g.apply(&w, Switch(UMBRIA)).unwrap();
+    assert!(g.apply(&w, ForeignPolicy(LAZIO, Lift)).is_err());
+    assert!(g.diplomacy.block(UMBRIA, LAZIO).is_some());
+    g.apply(&w, Switch(LAZIO)).unwrap();
+    g.apply(&w, ForeignPolicy(UMBRIA, Lift)).unwrap();
+    assert!(g.diplomacy.block(LAZIO, UMBRIA).is_none());
+    g.tick(&w, 1440);
+    g.apply(&w, ForeignPolicy(UMBRIA, Visit)).unwrap();
+}
+#[test]
+fn both_sides_pay_real_gold_and_transfer_real_goods_without_round_trip_profit() {
+    let (w, mut g, mut d) = start();
+    g.tick(&w, 3);
+    for k in 0..3 {
+        d.good = k;
+        d.import = true;
+        let old = g.clone();
+        let q = g.quote(&w, d).unwrap();
+        let n = execute(&w, &mut g, d, false);
+        assert_eq!(g.regions[LAZIO].gold, old.regions[LAZIO].gold + n);
+        assert_eq!(g.regions[UMBRIA].gold, old.regions[UMBRIA].gold + q.value);
+        assert_eq!(g.camps[d.home].stores[k], old.camps[d.home].stores[k] + 500);
+        assert_eq!(
+            g.camps[d.other].stores[k],
+            old.camps[d.other].stores[k] - 500
+        );
+        d.import = false;
+        assert!(n + execute(&w, &mut g, d, false) < 0);
+        assert_eq!(g.camps, old.camps);
+    }
+    assert_eq!(g.diplomacy.opinion[LAZIO][UMBRIA], 45);
+    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 45);
+    assert_eq!(g.trade.today[LAZIO], g.regions[LAZIO].gold - 2450);
+    g.tick(&w, 1440 - g.now);
+    assert!(g.goodwill_available(d));
+}
+#[test]
+fn domestic_routes_and_public_works_use_local_stores() {
+    let (w, mut g, d) = start();
+    let target = w.id("RI");
+    let transfer = Deal {
+        other: target,
+        partner: LAZIO,
+        import: false,
+        ..d
+    };
+    let q = g.quote(&w, transfer).unwrap();
+    assert_eq!(q.value + q.duty, 0);
+    let before = g.clone();
+    execute(&w, &mut g, transfer, false);
+    assert_eq!(g.diplomacy, before.diplomacy);
+    assert_eq!(g.regions[LAZIO].gold, 2450 - q.freight);
+    assert_eq!(
+        g.camps[target].stores[0],
+        before.camps[target].stores[0] + 500
+    );
+    for k in 0..3 {
+        let stock = g.camps[target].stores[k];
+        g.apply(&w, LocalSupply(target, k)).unwrap();
+        assert_eq!(g.camps[target].stores[k], stock - 1500);
+        assert!(g.apply(&w, LocalSupply(target, k)).is_err());
+        assert!(g.apply(&w, LocalSupply(d.other, k)).is_err());
+    }
+    assert!(g.approval(target, LAZIO) > before.approval(target, LAZIO));
+}
+#[test]
+fn invalid_deals_and_stale_quotes_leave_all_state_intact() {
+    let (w, mut g, d) = start();
+    let n = g.quote(&w, d).unwrap().net(d);
+    let before = g.clone();
+    for cmd in [
+        Exchange(
+            Deal {
+                home: usize::MAX,
+                ..d
+            },
+            n,
+            false,
+        ),
+        Exchange(Deal { other: d.home, ..d }, n, false),
+        Exchange(
+            Deal {
+                region: UMBRIA,
+                ..d
+            },
+            n,
+            false,
+        ),
+        Exchange(
+            Deal {
+                partner: ABRUZZO,
+                ..d
+            },
+            n,
+            false,
+        ),
+        Exchange(Deal { good: 3, ..d }, n, false),
+        Exchange(
+            Deal {
+                amount: i64::MAX,
+                ..d
+            },
+            n,
+            false,
+        ),
+        Exchange(Deal { amount: 0, ..d }, n, false),
+        Exchange(Deal { amount: -100, ..d }, n, false),
+        Exchange(d, n + 1, true),
+        EndRoute(99),
+        LocalSupply(d.home, 3),
+        ForeignPolicy(20, Pact),
+        ForeignPolicy(LAZIO, Visit),
+        ForeignPolicy(ABRUZZO, Pact),
+        ForeignPolicy(UMBRIA, Withdraw),
+    ] {
+        assert!(g.apply(&w, cmd).is_err());
+        assert_eq!(g, before)
+    }
+    g.camps[d.home].stores[0] = MAX_STOCK * 5 - 499;
+    assert!(g.quote(&w, d).is_err());
+    g.camps[d.home].stores[0] = 0;
+    g.regions[LAZIO].gold = 0;
+    assert!(g.quote(&w, d).is_err());
+    g.regions[LAZIO].gold = 2450;
+    g.camps[d.other].stores[0] = 500;
+    assert!(g.quote(&w, d).is_err());
+}
+#[test]
+fn seven_deliveries_replay_at_exact_midnights_across_save_and_switch() {
+    let (w, mut g, d) = start();
+    let d = Deal {
+        other: w.id("RI"),
+        partner: LAZIO,
+        amount: 50,
+        ..d
+    };
+    let price = execute(&w, &mut g, d, true);
+    assert_eq!(g.next_event(), Some(960));
+    assert_eq!(g.route_net(LAZIO), price);
+    assert!(g.apply(&w, Exchange(d, price, true)).is_err());
+    g.apply(&w, Switch(ABRUZZO)).unwrap();
+    assert!(g.apply(&w, EndRoute(0)).is_err());
+    let mut copy: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
+    copy.migrate(&w).unwrap();
+    g.tick(&w, 1440 * 6);
+    for _ in 0..1440 * 6 {
+        copy.tick(&w, 1)
+    }
+    assert_eq!(copy, g);
+    assert!(g.trade.routes.is_empty());
+    assert_eq!(g.trade.today[LAZIO], price);
+    assert_eq!(g.trade.yesterday[LAZIO], price);
+    assert!(g.log.iter().any(|item| item.message.contains("fulfilled")));
+}
+#[test]
+fn failed_delivery_capture_and_embargo_stop_the_contract_before_payment() {
+    let (w, mut g, d) = start();
+    execute(&w, &mut g, d, true);
+    let mut next = g.clone();
+    next.change_owner(d.other, ABRUZZO);
+    assert!(next.trade.routes.is_empty());
+    let mut embargo = g.clone();
+    embargo.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
+    assert!(embargo.trade.routes.is_empty());
+    let mut cancelled = g.clone();
+    cancelled.apply(&w, Switch(UMBRIA)).unwrap();
+    cancelled.apply(&w, EndRoute(0)).unwrap();
+    assert!(cancelled.trade.routes.is_empty());
+    g.camps[d.other].assigned[0] = 0;
+    g.camps[d.other].stores[0] = 0;
+    let expected = g.regions[LAZIO].gold + g.income(LAZIO);
+    g.apply(&w, Next).unwrap();
+    assert!(g.trade.routes.is_empty());
+    assert_eq!(g.regions[LAZIO].gold, expected);
+    assert_eq!(g.trade.today[LAZIO], 0);
+}
+#[test]
+fn civilian_demand_and_shortfalls_match_midnight_forecast() {
+    let (w, mut g, d) = start();
+    let i = d.home;
+    let mut supplied = g.clone();
+    supplied.camps[i].stores = [12000; 3];
+    g.camps[i].stores = [0; 3];
+    g.camps[i].assigned = [0, 0, 0, 3];
+    let forecast = [0, 1, 2].map(|k| supplied.forecast_stock(i, k));
+    for v in forecast {
+        assert!(v > 0)
+    }
+    g.tick(&w, 960);
+    supplied.tick(&w, 960);
+    assert_eq!(supplied.camps[i].stores.map(|n| n / 5), forecast);
+    assert_eq!(g.camps[i].stores, [0; 3]);
+    let (a, b) = (&g.provinces[i], &supplied.provinces[i]);
+    assert_eq!(a.jobs + 2, b.jobs);
+    assert_eq!(a.wealth + 2, b.wealth);
+    assert_eq!(a.happiness + 3, b.happiness);
+}
+#[test]
+fn version_three_preserves_territory_stores_and_funds_and_initializes_ties() {
+    let (w, g, _) = start();
+    let mut saved = serde_json::to_value(&g).unwrap();
+    saved["version"] = 3.into();
+    for key in ["diplomacy", "trade"] {
+        saved.as_object_mut().unwrap().remove(key);
+    }
+    for p in saved["provinces"].as_array_mut().unwrap() {
+        p["civic"].as_object_mut().unwrap().remove("supplied");
+    }
+    let mut loaded: Game = serde_json::from_value(saved).unwrap();
+    loaded.migrate(&w).unwrap();
+    loaded.migrate(&w).unwrap();
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(loaded, g);
+}
