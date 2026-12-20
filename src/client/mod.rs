@@ -11,6 +11,7 @@ use crate::field::*;
 use field::PEOPLE;
 mod map;
 mod models;
+mod roads;
 mod ui;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
@@ -91,6 +92,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 tab: 0,
                 plot: 2,
                 force: [0; 3],
+                aim: None,
+                negotiating: false,
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -125,6 +128,10 @@ struct App {
     tab: usize,
     plot: usize,
     force: Army,
+    /// Origin and province under a dragged force, for the live route preview.
+    aim: Option<(usize, usize)>,
+    /// Keep the planning dialog open while a passage request is answered.
+    negotiating: bool,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -162,6 +169,11 @@ fn date(m: i64) -> String {
 impl App {
     fn receive(&mut self, s: &str, ok: bool) {
         let g: Game = serde_json::from_str(s).unwrap();
+        let negotiated = ok && std::mem::take(&mut self.negotiating);
+        let ok = ok && !negotiated;
+        if negotiated && let Some(item) = g.log.first() {
+            notice(&item.message)
+        }
         let switching =
             !self.initialized || self.g.region != g.region || ok && self.dialog == "confirm";
         let orders = g.orders != self.g.orders || g.parties != self.g.parties;
@@ -365,20 +377,26 @@ impl App {
             0
         }))
     }
+    /// Armies may start anywhere you hold. Garrisons with a permitted road come first.
     fn origins(&self) -> Vec<usize> {
         let mut ids: Vec<_> = (0..self.w.places.len())
-            .filter(|&i| {
-                self.g.owns(i)
-                    && i != self.selected
-                    && (!self.mission.armed()
-                        || self.w.places[self.selected].neighbors.contains(&i))
-            })
+            .filter(|&i| self.g.owns(i) && i != self.selected)
             .collect();
-        ids.sort_by_key(|&i| {
+        let travel = self.travel();
+        ids.sort_by_cached_key(|&i| {
             if self.mission.armed() {
-                -(self.g.provinces[i].troops as i64)
+                let (trip, closed) = self.g.route(&self.w, i, self.selected, travel);
+                (
+                    closed.len(),
+                    -(self.g.provinces[i].troops as i64),
+                    trip.km as i64,
+                )
             } else {
-                distance(self.w.places[i].seat, self.w.places[self.selected].seat) as i64
+                (
+                    0,
+                    distance(self.w.places[i].seat, self.w.places[self.selected].seat) as i64,
+                    0,
+                )
             }
         });
         ids
@@ -390,13 +408,15 @@ impl App {
             self.g.camps[self.source].army,
             self.g.provinces[self.source].troops / 2,
         );
-        self.open("send")
+        self.open("send");
+        self.frame_route()
     }
     fn open(&mut self, dialog: &str) {
         if dialog == "camp" {
             self.start_camp();
             return;
         }
+        self.negotiating = false;
         if self.dialog == "send" && dialog.is_empty() {
             self.reset_selection()
         }
@@ -471,6 +491,30 @@ impl App {
                 self.movement()
             }
             "pick" => self.destination(id),
+            "aim" => {
+                // The bridge reports the dragged token and the province under the pointer.
+                let aim = data.split_once('|').and_then(|(origin, target)| {
+                    let to = target.strip_prefix("pick:")?.parse().ok()?;
+                    let from = match origin.split_once(':') {
+                        Some(("soldiers", n)) => n.parse().ok()?,
+                        _ => self.selected,
+                    };
+                    Some((from, to))
+                });
+                if aim != self.aim {
+                    self.aim = aim;
+                    self.route_view()
+                }
+            }
+            "passage" => {
+                if let Some((owner, list)) = data.split_once(':')
+                    && let Ok(owner) = owner.parse()
+                {
+                    let areas = list.split(',').filter_map(|a| a.parse().ok()).collect();
+                    self.negotiating = !self.dialog.is_empty();
+                    send(Command::Passage(owner, areas))
+                }
+            }
             "soldiers" | "hands"
                 if id != self.selected && (self.group.is_some() || count(self.force) > 0) =>
             {
@@ -665,7 +709,8 @@ impl App {
             "origin" => {
                 self.source = id;
                 self.force = resize(self.g.camps[id].army, self.g.provinces[id].troops / 2);
-                self.dialog_view()
+                self.dialog_view();
+                self.frame_route()
             }
             "order" => self.order(match data {
                 "war" => Mission::Attack,

@@ -380,8 +380,8 @@ fn road_and_ferry_legs_are_shared_by_goods_and_armored_payment() {
     execute(&w, &mut g, d, false);
     let s = &g.trade.shipments[0];
     assert!(s.trip.crossings(&w) > 0);
-    assert_eq!(*s.trip.stops.first().unwrap(), d.other);
-    assert_eq!(*s.trip.stops.last().unwrap(), d.home);
+    assert_eq!(*s.trip.stops.first().unwrap(), w.depot(d.other));
+    assert_eq!(*s.trip.stops.last().unwrap(), w.depot(d.home));
     assert_eq!(s.segment(g.now, false), (0, 0.));
     assert_eq!(s.segment(g.now, true), (s.trip.stops.len() - 2, 1.));
     let dt = s.end - g.now;

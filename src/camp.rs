@@ -3,6 +3,8 @@
 use crate::{
     game::{Game, MAX_MEN, Mission, number},
     geo::World,
+    passage::Travel,
+    shipping::Trip,
 };
 use serde::{Deserialize, Serialize};
 
@@ -368,6 +370,15 @@ impl Game {
                 o.army = [o.men, 0, 0]
             }
         }
+        if self.version < 6 {
+            // Older cargo followed province seats. Keep its timing on the nearest road route.
+            for s in &mut self.trade.shipments {
+                let (a, b) = s.deal.endpoints();
+                if a != b && a.max(b) < w.places.len() {
+                    s.trip = w.itinerary(a, b)
+                }
+            }
+        }
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self
@@ -427,6 +438,7 @@ impl Game {
         }
         self.check_field()?;
         self.check_diplomacy()?;
+        self.check_routes(w)?;
         self.check_trade(w)
     }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
@@ -707,12 +719,17 @@ impl Game {
                         // Training can finish while the administrator is commanding another region.
                         // Attribute movement to the province owner, never to the active seat.
                         let target = c.rally;
+                        let travel = Travel::Troops {
+                            region: r,
+                            target: None,
+                        };
                         if let Some(to) = target
                             && w.places[i].neighbors.contains(&to)
                             && self.provinces[to].owner == r
                             && self.room(to) >= BATCH[u]
+                            && let Ok(trip) = self.passable(w, i, to, travel)
                         {
-                            self.dispatch(w, i, to, Mission::Transfer, crew);
+                            self.dispatch(w, i, to, Mission::Transfer, crew, Some(trip));
                             format!("{group} marching to {}", w.places[to].city())
                         } else {
                             self.add_army(i, crew);
@@ -765,8 +782,20 @@ impl Game {
         );
         Ok(())
     }
-    fn dispatch(&mut self, w: &World, from: usize, to: usize, kind: Mission, army: Army) {
-        let end = self.now + march_minutes(self.rules.travel(kind, w, from, to), army);
+    fn dispatch(
+        &mut self,
+        w: &World,
+        from: usize,
+        to: usize,
+        kind: Mission,
+        army: Army,
+        trip: Option<Trip>,
+    ) {
+        let base = trip.as_ref().map_or_else(
+            || self.rules.travel(kind, w, from, to),
+            |t| self.rules.marching(t),
+        );
+        let end = self.now + march_minutes(base, army);
         self.orders.push(crate::game::Order {
             region: self.provinces[from].owner,
             defender: (kind == Mission::Attack).then_some(self.provinces[to].owner),
@@ -777,6 +806,7 @@ impl Game {
             men: count(army),
             start: self.now,
             end,
+            trip,
         });
         self.orders.sort_by_key(|o| o.end);
     }
@@ -802,13 +832,17 @@ impl Game {
             return Err("Not enough units in this garrison".into());
         }
         let men = count(army);
+        let mut trip = None;
         if kind.armed() {
-            if !w.places[from].neighbors.contains(&to) {
-                return Err("Troops need a common border or sea route".into());
-            }
             if men == 0 {
                 return Err("Select troops to dispatch".into());
             }
+            let target = (kind == Mission::Attack).then_some(to);
+            let travel = Travel::Troops {
+                region: self.region,
+                target,
+            };
+            trip = Some(self.passable(w, from, to, travel)?);
             if kind == Mission::Transfer && self.room(to) < men {
                 return Err("Destination garrison full".into());
             }
@@ -824,7 +858,7 @@ impl Game {
             remain[j] -= army[j]
         }
         self.set_army(from, remain);
-        self.dispatch(w, from, to, kind, army);
+        self.dispatch(w, from, to, kind, army, trip);
         self.record(
             kind.icon(),
             format!("{} sent to {}", kind.title(), w.places[to].city()),

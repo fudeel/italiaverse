@@ -158,12 +158,22 @@ impl App {
             write!(s,"<button class='freight-row' data-action='open:routes'>{}<span><b>Shipments in transit · {freight}</b><small>Goods and payments already on the way will arrive even under an embargo.</small></span>{}</button>",fleet::vehicle(3),icon("right")).unwrap()
         }
         s += &self.fallout(b);
+        s += &self.passage_ties(b);
         write!(s, "<h3>{}</h3>", self.trade_state(b)).unwrap();
         if let Some(reason) = d.block(a, b) {
             write!(s, "<p>{reason}. A state visit can improve relations.</p>").unwrap()
         } else {
             s += &button("trade:0", "coins", "Exchange goods", "secondary")
         }
+        let granted = d
+            .passage
+            .iter()
+            .any(|p| p.owner == a && p.guest == b && p.until > g.now);
+        let revoke = granted.then_some((
+            "revoke",
+            Policy::Revoke,
+            "Close your local areas to their troops and cargo · their opinion −10",
+        ));
         for (key, k, description) in [
             (
                 "visit",
@@ -196,7 +206,10 @@ impl App {
                     "5 influence · stop future dispatches and end pacts · their opinion −20",
                 )
             },
-        ] {
+        ]
+        .into_iter()
+        .chain(revoke)
+        {
             let reason = g.policy_check(b, k).err();
             write!(s,"<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},k.title(),reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
         }
@@ -210,6 +223,7 @@ impl App {
             "leave" => Policy::Withdraw,
             "ban" => Policy::Embargo,
             "lift" => Policy::Lift,
+            "revoke" => Policy::Revoke,
             _ => return,
         };
         send(Command::ForeignPolicy(

@@ -150,6 +150,7 @@ impl App {
         ))
     }
     pub fn destination(&mut self, i: usize) {
+        self.aim = None;
         let from = self.selected;
         if self.layer != 3 || from == i || self.group.is_none() && count(self.force) == 0 {
             self.pick(i, false);
@@ -164,10 +165,7 @@ impl App {
             self.open("transfer");
             return;
         }
-        if !self.w.places[from].neighbors.contains(&i) {
-            notice("Select a bordering province or a direct crossing");
-            return;
-        }
+        // Any province can be a target. The dialog shows the road route or the passage it needs.
         let a = self.force;
         self.pick(i, false);
         self.source = from;
@@ -178,7 +176,8 @@ impl App {
             Mission::Attack
         };
         self.open("send");
-        self.select_border()
+        self.select_border();
+        self.frame_route()
     }
     pub fn interact(&mut self, key: &str, i: usize, x: f32, y: f32) {
         if self.layer != 3 {
@@ -270,6 +269,7 @@ impl App {
         self.redraw()
     }
     pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
+        self.aim = None;
         if self.layer != 3 {
             return;
         }

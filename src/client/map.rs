@@ -47,9 +47,15 @@ pub fn init(w: &World) {
         }
         write!(
             s,
-            r#"<path id="p{i}" vector-effect="non-scaling-stroke" fill-rule="evenodd" d="{d}"/>"#
+            r##"<path id="p{i}" vector-effect="non-scaling-stroke" fill-rule="evenodd" d="{d}"/><clipPath id="c{i}"><use href="#p{i}" clip-rule="evenodd"/></clipPath>"##
         )
         .unwrap()
+    }
+    for (k, a) in w.areas.iter().enumerate() {
+        write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
+    }
+    for (key, hue) in [("granted", "#7dffc4"), ("closed", "#ff6b6b")] {
+        write!(s,r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
     s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
     let mut shores = String::new();
@@ -79,7 +85,33 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    s += r#"<g id="provinces"></g><g id="borders"></g><g id="selection"></g></g><g id="labels"></g><g id="commerce"></g><g id="movement"></g></svg>"#;
+    // Local area outlines, roads and names are static. Zoom level decides their visibility.
+    let mut districts = String::new();
+    for (i, p) in w.places.iter().enumerate() {
+        let mut d = String::new();
+        for &a in &p.areas {
+            d += &path(&w.areas[a].cell, true)
+        }
+        write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
+    }
+    let (mut roads, mut ferries, mut names) = (String::new(), String::new(), String::new());
+    for (k, a) in w.areas.iter().enumerate() {
+        for r in a.roads.iter().filter(|r| r.to > k) {
+            let leg = path(&[a.center, w.areas[r.to].center], false);
+            if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
+        }
+        if w.depot(a.province) != k {
+            let (x, y) = a.center;
+            write!(
+                names,
+                r#"<text x="{x:.1}" y="{:.1}">{}</text>"#,
+                y + 4.,
+                a.name
+            )
+            .unwrap()
+        }
+    }
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="areanames">{names}</g><g id="borders"></g><g id="selection"></g></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     html("map", &s)
 }
 impl App {
@@ -92,6 +124,11 @@ impl App {
     }
     pub fn at(&self, i: usize) -> Point {
         let (x, y) = self.w.places[i].seat;
+        (x, y * self.pitch())
+    }
+    /// Center of a local area in screen-aligned map coordinates.
+    pub fn spot(&self, a: usize) -> Point {
+        let (x, y) = self.w.areas[a].center;
         (x, y * self.pitch())
     }
     pub fn view(&mut self) {
@@ -114,7 +151,15 @@ impl App {
         let left = bound(x - fw * self.anchor(), fw, 1000.);
         let top = bound(y - fh * self.mid(), fh, 850. * self.pitch());
         self.center = (left + fw * self.anchor(), top + fh * self.mid());
-        attr("atlas", "viewBox", &format!("{left} {top} {fw} {fh}"))
+        attr("atlas", "viewBox", &format!("{left} {top} {fw} {fh}"));
+        let detail = if z >= 3.2 {
+            "2"
+        } else if z >= 1.25 {
+            "1"
+        } else {
+            "0"
+        };
+        attr("stage", "data-detail", detail)
     }
     pub fn anchor(&self) -> f32 {
         0.5
@@ -186,6 +231,16 @@ impl App {
             write!(s,r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
         }
         html("provinces", &s);
+        let mut rights = String::new();
+        if self.layer != 2 {
+            for p in &self.g.diplomacy.passage {
+                if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
+                    let i = self.w.areas[p.area].province;
+                    write!(rights,r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · passage until {}</title></use>"##,p.area,self.w.areas[p.area].name,super::date(p.until)).unwrap()
+                }
+            }
+        }
+        html("passage", &rights);
         let mut lines = [String::new(), String::new(), String::new()];
         for arc in &self.w.arcs {
             let a = &arc.sides;
@@ -217,14 +272,15 @@ impl App {
             && self.dialog.is_empty()
             && (self.group.is_some() || crate::camp::count(self.force) > 0)
         {
-            for j in 0..self.w.places.len() {
+            let reach = self.g.reachable(&self.w, i);
+            for (j, &open) in reach.iter().enumerate() {
                 if j == i {
                     continue;
                 }
                 if if self.group.is_some() {
                     self.g.owns(j) && self.g.worker_room(j) >= self.qty
                 } else {
-                    self.w.places[i].neighbors.contains(&j)
+                    open
                 } {
                     let hue = if self.g.owns(j) { "#9af0ca" } else { "#ff9b80" };
                     write!(s,r##"<use href="#p{j}" stroke="{hue}" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-dasharray="6 3" fill="{hue}" fill-opacity=".17"/>"##).unwrap()
@@ -304,7 +360,7 @@ impl App {
                 (a - tx).abs() < (w + width) * 0.5 + 5. && (b - cy).abs() < (h + height) * 0.5 + 3.
             });
             if let Some(s) = tracked
-                && s.trip.stops.contains(&i)
+                && s.trip.stops.contains(&self.w.depot(i))
             {
                 continue;
             }
@@ -627,11 +683,28 @@ impl App {
                 let width = (label.chars().count() as i32 * 7 + 8).max(88);
                 write!(formation,r##"<g class="town" data-action="open:active"><title>{info}</title><rect x="{}" y="20" width="{width}" height="16" rx="3" fill="#162435" stroke="#e1be75"/><text class="unitcount" y="32">{label}</text></g>"##,-width/2).unwrap()
             }
-            let mid = distance((x, y), (a, b)) * 0.22;
-            let line = format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid);
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g transform="translate({} {}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,x+(a-x)*t,y+(b-y)*t-2.*mid*t*(1.-t),super::duration(o.end-self.g.now)).unwrap()
+            // Armies follow their road itinerary. Envoys and older marches arc directly.
+            let (line, (ux, uy)) = if let Some(trip) = &o.trip {
+                let mut d = String::new();
+                for (j, &k) in trip.stops.iter().enumerate() {
+                    let (u, v) = self.spot(k);
+                    write!(d, "{}{u} {v}", if j == 0 { "M" } else { "L" }).unwrap()
+                }
+                let (leg, f) = trip.leg_at(t.clamp(0., 1.));
+                let (p, r) = self.spot(trip.stops[leg]);
+                let (u, v) = self.spot(trip.stops[leg + 1]);
+                (d, (p + (u - p) * f, r + (v - r) * f))
+            } else {
+                let mid = distance((x, y), (a, b)) * 0.22;
+                (
+                    format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid),
+                    (x + (a - x) * t, y + (b - y) * t - 2. * mid * t * (1. - t)),
+                )
+            };
+            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
         }
         html("commerce", &lines);
-        html("movement", &s)
+        html("movement", &s);
+        self.route_view()
     }
 }

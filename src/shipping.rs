@@ -1,9 +1,10 @@
-//! Deterministic road and ferry itineraries. The server and the map use the same leg durations.
+//! Deterministic road and ferry itineraries between local areas. The server and the map use the
+//! same leg durations.
 use crate::{
     camp::SUPPLIES,
     economy::{Deal, GOODWILL, Quote, Trade},
     game::{Game, MAX_FUNDS},
-    geo::{FERRIES, REGIONS, World, distance},
+    geo::{REGIONS, World},
 };
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -11,64 +12,91 @@ use std::collections::BinaryHeap;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Trip {
+    /// Local areas from departure to arrival.
     pub stops: Vec<usize>,
     /// Unscaled minutes from departure at each stop.
     pub elapsed: Vec<i64>,
     pub km: u32,
 }
+/// While an open route exists, any closed area costs more than every detour.
+const TOLL: i64 = 1 << 40;
+/// Without one, the suggested corridor weighs each permission against three hours of travel.
+const DETOUR: i64 = 180;
 impl World {
-    pub fn ferry(&self, a: usize, b: usize) -> bool {
-        let pair = (self.places[a].code.as_str(), self.places[b].code.as_str());
-        FERRIES
-            .iter()
-            .any(|&(u, v)| pair == (u, v) || pair == (v, u))
-    }
-    fn leg(&self, a: usize, b: usize) -> (u32, i64) {
-        let km = (distance(self.places[a].seat, self.places[b].seat) * 1.12)
-            .round()
-            .max(1.) as u32;
-        let minutes = if self.ferry(a, b) {
-            45 + 2 * km as i64
-        } else {
-            10 + km as i64
-        };
-        (km, minutes)
-    }
+    /// Fastest road itinerary between two province seats, ignoring passage rights.
     pub fn itinerary(&self, from: usize, to: usize) -> Trip {
-        let mut cost = vec![i64::MAX; self.places.len()];
-        let mut previous = vec![from; self.places.len()];
+        self.path(self.depot(from), self.depot(to), &[]).0
+    }
+    /// Fastest itinerary through open areas. An empty mask opens every area. Without an open
+    /// route, returns a balanced corridor and the closed areas it would need to cross.
+    pub fn path(&self, from: usize, to: usize, open: &[bool]) -> (Trip, Vec<usize>) {
+        let best = self.search(from, to, open, TOLL);
+        if best.1.is_empty() {
+            best
+        } else {
+            self.search(from, to, open, DETOUR)
+        }
+    }
+    fn search(&self, from: usize, to: usize, open: &[bool], toll: i64) -> (Trip, Vec<usize>) {
+        let closed = |i: usize| !open.is_empty() && !open[i];
+        let mut cost = vec![i64::MAX; self.areas.len()];
+        let mut previous = vec![from; self.areas.len()];
         cost[from] = 0;
         let mut queue = BinaryHeap::from([Reverse((0, from))]);
-        while let Some(Reverse((time, i))) = queue.pop() {
-            if time != cost[i] {
+        while let Some(Reverse((c, i))) = queue.pop() {
+            if c != cost[i] {
                 continue;
             }
             if i == to {
                 break;
             }
-            for &j in &self.places[i].neighbors {
-                let t = time + self.leg(i, j).1;
-                if t < cost[j] {
-                    cost[j] = t;
+            for road in &self.areas[i].roads {
+                let j = road.to;
+                let next = c + road.minutes() + if closed(j) { toll } else { 0 };
+                if next < cost[j] {
+                    cost[j] = next;
                     previous[j] = i;
-                    queue.push(Reverse((t, j)));
+                    queue.push(Reverse((next, j)));
                 }
             }
         }
         let mut stops = vec![to];
         let mut i = to;
-        let mut km = 0;
         while i != from {
-            km += self.leg(previous[i], i).0;
             i = previous[i];
             stops.push(i);
         }
         stops.reverse();
-        Trip {
-            elapsed: stops.iter().map(|&i| cost[i]).collect(),
+        let mut trip = Trip {
+            elapsed: vec![0],
             stops,
-            km,
+            km: 0,
+        };
+        for leg in trip.stops.windows(2) {
+            let road = self.road(leg[0], leg[1]).unwrap();
+            trip.km += road.km;
+            trip.elapsed
+                .push(trip.elapsed.last().unwrap() + road.minutes());
         }
+        let blocked = trip.stops.iter().copied().filter(|&a| closed(a)).collect();
+        (trip, blocked)
+    }
+    /// Saved trips must follow existing roads between the two seats.
+    pub fn valid_trip(&self, t: &Trip, from: usize, to: usize) -> bool {
+        let mut km = 0;
+        t.stops.len() >= 2
+            && t.stops.len() == t.elapsed.len()
+            && t.stops.iter().all(|&a| a < self.areas.len())
+            && t.stops[0] == self.depot(from)
+            && *t.stops.last().unwrap() == self.depot(to)
+            && t.elapsed[0] == 0
+            && t.stops.windows(2).zip(t.elapsed.windows(2)).all(|(a, e)| {
+                self.road(a[0], a[1]).is_some_and(|r| {
+                    km += r.km;
+                    e[1] == e[0] + r.minutes()
+                })
+            })
+            && km == t.km
     }
 }
 impl Trip {
@@ -80,6 +108,19 @@ impl Trip {
             .windows(2)
             .filter(|a| w.ferry(a[0], a[1]))
             .count()
+    }
+    /// Index of the current leg and the fraction along it at a share of the journey.
+    pub fn leg_at(&self, progress: f32) -> (usize, f32) {
+        let times = &self.elapsed;
+        let t = progress * *times.last().unwrap() as f32;
+        let i = times
+            .partition_point(|&v| v as f32 <= t)
+            .saturating_sub(1)
+            .min(times.len() - 2);
+        (
+            i,
+            ((t - times[i] as f32) / (times[i + 1] - times[i]) as f32).clamp(0., 1.),
+        )
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -97,17 +138,9 @@ impl Shipment {
     }
     /// Index of the current segment and the fraction along it, measured from the goods origin.
     pub fn segment(&self, now: i64, gold: bool) -> (usize, f32) {
-        let times = &self.trip.elapsed;
         let progress = self.progress(now);
-        let t = if gold { 1. - progress } else { progress } * *times.last().unwrap() as f32;
-        let i = times
-            .partition_point(|&v| v as f32 <= t)
-            .saturating_sub(1)
-            .min(times.len() - 2);
-        (
-            i,
-            ((t - times[i] as f32) / (times[i + 1] - times[i]) as f32).clamp(0., 1.),
-        )
+        self.trip
+            .leg_at(if gold { 1. - progress } else { progress })
     }
     pub fn visible(&self, r: usize) -> bool {
         r == self.deal.region || r == self.deal.partner
@@ -170,9 +203,8 @@ impl Trade {
     }
 }
 impl Game {
-    pub(crate) fn launch(&mut self, w: &World, d: Deal, q: Quote) {
+    pub(crate) fn launch(&mut self, w: &World, d: Deal, q: Quote, trip: Trip) {
         let (from, to) = d.endpoints();
-        let trip = w.itinerary(from, to);
         let end = self.now + trip.duration(self.rules.travel_pct);
         let id = self.trade.next_shipment;
         self.trade.next_shipment += 1;

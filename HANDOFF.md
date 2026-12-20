@@ -4,6 +4,16 @@
 
 The project root contains the active Rust host, WebAssembly client, web assets, saves and Windows release. Use the root source tree. For playtests, copy the portable build to a separate directory and use a separate port. A different port alone does not isolate a save.
 
+## Version 6
+
+Every province splits into three to six local areas. `src/areas.rs` builds them when the world loads, so saves only store province data. It seeds farthest-point sites inside the province outline, relaxes them and clips Voronoi cells with half-planes. No trigonometry is used, so the WebAssembly client and the host compute identical areas, roads and kilometres. Roads join areas whose cells share an edge inside the province. Each shared province border is sampled every 24 map units to join the nearest areas on both sides. The six ferries join the central areas of their ports.
+
+`src/shipping.rs` runs Dijkstra over area roads. Closed areas carry a large toll on the first pass. If the best route still needs one, a second pass with a fixed detour cost per closed area suggests the corridor to negotiate. `src/passage.rs` decides which areas are open. Troops may use their own areas and the attack target. Cargo may use the buyer's and partner's areas. Anything else needs an unexpired grant from the area's current owner, with no embargo or mutual hostility. Requests, grants, the midnight expiry, revocation and the day-long cooldown after a refusal live there too. Orders store the trip they were dispatched with and the map draws marches along it.
+
+The client shows the route while troops are dragged, in the march plan and in the goods exchange. On wide screens these dialogs dock over the inspector so the route stays visible. `src/client/roads.rs` draws the route and closed areas and builds the route cards and passage requests.
+
+On 20 December 2026 all 53 Rust tests passed, including six new passage tests and a check that every province forms one connected road network with border crossings. Formatting and native and WASM Clippy checks passed. In an isolated copy of the version 5 campaign, the save migrated and kept a version 5 backup. Exercised live drag previews, docked march plans, a refusal from Campania with its cooldown, a grant from Sardegna through the province panel, a dispatched march drawn along the road, cargo routes through partner areas and a blocked cargo route with requests, plus the phone layout.
+
 ## Version 5
 
 The campaign calendar now starts in 2026. Older campaigns retain their elapsed minutes. Version 4 diplomacy, prices on existing contracts and inventory are preserved. Save files gain in-transit cargo and a shipment ID counter. Existing enum keys for modernized army units and buildings stay unchanged for compatibility.
@@ -51,6 +61,6 @@ Run instructions, release commands and the source map are in GUIDE.md. The proje
 Current boundaries and possible next work
 
 - One local campaign with administrator controls. Each browser tab shares the active region. AI commanders, networked multiplayer and player accounts are outside this release.
-- The province map is a local tactical layout. The Italy map uses province borders and predefined sea links. Attacks resolve on arrival. One posted detachment can be positioned per province. Local job changes take effect immediately, while worker transfers travel between town halls.
+- The province map is a local tactical layout. The Italy map uses province borders, generated local areas, generated roads and predefined sea links. Roads are straight links between area centers, not a real street network. AI governments answer passage requests by opinion alone and never ask for passage themselves. Attacks resolve on arrival. One posted detachment can be positioned per province. Local job changes take effect immediately, while worker transfers travel between town halls.
 - If expanding combat, decide how multiple independent formations should share the garrison and fort cover. Keep the existing deterministic arrival tests and add tests for the chosen policy before replacing the one-post rule.
 - Check physical touch devices, browser zoom, small landscape screens and accessibility with a screen reader. Test older saves with the actual dataset order intact.

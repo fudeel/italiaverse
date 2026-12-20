@@ -4,6 +4,8 @@ use crate::{
     diplomacy::FRIEND,
     game::{Game, Province},
     geo::{REGIONS, World},
+    passage::Travel,
+    shipping::Trip,
 };
 use serde::{Deserialize, Serialize};
 
@@ -262,10 +264,19 @@ impl Game {
         }
         Ok(())
     }
+    /// Cargo may cross the areas of both partners and passage either one holds.
+    pub fn cargo_route(&self, w: &World, d: Deal) -> Result<Trip, String> {
+        let (src, dst) = d.endpoints();
+        let travel = Travel::Cargo {
+            region: d.region,
+            partner: d.partner,
+        };
+        self.passable(w, src, dst, travel)
+    }
     pub fn quote(&self, w: &World, d: Deal) -> Result<Quote, String> {
         self.check_deal(d)?;
         let lots = d.amount / LOT;
-        let trip = w.itinerary(d.home, d.other);
+        let trip = self.cargo_route(w, d)?;
         let distance_fee = i64::from(trip.km) / 140 + trip.crossings(w) as i64;
         let halls = i64::from(self.provinces[d.home].civic.market)
             + i64::from(self.provinces[d.other].civic.market);
@@ -319,6 +330,7 @@ impl Game {
         if q.net(d) != expected {
             return Err("Price changed. Review the current quote".into());
         }
+        let trip = self.cargo_route(w, d)?;
         if weekly {
             if self
                 .trade
@@ -337,7 +349,7 @@ impl Game {
                 left: DELIVERIES - 1,
             });
         }
-        self.launch(w, d, q);
+        self.launch(w, d, q, trip);
         Ok(())
     }
     pub(crate) fn end_route(&mut self, id: u32) -> Result<(), String> {
@@ -374,19 +386,26 @@ impl Game {
     pub(crate) fn settle_trade(&mut self, w: &World) {
         for mut r in std::mem::take(&mut self.trade.routes) {
             let d = r.deal;
-            if let Err(why) = self.check_deal(d).and_then(|_| self.available(d, r.quote)) {
-                self.record(
-                    "coins",
-                    format!(
-                        "{} route to {} ended · {why}",
-                        SUPPLIES[d.good],
-                        w.places[d.endpoints().1].city()
-                    ),
-                    Some(d.home),
-                );
-                continue;
-            }
-            self.launch(w, d, r.quote);
+            let trip = self
+                .check_deal(d)
+                .and_then(|_| self.available(d, r.quote))
+                .and_then(|_| self.cargo_route(w, d));
+            let trip = match trip {
+                Ok(trip) => trip,
+                Err(why) => {
+                    self.record(
+                        "coins",
+                        format!(
+                            "{} route to {} ended · {why}",
+                            SUPPLIES[d.good],
+                            w.places[d.endpoints().1].city()
+                        ),
+                        Some(d.home),
+                    );
+                    continue;
+                }
+            };
+            self.launch(w, d, r.quote, trip);
             r.left -= 1;
             if r.left > 0 {
                 self.trade.routes.push(r)
@@ -428,7 +447,7 @@ impl Game {
                 || !(0..=120).contains(&q.duty)
                 || (q.value == 0) != d.domestic()
                 || q.proceeds(d) < 0
-                || s.trip != w.itinerary(src, dst)
+                || !w.valid_trip(&s.trip, src, dst)
             {
                 return Err("Invalid shipment".into());
             }

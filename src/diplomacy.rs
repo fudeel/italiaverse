@@ -16,6 +16,11 @@ pub struct Diplomacy {
     pub pacts: Vec<(usize, usize)>,
     pub embargoes: Vec<(usize, usize)>,
     pub visits: [[i64; 20]; 20],
+    #[serde(default)]
+    pub passage: Vec<crate::passage::Passage>,
+    /// When a refused guest may ask the same owner again. Guest first, owner second.
+    #[serde(default)]
+    pub requests: [[i64; 20]; 20],
 }
 impl Default for Diplomacy {
     fn default() -> Self {
@@ -87,6 +92,8 @@ impl Default for Diplomacy {
             pacts: vec![],
             embargoes: vec![],
             visits: [[0; 20]; 20],
+            passage: vec![],
+            requests: [[0; 20]; 20],
         }
     }
 }
@@ -110,6 +117,7 @@ pub enum Policy {
     Withdraw,
     Embargo,
     Lift,
+    Revoke,
 }
 impl Policy {
     pub fn cost(self) -> (i64, i64) {
@@ -127,6 +135,7 @@ impl Policy {
             Self::Withdraw => "Leave trade pact",
             Self::Embargo => "Impose embargo",
             Self::Lift => "Lift embargo",
+            Self::Revoke => "Revoke passage",
         }
     }
 }
@@ -198,6 +207,7 @@ impl Game {
         let d = &mut self.diplomacy;
         d.pacts.retain(|&(a, b)| a != r && b != r);
         d.embargoes.retain(|&(a, b)| a != r && b != r);
+        d.passage.retain(|p| p.owner != r && p.guest != r);
     }
     /// Return the government and local components independently for the map inspector.
     pub fn sentiment(&self, id: usize, player: usize) -> (i16, i16) {
@@ -254,6 +264,14 @@ impl Game {
             Policy::Withdraw if !d.pact(a, b) => return Err("No active pact".into()),
             Policy::Embargo if d.barred(a, b) => return Err("Already imposed".into()),
             Policy::Lift if !d.barred(a, b) => return Err("No embargo to lift".into()),
+            Policy::Revoke
+                if !d
+                    .passage
+                    .iter()
+                    .any(|p| p.owner == a && p.guest == b && p.until > self.now) =>
+            {
+                return Err("They hold no passage through your areas".into());
+            }
             _ => {}
         }
         let (gold, power) = k.cost();
@@ -292,6 +310,10 @@ impl Game {
                 d.embargoes.retain(|&p| p != (a, b));
                 d.adjust(b, a, 5);
             }
+            Policy::Revoke => {
+                d.passage.retain(|p| p.owner != a || p.guest != b);
+                d.adjust(b, a, -10);
+            }
         }
         self.review_ties();
         self.record(
@@ -319,6 +341,7 @@ impl Game {
                 self.diplomacy.pacts.push((a, b))
             }
         }
+        self.close_hostile_passage();
         self.close_invalid_routes();
     }
 

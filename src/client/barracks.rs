@@ -1,5 +1,6 @@
 //! Provincial camp and mixed-force dispatch views.
 use super::{art::icon, ui::button, *};
+use crate::passage::Travel;
 use std::fmt::Write;
 
 pub fn model(name: &str) -> String {
@@ -192,7 +193,7 @@ impl App {
         let c = &g.camps[id];
         let n = count(self.force);
         let mut s = format!(
-            "<div class='line'><b>{} troops</b><span>{} defense</span></div><p>Choose your force, then select a neighbour on the map or below. Review the march before dispatch.</p>",
+            "<div class='line'><b>{} troops</b><span>{} defense</span></div><p>Choose your force, then drag it to any highlighted province or pick a target below. The best road appears at once. Review the march before dispatch.</p>",
             number(count(c.army) as i64),
             number(g.defense_at(id, [0; 3]) as i64)
         );
@@ -311,6 +312,10 @@ impl App {
         let mut s = String::from(
             "<p>Choose where new troops gather. Each company marches there when training finishes. Troops already stationed here stay put.</p>",
         );
+        let travel = Travel::Troops {
+            region: self.g.region,
+            target: None,
+        };
         for to in
             std::iter::once(from).chain(home.neighbors.iter().copied().filter(|&n| self.g.owns(n)))
         {
@@ -318,10 +323,13 @@ impl App {
             let note = if to == from {
                 "Stay in camp".into()
             } else {
-                format!(
-                    "{} away by infantry",
-                    duration(self.g.rules.travel(Mission::Transfer, &self.w, from, to))
-                )
+                match self.g.passable(&self.w, from, to, travel) {
+                    Ok(trip) => format!(
+                        "{} away by infantry",
+                        duration(self.g.rules.marching(&trip))
+                    ),
+                    Err(_) => "No permitted route".into(),
+                }
             };
             let selected = to == rally;
             let tail = if selected { "Selected" } else { "Choose" };
@@ -471,7 +479,9 @@ impl App {
         s
     }
     fn march_list(&self) -> String {
-        let mut s = String::new();
+        let mut s = String::from(
+            "<p>Bordering provinces. Drag troops onto the map to reach any other province by road.</p>",
+        );
         for &i in &self.w.places[self.selected].neighbors {
             let own = self.g.owns(i);
             let action = if own { "Reinforce" } else { "Attack" };
@@ -486,13 +496,16 @@ impl App {
         let mut s = String::from(
             "<form class='dispatch'><input type='hidden' name='form' value='march'><div class='fields'><label>March from<select data-change='origin'>",
         );
+        let travel = self.travel();
         for n in ids {
+            let open = g.route(&self.w, n, id, travel).1.is_empty();
             write!(
                 s,
-                "<option value='{n}' {}>{} · {} troops</option>",
+                "<option value='{n}' {}>{} · {} troops{}</option>",
                 if from == n { "selected" } else { "" },
                 self.w.places[n].city(),
-                number(g.provinces[n].troops as i64)
+                number(g.provinces[n].troops as i64),
+                if open { "" } else { " · needs passage" }
             )
             .unwrap()
         }
@@ -513,7 +526,7 @@ impl App {
         for (i, n) in g.camps[from].army.iter().enumerate() {
             write!(s,r#"<label class="force-row">{}<span><b>{} · Lv {}</b><small>{} ready</small></span><input name="unit{i}" type="number" data-group="force" required min="0" max="{n}" value="{}"></label>"#,model(MODELS[i]),UNITS[i],g.levels[g.region][i],number(*n as i64),self.force[i]).unwrap()
         }
-        write!(s,"<div id='preview'>{}</div><button class='primary' type='submit'>Dispatch troops</button></form>",self.forecast()).unwrap();
+        write!(s, "<div id='preview'>{}</div></form>", self.forecast()).unwrap();
         if g.provinces[from].troops == 0 {
             s += &action(
                 &format!("campgo:{from}"),
@@ -525,9 +538,35 @@ impl App {
         s
     }
     pub fn preview(&self) {
-        html("preview", &self.forecast())
+        html("preview", &self.forecast());
+        self.route_view()
     }
+    /// Attacks may enter their target. Every other area on the way needs your roads or passage.
+    pub fn travel(&self) -> Travel {
+        Travel::Troops {
+            region: self.g.region,
+            target: (self.mission == Mission::Attack).then_some(self.selected),
+        }
+    }
+    /// The route comes first. Dispatch stays disabled until a permitted road exists.
     fn forecast(&self) -> String {
+        let g = &self.g;
+        let from = self.source;
+        let travel = self.travel();
+        let (trip, closed) = g.route(&self.w, from, self.selected, travel);
+        let mut s = self.route_card(travel, from, &trip, &closed);
+        let outlook = self.outlook();
+        let ready = outlook.is_ok() && closed.is_empty();
+        s += &outlook.unwrap_or_else(|why| format!("<p>{why}</p>"));
+        write!(
+            s,
+            "<button class='primary' type='submit' {}>Dispatch troops</button>",
+            if ready { "" } else { "disabled" }
+        )
+        .unwrap();
+        s
+    }
+    fn outlook(&self) -> Result<String, String> {
         let g = &self.g;
         let id = self.selected;
         let from = self.source;
@@ -537,21 +576,17 @@ impl App {
             .zip(g.camps[from].army)
             .any(|(&n, have)| n > have)
         {
-            return "You selected more units than are ready.".into();
+            return Err("You selected more units than are ready.".into());
         }
         let n = count(army);
         if n == 0 {
-            return "Select troops to see the forecast.".into();
+            return Err("Select troops to see the forecast.".into());
         }
         let left = number((g.provinces[from].troops - n) as i64);
         let mut s = format!(
-            "<b>{} troops · {} gold · {}</b>",
+            "<b>{} troops · {} gold</b>",
             number(n as i64),
-            self.mission.cost(n).0,
-            duration(march_minutes(
-                g.rules.travel(self.mission, &self.w, from, id),
-                army
-            ))
+            self.mission.cost(n).0
         );
         if self.mission == Mission::Attack {
             let battle = g.battle(g.region, id, army);
@@ -606,6 +641,6 @@ impl App {
         if self.mission.cost(n).0 > g.regions[g.region].gold {
             s += "<div class='missing'>Not enough gold for this attack.</div>"
         }
-        s
+        Ok(s)
     }
 }

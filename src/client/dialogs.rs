@@ -406,7 +406,7 @@ impl App {
                 let k = self.mission;
                 let ids = self.origins();
                 if ids.is_empty() {
-                    s += "<p>No eligible origin. Armies need an adjacent province or a direct sea crossing. Civilian missions can reach any province from any territory you control.</p>";
+                    s += "<p>No eligible origin. Armies march by road from another province you control. Civilian missions can reach any province from any territory you control.</p>";
                     s += &btn("open:", "map", "Return to map")
                 } else if k.armed() {
                     s += &self.dispatch(ids)
@@ -507,16 +507,16 @@ impl App {
             "help" => {
                 s += match self.layer {
                     0 => {
-                        "<h3>Political</h3><p>Green provinces welcome your rule. Red provinces oppose it. At home the score reflects happiness, employment, wealth and taxes. Abroad it blends the government's opinion with local support for joining you. Support is checked when a mission arrives.</p><p>Relations shows each government's opinion of you. Friends of your target condemn an attack at dispatch. State visits, aid and trade can mend ties. At +30 on both sides you can sign a trade pact. Negative opinion breaks the pact. At −50 either way, trade closes.</p>"
+                        "<h3>Political</h3><p>Green provinces welcome your rule. Red provinces oppose it. At home the score reflects happiness, employment, wealth and taxes. Abroad it blends the government's opinion with local support for joining you. Support is checked when a mission arrives.</p><p>Relations shows each government's opinion of you. Friends of your target condemn an attack at dispatch. State visits, aid and trade can mend ties. At +30 on both sides you can sign a trade pact. Negative opinion breaks the pact. At −50 either way, trade closes.</p><p>Each province splits into local areas joined by roads. Your troops and cargo may cross another government's areas only with its passage. It weighs its opinion of you, a pact and how many areas you ask for. A grant lasts seven days, a refusal waits a day, and hostility or a revocation closes the roads.</p>"
                     }
                     1 => {
-                        "<h3>Economy</h3><p>Choose Food, Timber or Stone to map daily production less demand. Workers in Army supply the same stores. A shortage at midnight costs 3 happiness, 2 employment or 2 wealth respectively.</p><p>Choose Dispatch to arrange imports, exports or internal transfers. Cargo leaves immediately and reserves space in the receiving warehouse. Foreign buyers pay at dispatch. Sellers collect on arrival. Use Fleet to track a truck or its armored payment. Press Play to move, or skip to arrival. Routes use province centers and ferry links. Best offer finds the best foreign price including freight and duty. A market hall cuts freight. Pacts eliminate duty and pay both parties 12 gold daily. Contracts lock today's price for seven shipments and end if either side cannot deliver.</p><p>Budget sets local taxes. Accounts shows regional totals. Taxes below 20% raise employment, above 55% they reduce it.</p>"
+                        "<h3>Economy</h3><p>Choose Food, Timber or Stone to map daily production less demand. Workers in Army supply the same stores. A shortage at midnight costs 3 happiness, 2 employment or 2 wealth respectively.</p><p>Choose Dispatch to arrange imports, exports or internal transfers. Cargo leaves immediately and reserves space in the receiving warehouse. Foreign buyers pay at dispatch. Sellers collect on arrival. Use Fleet to track a truck or its armored payment. Press Play to move, or skip to arrival. Cargo follows roads between local areas and ferry links. Your own areas and your partner's are always open. Areas of any other government need its passage. Best offer finds the best foreign price including freight and duty. A market hall cuts freight. Pacts eliminate duty and pay both parties 12 gold daily. Contracts lock today's price for seven shipments and end if either side cannot deliver.</p><p>Budget sets local taxes. Accounts shows regional totals. Taxes below 20% raise employment, above 55% they reduce it.</p>"
                     }
                     2 => {
                         "<h3>Happiness</h3><p>Happiness moves one point toward its target at midnight. Food relief helps today. Fountains raise the target permanently.</p>"
                     }
                     _ => {
-                        "<h3>Army</h3><p>Drag a soldier to a neighbouring province to march. Or choose exact numbers and click a destination. Review the forecast and dispatch.</p><p>Open Province for buildings and workers. Drag a worker group to a site, or choose a group, adjust its size and assign it. Switch to Italy to send it to a friendly town. Drag a box around soldier types, then click open ground to position them.</p>"
+                        "<h3>Army</h3><p>Drag a soldier to any highlighted province to march. The best road through local areas appears while you drag. Or choose exact numbers and click a destination. Review the forecast and dispatch.</p><p>Troops cross your own areas freely. An attack may enter its target. Every other government's areas are impassable until it grants passage. Ask from the march dialog or the province panel.</p><p>Open Province for buildings and workers. Drag a worker group to a site, or choose a group, adjust its size and assign it. Switch to Italy to send it to a friendly town. Drag a box around soldier types, then click open ground to position them.</p>"
                     }
                 };
                 s += "<p>1–4 change modes. Escape clears a selection. Space toggles time. Home centers the capital. Drag to pan and scroll to zoom. Click the date to change speed. The game saves automatically.</p><p>Fictional modern Italian campaign starting in 2026. Italian boundaries © ISTAT via geojson-italy, CC BY 4.0, adapted for play. Surrounding land from Natural Earth.</p>";
@@ -524,16 +524,24 @@ impl App {
             }
             _ => {
                 html("overlay", "");
+                self.route_view();
                 return;
             }
         };
         html(
             "overlay",
             &format!(
-                r#"<section class="frame dialog" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
+                r#"<section class="frame dialog{}" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
+                // Route planners leave the map visible beside the dialog.
+                if self.planned().is_some() {
+                    " planner"
+                } else {
+                    ""
+                },
                 button("open:", "close", "Close", "only"),
                 self.dialog
             ),
-        )
+        );
+        self.route_view()
     }
 }
