@@ -286,9 +286,15 @@ impl App {
         }
         if ok || switching {
             self.tax_draft = None;
+            if self.dialog == "send" {
+                // A dispatched army leaves the selection.
+                self.dialog.clear();
+                self.reset_selection()
+            }
             self.open("")
         } else if self.dialog == "send" && redraw {
-            if !self.origins().contains(&self.source)
+            if !self.g.owns(self.source)
+                || self.source == id
                 || self.g.owns(id) != (self.mission == Mission::Transfer)
             {
                 self.open("");
@@ -380,44 +386,21 @@ impl App {
             0
         }))
     }
-    /// Armies may start anywhere you hold. Garrisons with a permitted road come first.
+    /// Civilian missions may start anywhere you hold, nearest first. Armies start only from
+    /// the army the player selects.
     fn origins(&self) -> Vec<usize> {
         let mut ids: Vec<_> = (0..self.w.places.len())
             .filter(|&i| self.g.owns(i) && i != self.selected)
             .collect();
-        let travel = self.travel();
-        ids.sort_by_cached_key(|&i| {
-            if self.mission.armed() {
-                let (trip, closed) = self.g.route(&self.w, i, self.selected, travel);
-                (
-                    closed.len(),
-                    -(self.g.provinces[i].troops as i64),
-                    trip.km as i64,
-                )
-            } else {
-                (
-                    0,
-                    distance(self.w.places[i].seat, self.w.places[self.selected].seat) as i64,
-                    0,
-                )
-            }
-        });
+        let seat = self.w.places[self.selected].seat;
+        ids.sort_by_cached_key(|&i| distance(self.w.places[i].seat, seat) as i64);
         ids
     }
     fn order(&mut self, k: Mission) {
         self.mission = k;
         self.source = self.origins().first().copied().unwrap_or(0);
-        self.default_force();
         self.open("send");
         self.frame_route()
-    }
-    /// Attacks start with enough troops to win, when the garrison has them, otherwise half.
-    fn default_force(&mut self) {
-        let from = self.source;
-        self.force = (self.mission == Mission::Attack)
-            .then(|| self.g.suggested_force(from, self.selected))
-            .flatten()
-            .unwrap_or_else(|| resize(self.g.camps[from].army, self.g.provinces[from].troops / 2));
     }
     fn open(&mut self, dialog: &str) {
         if dialog == "camp" {
@@ -427,7 +410,12 @@ impl App {
         self.negotiating = false;
         self.confirming = false;
         if self.dialog == "send" && dialog.is_empty() {
-            self.reset_selection()
+            // Cancelling a march plan keeps its army selected for the next order.
+            if self.planning() && self.g.owns(self.source) {
+                self.selected = self.source
+            } else {
+                self.reset_selection()
+            }
         }
         self.dialog = dialog.into();
         self.dialog_view();
@@ -472,6 +460,7 @@ impl App {
                 }
                 "Enter" if self.confirming => self.launch(),
                 "Escape" => {
+                    self.aim = None;
                     if self.dialog.is_empty() {
                         self.tracking = None;
                         if self.group.is_none() && count(self.force) == 0 {
@@ -480,7 +469,12 @@ impl App {
                         self.reset_selection();
                         self.redraw()
                     } else {
-                        self.open("")
+                        let plan = self.dialog == "send";
+                        self.open("");
+                        if plan {
+                            self.redraw();
+                            self.route_view()
+                        }
                     }
                 }
                 "1" | "2" | "3" | "4" => self.mode(data.parse::<usize>().unwrap() - 1),
@@ -546,12 +540,12 @@ impl App {
                     send(Command::Passage(owner, areas))
                 }
             }
+            // While planning, clicking one of your armies makes it the one that marches.
             "soldiers" if self.planning() && id != self.selected && self.g.owns(id) => {
-                self.handle(&format!("origin:{id}"), 0., 0., 0.)
+                self.plan_from(id)
             }
-            "soldiers" | "hands"
-                if id != self.selected && (self.group.is_some() || count(self.force) > 0) =>
-            {
+            // Selected workers go to the town clicked. Selected troops switch to the army clicked.
+            "soldiers" | "hands" if id != self.selected && self.group.is_some() => {
                 self.destination(id)
             }
             "plot" if self.group.is_some() => self.work_here(3),
@@ -742,14 +736,10 @@ impl App {
             "invest" => send(Command::Invest(self.selected)),
             "origin" => {
                 self.source = id;
-                self.confirming = false;
-                self.default_force();
-                self.dialog_view();
-                self.frame_route()
+                self.dialog_view()
             }
+            "with" if self.g.owns(id) => self.plan_from(id),
             "order" => self.order(match data {
-                "war" => Mission::Attack,
-                "move" => Mission::Transfer,
                 "talk" => Mission::Diplomacy,
                 "ad" => Mission::Propaganda,
                 _ => Mission::Aid,

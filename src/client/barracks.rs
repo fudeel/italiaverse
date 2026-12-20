@@ -519,29 +519,19 @@ impl App {
             _ => format!("Confirm march to {city}"),
         }
     }
-    pub fn dispatch(&self, ids: Vec<usize>) -> String {
+    pub fn dispatch(&self) -> String {
         if self.confirming {
             return self.review();
         }
         let g = &self.g;
         let id = self.selected;
         let from = self.source;
-        let mut s = String::from(
-            "<form class='dispatch'><input type='hidden' name='form' value='march'><div class='fields'><label>From<select data-change='origin'>",
+        // Only the army the player selected marches. Clicking another army switches.
+        let mut s = format!(
+            "<form class='dispatch'><input type='hidden' name='form' value='march'><div class='brief'><div class='line'><b>From {}</b><span>{} troops</span></div><small>Click another army to switch</small></div>",
+            self.w.places[from].city(),
+            number(g.provinces[from].troops as i64)
         );
-        let travel = self.travel();
-        for n in ids {
-            let open = g.route(&self.w, n, id, travel).1.is_empty();
-            write!(
-                s,
-                "<option value='{n}' {}>{} · {}{}</option>",
-                if from == n { "selected" } else { "" },
-                self.w.places[n].city(),
-                number(g.provinces[n].troops as i64),
-                if open { "" } else { " · no passage" }
-            )
-            .unwrap()
-        }
         let suggest = if self.mission == Mission::Attack {
             let none = g.suggested_force(from, id).is_none();
             action("suggest", "Win", "tiny fill", none)
@@ -550,7 +540,7 @@ impl App {
         };
         write!(
             s,
-            "</select></label></div><div class='choose-force'><b>Force</b>{}{}{}{suggest}</div>",
+            "<div class='choose-force'><b>Force</b>{}{}{}{suggest}</div>",
             action("preset:0", "Clear", "tiny", false),
             action("preset:50", "Half", "tiny", false),
             action("preset:100", "All", "tiny", false)
