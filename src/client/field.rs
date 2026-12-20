@@ -67,6 +67,7 @@ impl App {
         html("field", &s)
     }
     pub fn reset_selection(&mut self) {
+        self.aim = None;
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;
@@ -177,6 +178,24 @@ impl App {
         };
         self.open("send");
         self.select_border();
+        self.frame_route()
+    }
+    /// Plan a march of the whole army in `from` against the selected province.
+    pub fn plan_from(&mut self, from: usize) {
+        if from == self.selected || self.g.provinces[from].troops == 0 {
+            notice("No troops there");
+            return;
+        }
+        self.aim = None;
+        self.source = from;
+        self.force = self.g.camps[from].army;
+        self.mission = if self.g.owns(self.selected) {
+            Mission::Transfer
+        } else {
+            Mission::Attack
+        };
+        self.open("send");
+        self.redraw();
         self.frame_route()
     }
     /// A march plan is open and docked beside the map.

@@ -151,8 +151,16 @@ try {
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
   });
   const bounds=e=>({x:Math.min(drag.startX,e.clientX),y:Math.min(drag.startY,e.clientY),w:Math.abs(drag.startX-e.clientX),h:Math.abs(drag.startY-e.clientY)});
+  // A selected army previews the road to the province under the pointer.
+  let aimed="";
+  const hover=e=>{
+    const army=document.body.dataset.armed;
+    const aim=army?e.target.closest?.("[data-drop^='pick:']")?.dataset.drop||"":"";
+    if(aim!==aimed){aimed=aim;if(army)send("aim:"+army+"|"+aim);}
+  };
   window.addEventListener("pointermove",e=>{
-    if(!drag||e.pointerId!==drag.id)return;
+    if(!drag)return hover(e);
+    if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!moved&&Math.hypot(dx,dy)<5)return;
     moved=true;drag.x=e.clientX;drag.y=e.clientY;

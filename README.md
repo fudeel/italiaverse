@@ -26,7 +26,7 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to force off
 | 3 · Happiness | Check the target and its causes. Provide food relief today or fund public fountains for a lasting improvement. |
 | 4 · Army | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and select a plot for a radar post. |
 
-In **Army → Italy**, drag a soldier to any highlighted province. The best road through local areas appears while you drag. Red legs cross areas closed to you. The march plan offers to ask their owners for passage, or you can march anyway and anger them. Attacks and marches without passage show every diplomatic consequence and ask you to confirm. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
+In **Army → Italy**, click one of your armies to select it, then click any province to move or attack with exactly those troops. Right-click or drag works too. The best road through local areas appears as you hover. Red legs cross areas closed to you. The march plan offers to ask their owners for passage, or you can march anyway and anger them. Attacks and marches without passage show every diplomatic consequence and ask you to confirm. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
 
 **Politics and trade** share the same relationships. Your target's friends may shut their markets when you dispatch an attack. Check the Army forecast before committing troops. State visits and trade can restore trust. A trade pact eliminates duty and pays both sides 12 gold daily. Workers, households, public works and armies draw on the same food, timber and stone. If your stores are full, select a good and fund a local project to make room.
 
@@ -44,7 +44,8 @@ Read [GUIDE.md](GUIDE.md) for walkthroughs, admin experiments and build instruct
 | --- | --- |
 | Upper-left region tile | Command another region in this same save. Use Admin → Reset campaign after switching for a fresh start as that region. |
 | Above the map | Compare provinces, review active orders for this mode, find a name or province code, or return home. |
-| Click a province | View the selected subject for that province. Foreign provinces offer diplomacy in Political and attack planning in Army. |
+| Click a province | View the selected subject for that province. Foreign provinces offer diplomacy in Political and a choice of attacking army in Army. |
+| Click an army | Select it in Army. Then click, right-click or drag onto any province to march or attack with it. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the national map. |
 | A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |

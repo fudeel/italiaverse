@@ -208,14 +208,30 @@ impl App {
                 if local {
                     "Click ground to post troops · Esc to cancel"
                 } else {
-                    "Click or drop on any province · Esc to cancel"
+                    "Click a province to move or attack · Esc to deselect"
                 }
             }
             3 if local => "Drag workers to a site",
-            3 => "Drag troops onto the map · A selects all",
+            3 => "Click an army to select it",
             _ => "",
         };
         html("hint", hint);
+        // A selected army previews its road to the province under the pointer.
+        let armed = self.layer == 3
+            && self.dialog.is_empty()
+            && !local
+            && self.group.is_none()
+            && count(self.force) > 0
+            && self.g.owns(self.selected);
+        attr(
+            "game",
+            "data-armed",
+            &if armed {
+                format!("soldiers:{}", self.selected)
+            } else {
+                String::new()
+            },
+        );
     }
     pub fn panel(&self) {
         let g = &self.g;
@@ -404,13 +420,28 @@ impl App {
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
                     body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
                     body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
-                    // The march plan shows the road, or the passage still needed to reach it.
-                    if g.active_region(r) {
-                        body += &button("order:war", "swords", "Attack", "primary")
+                    // The player picks the army that attacks, nearest first.
+                    let seat = self.w.places[i].seat;
+                    let mut armies: Vec<usize> = (0..self.w.places.len())
+                        .filter(|&j| g.owns(j) && g.provinces[j].troops > 0)
+                        .collect();
+                    armies.sort_by_cached_key(|&j| distance(self.w.places[j].seat, seat) as i64);
+                    if armies.is_empty() {
+                        body += "<p class='missing'>You have no army to attack with</p>"
                     } else {
-                        body += "<p class='missing'>You hold no province to attack from</p>"
+                        body += "<h3>Attack with</h3>";
+                        for j in armies.into_iter().take(4) {
+                            body += &link(
+                                &format!("with:{j}"),
+                                "swords",
+                                self.w.places[j].city(),
+                                &roster(g.camps[j].army, g.levels[r]),
+                                "",
+                            )
+                        }
+                        body += "<p class='tip'>Or click any army of yours, then this province</p>"
                     }
-                    body += &button("open:army", "shield", "Your armies", "secondary")
+                    body += &button("open:army", "shield", "All your armies", "secondary")
                 }
             }
         }

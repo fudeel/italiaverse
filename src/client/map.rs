@@ -524,7 +524,9 @@ impl App {
                 7.
             };
             let draw = (main || capital || z >= 1.4) && fits(x, y + dy * k, tw * k, h * k, main);
-            if !draw && !capital && z < 1.05 {
+            // Your armies stay on the map at every zoom so they can always be selected.
+            let mine = self.layer == 3 && self.g.owns(i) && state.troops > 0;
+            if !draw && !capital && !mine && z < 1.05 {
                 continue;
             }
             write!(s,r#"<g class="town" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
@@ -569,9 +571,10 @@ impl App {
                 write!(s,r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({k}) translate(0 32)"><title>Choose idle workers in {city}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-19 5) scale(.24)"/><text x="7" class="unitcount" y="4">{n} idle</text></g>"##).unwrap()
             }
             if self.layer == 3
-                && (main || z >= 1.28)
+                && (main || mine || z >= 1.28)
                 && state.troops > 0
                 && (main
+                    || mine
                     || capital
                         && (!matches!(p.code.as_str(), "AN" | "CB" | "AQ" | "PZ") || z > 2.7)
                     || z > 3.)
@@ -587,7 +590,14 @@ impl App {
                     tw * 0.5 + if main { 42. } else { 26. }
                 };
                 let (a, b) = (x + side * off * k, y - 4. * k);
-                if fits(a, b - 19. * k, 45. * k, 64. * k, main) {
+                // The army that will march, or the one selected for the next order.
+                let chosen = mine
+                    && if self.planning() {
+                        i == self.source
+                    } else {
+                        i == self.selected && crate::camp::count(self.force) > 0
+                    };
+                if fits(a, b - 19. * k, 45. * k, 64. * k, main || mine) {
                     let army = self.g.camps[i].army;
                     let u = main_unit(army);
                     let model = if !self.g.owns(i) && u == 0 {
@@ -606,7 +616,12 @@ impl App {
                     };
                     let badge = number(state.troops as i64);
                     let width = (badge.len() as i32 * 7 + 10).max(44);
-                    write!(s,r##"<g class="town" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title><ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
+                    let (class, ring) = if chosen {
+                        (" chosen", r#"<ellipse class="ring" rx="26" ry="9"/>"#)
+                    } else {
+                        ("", "")
+                    };
+                    write!(s,r##"<g class="town{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title>{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
                 }
             }
         }

@@ -420,13 +420,14 @@ impl App {
             }
             "send" => {
                 let k = self.mission;
+                if k.armed() {
+                    s += &self.dispatch();
+                    return self.show_dialog(self.plan_title(), s);
+                }
                 let ids = self.origins();
                 if ids.is_empty() {
-                    s += "<p class='missing'>You need another province to march from</p>";
+                    s += "<p class='missing'>You need another province to send from</p>";
                     s += &btn("open:", "map", "Back to map")
-                } else if k.armed() {
-                    s += &self.dispatch(ids);
-                    return self.show_dialog(self.plan_title(), s);
                 } else {
                     let origin = self.source;
 
@@ -555,7 +556,7 @@ impl App {
                     "Political</h3><p>Green welcomes you, red opposes you. Missions raise support; at the threshold the province joins you.</p>",
                     "Economy</h3><p>Pick a good to see daily surplus. Dispatch trades it; Fleet follows the trucks.</p>",
                     "Happiness</h3><p>Happiness moves one point a day toward its target. Relief helps today, fountains for good.</p>",
-                    "Army</h3><p>Drag troops onto any province, or select troops and click it. The plan draws the whole road. Red legs cross land without passage: marching there angers its owner, so the game asks you to confirm.</p>",
+                    "Army</h3><p>Click one of your armies to select it, then click any province to move or attack with exactly those troops. Hover to preview the road, or drag the army there. Red legs cross land without passage: marching there angers its owner, so the game asks you to confirm.</p>",
                 ][self.layer];
                 s += "<p class='tip'>Drag to pan, scroll to zoom. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
                 "Controls".into()

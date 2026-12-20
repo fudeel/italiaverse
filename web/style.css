@@ -269,6 +269,10 @@ button:disabled{opacity:.52;cursor:default}
 [data-drag]{cursor:grab;touch-action:none}
 #provinces use.landing{fill:#fff2b0;stroke-width:3}
 .town.landing{filter:drop-shadow(0 1px 5px white)}
+.town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
+.town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
+.town.chosen rect{fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}
+@keyframes ring{50%{stroke-opacity:.3}}
 #box,#dragghost{display:none;pointer-events:none;position:fixed;z-index:5}
 #box{background:#b3d5fc44;border:1px solid #fefcf0}
 #dragghost{background:var(--ink);padding:7px 12px;border:1px solid var(--accent);border-radius:6px}
