@@ -80,7 +80,8 @@ impl App {
         self.land();
         self.labels();
         self.select_border();
-        self.movement()
+        self.movement();
+        self.atmosphere()
     }
     pub fn mode(&mut self, id: usize) {
         self.open("");

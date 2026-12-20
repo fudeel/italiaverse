@@ -26,7 +26,7 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to force off
 | 3 · Happiness | Check the target and its causes. Provide food relief today or fund public fountains for a lasting improvement. |
 | 4 · Army | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and select a plot for a radar post. |
 
-In **Army → Italy**, click one of your armies to select it, then click any province to move or attack with exactly those troops. Right-click or drag works too. The best road through local areas appears as you hover. Red legs cross areas closed to you. The march plan offers to ask their owners for passage, or you can march anyway and anger them. Attacks and marches without passage show every diplomatic consequence and ask you to confirm. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
+In **Army → Italy**, click one of your armies to select it, then click any province to move or attack with exactly those troops. Right-click or drag works too. The best road through local areas appears as you hover. Red legs cross areas closed to you. The march plan offers to ask their owners for passage, or you can march anyway and anger them. Attacks and marches without passage show every diplomatic consequence and ask you to confirm. An attack stops at the border, fights the garrison, then occupies the local areas up to the seat: six hours each, twelve for a regional capital. The plan tells you when the province would fall. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
 
 **Politics and trade** share the same relationships. Your target's friends may shut their markets when you dispatch an attack. Check the Army forecast before committing troops. State visits and trade can restore trust. A trade pact eliminates duty and pays both sides 12 gold daily. Workers, households, public works and armies draw on the same food, timber and stone. If your stores are full, select a good and fund a local project to make room.
 
@@ -62,6 +62,7 @@ Read [GUIDE.md](GUIDE.md) for walkthroughs, admin experiments and build instruct
 - [x] Interactive map with four dedicated modes, event log, province details and selectable regions.
 - [x] Animated marches and envoys, cached 3D miniatures, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-path previews and passage negotiated with each area's owner.
+- [x] Timed battles and occupation, battle smoke, morning fog, smog over army industry and celebrations in the happiest towns, with a switch to turn effects off.
 - [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements, attack resolution, peaceful campaigns and victory when one side unifies the map.
 - [x] Daily taxes, employment, happiness, prosperity, income, garrison upkeep, civilian demand and influence.
 - [x] Player-relative approval, directional diplomatic relations, third-party reactions, state visits, embargoes, pacts and foreign and domestic goods exchange.
@@ -69,7 +70,7 @@ Read [GUIDE.md](GUIDE.md) for walkthroughs, admin experiments and build instruct
 - [x] Campaign tests and Windows browser checks. See [GUIDE.md](GUIDE.md).
 - [ ] Independent player accounts, secure sessions and a list of active matches for each account.
 - [ ] Multiplayer rooms, concurrent player seats, private information, social diplomacy and online operations.
-- [ ] Autonomous opponents, field battles, siege mechanics, naval combat and persistent alliances.
+- [ ] Autonomous opponents, field battles between moving armies, naval combat and persistent alliances.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and high-concurrency load tests.
 
 ## How this build works

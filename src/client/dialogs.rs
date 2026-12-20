@@ -308,6 +308,29 @@ impl App {
                             ),
                         ))
                     }
+                    for siege in &g.sieges {
+                        if !all
+                            && (!matches!(self.layer, 0 | 3)
+                                || !(siege.region == r || g.owns(siege.province)))
+                        {
+                            continue;
+                        }
+                        let (title, detail) = self.siege_text(siege);
+                        rows.push((
+                            siege.until - g.now,
+                            item(
+                                &format!("go:{}", siege.province),
+                                if siege.fighting { "swords" } else { "flag" },
+                                &title,
+                                &format!(
+                                    "{} · {detail}<br>{}",
+                                    self.w.places[siege.province].city(),
+                                    roster(siege.army, g.levels[siege.region])
+                                ),
+                                &duration(siege.until - g.now),
+                            ),
+                        ))
+                    }
                     for a in &g.parties {
                         if !all && (self.layer != 3 || a.region != r) {
                             continue;

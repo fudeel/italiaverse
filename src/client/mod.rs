@@ -6,6 +6,7 @@ mod fleet;
 mod market;
 use crate::camp::*;
 mod dialogs;
+mod effects;
 mod field;
 use crate::field::*;
 use field::PEOPLE;
@@ -62,6 +63,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
         if let Some(data) = s.strip_prefix("geo:") {
             let w = World::new(data);
             let g = Game::new(&w, 11);
+            let marinas = effects::marinas(&w);
             html("art", &art::definitions());
             map::init(&w);
             *app = Some(App {
@@ -95,6 +97,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 aim: None,
                 negotiating: false,
                 confirming: false,
+                marinas,
+                effects: true,
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -135,6 +139,10 @@ struct App {
     negotiating: bool,
     /// The march plan shows its conflicts once more before an attack or a trespass.
     confirming: bool,
+    /// Sea spots near each seat where yachts anchor.
+    marinas: Vec<Vec<Point>>,
+    /// Weather, smoke and festivities on the map.
+    effects: bool,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -179,7 +187,8 @@ impl App {
         }
         let switching =
             !self.initialized || self.g.region != g.region || ok && self.dialog == "confirm";
-        let orders = g.orders != self.g.orders || g.parties != self.g.parties;
+        let orders =
+            g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
         let changes = switching
             || g.diplomacy != self.g.diplomacy
             || g.trade != self.g.trade
@@ -353,10 +362,12 @@ impl App {
             || orders
             || !self.g.orders.is_empty()
             || !self.g.parties.is_empty()
+            || !self.g.sieges.is_empty()
             || self.layer == 1 && !self.g.trade.shipments.is_empty()
         {
             self.movement()
         }
+        self.atmosphere()
     }
     fn pick(&mut self, id: usize, focus: bool) {
         self.open("");
@@ -584,6 +595,16 @@ impl App {
                 }
             }
             "mode" => self.mode(id),
+            "effects" => {
+                self.effects = !self.effects;
+                self.tools();
+                self.atmosphere();
+                notice(if self.effects {
+                    "Weather and effects on"
+                } else {
+                    "Weather and effects off"
+                })
+            }
             "tilt" => {
                 let old = self.pitch();
                 self.inclined = !self.inclined;

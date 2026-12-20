@@ -48,7 +48,7 @@ fn shoelace(r: &[Point]) -> f32 {
     }
     sum * 0.5
 }
-fn contains(r: &[Point], (x, y): Point) -> bool {
+pub fn contains(r: &[Point], (x, y): Point) -> bool {
     let mut inside = false;
     let mut j = r.len() - 1;
     for i in 0..r.len() {

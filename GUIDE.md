@@ -48,12 +48,14 @@ In **Province**, choose a soldier type or drag a box around multiple troop marke
 1. Select **Roma → Army → Troops → Reinforce Rieti**. Enter **4,400** infantry. The origin immediately drops to 4,000. The soldiers are in transit.
 2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron at the top or **Admin → Active orders → Skip to next event**.
 3. Rieti now has **8,000** troops. Select **Rieti → Army → Troops → Attack L'Aquila**. Send **7,800** troops.
-4. Skip to the next arrival. The province changes to Lazio's color. Rieti has 200 troops left. Open the event log to verify the result.
-5. For a losing case, reset and send just 2,800 troops from Rieti directly into L'Aquila. The defenders hold. Combat reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero.
+4. Skip to the next arrival. The column halts in L'Aquila's first local area and the battle against 5,600 defenders begins. Smoke and flames rise over the area and the label counts down 5 h 21 min. Skip again. Lazio wins with 1,080 troops left and starts occupying the seat. L'Aquila is the seat of Abruzzo's capital, so this takes 12 hours. Skip once more. The province changes to Lazio's color, the survivors become its garrison and Rieti has 200 troops left. Open the event log to verify each stage.
+5. For a losing case, reset and send just 2,800 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
 Attack strength must **exceed** defense at arrival. Infantry contribute 1 strength per soldier, armor 1.6 and artillery 1.3, before regional upgrades. The defender gains 10% plus one percentage point per five happiness points. Each artillery soldier bypasses four points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
 
 **Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 1 per complete 100 troops.
+
+Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 1,000 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
 
 Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
@@ -125,6 +127,10 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 **Happiness** maps current happiness. The Wellbeing list starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
 
+### Weather and celebrations
+
+Fog gathers in the Po plain and the inland basins from late evening, is thickest around dawn and lifts by late morning. Some days stay clear and others stay murky. Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls turns weather and effects off. With reduced motion set in the operating system the effects stay still.
+
 ## 4. Exercise the admin controls
 
 1. **Province editor** — Select a province and choose **Admin → Province editor**. Change owner, garrison, population, campaign points, happiness, employment, tax rate and prosperity. The campaign points belong to the region currently under your command.
@@ -174,12 +180,14 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
 | `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
+| `src/siege.rs`, `tests/siege.rs` | Timed battles, occupation of local areas, relief, joined columns and conquest estimates |
 | `src/geo.rs` | Province identity, topology, projection, adjacency, capitals, island links and connectivity test |
 | `src/main.rs` | Native HTTP host, clock integration, file persistence, request restrictions and static assets |
 | `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |
 | `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Header, province panel, orders, admin forms and SVG icons |
 | `src/client/map.rs` | SVG paths, camera, label placement, units and moving order overlays |
-| `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures |
+| `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
+| `src/client/effects.rs` | Fog, festivities, smog, battle smoke and occupied areas drawn over the map |
 | `src/bin/terrain.rs` | Procedural terrain and sea texture. Regenerate with `cargo run --release --bin terrain` when changing the projection or geography. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
 | `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
@@ -187,13 +195,14 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 
 **Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the complete state. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}` and `"Next"`. The browser polls while visible. This interface grants full admin authority to the local player.
 
-**Save compatibility** - Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+**Save compatibility** - Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
 ## 7. Verification and next milestones
 
 - [x] Test map connectivity, all 20 region choices, both battle outcomes, preserving peaceful garrisons, accumulated campaigns, invalid commands, sea routes, daily rules, bulk edits, saving and replay, victory and reset.
 - [x] Check desktop and narrow browser layouts. Exercise switching, clock changes, changing resources, regional edits, investing, recruiting, reinforcements, combat and peaceful transfers.
 - [x] Split provinces into local areas with roads, permitted routes, passage negotiation and a live route preview for troops and cargo.
+- [x] Make battles and occupation take game time, and bring the map to life with fog, smoke, smog and celebrations.
 - [ ] Add persistent user accounts and server-side authorization. Keep admin commands restricted to an explicit admin role in any networked build.
 - [ ] Introduce a match ID and one player seat per region. Split the active region out of shared game state. Associate authenticated accounts with their active matches.
 - [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, reconnect handling, per-player visibility and rate limits.

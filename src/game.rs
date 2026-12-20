@@ -38,7 +38,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 6;
+pub const SAVE_VERSION: u32 = 7;
 pub const MAX_MEN: u32 = 10_000_000;
 pub const MAX_FUNDS: i64 = 1_000_000_000;
 type Outcome = Result<(), String>;
@@ -201,6 +201,9 @@ pub struct Game {
     pub provinces: Vec<Province>,
     pub regions: Vec<Region>,
     pub orders: Vec<Order>,
+    /// Battles and occupations under way, in the order they began.
+    #[serde(default)]
+    pub sieges: Vec<crate::siege::Siege>,
     pub log: Vec<Event>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -347,6 +350,7 @@ impl Game {
                 20
             ],
             orders: vec![],
+            sieges: vec![],
             log: vec![],
         };
         let capital = g.home(w);
@@ -643,12 +647,27 @@ impl Game {
                 let o = self.orders.remove(0);
                 self.arrive(w, o)
             }
+            self.contest(w);
+            self.siege_events(w);
+        }
+    }
+    /// The clock stops when one government holds every province.
+    pub(crate) fn unified(&mut self, r: usize) {
+        if self.provinces.iter().all(|p| p.owner == r) {
+            self.speed = 0;
+            self.record("crown", format!("{} unified Italy!", REGIONS[r]), None)
         }
     }
     fn arrive(&mut self, w: &World, o: Order) {
         let r = o.region;
         let owner = self.provinces[o.to].owner;
         let name = w.places[o.to].city();
+        if o.kind == Mission::Attack && owner != r {
+            if o.defender != Some(owner) {
+                self.aggression(w, r, Some(owner), &[], o.to);
+            }
+            return self.invade(w, o);
+        }
         let mut taken = false;
         let msg = if owner == r {
             self.add_army(o.to, o.army);
@@ -663,21 +682,6 @@ impl Game {
                 format!("Transfer to {name} turned back")
             } else {
                 format!("Transfer to {name} intercepted")
-            }
-        } else if o.kind == Mission::Attack {
-            if o.defender != Some(owner) {
-                self.aggression(w, r, Some(owner), &[], o.to);
-            }
-            let result = self.battle(r, o.to, o.army);
-            let p = &mut self.provinces[o.to];
-            p.happiness = p.happiness.saturating_sub(15);
-            p.wealth = p.wealth.saturating_sub(8);
-            self.set_army(o.to, result.survivors);
-            if result.won() {
-                taken = true;
-                format!("{} captured {name}", REGIONS[r])
-            } else {
-                format!("{name} repelled an attack")
             }
         } else {
             let gain = self.mission_gain(o.to, r, o.kind);
@@ -697,9 +701,8 @@ impl Game {
             self.change_owner(o.to, r);
         }
         self.record(if taken { "flag" } else { o.kind.icon() }, msg, Some(o.to));
-        if taken && self.provinces.iter().all(|p| p.owner == r) {
-            self.speed = 0;
-            self.record("crown", format!("{} unified Italy!", REGIONS[r]), None)
+        if taken {
+            self.unified(r)
         }
     }
 }

@@ -7,6 +7,13 @@ fn campaign() -> (World, Game) {
     let g = Game::new(&w, 11);
     (w, g)
 }
+/// Skip to the arrival, then through every battle and occupation.
+fn conclude(w: &World, g: &mut Game) {
+    g.apply(w, Next).unwrap();
+    while !g.sieges.is_empty() {
+        g.apply(w, Next).unwrap();
+    }
+}
 
 #[test]
 fn every_region_is_playable() {
@@ -192,13 +199,21 @@ fn replay_rome_reinforcement_then_attack() {
         },
     )
     .unwrap();
+    assert_eq!(g.provinces[ri].troops, 200);
     let arrival = g.orders[0].end;
-    g.tick(&w, arrival - g.now - 1);
+    g.tick(&w, arrival - g.now);
+    // The battle at the border takes hours, then every area up to the seat is occupied.
+    let siege = g.sieges[0].clone();
+    assert!(siege.fighting && siege.until > g.now && !g.owns(aq));
+    g.tick(&w, siege.until - g.now);
+    assert_eq!(g.provinces[aq].troops, 0);
+    assert_eq!(g.sieges[0].men(), survivors);
+    let left: i64 = g.sieges[0].path.iter().map(|&a| w.occupation(a)).sum();
+    g.tick(&w, left - 1);
     assert!(!g.owns(aq));
     g.tick(&w, 1);
-    assert!(g.owns(aq));
+    assert!(g.owns(aq) && g.sieges.is_empty());
     assert_eq!(g.provinces[aq].troops, survivors);
-    assert_eq!(g.provinces[ri].troops, 200);
 }
 #[test]
 fn timed_arrivals_survive_save_reload_and_speed_changes() {
@@ -304,7 +319,7 @@ fn attack_fails_at_defense_and_can_win_from_island() {
         },
     )
     .unwrap();
-    g.apply(&w, Next).unwrap();
+    conclude(&w, &mut g);
     assert!(!g.owns(to));
     assert!(g.provinces[to].troops < troops);
     g.apply(
@@ -317,7 +332,7 @@ fn attack_fails_at_defense_and_can_win_from_island() {
         },
     )
     .unwrap();
-    g.apply(&w, Next).unwrap();
+    conclude(&w, &mut g);
     assert!(g.owns(to));
 }
 #[test]

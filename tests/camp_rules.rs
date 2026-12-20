@@ -166,7 +166,12 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
         },
     )
     .unwrap();
+    // The column reaches Terni, wins the battle, then occupies it area by area.
     g.apply(&w, Next).unwrap();
+    assert!(g.sieges[0].fighting);
+    while !g.sieges.is_empty() {
+        g.apply(&w, Next).unwrap();
+    }
     assert!(g.owns(to));
     assert_eq!(g.camps[to].army, result.survivors);
     assert!(result.survivors.iter().all(|&v| v > 0));

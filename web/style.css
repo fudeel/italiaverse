@@ -311,6 +311,44 @@ button:disabled{opacity:.52;cursor:default}
 @media(max-width:420px){.realm strong{font-size:13px;max-width:99px}.calendar{font-size:11px}#bar nav button{font-size:12px}#bar nav .ico{width:14px}.control .only{width:28px}.node b{font-size:9px}.title h2{font-size:17px}}
 @media(max-height:620px) and (min-width:761px){.scene{height:66px}.scene>div{bottom:6px}#ground{inset:45px 5px 54px}.stock{padding:5px}.node .mini{height:120%;width:auto}.node .mini+.mini{height:65%}}
 @media(max-height:550px) and (max-width:760px){:root{--split:calc(100dvh - 60px);--head:78px}#bar{grid-template-rows:40px 38px}#panel{overflow:auto;display:block}.details{overflow:visible}#panel:focus-within,#panel:hover{top:var(--head)}}
+/* Weather, battles and festivities. Effects scale with --fx and animate on stable markup. */
+#weather{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;will-change:transform;overflow:hidden}
+#map[data-fx=off] :is(#weather,#scenery){display:none}
+.fx{transform:scale(var(--fx,1))}
+.px{transform:scale(var(--k,1))}
+.u{transform:scale(var(--u,1))}
+#fog{opacity:0;transition:opacity 5s ease}
+#weather[data-fog="1"] #fog{opacity:.34}
+#weather[data-fog="2"] #fog{opacity:.58}
+#weather[data-fog="3"] #fog{opacity:.8}
+#stage[data-detail="2"] #fog{opacity:.3}
+.drift{animation:drift 50s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(-9px,1px)}to{transform:translate(9px,-1px)}}
+.haze{opacity:.72;animation:haze 8s ease-in-out infinite alternate}
+@keyframes haze{to{opacity:.46;transform:translate(3px,-1px)}}
+.rise{transform-box:fill-box;transform-origin:center;opacity:.6;transform:scale(.7);animation:rise 7s linear infinite}
+.rise.battle{animation:battle 4.8s linear infinite}
+.rise.fume{animation:fume 6.6s linear infinite}
+.rise.smog{opacity:.75}
+@keyframes rise{0%{transform:translate(0,0) scale(.3);opacity:0}14%{opacity:.85}100%{transform:translate(14px,-90px) scale(1.15);opacity:0}}
+@keyframes battle{0%{transform:translate(0,0) scale(.35);opacity:0}10%{opacity:.92}100%{transform:translate(18px,-120px) scale(1.5);opacity:0}}
+@keyframes fume{0%{transform:translate(0,0) scale(.12);opacity:0}12%{opacity:.8}100%{transform:translate(24px,-64px) scale(.75);opacity:0}}
+.flame{transform-box:fill-box;transform-origin:50% 100%;animation:flicker .42s ease-in-out infinite alternate}
+@keyframes flicker{to{transform:scale(.84,1.14);opacity:.78}}
+.flash{opacity:0;mix-blend-mode:screen;animation:flash 2.3s linear infinite}
+@keyframes flash{0%,100%{opacity:0}3%{opacity:1}11%{opacity:0}}
+#sparks{opacity:.78;transition:opacity 3s}
+#weather[data-night=true] #sparks{opacity:1}
+.burst{transform-box:fill-box;transform-origin:center;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:3.5 4;opacity:.7;animation:burst 2.8s ease-out infinite}
+@keyframes burst{0%{transform:scale(.12);opacity:0}6%{opacity:1}55%{opacity:.95}100%{transform:translateY(6px) scale(1.12);opacity:0}}
+.float{animation:float 4.6s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(-7px)}}
+.balloon{animation:balloon 15s ease-in-out infinite alternate}
+@keyframes balloon{to{transform:translate(12px,-18px)}}
+.bob{animation:bob 5s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translate(3px,1.5px) rotate(-2deg)}}
+#occupied .contested{stroke-width:2.2;vector-effect:non-scaling-stroke;animation:contest 1.6s ease-in-out infinite}
+@keyframes contest{50%{stroke-opacity:.25;fill-opacity:.08}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 
@@ -592,7 +630,7 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 }
 
 /* Local areas, roads and planned routes */
-#atlas :is(#route,#passage,#districts,#roads,#closures,#areanames){pointer-events:none}
+#atlas :is(#route,#passage,#districts,#roads,#closures,#areanames,#occupied,#scenery){pointer-events:none}
 #districts{fill:none;stroke:#f6e3b8;stroke-opacity:.5;stroke-width:.8px;stroke-dasharray:3 3}
 #districts path,#roads path,#route path,#closures use,#passage use{vector-effect:non-scaling-stroke}
 #roads{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
@@ -638,6 +676,8 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 
 .itinerary.warn{border-color:#ff6b6b66;background:#2a1420}
 :is(#preview,.content) .itinerary .missing{display:flex;align-items:center;gap:6px;color:#ffb0a6}
 .itinerary .missing .ico{width:14px;height:14px;color:#ff8f8f}
+:is(#preview,.content) .conquest{display:flex;align-items:center;gap:6px;color:#ffd9a0;margin-top:6px}
+.conquest .ico{width:14px;height:14px;flex:none;color:#ffd38a}
 details.stops{display:block;margin:4px 0 10px;font:560 12px/1.4 DM;color:#8fa9c0}
 details.stops summary{cursor:pointer;width:max-content;padding:2px 0}
 details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 0}

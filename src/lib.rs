@@ -7,6 +7,7 @@ pub mod game;
 pub mod geo;
 pub mod passage;
 pub mod shipping;
+pub mod siege;
 
 #[cfg(target_arch = "wasm32")]
 mod client;
