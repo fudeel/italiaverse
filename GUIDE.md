@@ -55,7 +55,7 @@ Attack strength must **exceed** defense at arrival. Infantry contribute 1 streng
 
 **Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 1 per complete 100 troops.
 
-Troops move one border at a time. Shared boundary arcs and the six links in `src/geo.rs` define valid moves. Civilian missions can reach any foreign province. Distances use projected city anchors. No real road network is required.
+Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
 ## 3. Win a province without fighting
 
@@ -90,6 +90,14 @@ Governments have their own views of each other. In **Political → Relations**, 
 | Embargo | Spend 5 influence, lose 20 opinion and close all bilateral trade and pacts. Lifting your own embargo restores 5 opinion. Both governments must lift their restrictions. |
 | Attack | The target's opinion drops to −70 or worse and yours falls 25. Governments friendly to the target (+30 or more), including pact partners, turn hostile toward you. Rivals at −30 or below can gain 8 opinion if the target was above −50. |
 
+### Local areas, roads and passage
+
+Zoom in to see local area outlines and roads. Zoom further to read area names. In **Army → Italy**, drag soldiers over any province. The map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Drop the troops to open the march plan. It lists every stop, colors your areas green, foreign open areas violet and closed areas red, and keeps **Dispatch** disabled until a permitted road exists.
+
+When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** lists the local areas of the selected province, who may cross them and a passage request. **Relations** shows passage in both directions and offers **Revoke passage** when you have granted any.
+
+As Lazio in a new game, open **Army → Italy** and drag Roma's soldiers onto **Napoli**. Two Caserta areas held by Campania block the road. Campania's opinion of Lazio is −42, so the request is expected to fail, and a refusal stops further requests for a day. Drag onto **Firenze** instead. Three Toscana areas block that road, but Toscana is friendly and the request scores +33. Once Toscana agrees, the plan routes through the granted areas and **Dispatch** unlocks. Attacking Firenze still turns Toscana hostile at dispatch, which closes its roads to Lazio again. Troops already marching keep their route.
+
 Try **Army → Rieti → Attack Terni** as Lazio in a new game. Review the forecast. Toscana starts friendly to both Lazio and Umbria. Dispatching the attack turns Toscana against Lazio and closes its markets, even if the troops lose. This happens once at dispatch. If the destination changes hands before combat, the new defender also reacts on arrival. The campaign history records the reactions.
 
 ### Exchange goods and manage shortages
@@ -105,7 +113,7 @@ To reproduce this trip in a new Lazio campaign, choose **Roma → Economy → Ti
 
 Market prices respond to the foreign town's stock, demand and wealth. Freight costs 2 gold per lot plus 1 per complete 140 km of the planned route and 1 per ferry crossing. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
 
-Use **Fleet** to review moving cargoes. Select any listed shipment or click a vehicle. The route connects province centers through adjacent provinces and ferry links. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
+Use **Fleet** to review moving cargoes. Select any listed shipment or click a vehicle. The route follows roads between local areas and the ferry links. Cargo may cross your areas and the partner's. Any other government's areas need its passage, so the exchange dialog shows the same route card and passage requests as the march plan. A contract ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
 
 Households and workshops consume local goods after arrivals and scheduled departures. Unmet food demand costs 3 happiness, a timber shortage costs 2 employment and a stone shortage costs 2 wealth. Daily demand varies with local specialization, population, troops, employment and wealth. Assign workers in **Army** to increase supply. Alternatively, spend 300 units once per good per day on community kitchens (+6 happiness), workshop grants (+6 employment) or road repairs (+6 wealth). This also makes space for imports in a full warehouse.
 
@@ -157,7 +165,10 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and treaties |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
-| `src/shipping.rs`, `src/client/fleet.rs` | Timed routes, protected payments, the shipment inspector and map tracking |
+| `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
+| `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
+| `src/passage.rs`, `src/client/roads.rs` | Passage rights, permitted routes, negotiation, the live route preview and route cards |
+| `tests/passage.rs` | Passage grants, refusals, expiry, revocation, cargo routes and migration |
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
 | `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
@@ -174,12 +185,13 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 
 **Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the complete state. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}` and `"Next"`. The browser polls while visible. This interface grants full admin authority to the local player.
 
-**Save compatibility** - Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+**Save compatibility** - Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
 ## 7. Verification and next milestones
 
 - [x] Test map connectivity, all 20 region choices, both battle outcomes, preserving peaceful garrisons, accumulated campaigns, invalid commands, sea routes, daily rules, bulk edits, saving and replay, victory and reset.
 - [x] Check desktop and narrow browser layouts. Exercise switching, clock changes, changing resources, regional edits, investing, recruiting, reinforcements, combat and peaceful transfers.
+- [x] Split provinces into local areas with roads, permitted routes, passage negotiation and a live route preview for troops and cargo.
 - [ ] Add persistent user accounts and server-side authorization. Keep admin commands restricted to an explicit admin role in any networked build.
 - [ ] Introduce a match ID and one player seat per region. Split the active region out of shared game state. Associate authenticated accounts with their active matches.
 - [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, reconnect handling, per-player visibility and rate limits.

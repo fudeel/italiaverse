@@ -26,7 +26,7 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to force off
 | 3 · Happiness | Check the target and its causes. Provide food relief today or fund public fountains for a lasting improvement. |
 | 4 · Army | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and select a plot for a radar post. |
 
-In **Army → Italy**, drag a soldier to a neighbouring province to review a march. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
+In **Army → Italy**, drag a soldier to any highlighted province. The best road through local areas appears while you drag. Areas held by other governments are impassable until they grant passage, and the march plan offers to ask them. You can also enter exact numbers by type and choose a destination. **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To relocate workers, select a group, adjust its size, switch to Italy, pick a friendly city and confirm. Workers arrive at the town hall.
 
 **Politics and trade** share the same relationships. Your target's friends may shut their markets when you dispatch an attack. Check the Army forecast before committing troops. State visits and trade can restore trust. A trade pact eliminates duty and pays both sides 12 gold daily. Workers, households, public works and armies draw on the same food, timber and stone. If your stores are full, select a good and fund a local project to make room.
 
@@ -58,6 +58,7 @@ Read [GUIDE.md](GUIDE.md) for walkthroughs, admin experiments and build instruct
 - [x] 20 playable regions, 110 provinces, six island crossings, regional capitals and connected land borders.
 - [x] Interactive map with four dedicated modes, event log, province details and selectable regions.
 - [x] Animated marches and envoys, cached 3D miniatures, route lines and arrival countdowns.
+- [x] Local areas joined by roads, live best-path previews and passage negotiated with each area's owner.
 - [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements, attack resolution, peaceful campaigns and victory when one side unifies the map.
 - [x] Daily taxes, employment, happiness, prosperity, income, garrison upkeep, civilian demand and influence.
 - [x] Player-relative approval, directional diplomatic relations, third-party reactions, state visits, embargoes, pacts and foreign and domestic goods exchange.
@@ -85,5 +86,6 @@ The host saves to `saves/admin.json` after accepted commands and approximately e
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
 - A Rust software renderer generates modern city skylines, logistics depots, military units and production facilities from meshes. Each type of freight truck, armored vehicle and cargo ferry has twelve projected travel headings. The map uses an angled orthographic view or a flat plan view. Distances are illustrative and roads follow the game’s provincial connections.
 
-#   i t a l i a v e r s e  
+#   i t a l i a v e r s e 
+ 
  

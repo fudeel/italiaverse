@@ -49,10 +49,14 @@ impl App {
         let Some(s) = self.g.trade.shipments.iter().find(|s| s.id == id) else {
             return;
         };
-        let (mut l, mut t) = self.at(s.trip.stops[0]);
+        let points: Vec<Point> = s.trip.stops.iter().map(|&a| self.spot(a)).collect();
+        self.frame(&points)
+    }
+    /// Fit a route between the header controls and the inspector.
+    pub fn frame(&mut self, points: &[Point]) {
+        let (mut l, mut t) = points[0];
         let (mut r, mut b) = (l, t);
-        for &i in &s.trip.stops {
-            let (x, y) = self.at(i);
+        for &(x, y) in points {
             l = l.min(x);
             r = r.max(x);
             t = t.min(y);
@@ -92,6 +96,7 @@ impl App {
             let mut out = String::new();
             let (a, b) = ends(s, gold);
             let name = |i: usize| self.w.places[i].city();
+            let area = |a: usize| self.w.areas[a].name.as_str();
             let (leg, _) = s.segment(g.now, gold);
             let stops = &s.trip.stops;
             let at_sea = self.w.ferry(stops[leg], stops[leg + 1]);
@@ -99,7 +104,7 @@ impl App {
             let progress = 100. * s.progress(g.now);
             let left = s.end - g.now;
             write!(out,"<div class='freight-card {}'><div class='vehicle-title'><div><small>{}</small><h2>{}</h2><b>{}</b></div>{}</div><div class='journey'><span><small>A · Departure</small><b>{}</b></span>{}<span><small>B · Arrival</small><b>{}</b></span></div><div class='track'><i style='width:{progress:.2}%'></i></div><div class='line'><span>{} km · {progress:.0}%</span><strong>{} left</strong></div></div>",if gold{"armored"}else{""},if g.speed==0 {"Paused"}else if at_sea {"At sea"}else{"On the road"},RIGS[kind],load(s,gold),vehicle(kind),name(a),icon("right"),name(b),s.trip.km,duration(left)).unwrap();
-            write!(out,"<div class='datum'><span>{} to {}</span><b>{} of {}</b></div><div class='datum'><span>Arrival</span><b>{} · {}</b></div>",if at_sea{"Ferry"}else{"Road"},name(stops[leg+usize::from(!gold)]),if gold{stops.len()-1-leg}else{leg+1},stops.len()-1,date(s.end),time(s.end)).unwrap();
+            write!(out,"<div class='datum'><span>{} to {}</span><b>{} of {}</b></div><div class='datum'><span>Arrival</span><b>{} · {}</b></div>",if at_sea{"Ferry"}else{"Road"},area(stops[leg+usize::from(!gold)]),if gold{stops.len()-1-leg}else{leg+1},stops.len()-1,date(s.end),time(s.end)).unwrap();
             out += "<div class='duo'>";
             out += &if g.speed == 0 {
                 button("play", "play", "Resume", "primary")
@@ -157,7 +162,7 @@ impl App {
         let stops = &s.trip.stops;
         let mut route = String::new();
         for (j, &i) in stops.iter().enumerate() {
-            let (x, y) = self.at(i);
+            let (x, y) = self.spot(i);
             write!(route, "{}{} {}", if j == 0 { "M" } else { "L" }, x, y).unwrap()
         }
         let Some(gold) = selected else {
@@ -168,8 +173,8 @@ impl App {
         let z = 1. / self.scale;
         write!(lines,r##"<path d="{route}" stroke="#09263d" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{route}" stroke="{hue}" stroke-linecap="round" stroke-width="4" stroke-dasharray=".1 10"/>"##).unwrap();
         for leg in stops.windows(2) {
-            let (x, y) = self.at(leg[0]);
-            let (a, b) = self.at(leg[1]);
+            let (x, y) = self.spot(leg[0]);
+            let (a, b) = self.spot(leg[1]);
             if distance((x, y), (a, b)) > z * 56. {
                 let angle = (b - y).atan2(a - x).to_degrees() + if gold { 180. } else { 0. };
                 write!(lines,r##"<path d="M-5 -6L4 0L-5 6" transform="translate({} {}) rotate({angle}) scale({z})" fill="none" stroke="{hue}" stroke-width="3"/>"##,(x+a)/2.,(y+b)/2.).unwrap();
@@ -218,8 +223,8 @@ impl App {
                 let (leg, t) = s.segment(self.g.now, gold);
                 let from = s.trip.stops[leg];
                 let to = s.trip.stops[leg + 1];
-                let (x, y) = self.at(from);
-                let (a, b) = self.at(to);
+                let (x, y) = self.spot(from);
+                let (a, b) = self.spot(to);
                 let (dx, dy) = (a - x, b - y);
                 let sign = if gold { -1. } else { 1. };
                 let heading = (((sign * dy / 0.41).atan2(sign * dx) * 12. / std::f32::consts::TAU)
@@ -238,8 +243,8 @@ impl App {
                 if !s.deal.domestic() {
                     // Separate opposing sprites as they pass, keeping them close to the route elsewhere.
                     let (other, progress) = s.segment(self.g.now, !gold);
-                    let (p, q) = self.at(s.trip.stops[other]);
-                    let (u, v) = self.at(s.trip.stops[other + 1]);
+                    let (p, q) = self.spot(s.trip.stops[other]);
+                    let (u, v) = self.spot(s.trip.stops[other + 1]);
                     let separation =
                         distance((x, y), (p + (u - p) * progress, q + (v - q) * progress)) / z;
                     let passing = (1. - (separation - 48.) / 64.).clamp(0., 1.);

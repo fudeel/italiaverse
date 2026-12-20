@@ -213,7 +213,7 @@ impl App {
                 }
             }
             _ if local => "Drag workers to a site or select a plot to build.",
-            _ => "Drag soldiers to a neighbour or open Province for local orders.",
+            _ => "Drag soldiers to any highlighted province. The best road appears at once.",
         };
         html("hint", hint);
     }
@@ -311,6 +311,7 @@ impl App {
                         )
                     }
                     body += "<p>Build support in foreign provinces. A mission that reaches the threshold brings the province under your control.</p>";
+                    body += &self.area_rights(i);
                 } else {
                     body += "<h3>Peaceful accession</h3>";
                     body += &gauge("Support", p.support(r).min(100));
@@ -338,6 +339,7 @@ impl App {
                     }
                     body += &button("trade:0", "coins", "Exchange goods", "secondary");
                     body += &self.fallout(p.owner);
+                    body += &self.area_rights(i);
                 }
             }
             1 if self.ledger == 0 => body += &self.inventory(),
@@ -413,10 +415,11 @@ impl App {
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
                     body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
                     body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
-                    if place.neighbors.iter().any(|&n| g.owns(n)) {
+                    // The march plan shows the road, or the passage still needed to reach it.
+                    if g.active_region(r) {
                         body += &button("order:war", "swords", "Plan attack", "primary")
                     } else {
-                        body += "<p>Move troops to a bordering province before attacking.</p>"
+                        body += "<p>Your region needs a province before attacking.</p>"
                     }
                     body += &button("open:army", "shield", "Find your troops", "secondary")
                 }

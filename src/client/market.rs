@@ -1,6 +1,7 @@
 //! Goods inspector, live prices and route management. Quotes use the same Rust rules as the host.
 use super::{art::icon, ui::button, *};
 use crate::economy::{Deal, LOT, MAX_LOTS};
+use crate::passage::{Travel, plural};
 use std::fmt::Write;
 
 fn select_option(id: usize, current: usize, label: &str) -> String {
@@ -167,7 +168,8 @@ impl App {
         if self.layer != 1 {
             self.mode(1)
         }
-        self.open("exchange")
+        self.open("exchange");
+        self.frame_route()
     }
     pub fn trade_change(&mut self, cmd: &str, id: usize) {
         let Some(mut d) = self.deal else { return };
@@ -211,6 +213,9 @@ impl App {
         d.partner = self.g.provinces[d.other].owner;
         self.deal = Some(d);
         self.dialog_view();
+        if matches!(cmd, "dealhome" | "dealer" | "best") {
+            self.frame_route()
+        }
     }
     pub fn exchange_ui(&self) -> String {
         let Some(d) = self.deal else {
@@ -302,10 +307,45 @@ impl App {
             self.w.places[dst].city(),
             number(g.camps[dst].stores[k] / 5)
         );
-        let trip = self.w.itinerary(src, dst);
+        // Cargo crosses its own and the partner's areas. Anyone else's need passage.
+        let travel = Travel::Cargo {
+            region: d.region,
+            partner: d.partner,
+        };
+        let (trip, closed) = g.route(&self.w, src, dst, travel);
         let eta = trip.duration(g.rules.travel_pct);
         let crossings = trip.crossings(&self.w);
-        write!(s,"<div class='quote-rig'>{}<div><b>{} km · {}</b><small>{} · ETA {} {}</small></div>{}</div>",fleet::vehicle(k),trip.km,duration(eta),match crossings{0=>"Road".into(),1=>"1 ferry".into(),n=>format!("{n} ferries")},date(g.now+eta),time(g.now+eta),if d.domestic(){String::new()}else{fleet::vehicle(3)}).unwrap();
+        let summary = if closed.is_empty() {
+            format!(
+                "<b>{} km · {}</b><small>{} · ETA {} {}</small>",
+                trip.km,
+                duration(eta),
+                match crossings {
+                    0 => "Road".into(),
+                    1 => "1 ferry".into(),
+                    n => format!("{n} ferries"),
+                },
+                date(g.now + eta),
+                time(g.now + eta)
+            )
+        } else {
+            format!(
+                "<b class='missing'>No permitted route</b><small>{} without passage</small>",
+                plural(closed.len(), "local area")
+            )
+        };
+        write!(
+            s,
+            "<div class='quote-rig'>{}<div>{summary}</div>{}</div>",
+            fleet::vehicle(k),
+            if d.domestic() {
+                String::new()
+            } else {
+                fleet::vehicle(3)
+            }
+        )
+        .unwrap();
+        s += &self.waypoints(&trip, &closed);
         if !d.domestic() {
             let v = g.diplomacy.opinion[d.partner][d.region];
             write!(

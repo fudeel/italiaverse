@@ -26,6 +26,10 @@ impl Rules {
     pub fn travel(self, mission: Mission, w: &World, from: usize, to: usize) -> i64 {
         (mission.duration(w, from, to) * self.travel_pct as i64 / 100).max(1)
     }
+    /// Marches follow roads between local areas. Unit types adjust this in `march_minutes`.
+    pub fn marching(self, trip: &crate::shipping::Trip) -> i64 {
+        ((60 + 4 * trip.km as i64) * self.travel_pct as i64 / 100).max(1)
+    }
     pub fn defense(self, p: &Province) -> u32 {
         (p.defense() as u64 * self.defense_pct as u64 / 100) as u32
     }
@@ -34,7 +38,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 5;
+pub const SAVE_VERSION: u32 = 6;
 pub const MAX_MEN: u32 = 10_000_000;
 pub const MAX_FUNDS: i64 = 1_000_000_000;
 type Outcome = Result<(), String>;
@@ -162,6 +166,9 @@ pub struct Order {
     pub army: Army,
     pub start: i64,
     pub end: i64,
+    /// Road itinerary of an armed march. Envoys travel directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip: Option<crate::shipping::Trip>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Event {
@@ -199,6 +206,8 @@ pub struct Game {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Command {
     ForeignPolicy(usize, crate::diplomacy::Policy),
+    /// Ask a government for passage through some of its local areas.
+    Passage(usize, Vec<usize>),
     Exchange(crate::economy::Deal, i64, bool),
     EndRoute(u32),
     LocalSupply(usize, usize),
@@ -420,6 +429,7 @@ impl Game {
         let r = self.region;
         match cmd {
             ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
+            Passage(owner, areas) => self.request_passage(w, owner, areas)?,
             Exchange(deal, expected, weekly) => self.exchange(w, deal, expected, weekly)?,
             EndRoute(id) => self.end_route(id)?,
             LocalSupply(i, k) => self.local_supply(w, i, k)?,
@@ -621,6 +631,7 @@ impl Game {
                     region.gold = (region.gold + income).clamp(0, self.trade.gold_limit(r));
                     region.power = (region.power + self.rules.influence_daily).min(MAX_FUNDS)
                 }
+                self.review_passage(w);
                 self.settle_trade(w);
                 self.province_day();
             }

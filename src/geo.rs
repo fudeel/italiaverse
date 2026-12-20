@@ -1,4 +1,5 @@
 //! ISTAT TopoJSON. One shared arc is also one land connection.
+use crate::areas::Area;
 use serde::Deserialize;
 
 pub const REGIONS: [&str; 20] = [
@@ -54,6 +55,8 @@ pub struct Place {
     pub seat: Point,
     pub neighbors: Vec<usize>,
     pub rings: Vec<Vec<i32>>,
+    /// Local areas of this province. The first is the seat area.
+    pub areas: Vec<usize>,
 }
 impl Place {
     pub fn capital(&self) -> bool {
@@ -80,6 +83,7 @@ impl Place {
 pub struct World {
     pub places: Vec<Place>,
     pub arcs: Vec<Arc>,
+    pub areas: Vec<Area>,
 }
 #[derive(Deserialize)]
 struct Topology {
@@ -143,6 +147,7 @@ impl World {
         let mut w = World {
             arcs,
             places: vec![],
+            areas: vec![],
         };
         for (i, g) in topo.objects.provinces.geometries.into_iter().enumerate() {
             let rings: Vec<Vec<i32>> = if g.arcs[0][0].is_number() {
@@ -174,6 +179,7 @@ impl World {
                 seat,
                 rings,
                 neighbors: vec![],
+                areas: vec![],
             });
         }
         for arc in &w.arcs {
@@ -185,6 +191,7 @@ impl World {
             let (a, b) = (w.id(a), w.id(b));
             connect(&mut w.places, a, b)
         }
+        w.subdivide();
         w
     }
     pub fn id(&self, s: &str) -> usize {

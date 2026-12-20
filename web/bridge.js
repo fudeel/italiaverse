@@ -131,6 +131,7 @@ try {
   };
   const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
   function release(){
+    if(drag?.aim)send("aim:");
     drag=null;
     ghost.style.display=box.style.display="none";
     document.querySelectorAll(".landing").forEach(n=>n.classList.remove("landing"));
@@ -161,6 +162,11 @@ try {
     const target=landing(e);
     document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});
     target?.classList.add("landing");
+    // Troops preview the best permitted road to the province under the pointer.
+    if(/^(soldiers|unit|posted)/.test(drag.type)){
+      const aim=target?.dataset.drop||"";
+      if(aim!==drag.aim){drag.aim=aim;send("aim:"+drag.type+"|"+aim);}
+    }
   });
   window.addEventListener("pointerup",e=>{
     if(!drag||e.pointerId!==drag.id)return;
