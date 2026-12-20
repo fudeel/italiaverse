@@ -161,6 +161,8 @@ cargo build --locked --release --features portable --bin italiaversalis --target
 Copy-Item -LiteralPath target/release/italiaversalis.exe -Destination ItaliaVersalis.exe
 ```
 
+`powershell -ExecutionPolicy Bypass -File update.ps1` runs the same three steps and refuses while the game is running.
+
 The portable binary saves beside itself under `saves/`. Pass `--no-open` to suppress automatic browser launch. For an isolated test, copy the portable executable to a separate directory and use `--no-open --port 15886`. Only the separate directory isolates the save. When redistributing the binary keep the map attribution and font licenses with it. The generated executable, Cargo build outputs and saves are excluded from source control.
 
 If port 8080 is busy, stop the previous host before starting another instance. For a damaged save, stop the host and move the save to a backup location. Starting with the save absent creates a clean campaign. If a browser still shows previous artwork after a rebuild, use Ctrl+F5.
