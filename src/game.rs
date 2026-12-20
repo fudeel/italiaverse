@@ -238,6 +238,9 @@ pub enum Command {
         to: usize,
         kind: Mission,
         army: Army,
+        /// Cross closed areas anyway. Their owners turn hostile at dispatch.
+        #[serde(default)]
+        trespass: bool,
     },
     Invest(usize),
     Tax(usize, u32),
@@ -500,9 +503,10 @@ impl Game {
                 to,
                 kind,
                 army,
+                trespass,
             } => {
                 check(kind.armed(), "Choose a military mission")?;
-                self.march(w, from, to, kind, army)?
+                self.march(w, from, to, kind, army, trespass)?
             }
             Invest(id) | Tax(id, _) => {
                 check(self.owns(id), "Select a province you control")?;
@@ -538,7 +542,7 @@ impl Game {
             } => {
                 valid(from)?;
                 check(men <= self.provinces[from].troops, "Invalid troop count")?;
-                self.march(w, from, to, kind, resize(self.camps[from].army, men))?;
+                self.march(w, from, to, kind, resize(self.camps[from].army, men), false)?;
             }
             Edit {
                 target,
@@ -662,7 +666,7 @@ impl Game {
             }
         } else if o.kind == Mission::Attack {
             if o.defender != Some(owner) {
-                self.aggression(r, owner, o.to);
+                self.aggression(w, r, Some(owner), &[], o.to);
             }
             let result = self.battle(r, o.to, o.army);
             let p = &mut self.provinces[o.to];

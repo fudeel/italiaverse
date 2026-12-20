@@ -607,7 +607,47 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 .stops .closed{background:#4a1820;color:#ffb8b0;box-shadow:inset 0 0 0 1px #ff6b6b}
 .stops i{color:#7f97ab;font-style:normal}
 .passage .rating{flex:none}
-@media(min-width:1100px){
- #overlay:has(.planner){background:none;backdrop-filter:none;justify-items:end;padding-right:18px}
- .planner{max-height:calc(100dvh - var(--head) - 28px);align-self:end;margin-bottom:4px}
+/* Plans replace the inspector instead of covering the map, so the whole road stays in view. */
+#overlay:has(.planner){inset:var(--head) 0 0 auto;width:var(--panel);background:none;backdrop-filter:none;padding:0;display:flex;place-items:stretch;z-index:6}
+.planner{width:100%;max-width:none;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:-6px 0 24px #020e1a80}
+@media(max-width:760px){
+ #overlay:has(.planner){inset:var(--split) 0 0;width:auto}
+ .planner{border-width:1px 0 0}
 }
+
+/* Fewer words: tips, briefs, odds and conflicts */
+#hint:empty{display:none}
+.tip,.details .tip,.content .tip,.tabbody .tip{color:#8fa9c0;font-size:12.5px;margin:6px 0 10px;line-height:1.4}
+kbd{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 5px;border-radius:5px;border:1px solid #ffffff38;border-bottom-width:2px;font:700 10.5px DM;color:inherit;opacity:.8;margin-left:2px}
+.tiny kbd{height:16px;min-width:16px;font-size:9.5px;padding:0 3px}
+.brief{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0}
+.brief .line{margin:0}
+.brief .line b{font-size:15px;color:#e8f4ff}
+.brief .line span{color:var(--accent);font-weight:650}
+.brief small{display:block;color:#a5bdd2;font:480 12px/1.5 DM;margin-top:2px}
+.odds{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--rim)}
+.odds b{font-size:14px}
+.odds span{font:650 12.5px DM;color:#c9d9e7}
+.odds.win b{color:#6af2b8}
+.odds.lose b{color:#ff9797}
+.itinerary .line b{font-size:17px}
+.itinerary.warn{border-color:#ff6b6b66;background:#2a1420}
+:is(#preview,.content) .itinerary .missing{display:flex;align-items:center;gap:6px;color:#ffb0a6}
+.itinerary .missing .ico{width:14px;height:14px;color:#ff8f8f}
+details.stops{display:block;margin:4px 0 10px;font:560 12px/1.4 DM;color:#8fa9c0}
+details.stops summary{cursor:pointer;width:max-content;padding:2px 0}
+details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 0}
+.fallout>b{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.fallout>b .ico{width:16px;height:16px;color:#ffb48a}
+.conflict{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid var(--rim)}
+.conflict:first-of-type{border-top:0}
+.conflict .crest{width:26px}
+.conflict span{flex:1;min-width:0}
+.conflict span b{font:650 13.5px DM;color:#e8f4ff;display:block}
+.conflict small{margin:0}
+.conflict>b{font:700 12.5px DM;white-space:nowrap}
+.duo .danger,.duo .secondary,.duo .primary{margin:12px 0 0}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin:10px 0 4px}
+.keys div{display:flex;align-items:center;gap:9px;font-size:13px;color:#c9d9e7}
+.keys kbd{min-width:52px;height:24px;font-size:11.5px;opacity:1;color:var(--accent);margin:0}
+@media(max-width:420px){.keys{grid-template-columns:minmax(0,1fr)}}

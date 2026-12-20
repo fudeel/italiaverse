@@ -120,9 +120,14 @@ try {
   });
   document.addEventListener("change",e=>{if(e.target.dataset.change) send(e.target.dataset.change+":"+e.target.value);});
   document.addEventListener("keydown",e=>{
-    if(e.target.matches("input,select,textarea") && e.key!=="Escape")return;
+    if(e.target.matches("input,select,textarea,summary") && e.key!=="Escape")return;
     if(e.key===" "&&e.target.closest("button")&&e.target.matches(":focus-visible"))return;
-    if(["Escape"," ","+","-","Home","1","2","3","4"].includes(e.key)){e.preventDefault();send("key:"+e.key);}
+    // A focused button answers Enter itself.
+    if(e.key==="Enter"&&e.target.closest("button"))return;
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    const key=e.key.length===1?e.key.toLowerCase():e.key;
+    if(e.repeat&&!["+","=","-"].includes(key))return;
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","f","h","n","l","?"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   const point=e=>{
@@ -157,7 +162,7 @@ try {
       box.style.cssText="display:block;left:"+x+"px;top:"+y+"px;width:"+w+"px;height:"+h+"px";return;
     }
     const workers=/^(group|hands)/.test(drag.type);
-    ghost.textContent=workers?"Move workers":"Move troops";
+    ghost.textContent=workers?"Send workers":"Send troops";
     ghost.style.cssText="display:block;left:"+(e.clientX+12)+"px;top:"+(e.clientY+12)+"px";
     const target=landing(e);
     document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});

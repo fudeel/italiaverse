@@ -162,6 +162,7 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
             to,
             kind: Attack,
             army: force,
+            trespass: false,
         },
     )
     .unwrap();

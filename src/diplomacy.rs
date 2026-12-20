@@ -1,7 +1,7 @@
 //! Directional opinion. The first index is always the observer, the second the subject.
 use crate::{
     game::{Game, Mission},
-    geo::REGIONS,
+    geo::{REGIONS, World},
 };
 use serde::{Deserialize, Serialize};
 
@@ -96,6 +96,29 @@ impl Default for Diplomacy {
             requests: [[0; 20]; 20],
         }
     }
+}
+
+/// Why a government changes its opinion of a marching region at dispatch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cause {
+    Attacked,
+    Trespassed,
+    Ally,
+    Rival,
+}
+impl Cause {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Attacked => "Attacked",
+            Self::Trespassed => "Trespass",
+            Self::Ally => "Ally of target",
+            Self::Rival => "Rival of target",
+        }
+    }
+}
+/// Crossing closed areas without passage is hostile, like a smaller attack on their owner.
+pub fn trespass(old: i16) -> i16 {
+    (old - 35).clamp(-100, -60)
 }
 
 pub fn stance(v: i16) -> &'static str {
@@ -371,23 +394,67 @@ impl Game {
         }
         result
     }
-    pub(crate) fn aggression(&mut self, a: usize, b: usize, place: usize) {
+    /// Every opinion of the marching region that changes at dispatch, from one snapshot: the
+    /// attack on `victim` and its friends and rivals, then each owner of a closed area crossed.
+    pub fn provocations(
+        &self,
+        w: &World,
+        attacker: usize,
+        victim: Option<usize>,
+        closed: &[usize],
+    ) -> Vec<(usize, i16, Cause)> {
+        let mut out = vec![];
+        if let Some(b) = victim {
+            for (i, (c, v)) in self.reactions(attacker, b).into_iter().enumerate() {
+                let cause = if i == 0 {
+                    Cause::Attacked
+                } else if v < self.diplomacy.opinion[c][attacker] {
+                    Cause::Ally
+                } else {
+                    Cause::Rival
+                };
+                out.push((c, v, cause))
+            }
+        }
+        for (owner, _) in self.closed_by_owner(w, closed) {
+            let v = trespass(self.diplomacy.opinion[owner][attacker]);
+            match out.iter_mut().find(|e| e.0 == owner) {
+                Some(e) if e.1 <= v => {}
+                Some(e) => {
+                    e.1 = v;
+                    if e.2 != Cause::Attacked {
+                        e.2 = Cause::Trespassed
+                    }
+                }
+                None => out.push((owner, v, Cause::Trespassed)),
+            }
+        }
+        out
+    }
+    pub(crate) fn aggression(
+        &mut self,
+        w: &World,
+        a: usize,
+        victim: Option<usize>,
+        closed: &[usize],
+        place: usize,
+    ) {
         let mut report = vec![];
-        for (r, score) in self.reactions(a, b) {
+        for (r, score, _) in self.provocations(w, a, victim, closed) {
             self.diplomacy.opinion[r][a] = score;
             report.push(format!("{} {score:+}", REGIONS[r]));
         }
-        self.diplomacy.adjust(a, b, -25);
+        let what = match victim {
+            Some(b) => {
+                self.diplomacy.adjust(a, b, -25);
+                format!("{} attacked {}", REGIONS[a], REGIONS[b])
+            }
+            None => format!("{} marched without passage", REGIONS[a]),
+        };
         self.review_ties();
         self.record(
             "swords",
-            format!(
-                "{} attacked {} · opinions of {} · {}",
-                REGIONS[a],
-                REGIONS[b],
-                REGIONS[a],
-                report.join(", ")
-            ),
+            format!("{what} · {}", report.join(", ")),
             Some(place),
         );
     }
