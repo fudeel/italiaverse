@@ -6,6 +6,16 @@ const utf8 = new TextDecoder(), encoder = new TextEncoder();
 let drag=null,moved=false;
 let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
+// Each browser names itself with a random token. The host maps it to the region it commands.
+const player = (() => {
+  const key = "italiaversalis-player";
+  let token = localStorage.getItem(key);
+  if (!/^[0-9a-f]{32}$/.test(token||"")) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
+    localStorage.setItem(key, token);
+  }
+  return token;
+})();
 function send(text, x=0, y=0, z=0) {
   const b = encoder.encode(text);
   const p = wasm.allocate(b.length);
@@ -25,10 +35,16 @@ async function request(body) {
   }
   busy = true;
   try {
-    const response = await fetch(body?"/api/command":"/api/game",body?{method:"POST",body,headers:{"Content-Type":"application/json"}}:{});
+    const response = await fetch(body?"/api/command":"/api/game",body?{method:"POST",body,headers:{"Content-Type":"application/json","X-Player":player}}:{headers:{"X-Player":player}});
     const result = await response.text();
+    // An online game asks a new browser to pick a free region first.
+    if (!body && response.status===401) {
+      if (previous!==result) send("lobby:"+result);
+      previous = result;
+      return;
+    }
     if (!response.ok) return notify(result);
-    if (!body && (drag || document.querySelector("button:active, #panel input:active"))) return;
+    if (!body && (drag || document.querySelector("button:active, input:active"))) return;
     if (body || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
   } catch(e) { console.error(e); notify("Connection interrupted. Check the local game server."); }
@@ -111,7 +127,7 @@ try {
   startScene(meshes);
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !drag && !document.querySelector("button:active,#panel input:active")) request();},400);
+  setInterval(()=>{if(!document.hidden && !drag && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
   document.addEventListener("submit",e=>{
     e.preventDefault();
@@ -141,7 +157,7 @@ try {
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","f","h","n","l","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","b","d","f","g","h","n","l","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   el("terrain").addEventListener("click",()=>{

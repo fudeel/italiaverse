@@ -74,9 +74,18 @@ impl Ledger {
 impl Game {
     /// Tax revenue of a province with its owner's policies.
     pub fn province_taxes(&self, i: usize) -> i64 {
+        self.taxes_at(i, self.provinces[i].taxes)
+    }
+    /// Tax revenue of a province at another tax rate, for the tax slider.
+    pub fn taxes_at(&self, i: usize, rate: u32) -> i64 {
         let p = &self.provinces[i];
         let m = self.mods(p.owner);
-        p.revenue() * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100
+        let revenue = crate::game::Province {
+            taxes: rate,
+            ..p.clone()
+        }
+        .revenue();
+        revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100
     }
     /// Garrison upkeep of a province with its owner's policies and army maintenance.
     pub fn province_upkeep(&self, i: usize) -> i64 {

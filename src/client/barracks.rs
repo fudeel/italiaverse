@@ -329,7 +329,11 @@ impl App {
                 "Stay in camp".into()
             } else {
                 match self.g.passable(&self.w, from, to, travel) {
-                    Ok(trip) => duration(self.g.rules.marching(&trip)),
+                    Ok(trip) => duration(self.g.march_time(
+                        self.g.region,
+                        self.g.rules.marching(&trip),
+                        [0; 3],
+                    )),
                     Err(_) => "No passage".into(),
                 }
             };
@@ -590,6 +594,10 @@ impl App {
             .unwrap()
         }
         let victim = (self.mission == Mission::Attack).then(|| g.provinces[self.selected].owner);
+        let protected = victim.and_then(|b| g.hostility_check(g.region, b).err());
+        if let Some(b) = victim {
+            s += &self.war_line(b)
+        }
         let list = self.conflicts(victim, &closed);
         if !list.is_empty() {
             write!(
@@ -614,7 +622,7 @@ impl App {
                     }
                 ),
                 "danger",
-                false
+                protected.is_some()
             )
         )
         .unwrap();
@@ -630,7 +638,8 @@ impl App {
     }
     /// Minutes the chosen force needs for a trip.
     fn marching(&self, trip: &Trip) -> i64 {
-        march_minutes(self.g.rules.marching(trip), self.force)
+        self.g
+            .march_time(self.g.region, self.g.rules.marching(trip), self.force)
     }
     /// Attacks may enter their target. Every other area on the way needs your roads or passage.
     pub fn travel(&self) -> Travel {
@@ -651,6 +660,10 @@ impl App {
         let ready = outlook.is_ok();
         s += &outlook.unwrap_or_else(|why| format!("<p class='missing'>{why}</p>"));
         let victim = (self.mission == Mission::Attack).then(|| g.provinces[self.selected].owner);
+        let protected = victim.and_then(|b| g.hostility_check(g.region, b).err());
+        if let Some(b) = victim {
+            s += &self.war_line(b)
+        }
         let list = self.conflicts(victim, &closed);
         if !list.is_empty() {
             write!(
@@ -673,7 +686,11 @@ impl App {
             } else {
                 "primary"
             },
-            if ready { "" } else { "disabled" },
+            if ready && protected.is_none() {
+                ""
+            } else {
+                "disabled"
+            },
             icon(if self.mission == Mission::Attack {
                 "swords"
             } else {

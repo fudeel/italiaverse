@@ -90,7 +90,7 @@ Governments have their own views of each other. In **Political → Relations**, 
 | State visit | Transfer 100 gold and spend 8 influence. Their opinion rises 20 and yours rises 10. Each pair can host a visit from the same sender once every 24 game hours. |
 | Sign a trade pact | Requires open markets and at least +30 both ways. Spend 15 influence. Both sides gain 5 opinion, pay no duties on new contracts and receive 12 gold each midnight. Negative opinion on either side ends the pact. Voluntary withdrawal costs 15 opinion. |
 | Embargo | Spend 5 influence, lose 20 opinion and close all bilateral trade and pacts. Lifting your own embargo restores 5 opinion. Both governments must lift their restrictions. |
-| Attack | The target's opinion drops to −70 or worse and yours falls 25. Governments friendly to the target (+30 or more), including pact partners, turn hostile toward you. Rivals at −30 or below can gain 8 opinion if the target was above −50. |
+| Attack | An attack on a government you are not at war with declares war first. Without a casus belli this is a surprise war: the target's opinion drops to −70 or worse and yours falls 25, governments friendly to the target (+30 or more), including pact partners, turn hostile toward you, and rivals at −30 or below can gain 8 opinion if the target was above −50. With a casus belli the target falls 35, to −50 at best, its pact partners and allies lose 20 opinion of you and its friends 10. Attacks during a war cause no new reactions. |
 
 ### Local areas, roads and passage
 
@@ -127,6 +127,39 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 **Happiness** maps current happiness. The Wellbeing list starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
 
+### Government, ledger and rankings
+
+1. Press **G** or the crown button for **Government**. The left card shows your form of government and its bonus. Pick **Merchant republic**: its slots become two economic, one diplomatic and one wildcard. Click **Tax reform** in the library to place it, then click it in its slot to take it out again. The verdict at the bottom lists the influence cost and the reason a choice is not allowed. **Enact** applies it. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
+2. Press **B** for the **Ledger**. Tonight's income and expenses add up to the net shown in the top bar. **Borrow** adds 500 gold and a loan, and the interest line grows by 10. **Repay** returns it. Drag the army pay slider to 60%: the preview shows lower upkeep and combat strength at 80%. Release the slider to apply it, then check the attack plan of any army, whose forecast now uses the lower strength.
+3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth and reputation falls by 20.
+4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, troops and reputation.
+
+| Card | Slot | Effect |
+| --- | --- | --- |
+| Tax reform | Economic | +10% tax revenue |
+| Free ports | Economic | Half duty and −1 freight per lot |
+| Public works | Economic | Fund local jobs for 150 gold |
+| Central bank | Economic | Half loan interest, two more loans |
+| Welfare state | Economic | +5 happiness target, −5% tax |
+| Conscription | Military | −50% garrison upkeep |
+| Fortress doctrine | Military | +10% defense |
+| Rapid deployment | Military | −15% march time |
+| Shock troops | Military | +10% attack |
+| Cultural exchange | Diplomatic | +3 influence a day |
+| Envoy corps | Diplomatic | +5 support per mission |
+| Trade league | Diplomatic | +6 gold a day per trade pact |
+| Good neighbors | Diplomatic | +15 with computer governments |
+
+### Deals, wars and peace
+
+1. As Lazio in a new game, press **D**. Choose **Toscana** in the list, then **Make a deal**. Offer 300 gold and add **Trade pact**. Toscana's verdict lists its reasons with their weights: its opinion of you, your reputation, what you offer and the pact. A positive total means yes. Press **Send**. Toscana accepts at once, the gold moves and Toscana's crest in the ribbon turns to a pact.
+2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war · reputation −15**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
+3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a regional capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
+4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
+5. A non-aggression pact or an alliance also rules out war. **Relations** offers **Leave alliance** and **Close borders**. Leaving an alliance costs 25 of their opinion and 10 reputation.
+
+Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves. Reputation starts at 50, moves back toward 50 by one point each midnight and adds half its distance from 50 to every deal you offer.
+
 ### Weather and celebrations
 
 Fog gathers in the Po plain and the inland basins from late evening, is thickest around dawn and lifts by late morning. Some days stay clear and others stay murky. Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls turns weather and effects off. With reduced motion set in the operating system the effects stay still.
@@ -141,6 +174,7 @@ Fog gathers in the Po plain and the inland basins from late evening, is thickest
 6. **Economy** — On your own land, **Economy → Budget** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
+9. **Online play** — Start the host with `--online`, then open the printed network address from a second computer or a private browser window. The newcomer sees the lobby: enter a name and pick a free region. The host's ribbon shows the new player's name and an online light. From the second browser declare war on the host and offer peace for 200 gold. The host's action button turns into **Answer proposal**, and **Proposals** offers **Counter**, **Decline** and **Accept**. Only the two parties see the proposal. Time controls and admin answer only to the host computer. Another browser may claim a region whose player has been away for 20 seconds.
 
 ## 5. Build, test and package
 
@@ -173,7 +207,13 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | --- | --- |
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
-| `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and treaties |
+| `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
+| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, the government screen and the ledger |
+| `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
+| `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, reputation, deals and proposals, and their screens |
+| `src/lobby.rs` | Player seats, names and the view of the world from one seat |
+| `src/client/hud.rs` | Top bar, launch buttons, leader ribbon, lenses, action button, notifications and the lobby |
+| `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
@@ -184,9 +224,9 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
 | `src/siege.rs`, `tests/siege.rs` | Timed battles, occupation of local areas, relief, joined columns and conquest estimates |
 | `src/geo.rs` | Province identity, topology, projection, adjacency, capitals, island links and connectivity test |
-| `src/main.rs` | Native HTTP host, clock integration, file persistence, request restrictions and static assets |
+| `src/main.rs` | Native HTTP host, clock integration, file persistence, player keys and seats, request restrictions and static assets |
 | `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |
-| `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Header, province panel, orders, admin forms and SVG icons |
+| `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Province panel, orders, dialogs, admin forms and SVG icons |
 | `src/client/map.rs` | Camera, projections, interactive paths, label placement, units and moving order overlays |
 | `web/scene.js`, `web/terrain.js` | WebGL 2 scene, terrain shaders, model instances, effects and context recovery |
 | `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
@@ -197,9 +237,9 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
 
-**Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the complete state. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}` and `"Next"`. The browser polls while visible. This interface grants full admin authority to the local player.
+**Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Requests from this computer may use the clock and admin commands, and other computers get status 403 for them. The browser polls while visible.
 
-**Save compatibility** - Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+**Save compatibility** - Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals, reputation and player seats. Older saves start with a regional council everywhere, full army pay, no loans and reputation 50. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
 ## 7. Verification and next milestones
 
@@ -207,9 +247,10 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 - [x] Check desktop and narrow browser layouts. Exercise switching, clock changes, changing resources, regional edits, investing, recruiting, reinforcements, combat and peaceful transfers.
 - [x] Split provinces into local areas with roads, permitted routes, passage negotiation and a live route preview for troops and cargo.
 - [x] Make battles and occupation take game time, and bring the map to life with fog, smoke, smog and celebrations.
-- [ ] Add persistent user accounts and server-side authorization. Keep admin commands restricted to an explicit admin role in any networked build.
-- [ ] Introduce a match ID and one player seat per region. Split the active region out of shared game state. Associate authenticated accounts with their active matches.
-- [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, reconnect handling, per-player visibility and rate limits.
-- [ ] Introduce a lobby and active-game list, then multiplayer updates and load testing. Keep the current deterministic solo scenarios as regression tests.
-- [ ] Add autonomous opponents and richer conflict, trade and diplomatic rules if desired. Ferries carry commercial shipments. The Army map also has decorative ships. Naval combat remains open work.
+- [x] Add forms of government with policy cards, a ledger with loans and bankruptcy, declared wars with casus belli and war score, truces, treaties, deals and rankings.
+- [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only from the host computer.
+- [ ] Add persistent user accounts and server-side authorization in place of browser keys.
+- [ ] Introduce a match ID and an active-game list. Associate authenticated accounts with their active matches.
+- [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, rate limits and load testing. Keep the current deterministic solo scenarios as regression tests.
+- [ ] Add autonomous opponents that declare wars and propose deals of their own. Ferries carry commercial shipments. The Army map also has decorative ships. Naval combat remains open work.
 

@@ -143,6 +143,22 @@ pub fn definitions() -> String {
             "cloud",
             r#"<path d="M7 18H17.5A4 4 0 0 0 17 10A6 6 0 0 0 5.6 11.5A3.3 3.3 0 0 0 7 18Z"/><path d="M4 21H11M14 21H20"/>"#,
         ),
+        (
+            "deal",
+            r#"<path d="M1 9L5 5L9 7L12 5L15 7L19 5L23 9M5 5L1 13L7 19L9 18M19 5L23 13L16 20L13 19M9 7L5 11L8 13L12 10L17 15M10 16L12 18M12 14L15 17"/>"#,
+        ),
+        (
+            "podium",
+            r#"<path d="M2 21H22M9 21V10H15V21M3 21V14H9M15 21V12H21V21"/><path fill="currentColor" d="M12 2L13.2 4.6L16 4.9L13.9 6.8L14.5 9.5L12 8.1L9.5 9.5L10.1 6.8L8 4.9L10.8 4.6Z"/>"#,
+        ),
+        (
+            "bell",
+            r#"<path d="M5 17V11A7 7 0 0 1 19 11V17L21 19H3Z"/><path d="M10 22H14"/>"#,
+        ),
+        (
+            "scales",
+            r#"<path d="M12 3V21M6 21H18M4 6H20M4 6L1 13A3 3 0 0 0 7 13ZM20 6L17 13A3 3 0 0 0 23 13Z"/>"#,
+        ),
     ];
     for (k, path) in icons {
         write!(s,r#"<symbol id="i-{k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{path}</symbol>"#).unwrap()

@@ -21,12 +21,6 @@ pub fn compact(v: i64) -> String {
         number(v)
     }
 }
-const MODES: [(&str, &str); 4] = [
-    ("globe", "Political"),
-    ("chart", "Economy"),
-    ("happy", "Happiness"),
-    ("shield", "Army"),
-];
 fn gauge(label: &str, n: u32) -> String {
     format!(
         "<div class='gauge'><span>{label}</span><div class='track'><i style='width:{n}%'></i></div><b>{n}%</b></div>"
@@ -43,196 +37,6 @@ fn link(cmd: &str, k: &str, title: &str, detail: &str, tail: &str) -> String {
     )
 }
 impl App {
-    pub fn header(&self) {
-        let g = &self.g;
-        attr("game", "data-mode", &self.layer.to_string());
-        let mut s = format!(
-            "<button class='realm' data-action='open:regions' title='Change command'><span class='shield'>{}</span><div><small>ItaliaVersalis</small><strong>{}</strong></div>{}</button><nav aria-label='Mode'>",
-            crest(g.region),
-            REGIONS[g.region],
-            icon("chev")
-        );
-        for (i, (key, label)) in MODES.iter().enumerate() {
-            write!(s,"<button data-action='mode:{i}' aria-pressed='{}' title='{label} ({})'>{}<span>{label}</span></button>",i==self.layer,i+1,icon(key)).unwrap()
-        }
-        write!(s,"</nav><div class='control'><button class='calendar' data-action='open:time'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>{}{}{}{}{}",date(g.now),time(g.now),if g.speed==0{"Paused".into()}else{format!("{}×",g.speed)},button("play",if g.speed==0{"play"}else{"pause"},if g.speed==0{"Play (Space)"}else{"Pause (Space)"},"only run"),button("next","fast","Next event (N)","only next"),button("open:log","scroll","History (L)","only history"),button("open:help","keys","Controls (?)","only"),button("open:admin","settings","Admin","only")).unwrap();
-        s += "</div>";
-        html("bar", &s)
-    }
-    pub fn tools(&self) {
-        let g = &self.g;
-        let r = g.region;
-        let own: Vec<_> = g
-            .provinces
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| g.owns(*i))
-            .collect();
-        let n = own.len();
-        let cash = compact(g.regions[r].gold);
-        let stats = match self.layer {
-            0 => [
-                ("Provinces", format!("{n} / {}", g.provinces.len())),
-                ("Influence", number(g.regions[r].power)),
-                ("Treasury", cash),
-            ],
-            1 => [
-                ("Treasury", cash),
-                ("Midnight", format!("{:+}", g.income(r) + g.route_net(r))),
-                (
-                    "In transit",
-                    g.trade
-                        .shipments
-                        .iter()
-                        .filter(|s| s.visible(r))
-                        .count()
-                        .to_string(),
-                ),
-            ],
-            2 => [
-                (
-                    "Average",
-                    format!(
-                        "{}%",
-                        own.iter().map(|(_, p)| p.happiness).sum::<u32>() / n.max(1) as u32
-                    ),
-                ),
-                (
-                    "Below 50%",
-                    own.iter()
-                        .filter(|(_, p)| p.happiness < 50)
-                        .count()
-                        .to_string(),
-                ),
-                ("Treasury", cash),
-            ],
-            _ => [
-                (
-                    "Troops",
-                    compact(own.iter().map(|(_, p)| p.troops as i64).sum()),
-                ),
-                (
-                    "Workers",
-                    own.iter()
-                        .map(|(i, _)| g.camps[*i].workers)
-                        .sum::<u32>()
-                        .to_string(),
-                ),
-                (
-                    "Idle",
-                    own.iter()
-                        .map(|(i, _)| g.camps[*i].idle())
-                        .sum::<u32>()
-                        .to_string(),
-                ),
-            ],
-        };
-        let mut s = String::new();
-        for (k, v) in stats {
-            write!(s, "<div><small>{k}</small><b>{v}</b></div>").unwrap()
-        }
-        html("stats", &s);
-        let key = ["nation", "economy", "wellbeing", "army"][self.layer];
-        s = button(
-            &format!("open:{key}"),
-            "layers",
-            ["Territories", "Accounts", "Wellbeing", "Forces"][self.layer],
-            "index",
-        );
-        s += &button(
-            "open:active",
-            "clock",
-            [
-                "Political missions",
-                "Shipments and projects",
-                "Local services",
-                "Army orders",
-            ][self.layer],
-            "only",
-        );
-        s += &button("open:find", "search", "Find province", "only");
-        s += &button("home", "focus", "Home (H)", "only");
-        html("tools", &s);
-        let local = self.layer == 3 && self.local;
-        attr("stage", "data-local", if local { "true" } else { "false" });
-        let mut nav = String::new();
-        if self.layer == 3 {
-            write!(nav,"<button data-action='view:0' aria-pressed='{}'>Italy</button><button data-action='view:1' aria-pressed='{}' {}>Province</button>",!local,local,if g.owns(self.selected){""}else{"disabled"}).unwrap()
-        } else if self.layer == 0 {
-            nav += "<span class='key political-key'><small>Hostile</small><i></i><small>Supportive</small></span>";
-            nav += &button("open:governments", "branch", "Relations", "directory")
-        } else if self.layer == 1 {
-            for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Timber"), (2, "Stone")] {
-                write!(
-                    nav,
-                    "<button data-action='goods:{j}' aria-pressed='{}'>{label}</button>",
-                    self.goods.unwrap_or(3) == j
-                )
-                .unwrap();
-            }
-        } else {
-            nav += "<span class='key'>Happiness <small>0</small><i></i><small>100%</small></span>"
-        }
-        html("layers", &nav);
-        html(
-            "zoom",
-            &if local {
-                String::new()
-            } else {
-                format!(
-                    "<button data-action='tilt' title='Switch between terrain and flat map' aria-label='3D terrain' aria-pressed='{}'>{}</button>",
-                    self.inclined,
-                    if self.inclined { "3D" } else { "2D" }
-                ) + &format!(
-                    "<button data-action='effects' title='Weather and effects' aria-pressed='{}'>{}</button>",
-                    self.effects,
-                    icon("cloud")
-                ) + &button("out", "minus", "Zoom out (−)", "only")
-                    + &button("fit", "map", "Fit Italy (F)", "only")
-                    + &button("in", "plus", "Zoom in (+)", "only")
-            },
-        );
-        // One short line on what a click does now. Empty when the map speaks for itself.
-        let hint = match self.layer {
-            1 if self.tracking.is_some() => "A departure · B arrival",
-            1 if self.goods.is_some() => "Daily surplus · deficit in red",
-            _ if self.planning() => "Click the map to change target · Esc to cancel",
-            3 if self.group.is_some() => {
-                if local {
-                    "Click a work site · Esc to cancel"
-                } else {
-                    "Click a town of yours · Esc to cancel"
-                }
-            }
-            3 if count(self.force) > 0 => {
-                if local {
-                    "Click ground to post troops · Esc to cancel"
-                } else {
-                    "Click a province to move or attack · Esc to deselect"
-                }
-            }
-            3 if local => "Drag workers to a site",
-            3 => "Click an army to select it",
-            _ => "",
-        };
-        html("hint", hint);
-        // A selected army previews its road to the province under the pointer.
-        let armed = self.layer == 3
-            && self.dialog.is_empty()
-            && !local
-            && self.group.is_none()
-            && count(self.force) > 0
-            && self.g.owns(self.selected);
-        attr(
-            "game",
-            "data-armed",
-            &if armed {
-                format!("soldiers:{}", self.selected)
-            } else {
-                String::new()
-            },
-        );
-    }
     pub fn panel(&self) {
         let g = &self.g;
         let i = self.selected;
@@ -383,10 +187,17 @@ impl App {
                 body += "<h3>Daily accounts</h3>";
                 body += &pair(
                     "Tax revenue",
-                    format!("{} gold", number(g.rules.income(p) + p.troops as i64 / 500)),
+                    format!("{} gold", number(g.province_taxes(i))),
                 );
-                body += &pair("Garrison upkeep", format!("−{} gold", p.troops / 500));
-                body += &pair("Net income", format!("{:+} gold", g.rules.income(p)));
+                body += &pair(
+                    "Garrison upkeep",
+                    format!(
+                        "−{} gold · pay {}%",
+                        g.province_upkeep(i),
+                        g.treasury.maintenance[p.owner]
+                    ),
+                );
+                body += &pair("Net income", format!("{:+} gold", g.province_income(i)));
                 body += &gauge("Employment", p.jobs);
                 body += &gauge("Wealth", p.wealth);
                 if own {
@@ -409,7 +220,7 @@ impl App {
                 }
             }
             2 => {
-                let target = p.target();
+                let target = g.target(i);
                 write!(body,"<div class='mood' style='--pct:{}%'><strong>{}%</strong><div><b>{}</b><small>Long-term target · {target}%</small></div></div>",p.happiness,p.happiness,if target>p.happiness{"Rising · +1 base"}else if target<p.happiness{"Falling · -1 base"}else{"Stable"}).unwrap();
                 if g.forecast_stock(i, 0) < 0 {
                     body +=
@@ -423,6 +234,7 @@ impl App {
                     ("Wealth", (p.wealth / 3) as i32),
                     ("Tax burden", -(p.taxes as i32)),
                     ("Public fountains", if p.civic.water { 8 } else { 0 }),
+                    ("Welfare policy", g.mods(p.owner).happiness as i32),
                 ] {
                     body += &pair(k, format!("{v:+}"))
                 }
@@ -438,6 +250,7 @@ impl App {
                     s += &self.army_tabs();
                     body += &self.army_ui()
                 } else {
+                    body += &self.war_line(p.owner);
                     body += "<h3>Garrison</h3>";
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
                     body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
@@ -483,11 +296,10 @@ impl App {
         self.field()
     }
     pub fn tax_preview(&self, tax: u32) -> String {
-        let mut p = self.g.provinces[self.selected].clone();
-        p.taxes = tax;
+        let i = self.selected;
         format!(
             "<b>{:+} gold / day</b> · {}<br>Local opinion {:+} → {:+}",
-            self.g.rules.income(&p),
+            self.g.taxes_at(i, tax) - self.g.province_upkeep(i),
             if tax > 55 {
                 "−1 job point daily"
             } else if tax < 20 {

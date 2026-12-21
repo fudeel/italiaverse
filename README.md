@@ -1,6 +1,6 @@
 # ItaliaVersalis
 
-A browser strategy game about uniting Italy, in the spirit of grand strategy and real-time war games. Lead one of 20 regions, win the other provinces through diplomacy, trade or war, and hold them together. This build is a single local campaign with full admin controls.
+A browser strategy game about uniting Italy, in the spirit of grand strategy and real-time war games. Lead one of 20 regions, win the other provinces through diplomacy, trade or war, and hold them together. Play alone against the other governments, or open the campaign to friends on your network so that each player leads a region of their own.
 
 New campaigns start in Lazio on 1 January 2026 at 08:00, paused. All 110 provinces can change hands. The regional rivalries, populations, economies and armies are fictional.
 
@@ -28,6 +28,8 @@ cargo run --locked -- --open
 
 With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build offline. On other platforms run `cargo run --locked` and open the address yourself. Only one copy of the game can use port 8080 at a time.
 
+**Online** — Start the game with `--online`, for example `ItaliaVersalis.exe --online` or `cargo run --locked -- --open --online`. The console prints the address other players open, such as `http://192.168.1.20:8080`. Each browser picks a free region and a name, then plays that region: it sees its own treasury, proposals and notifications, and everyone sees the same map, wars and treaties. The player at the host computer keeps the clock and the admin tools. A region whose player has been away for 20 seconds can be claimed by another browser. Your firewall may ask to allow the game on private networks.
+
 ## Update the game
 
 `ItaliaVersalis.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. After a pull request is merged, close the game, then run these two commands in PowerShell from this folder:
@@ -50,7 +52,7 @@ Each mode keeps your province selected and changes the map, the information and 
 
 | Mode | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Political | Opinion of your rule, relations between governments, peaceful accession | Send a diplomatic mission from Roma to Terni. It can win the province without a fight. |
+| 1 · Political | Opinion of your rule, relations and treaties between governments, peaceful accession | Send a diplomatic mission from Roma to Terni. It can win the province without a fight. |
 | 2 · Economy | Wealth, taxes, goods, trade and shipments | Select Roma and choose Food. Check tonight's demand, then import goods or move supplies between your provinces. |
 | 3 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
 | 4 · Army | Workers, buildings, training and marches | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and pick a plot for a radar post. |
@@ -62,6 +64,40 @@ In **Army → Italy**, click one of your armies, then click any province to move
 Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. The march plan shows when the province would fall, and the map counts down every battle.
 
 **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To move workers to another town, select a group, adjust its size, switch to Italy, pick a friendly city and confirm.
+
+### The screen
+
+![The campaign screen as Lazio: yields along the top, launch buttons and leader ribbon below them, the lens panel and Play button at the bottom and Roma in the province panel](docs/HUD.png)
+
+The layout follows Civilization VI. The top bar shows your region and your yields: gold with its daily net, influence with its daily gain, reputation, provinces, troops and your form of government, then any wars and the date. The round buttons below it open the main screens: **Government**, **Diplomacy**, **Ledger**, **Routes**, **Army**, **Rankings**, **Orders**, **Find** and **Home**. A red badge counts proposals that await your answer.
+
+Along the top right, the leader ribbon shows the governments that matter to you: enemies first, then other players, allies, treaty partners, neighbors and the strongest opinions. Each crest shows the player's name or the government's opinion of you, a dot for a proposal waiting on you and a light for a player who is online. Click a crest for its relations, or **All** for every government.
+
+At the bottom right, the minimap holds the compass, terrain and zoom buttons, and the lens panel switches between the four modes. In Political the **Treaties** lens colors the map by your relation with each owner: war, alliance, treaty, trade pact, truce, embargo or neutral. The large round button above it plays and pauses, turns into **Answer proposal** when someone waits on you and shows **Clock** to online players without the host's clock. Notifications stack at the bottom left. Click one to open its province, or dismiss it.
+
+### Government
+
+Open **Government** (G). Pick a form of government, then fill its slots with policy cards. Each form has economic, military, diplomatic and wildcard slots, and a wildcard slot takes any card.
+
+| Form | Slots | Bonus |
+| --- | --- | --- |
+| Regional council | 1 economic, 1 military, 1 diplomatic | None |
+| Merchant republic | 2 economic, 1 diplomatic, 1 wildcard | +5% tax revenue |
+| Federation | 1 economic, 1 military, 2 diplomatic | +2 influence a day |
+| Military junta | 1 economic, 2 military, 1 wildcard | +5% defense |
+| Technocracy | 2 economic, 1 military, 1 diplomatic, 1 wildcard | Needs 8 provinces |
+
+The cards change taxes, upkeep, loans, freight, happiness, mission support, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
+
+### Diplomacy and war
+
+Open **Diplomacy** (D) for your reputation, wars, allies and every government with its form and its relation to you. Choose a government for its relations, then **Make a deal**. The deal table has two sides, what you give and what you ask: gold now, a daily tribute for ten days, influence and provinces. Add treaties: a peace treaty, a trade pact, open borders, a non-aggression pact or a defensive alliance. Treaties last ten days, except alliances and pacts. A computer government weighs the deal at once and shows its reasons, the way Civilization VI does. A player gets 24 game hours to accept, decline or send a counter-offer.
+
+Wars need a declaration. **Declare war** shows your casus belli, after Europa Universalis. A reconquest of your own region, defending an ally, retaliating for an embargo or a rivalry costs little or no reputation. A surprise war costs 15 reputation and turns the target's friends against you. The defender's allies join at once. Attacking a government you are not at war with declares war in the same step, and the attack plan says so. A non-aggression pact, an alliance or a truce rules a war out. Battles and captured provinces move the war score. Peace comes through a deal with a peace treaty and starts a five-day truce. Reputation drifts back toward 50 each midnight and makes others more or less willing to deal with you.
+
+### Treasury
+
+Open **Ledger** (B). It lists every source of income and every expense for tonight: taxes, garrison upkeep, trade pact dividends, tributes and loan interest. A loan brings 500 gold and costs 10 gold of interest each midnight. You may hold three loans plus one for every two provinces. A deficit takes emergency loans at midnight. With no credit left the region goes bankrupt: its debt is written off, but every province loses happiness and wealth and reputation falls by 20. The army pay slider cuts upkeep down to half pay, at the cost of combat strength: 75% at half pay.
 
 ### Politics and trade
 
@@ -89,8 +125,10 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 | Control | Effect |
 | --- | --- |
-| Upper-left region tile | Command another region in the same save. Use Admin → Reset campaign after switching for a fresh start as that region. |
-| Buttons above the map | Compare provinces, review active orders for this mode, find a province by name or code, or return home. |
+| Upper-left region button | Command another region in the same save. Use Admin → Reset campaign after switching for a fresh start as that region. Online, it shows the regions that are free. |
+| Round buttons below the top bar | Government, diplomacy, ledger, routes, army, rankings, active orders for this mode, find a province by name or code, or return home. |
+| Leader ribbon | Open a government's relations. The first button lists every government. |
+| G, D, B and W | Open Government, Diplomacy, Ledger or Rankings. |
 | Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Army. |
 | Click an army | Select it in Army. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
@@ -101,7 +139,7 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Q, E and R | Turn left, turn right or restore north and the default elevation. |
 | T or mountain button | Toggle natural terrain colors in 3D. |
 | Pinch | Zoom around the midpoint of two fingers on the campaign map. |
-| Play or Space | Run or pause. At 1× one game hour lasts six real seconds. |
+| Play or Space | Run or pause. At 1× one game hour lasts six real seconds. Online, only the host runs the clock. |
 | Date or speed | Choose 1×, 5×, 20×, 100×, a custom rate up to 10,000×, or advance time at once. |
 | Double-chevron or N | Jump to the next arrival, battle, completed order or scheduled dispatch. With nothing pending it opens the time controls. |
 | Admin | Edit a province, change regional funds, set campaign rules, switch sides, read events or reset the campaign. |
@@ -111,13 +149,13 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 The game saves to `saves/admin.json` after every accepted command and about every two seconds during play. Pause before closing the console with Ctrl+C. Closing the browser tab leaves the server running. On restart the campaign loads paused, with no progress while it was closed. To back up a campaign, stop the game and copy the save. Reset replaces the campaign and its rules.
 
-Saves from every earlier version load and upgrade automatically. Before upgrading, the game keeps a copy of the original, for example `saves/admin-v6.backup.json`. Attacks already marching in an older save besiege only the main town of their target when they arrive. Stop older copies of the game before starting a new one.
+Online seats are saved in `saves/players.json`, so players keep their region when the host restarts. Saves from every earlier version load and upgrade automatically. Before upgrading, the game keeps a copy of the original, for example `saves/admin-v6.backup.json`. Attacks already marching in an older save besiege only the main town of their target when they arrive. Stop older copies of the game before starting a new one.
 
 ## How it is built
 
 The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the terrain, models, shadows and particles from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
-This admin build has one shared perspective: every tab controls the same side. Other regions defend and their economies evolve, but they give no orders of their own. Switch sides to create competing orders. The server listens only on this computer and accepts admin commands without credentials, so keep it local.
+By default the server listens only on this computer and every tab controls the same side. With `--online` it also accepts other computers. Each browser keeps a random player key in its local storage. The host gives that key one region and answers each request from that region's point of view: its own proposals, whispers and notifications stay private. Players give orders to their own region only. The clock, admin tools and switching sides answer only to the computer that runs the host. There are no passwords, so open the game only on a network you trust. Regions without a player defend themselves, run their economies and answer deals, but give no orders of their own.
 
 [GUIDE.md](GUIDE.md) covers tests, release builds and a map of the source. [HANDOFF.md](HANDOFF.md) records each release, how it was verified and the remaining work.
 
@@ -134,9 +172,12 @@ This admin build has one shared perspective: every tab controls the same side. O
 - [x] Opinion of your rule, directional relations between governments, third-party reactions, state visits, embargoes, pacts and goods exchange.
 - [x] Province and region edits, campaign rules, clock overrides, automatic saving and reset.
 - [x] Campaign tests and Windows browser checks. See [GUIDE.md](GUIDE.md).
+- [x] Forms of government and policy cards, a ledger with loans, bankruptcy, army pay and tribute, and rankings.
+- [x] Declared wars with a casus belli, war score, allies who join, truces, reputation, and deals with gold, tribute, provinces and treaties.
+- [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
+- [x] Online play on a local network with one seat per region, private proposals and notifications, and a host clock.
 - [ ] Player accounts, secure sessions and a list of active matches for each account.
-- [ ] Multiplayer rooms, one seat per region, private information and online play.
-- [ ] Computer-controlled opponents, field battles between moving armies, naval combat and lasting alliances.
+- [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and naval combat.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and load tests.
 
 ## Credits

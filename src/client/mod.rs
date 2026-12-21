@@ -1,6 +1,7 @@
 //! All control flow, view state and interface generation live in Rust.
 mod art;
 mod barracks;
+mod cabinet;
 mod council;
 mod fleet;
 mod market;
@@ -10,9 +11,11 @@ mod effects;
 mod field;
 use crate::field::*;
 use field::PEOPLE;
+mod hud;
 mod map;
 mod models;
 mod roads;
+mod treaties;
 mod ui;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
@@ -102,6 +105,13 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 confirming: false,
                 marinas,
                 effects: true,
+                lens: 0,
+                peer: 0,
+                draft: Default::default(),
+                reform: None,
+                pay: None,
+                notes: vec![],
+                name: "Player".into(),
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -148,6 +158,20 @@ struct App {
     marinas: Vec<Vec<Point>>,
     /// Weather, smoke and festivities on the map.
     effects: bool,
+    /// Political lens: opinion or treaties.
+    lens: usize,
+    /// The government on the diplomacy screen.
+    peer: usize,
+    /// The deal being drafted for the peer.
+    draft: crate::treaty::Offer,
+    /// A reform being drafted on the government screen.
+    reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
+    /// Army pay on the ledger slider before it is applied.
+    pay: Option<u32>,
+    /// Events addressed to this seat, newest first, until dismissed.
+    notes: Vec<Event>,
+    /// The name this browser joins an online game with.
+    name: String,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -187,11 +211,28 @@ impl App {
         let g: Game = serde_json::from_str(s).unwrap();
         let negotiated = ok && std::mem::take(&mut self.negotiating);
         let ok = ok && !negotiated;
-        if negotiated && let Some(item) = g.log.first() {
+        if negotiated
+            && let Some(item) = g.log.first()
+            && self.g.log.first() != Some(item)
+        {
             notice(&item.message)
         }
         let switching =
             !self.initialized || self.g.region != g.region || ok && self.dialog == "confirm";
+        if switching {
+            self.notes.clear();
+            self.reform = None;
+            self.pay = None;
+            self.draft = Default::default();
+        } else if !ok && !negotiated {
+            let old = std::mem::take(&mut self.g.log);
+            self.collect_notes(&old, &g);
+            self.g.log = old;
+        }
+        if negotiated {
+            self.reform = None;
+            self.pay = None;
+        }
         let orders =
             g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
         let changes = switching
@@ -233,7 +274,10 @@ impl App {
             })
         }
         if ok
-            && matches!(self.dialog.as_str(), "" | "relations" | "routes")
+            && matches!(
+                self.dialog.as_str(),
+                "" | "relations" | "routes" | "deal" | "war" | "diplomacy"
+            )
             && self.g.log != g.log
             && let Some(item) = g.log.first()
         {
@@ -327,13 +371,29 @@ impl App {
             } else {
                 html("terms", &self.terms());
             }
+        } else if self.dialog == "deal" {
+            if !self.g.active_region(self.draft.to) {
+                self.open("diplomacy")
+            } else if redraw {
+                html("verdict", &self.verdict())
+            }
         } else if matches!(
             self.dialog.as_str(),
             "orders" | "active" | "transfer" | "relations" | "routes"
         ) || matches!(
             self.dialog.as_str(),
-            "log" | "economy" | "peace" | "governments" | "nation"
-        ) && redraw
+            "log"
+                | "economy"
+                | "peace"
+                | "governments"
+                | "nation"
+                | "diplomacy"
+                | "proposals"
+                | "government"
+                | "ledger"
+                | "rankings"
+                | "war"
+        ) && (redraw || negotiated)
         {
             self.dialog_view()
         }
@@ -442,6 +502,29 @@ impl App {
     fn handle(&mut self, s: &str, x: f32, y: f32, z: f32) {
         let (cmd, data) = s.split_once(':').unwrap_or((s, ""));
         let id = data.parse::<usize>().unwrap_or_default();
+        // Before the host seats this browser only the join screen and the camera respond.
+        if !self.initialized
+            && !matches!(
+                cmd,
+                "state"
+                    | "ok"
+                    | "lobby"
+                    | "name"
+                    | "join"
+                    | "resize"
+                    | "wheel"
+                    | "pinch"
+                    | "pan"
+                    | "orbit"
+                    | "north"
+                    | "in"
+                    | "out"
+                    | "tilt"
+                    | "mode"
+            )
+        {
+            return;
+        }
         match cmd {
             "resize" => {
                 self.width = x;
@@ -458,6 +541,22 @@ impl App {
                 }
             }
             "state" | "ok" => self.receive(data, cmd == "ok"),
+            "lobby" => {
+                if let Ok(lobby) = serde_json::from_str::<hud::Lobby>(data) {
+                    // A seat lost to another browser asks for a region again.
+                    self.initialized = false;
+                    self.lobby_view(&lobby)
+                }
+            }
+            "name" => self.name = data.trim().chars().take(crate::lobby::MAX_NAME).collect(),
+            "join" => send(Command::Join {
+                region: id,
+                name: if crate::lobby::valid_name(&self.name) {
+                    self.name.trim().into()
+                } else {
+                    "Player".into()
+                },
+            }),
             "wheel" => self.zoom(if z < 0. { 1.17 } else { 1. / 1.17 }, x, y),
             "pinch" => self.zoom(z, x, y),
             "pan" => {
@@ -508,6 +607,10 @@ impl App {
                 "n" => self.handle("next", 0., 0., 0.),
                 "l" => self.open("log"),
                 "?" => self.open("help"),
+                "g" => self.open("government"),
+                "d" => self.open("diplomacy"),
+                "b" => self.open("ledger"),
+                "w" => self.open("rankings"),
                 "a" if self.layer == 3 && self.dialog.is_empty() && self.g.owns(self.selected) => {
                     self.choose_force(self.g.camps[self.selected].army);
                     self.redraw()
@@ -583,7 +686,7 @@ impl App {
                 self.post_force(LOTS[id].0 as f32, LOTS[id].1 as f32)
             }
             "go" => {
-                if self.dialog == "economy" {
+                if matches!(self.dialog.as_str(), "economy" | "ledger") {
                     self.ledger = 2;
                 }
                 self.pick(id, true)
@@ -648,16 +751,76 @@ impl App {
                 self.redraw()
             }
             "policy" => self.policy(data),
+            "peer" if id < 20 && self.g.active_region(id) && id != self.g.region => {
+                self.peer = id;
+                if self.g.provinces[self.selected].owner != id {
+                    // Trade and missions start from a province of theirs.
+                    let seat = self.w.id(CAPITALS[id]);
+                    let target = if self.g.provinces[seat].owner == id {
+                        seat
+                    } else {
+                        self.g.provinces.iter().position(|p| p.owner == id).unwrap()
+                    };
+                    self.pick(target, false)
+                }
+                self.open("relations")
+            }
+            "deal" | "peace" => self.start_deal(id, cmd == "peace"),
+            "give" | "take" | "cede" | "pledge" | "clear-deal" => self.edit_deal(cmd, data),
+            "propose" => send(Command::Propose(self.draft.clone())),
+            "answer" => {
+                if let Some((n, yes)) = data.split_once(':')
+                    && let Ok(n) = n.parse()
+                {
+                    self.negotiating = true;
+                    send(Command::Answer(n, yes == "1"))
+                }
+            }
+            "counter" => self.counter(id as u32),
+            "retract" => {
+                self.negotiating = true;
+                send(Command::Retract(id as u32))
+            }
+            "declare" => send(Command::Declare(self.peer)),
+            "lens" => {
+                self.lens = id.min(1);
+                self.land();
+                self.tools()
+            }
+            "regime" | "card" | "reform" | "reform-reset" => self.draft_reform(cmd, id),
+            "borrow" | "repay" => {
+                self.negotiating = true;
+                send(if cmd == "borrow" {
+                    Command::Borrow
+                } else {
+                    Command::Repay
+                })
+            }
+            "pay" => {
+                self.pay = Some(id as u32);
+                html("paylabel", &format!("{id}%"));
+                html("payview", &self.pay_preview(id as u32))
+            }
+            "maintenance" => {
+                self.negotiating = true;
+                send(Command::Maintenance(id as u32))
+            }
+            "note" => self.open_note(id),
+            "dismiss" => {
+                if data == "all" {
+                    self.notes.clear()
+                } else if id < self.notes.len() {
+                    self.notes.remove(id);
+                }
+                self.tools()
+            }
             "supply" => send(Command::LocalSupply(self.selected, id)),
             "council" => {
                 if self.layer != 0 {
                     self.mode(0)
                 }
                 self.pick(id, true);
-                self.open("relations")
-            }
-            "compare" => {
-                self.mode(0);
+                self.peer = self.g.provinces[id].owner;
                 self.open("relations")
             }
             "goods" => {

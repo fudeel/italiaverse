@@ -170,7 +170,7 @@ fn command(
         )
         .map_err(|e| (422, e))?;
         // A second browser on the host machine plays as a guest.
-        if admin && !g.players.iter().any(|s| s.host) {
+        if admin && !g.players.iter().any(|s| s.host && s.region != region) {
             next.players.last_mut().unwrap().host = true;
         } else {
             next.region = g.region;

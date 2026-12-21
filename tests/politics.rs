@@ -42,6 +42,11 @@ fn a_form_of_government_and_its_cards_change_the_ledger_and_the_clock_of_reform(
     assert_eq!(g.regions[LAZIO].power, power - FORM_COST - 3 * CARD_COST);
     let after = g.ledger(LAZIO);
     assert!(after.taxes > before.taxes, "{after:?} {before:?}");
+    // The tax slider previews the same policy bonus at another rate.
+    let rome = g.provinces.iter().position(|p| p.owner == LAZIO).unwrap();
+    let rate = g.provinces[rome].taxes;
+    assert_eq!(g.taxes_at(rome, rate), g.province_taxes(rome));
+    assert!(g.taxes_at(rome, rate + 10) > g.province_taxes(rome));
     assert!(after.upkeep < before.upkeep);
     assert_eq!(g.income(LAZIO), after.total());
     // Influence grows by the daily rule plus the cultural exchange card.

@@ -46,14 +46,50 @@ impl App {
         let name = &self.w.places[id].name;
         let mut s = String::new();
         let threshold = g.rules.threshold;
+        let admin = matches!(
+            self.dialog.as_str(),
+            "admin" | "confirm" | "rules" | "edit" | "funds"
+        );
         let title = match self.dialog.as_str() {
-            "governments" => {
-                s += &self.governments();
-                "Foreign relations".into()
+            _ if admin && !self.host() => {
+                s += "<p>Only the player at the host machine edits the world and the rules.</p>";
+                "Admin controls".into()
+            }
+            "governments" | "diplomacy" => {
+                s += &self.diplomacy_view();
+                "Diplomacy".into()
             }
             "relations" => {
                 s += &self.relations();
-                "Diplomacy".into()
+                if self.peer == r || !g.active_region(self.peer) {
+                    "Diplomacy".into()
+                } else {
+                    REGIONS[self.peer].into()
+                }
+            }
+            "proposals" => {
+                s += &self.proposals_view();
+                "Proposals".into()
+            }
+            "deal" => {
+                s += &self.deal_view();
+                format!("Deal with {}", REGIONS[self.draft.to])
+            }
+            "war" => {
+                s += &self.war_view();
+                format!("War on {}", REGIONS[self.peer])
+            }
+            "government" => {
+                s += &self.government_view();
+                "Government".into()
+            }
+            "ledger" => {
+                s += &self.ledger_view();
+                "Ledger".into()
+            }
+            "rankings" => {
+                s += &self.rankings_view();
+                "World rankings".into()
             }
             "exchange" => {
                 s += &self.exchange_ui();
@@ -80,12 +116,14 @@ impl App {
                 "Shipments &amp; contracts".into()
             }
             "regions" => {
-                s += "<div class='choices'>";
+                s += "<div class='choices seats'>";
                 for (i, label) in REGIONS.iter().enumerate() {
                     let count = g.provinces.iter().filter(|p| p.owner == i).count();
-                    write!(s,r#"<button class="{}" data-action="switch:{i}">{}<span>{label}</span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},crest(i)).unwrap()
+                    let seat = g.player(i);
+                    let taken = i != r && seat.is_some_and(|p| p.online);
+                    write!(s,r#"<button class="{}" data-action="switch:{i}" {}>{}<span>{label}<small>{}</small></span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},if taken||count==0{"disabled"}else{""},crest(i),seat.map_or("AI".into(),|p|p.name.clone())).unwrap()
                 }
-                s += "</div><p class='tip'>Number of provinces held</p>";
+                s += "</div><p class='tip'>Number of provinces held. A region whose player is online cannot be taken.</p>";
                 "Choose your region".into()
             }
             "admin" => {
@@ -204,6 +242,21 @@ impl App {
                     "Update reserves",
                 );
                 format!("{} reserves", REGIONS[r])
+            }
+            "time" if !self.host() => {
+                write!(
+                    s,
+                    "<p>{} {} · {}</p><p class='tip'>The player at the host machine runs the shared clock. Everyone sees the same time.</p>",
+                    date(g.now),
+                    time(g.now),
+                    if g.speed == 0 {
+                        "Paused".into()
+                    } else {
+                        format!("Running at {}×", g.speed)
+                    }
+                )
+                .unwrap();
+                "Simulation clock".into()
             }
             "time" => {
                 write!(
@@ -506,7 +559,7 @@ impl App {
                     "economy" => {
                         s += &self.accounts();
                         s += "<h3>Daily net · taxes − upkeep</h3>";
-                        ids.sort_by_key(|&i| g.rules.income(&g.provinces[i]))
+                        ids.sort_by_key(|&i| g.province_income(i))
                     }
                     _ => {
                         ids.sort_by_key(|&i| &self.w.places[i].name);
@@ -523,7 +576,7 @@ impl App {
                         "army" => format!("{} troops", number(t.troops as i64)),
                         "peace" => format!("{}%", t.support(r).min(100)),
                         "nation" => council::score(g.approval(i, r)),
-                        "economy" => format!("{:+} gold", g.rules.income(t)),
+                        "economy" => format!("{:+} gold", g.province_income(i)),
                         _ => self.w.places[i].code.clone(),
                     };
                     s += &item(
@@ -574,6 +627,10 @@ impl App {
                     ("R", "Reset north and elevation"),
                     ("T", "Natural terrain colors"),
                     ("L", "Event log"),
+                    ("G", "Government"),
+                    ("D", "Diplomacy"),
+                    ("B", "Ledger"),
+                    ("W", "World rankings"),
                     ("?", "This sheet"),
                 ] {
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
@@ -604,6 +661,19 @@ impl App {
                 r#"<section class="frame dialog{}" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
                 if self.planned().is_some() {
                     " planner"
+                } else if matches!(
+                    self.dialog.as_str(),
+                    "government"
+                        | "diplomacy"
+                        | "governments"
+                        | "relations"
+                        | "deal"
+                        | "ledger"
+                        | "rankings"
+                        | "proposals"
+                        | "war"
+                ) {
+                    " screen"
                 } else {
                     ""
                 },

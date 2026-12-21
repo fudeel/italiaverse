@@ -4,7 +4,10 @@ use super::{
     ui::button,
     *,
 };
-use crate::diplomacy::{self, ENEMY, FRIEND, Policy};
+use crate::{
+    diplomacy::{self, ENEMY, FRIEND, Policy},
+    treaty::Accord,
+};
 use std::fmt::Write;
 
 pub fn tone(v: i16) -> &'static str {
@@ -54,14 +57,19 @@ impl App {
             (v + 100) as f32 / 2.
         );
         if p.owner != r {
-            write!(s,"<button class='diplomat' data-action='open:relations'>{}<span><b>{}</b><small>{} · {}</small></span>{}{}</button>",crest(p.owner),REGIONS[p.owner],diplomacy::stance(government),self.trade_state(p.owner),score(government),icon("right")).unwrap();
+            write!(s,"<button class='diplomat' data-action='peer:{}'>{}<span><b>{}</b><small>{} · {}</small></span>{}{}</button>",p.owner,crest(p.owner),self.leader(p.owner),diplomacy::stance(government),self.tie_label(p.owner),score(government),icon("right")).unwrap();
         }
         s += "<div class='duo'>";
-        s += &button("open:governments", "branch", "Relations", "secondary");
+        s += &button("open:diplomacy", "branch", "Diplomacy", "secondary");
         if g.owns(id) {
             s += &button("open:peace", "scroll", "Missions", "secondary")
         } else {
-            s += &button("open:relations", "flag", "Negotiate", "secondary")
+            s += &button(
+                &format!("deal:{}", p.owner),
+                "deal",
+                "Make a deal",
+                "secondary",
+            )
         }
         s += "</div>";
         s
@@ -79,51 +87,31 @@ impl App {
             "Open trade"
         }
     }
-    pub fn governments(&self) -> String {
-        let a = self.g.region;
-        let d = &self.g.diplomacy;
-        let mut ids: Vec<_> = (0..20)
-            .filter(|&b| b != a && self.g.active_region(b))
-            .collect();
-        ids.sort_by_key(|&b| -d.opinion[b][a]);
-        let mut s = format!(
-            "<p>Governments ranked by their opinion of <b>{}</b>. Choose a region to negotiate or inspect their friends and rivals.</p>",
-            REGIONS[a]
-        );
-        if ids.is_empty() {
-            s += "<p>No other governments remain.</p>"
+    /// The trade state, or the strongest treaty when one is in force.
+    pub fn tie_label(&self, b: usize) -> String {
+        match self.tie(b) {
+            7 => self.trade_state(b).into(),
+            t => super::hud::TIES[t].1.into(),
         }
-        for b in ids {
-            let seat = self.w.id(CAPITALS[b]);
-            let target = if self.g.provinces[seat].owner == b {
-                seat
-            } else {
-                self.g.provinces.iter().position(|p| p.owner == b).unwrap()
-            };
-            let v = d.opinion[b][a];
-            write!(s,"<button class='diplomat' data-action='council:{target}'>{}<span><b>{}</b><small>{} · {}</small></span>{}{}</button>",crest(b),REGIONS[b],diplomacy::stance(v),self.trade_state(b),score(v),icon("right")).unwrap()
-        }
-        s
     }
     pub fn relations(&self) -> String {
         let g = &self.g;
         let a = g.region;
-        let b = g.provinces[self.selected].owner;
-        if b == a {
-            return self.governments();
+        let b = self.peer;
+        if b == a || !g.active_region(b) {
+            return self.diplomacy_view();
         }
         let d = &g.diplomacy;
         let v = d.opinion[b][a];
-        let mut s = format!(
-            "<div class='diplomat'>{}<span><b>{}</b><small>{} toward {}</small></span>{}</div><div class='line'><span>Our opinion of {}</span>{}</div>",
-            crest(b),
-            REGIONS[b],
-            diplomacy::stance(v),
-            REGIONS[a],
-            score(v),
+        let mut s = self.envoy(b);
+        write!(
+            s,
+            "<div class='line'><span>Our opinion of {}</span>{}</div>",
             REGIONS[b],
             score(d.opinion[a][b])
-        );
+        )
+        .unwrap();
+        let _ = v;
         for (label, friends) in [("Friends", true), ("Rivals", false)] {
             let names: Vec<_> = (0..20)
                 .filter(|&c| {
@@ -159,6 +147,12 @@ impl App {
         }
         s += &self.fallout(b);
         s += &self.passage_ties(b);
+        for (key, kind) in [("alliance", Accord::Alliance), ("borders", Accord::Access)] {
+            if d.bond(a, b, kind).is_some() {
+                let k = Policy::Break(kind);
+                write!(s,"<button class='policy' data-action='policy:{key}'><div><b>{}</b><small>{}</small></div>{}</button>",k.title(),if kind==Accord::Alliance{"They stop defending you · their opinion −25 · reputation −10"}else{"Their troops and cargo stop crossing your land · their opinion −5"},icon("right")).unwrap()
+            }
+        }
         write!(s, "<h3>{}</h3>", self.trade_state(b)).unwrap();
         if let Some(reason) = d.block(a, b) {
             write!(s, "<p>{reason}. A state visit can improve relations.</p>").unwrap()
@@ -213,11 +207,13 @@ impl App {
             let reason = g.policy_check(b, k).err();
             write!(s,"<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},k.title(),reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
         }
-        s += &button("open:governments", "branch", "All governments", "secondary");
+        s += &button("open:diplomacy", "branch", "All governments", "secondary");
         s
     }
-    pub fn policy(&self, key: &str) {
+    pub fn policy(&mut self, key: &str) {
         let k = match key {
+            "alliance" => Policy::Break(Accord::Alliance),
+            "borders" => Policy::Break(Accord::Access),
             "visit" => Policy::Visit,
             "pact" => Policy::Pact,
             "leave" => Policy::Withdraw,
@@ -226,10 +222,8 @@ impl App {
             "revoke" => Policy::Revoke,
             _ => return,
         };
-        send(Command::ForeignPolicy(
-            self.g.provinces[self.selected].owner,
-            k,
-        ));
+        self.negotiating = true;
+        send(Command::ForeignPolicy(self.peer, k));
     }
     pub fn fallout(&self, b: usize) -> String {
         format!(
