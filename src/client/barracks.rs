@@ -27,15 +27,14 @@ fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
 const HINTS: [&str; 3] = [
     "Affordable line troops",
     "60% more power. Faster in an armored column",
-    "Each gunner bypasses 4 fort defense",
+    "Bypasses fortified defenses",
 ];
-const USES: [&str; 5] = [
-    "Trains infantry",
-    "Deploys armor",
-    "Trains artillery",
-    "+450 defense per level",
-    "+1,200 defense per level",
-];
+fn purpose(kind: Kind, scale: Scale) -> String {
+    match kind.unit() {
+        Some(i) => format!("Trains {}", UNITS[i]),
+        None => format!("+{} defense per level", kind.bonus(scale)),
+    }
+}
 
 impl App {
     pub fn pending(&self) -> usize {
@@ -173,7 +172,7 @@ impl App {
             write!(s,"<div class='queuehead'><b>Queue · {}</b>{}</div><div class='workqueue' data-scroll id='jobs-{id}'>",c.queue.len(),action("finish","Skip to completion","tiny",false)).unwrap();
             for (i, j) in c.queue.iter().enumerate() {
                 let active = !c.queue[..i].iter().any(|a| a.task.lane() == j.task.lane());
-                write!(s,r#"<div class="job"><div><b>{}</b><small>{} · {}</small><div class="track"><i style="width:{}%"></i></div></div>{}</div>"#,j.task.label(c),if active{"Working"}else{"Queued"},duration(c.eta(i)),100-j.left*100/j.total,button(&format!("cancel:{}",j.id),"close",&format!("Cancel {} and refund",j.task.label(c)),"only")).unwrap()
+                write!(s,r#"<div class="job"><div><b>{}</b><small>{} · {}</small><div class="track"><i style="width:{}%"></i></div></div>{}</div>"#,j.task.label(c,g.scale),if active{"Working"}else{"Queued"},duration(c.eta(i)),100-j.left*100/j.total,button(&format!("cancel:{}",j.id),"close",&format!("Cancel {} and refund",j.task.label(c,g.scale)),"only")).unwrap()
             }
             s += "</div>"
         }
@@ -218,13 +217,18 @@ impl App {
                 s,
                 "<p>{} posted · +{} cover</p>",
                 roster(p.army, g.levels[g.region]),
-                c.cover()
+                c.cover(g.scale)
             )
             .unwrap();
             s += &button("regroup", "flag", "Regroup", "secondary")
         }
         if self.local {
-            s += "<p class='tip'>Click ground to post troops · near a radar or bunker adds 10% cover</p>"
+            let cover = if g.scale == Scale::Units {
+                "+1 defense per unit"
+            } else {
+                "10% cover"
+            };
+            write!(s, "<p class='tip'>Click ground to post troops · near a radar or bunker adds {cover}</p>").unwrap()
         } else {
             s += &button("view:1", "focus", "Post troops in province", "secondary")
         }
@@ -242,6 +246,9 @@ impl App {
             c.idle(),
             g.inbound(id)
         );
+        if g.scale == Scale::Units {
+            s += "<p class='tip'>Local production per hour · 36 food, 36 timber and 24 stone. Workers add to these yields.</p>";
+        }
         if let Some(r) = self.group {
             write!(
                 s,
@@ -364,7 +371,7 @@ impl App {
                 s += &self.quote_ui(
                     Task::Train(i),
                     &format!("train:{i}"),
-                    &format!("Train +{}", BATCH[u]),
+                    &format!("Train +{}", g.scale.batch()[u]),
                 );
                 if level < LIMIT {
                     s += &self.quote_ui(
@@ -414,7 +421,7 @@ impl App {
                 "<div class='structure'>{}<div><b>{}</b><small>{}</small>",
                 model(k.model()),
                 k.name(),
-                USES[i]
+                purpose(k, self.g.scale)
             )
             .unwrap();
             if let Some(place) = c.slot(k)
@@ -435,7 +442,7 @@ impl App {
             if let Some(job) = c.building_job(i) {
                 return format!(
                     "<p class='tip'>{} · plot {} · in the queue</p>",
-                    job.task.label(c),
+                    job.task.label(c, self.g.scale),
                     i + 1
                 );
             }
@@ -447,7 +454,7 @@ impl App {
             b.kind.name(),
             b.level,
             i + 1,
-            USES[b.kind as usize]
+            purpose(b.kind, self.g.scale)
         );
         if self.tab == 5 {
             s += "<p class='shortage'>Demolish? No refund. Upgrades are lost.</p>";
@@ -467,8 +474,8 @@ impl App {
             write!(
                 s,
                 "<p class='tip'>+{} defense · +{} per upgrade</p>",
-                b.kind.bonus() * b.level as u32,
-                b.kind.bonus()
+                b.kind.bonus(self.g.scale) * b.level as u32,
+                b.kind.bonus(self.g.scale)
             )
             .unwrap()
         }
@@ -575,7 +582,7 @@ impl App {
         let mut s = format!(
             "<div class='brief'><div class='line'><b>{} troops</b><span>{} gold</span></div><small>{} → {} · {} · arrives {} {}</small>{}</div>",
             number(n as i64),
-            self.mission.cost(n).0,
+            g.scale.mission_cost(self.mission, n).0,
             self.w.places[self.source].city(),
             self.w.places[self.selected].city(),
             duration(eta),
@@ -735,12 +742,12 @@ impl App {
             number(battle.attack as i64),
             number(battle.defense as i64)
         );
-        let fort = g.camps[id].fort();
+        let fort = g.camps[id].fort(g.scale);
         if fort > 0 {
             write!(
                 s,
                 "<small>Artillery bypasses {} of {} fort</small>",
-                number((self.force[2] * 4).min(fort) as i64),
+                number((self.force[2] * g.scale.penetration()).min(fort) as i64),
                 number(fort as i64)
             )
             .unwrap()
@@ -763,7 +770,7 @@ impl App {
         if n == 0 {
             return Err("Choose troops".into());
         }
-        let cost = self.mission.cost(n).0;
+        let cost = g.scale.mission_cost(self.mission, n).0;
         if cost > g.regions[g.region].gold {
             return Err(format!("Needs {cost} gold"));
         }

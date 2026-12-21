@@ -600,8 +600,12 @@ impl App {
     pub fn rankings_view(&self) -> String {
         let g = &self.g;
         let a = g.region;
-        let mut s = String::from(
-            "<p class='tip'>Score · 100 per province, 1 per 20,000 people, 1 per 50 gold, 1 per 200 troops, plus reputation</p><div class='ranks'>",
+        let points = match g.scale {
+            Scale::Units => "5 per population level, 2 per troop",
+            Scale::Legacy => "1 per 20,000 people, 1 per 200 troops",
+        };
+        let mut s = format!(
+            "<p class='tip'>Score · 100 per province, {points}, 1 per 50 gold, plus reputation</p><div class='ranks'>"
         );
         for (n, r) in g.ranking().into_iter().enumerate() {
             let land = g.provinces.iter().filter(|p| p.owner == r).count();

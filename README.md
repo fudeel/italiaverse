@@ -2,7 +2,11 @@
 
 A browser strategy game about leading one of 20 Italian regions. Win peacefully through diplomacy, trade, culture, prosperity or science, share a coalition victory, claim territory, unite Italy or lead the rankings at the deadline. Play alone against the other governments or open the campaign to friends on your network.
 
-New campaigns start in Lazio on 1 January 2026 at 08:00, paused. All 110 provinces can change hands. The regional rivalries, populations, economies and armies are fictional.
+Choose any unclaimed region. New campaigns start paused on 1 January 2026 at 08:00. All 110 provinces can change hands. The regional rivalries, populations, economies and armies are fictional.
+
+Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artillery) and **12 separate workers**. They are spread as evenly as possible across the region. Lazio has 3 troops in each of 5 provinces. Valle d'Aosta has all 15 in one. Each training order adds one unit, and population is shown on a 1–10 scale.
+
+**Existing saves** keep their original headcounts and rules. To use the smaller scale, back up your `saves` folder, then choose **Admin → Reset campaign**, select your starting region and confirm. Reset replaces the campaign for everyone.
 
 ## Contents
 
@@ -29,7 +33,7 @@ cargo run --locked -- --open
 
 With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build offline. On other platforms run `cargo run --locked` and open the address yourself. Only one copy of the game can use port 8080 at a time.
 
-**Online** — Start the game with `--online`, for example `ItaliaVersalis.exe --online` or `cargo run --locked -- --open --online`. The console prints the address other players open, such as `http://192.168.1.20:8080`. Each browser picks a free region and a name, then plays that region: it sees its own treasury, proposals and notifications, and everyone sees the same map, wars and treaties. The player at the host computer keeps the clock and the admin tools. A region whose player has been away for 20 seconds can be claimed by another browser. Your firewall may ask to allow the game on private networks.
+**Online** — Start the game with `--online`, for example `ItaliaVersalis.exe --online` or `cargo run --locked -- --open --online`. The console prints the address other players open, such as `http://192.168.1.20:8080`. Each browser picks a free region and a name, then plays that region: it sees its own treasury, proposals and notifications, and everyone sees the same map, wars and treaties. The player at the host computer keeps the clock and the admin tools. A claimed region stays reserved when its player goes offline. Return in the same browser at the same address to resume. Switching to a free region releases the old one and keeps both regions’ current forces. Your firewall may ask to allow the game on private networks.
 
 ## Update the game
 
@@ -132,7 +136,7 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 | Control | Effect |
 | --- | --- |
-| Upper-left region button | Command another region in the same save. Use Admin → Reset campaign after switching for a fresh start as that region. Online, it shows the regions that are free. |
+| Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Round buttons below the top bar | Government, diplomacy, ledger, routes, army, victory paths, rankings, active orders for this mode, find a province by name or code, or return home. |
 | Leader ribbon | Open a government's relations. The first button lists every government. |
 | G, D, B, V and W | Open Government, Diplomacy, Ledger, Victory paths or Rankings. |
@@ -154,7 +158,7 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 ## Saves
 
-The game saves to `saves/admin.json` after every accepted command and about every two seconds during play. Pause before closing the console with Ctrl+C. Closing the browser tab leaves the server running. On restart the campaign loads paused, with no progress while it was closed. To back up a campaign, stop the game and copy the save. Reset replaces the campaign and its rules.
+The game saves to `saves/admin.json` after every accepted command and about every two seconds during play. Pause before closing the console with Ctrl+C. Closing the browser tab leaves the server running. On restart the campaign loads paused, with no progress while it was closed. To back up a campaign, stop the game and copy the entire `saves` folder, including `players.json` for seat ownership. Reset replaces the campaign and its rules.
 
 Online seats are saved in `saves/players.json`, so players keep their region when the host restarts. Saves from every earlier version load and upgrade automatically. Before upgrading, the game keeps a copy of the original, for example `saves/admin-v6.backup.json`. Attacks already marching in an older save besiege only the main town of their target when they arrive. Stop older copies of the game before starting a new one.
 

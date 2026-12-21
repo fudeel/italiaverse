@@ -16,12 +16,17 @@ use serde::{Deserialize, Serialize};
 pub const AREA_MINUTES: i64 = 6 * 60;
 /// Minutes to occupy the seat of a regional capital.
 pub const CAPITAL_MINUTES: i64 = 12 * 60;
-/// A battle lasts two hours plus half an hour per 1,000 strength of the weaker side.
+/// A battle lasts two hours plus half an hour per 20 strength of the weaker side.
 pub const FIGHT_MINUTES: i64 = 120;
 pub const FIGHT_LIMIT: i64 = 12 * 60;
 
-pub fn fight_minutes(attack: u32, defense: u32) -> i64 {
-    (FIGHT_MINUTES + attack.min(defense) as i64 * 30 / 1000).min(FIGHT_LIMIT)
+pub fn fight_minutes(attack: u32, defense: u32, scale: crate::game::Scale) -> i64 {
+    let step = if scale == crate::game::Scale::Units {
+        20
+    } else {
+        1000
+    };
+    (FIGHT_MINUTES + attack.min(defense) as i64 * 30 / step).min(FIGHT_LIMIT)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -122,7 +127,7 @@ impl Game {
             if !b.won() {
                 return None;
             }
-            fight_minutes(b.attack, b.defense)
+            fight_minutes(b.attack, b.defense, self.scale)
         } else {
             0
         };
@@ -147,7 +152,7 @@ impl Game {
         s.until = self.now
             + if s.fighting {
                 let b = self.battle(s.region, s.province, s.army);
-                fight_minutes(b.attack, b.defense)
+                fight_minutes(b.attack, b.defense, self.scale)
             } else {
                 w.occupation(s.area())
             };

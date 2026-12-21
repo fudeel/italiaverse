@@ -72,7 +72,23 @@ try {
   wasm = (await WebAssembly.instantiate(binary, {host})).instance.exports;
   send("geo:" + await (await fetch(url + "/api/map")).text());
   send("resize");
-  await state();
+  const lobby = await fetch(url + "/api/game", {headers});
+  assert.equal(lobby.status, 401);
+  send("lobby:" + await lobby.text());
+  assert.equal(overlay().match(/data-action='join:/g).length, 20);
+  assert.match(overlay(), /15 level 1 troops and 12 workers/);
+  send("name:Marco");
+  const opening = await state(action("join:11"));
+  assert.equal(opening.players[0].host, true);
+  assert.equal(opening.players[0].name, "Marco");
+  const guestHeaders = {...headers, "X-Player":"victory-test-guest"};
+  const guest = async cmd => fetch(url + "/api/command", {
+    method: "POST", headers: guestHeaders, body: JSON.stringify(cmd)
+  });
+  const seats = await (await fetch(url + "/api/game", {headers: guestHeaders})).json();
+  assert.equal(seats.regions[11].free, false);
+  assert.equal(seats.regions[11].player, "Marco");
+  assert.equal((await guest({Join: {region: 11, name: "Guest"}})).status, 409);
   assert.match(html.get("launch"), /open:victory/);
   send("key:w");
   assert.match(overlay(), /open:victory/);
@@ -114,9 +130,6 @@ try {
   assert.match(overlay(), /Scientific breakthrough/);
   assert.match(overlay(), /10 Jan 2026/);
   assert.match(html.get("action"), /open:result/);
-  const guest = async cmd => fetch(url + "/api/command", {
-    method: "POST", headers: {...headers, "X-Player":"victory-test-guest"}, body: JSON.stringify(cmd)
-  });
   const guestState = await (await guest({Join: {region: 9, name: "Guest"}})).json();
   send("state:" + JSON.stringify(guestState));
   assert.match(overlay(), /Final results/);
@@ -128,6 +141,12 @@ try {
   assert.match(overlay(), /Continue in free play/);
   await stop();
   await start();
+  // Neither player has connected since restart. Offline seats still belong to them.
+  const newBrowser = {...headers, "X-Player":"victory-test-newcomer"};
+  const reserved = await (await fetch(url + "/api/game", {headers:newBrowser})).json();
+  assert.equal(reserved.regions[11].free, false);
+  assert.equal(reserved.regions[9].free, false);
+  assert.equal((await guest({Switch:11})).status, 409);
   const saved = await state();
   assert.equal(saved.now, 9*1440);
   assert.equal(saved.speed, 0);
@@ -139,7 +158,22 @@ try {
   send("key:v");
   assert.match(overlay(), /Free play is active/);
   send("open:confirm");
-  const reset = await state(action("reset"));
+  assert.match(overlay(), /Starting region/);
+  const reset = await state(action('form:{"form":"reset","owner":"1"}'));
+  assert.equal(reset.region, 1);
+  assert.equal(reset.players.length, 1);
+  assert.equal(reset.players[0].name, "Marco");
+  const aosta = reset.provinces.findIndex(p => p.owner === 1);
+  assert.equal(reset.provinces[aosta].troops, 15);
+  assert.deepEqual(reset.camps[aosta].army, [5, 5, 5]);
+  assert.equal(reset.camps[aosta].workers, 12);
+  assert.deepEqual(reset.levels[1], [1, 1, 1]);
+  assert.equal((await guest({Join: {region: 9, name:"Guest"}})).status, 200);
+  assert.equal((await guest({Reset:11})).status, 403);
+  assert.equal((await guest({Switch:2})).status, 200);
+  const switched = await (await fetch(url + "/api/game", {headers:newBrowser})).json();
+  assert.equal(switched.regions[9].free, true);
+  assert.equal(switched.regions[2].free, false);
   assert.equal(reset.victory.result, null);
   assert.equal(reset.victory.progress[11].research.completed, 0);
   console.log("Passed packaged victory screen, funding, end screen, restart, free play and reset.");

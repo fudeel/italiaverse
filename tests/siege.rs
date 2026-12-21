@@ -9,7 +9,10 @@ const UMBRIA: usize = 9;
 
 fn campaign() -> (World, Game) {
     let w = World::new(include_str!("../data/italy.topo.json"));
-    let g = Game::new(&w, LAZIO);
+    let mut g = Game::new(&w, LAZIO);
+    // Staged infantry columns travel at the same speed.
+    g.set_army(w.id("RI"), [10, 0, 0]);
+    g.set_army(w.id("TR"), [3, 0, 0]);
     (w, g)
 }
 fn attack(from: usize, to: usize, men: u32) -> versalis::game::Command {
@@ -31,7 +34,7 @@ fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
     let (w, mut g) = campaign();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
     g.set_army(aq, [0; 3]);
-    g.apply(&w, attack(ri, aq, 1000)).unwrap();
+    g.apply(&w, attack(ri, aq, 3)).unwrap();
     // The column halts in the first local area of the province, not at the seat.
     let trip = g.orders[0].trip.clone().unwrap();
     let entry = *trip.stops.last().unwrap();
@@ -58,7 +61,7 @@ fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
     assert_eq!(g.sieges[0].taken, s.path.len() - 1);
     g.tick(&w, 1);
     assert!(g.owns(aq) && g.sieges.is_empty());
-    assert_eq!(g.provinces[aq].troops, 1000);
+    assert_eq!(g.provinces[aq].troops, 3);
     assert!(g.log[0].message.contains("captured L'Aquila"));
 }
 
@@ -68,7 +71,7 @@ fn an_ordinary_seat_takes_six_hours() {
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     assert!(!w.places[tr].capital());
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 500)).unwrap();
+    g.apply(&w, attack(ri, tr, 2)).unwrap();
     arrive(&w, &mut g);
     let s = g.sieges[0].clone();
     assert!(s.path.iter().all(|&a| w.occupation(a) == AREA_MINUTES));
@@ -99,7 +102,7 @@ fn the_garrison_fights_first_and_the_battle_matches_the_forecast() {
     assert!(s.fighting);
     assert_eq!(
         s.until - s.since,
-        fight_minutes(preview.attack, preview.defense)
+        fight_minutes(preview.attack, preview.defense, g.scale)
     );
     assert!(s.until - s.since >= 120);
     assert_eq!(g.provinces[tr].happiness, happiness);
@@ -119,7 +122,7 @@ fn a_lost_battle_ends_the_siege_and_leaves_the_defenders() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     let defenders = g.provinces[tr].troops;
-    g.apply(&w, attack(ri, tr, 300)).unwrap();
+    g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     let preview = g.battle(LAZIO, tr, g.sieges[0].army);
     assert!(!preview.won());
@@ -136,18 +139,19 @@ fn defenders_who_arrive_stop_the_occupation_until_a_new_battle() {
     let (w, mut g) = campaign();
     let (ri, tr, pg) = (w.id("RI"), w.id("TR"), w.id("PG"));
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 3000)).unwrap();
+    g.apply(&w, attack(ri, tr, 8)).unwrap();
     arrive(&w, &mut g);
     assert!(!g.sieges[0].fighting);
     // Umbria sends a relief column from Perugia.
     g.apply(&w, Switch(UMBRIA)).unwrap();
     g.apply(
         &w,
-        Send {
+        March {
             from: pg,
             to: tr,
             kind: Transfer,
-            men: 400,
+            army: [0, 1, 0],
+            trespass: false,
         },
     )
     .unwrap();
@@ -168,17 +172,17 @@ fn a_second_column_joins_the_siege() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 1000)).unwrap();
-    g.apply(&w, attack(ri, tr, 700)).unwrap();
+    g.apply(&w, attack(ri, tr, 3)).unwrap();
+    g.apply(&w, attack(ri, tr, 2)).unwrap();
     // Both columns left together and arrive in the same minute.
     arrive(&w, &mut g);
     assert!(g.orders.is_empty());
     assert_eq!(g.sieges.len(), 1);
-    assert_eq!(g.sieges[0].men(), 1700);
+    assert_eq!(g.sieges[0].men(), 5);
     while !g.sieges.is_empty() {
         g.apply(&w, Next).unwrap();
     }
-    assert_eq!(g.provinces[tr].troops, 1700);
+    assert_eq!(g.provinces[tr].troops, 5);
 }
 
 #[test]
@@ -186,12 +190,12 @@ fn a_province_taken_meanwhile_returns_the_besiegers_to_its_garrison() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 900)).unwrap();
+    g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     g.change_owner(tr, LAZIO);
     g.apply(&w, Next).unwrap();
     assert!(g.sieges.is_empty());
-    assert_eq!(g.provinces[tr].troops, 900);
+    assert_eq!(g.provinces[tr].troops, 3);
 }
 
 #[test]
@@ -199,7 +203,7 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     let (w, mut g) = campaign();
     let (ri, tr, aq) = (w.id("RI"), w.id("TR"), w.id("AQ"));
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 800)).unwrap();
+    g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     let text = serde_json::to_string(&g).unwrap();
     let mut loaded: Game = serde_json::from_str(&text).unwrap();
@@ -208,7 +212,7 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
 
     // A version 6 march still follows its road to the seat and occupies only the seat.
     g.set_army(aq, [0; 3]);
-    g.apply(&w, attack(ri, aq, 500)).unwrap();
+    g.apply(&w, attack(ri, aq, 2)).unwrap();
     let mut save = serde_json::to_value(&g).unwrap();
     let full = g.route(
         &w,
@@ -230,7 +234,7 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     let s = legacy.siege(aq, LAZIO).unwrap();
     assert_eq!(s.path, vec![w.depot(aq)]);
     assert_eq!(s.until - s.since, CAPITAL_MINUTES);
-    assert_eq!(count(s.army), 500);
+    assert_eq!(count(s.army), 2);
 }
 
 #[test]
@@ -238,7 +242,7 @@ fn corrupt_sieges_are_rejected() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 800)).unwrap();
+    g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     for corrupt in [
         |s: &mut versalis::siege::Siege| s.taken = s.path.len(),

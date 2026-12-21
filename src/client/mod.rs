@@ -697,7 +697,7 @@ impl App {
                 if self.local
                     && count(self.force) > 0
                     && self.g.camps[self.selected].plots[id]
-                        .is_some_and(|b| b.kind.bonus() > 0) =>
+                        .is_some_and(|b| b.kind.bonus(self.g.scale) > 0) =>
             {
                 self.post_force(LOTS[id].0 as f32, LOTS[id].1 as f32)
             }
@@ -711,7 +711,7 @@ impl App {
                 if count(self.force) == 0 {
                     self.choose_force(resize(
                         self.g.camps[self.selected].army,
-                        self.g.provinces[self.selected].troops / 2,
+                        self.g.provinces[self.selected].troops.div_ceil(2),
                     ))
                 }
                 if count(self.force) > 0 {
@@ -926,7 +926,6 @@ impl App {
                 }
             }
             "switch" => send(Command::Switch(id)),
-            "reset" => send(Command::Reset(self.g.region)),
             "rally" => {
                 let target = (id != self.selected).then_some(id);
                 self.tab = 0;
@@ -940,7 +939,7 @@ impl App {
             "preset" => {
                 self.force = resize(
                     self.g.camps[self.source].army,
-                    (self.g.provinces[self.source].troops as u64 * id as u64 / 100) as u32,
+                    (self.g.provinces[self.source].troops as u64 * id as u64).div_ceil(100) as u32,
                 );
                 self.dialog_view()
             }
@@ -997,6 +996,7 @@ impl App {
                 revenue_pct: v("revenue"),
                 influence_daily: v("daily") as i64,
             }),
+            "reset" => Command::Reset(v("owner") as usize),
             "funds" => Command::Funds {
                 region: v("region") as usize,
                 gold: v("gold") as i64,

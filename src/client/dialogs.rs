@@ -17,8 +17,8 @@ fn form(key: &str, fields: String, submit: &str) -> String {
         r#"<form><input type="hidden" name="form" value="{key}"><div class="fields">{fields}</div><button class="primary" type="submit">{submit}</button></form>"#
     )
 }
-fn regions(r: usize) -> String {
-    let mut s = String::from("<label>Owner<select name='owner'>");
+fn regions(r: usize, label: &str) -> String {
+    let mut s = format!("<label>{label}<select name='owner'>");
     for (i, name) in REGIONS.iter().enumerate() {
         write!(
             s,
@@ -159,10 +159,10 @@ impl App {
                 for (i, label) in REGIONS.iter().enumerate() {
                     let count = g.provinces.iter().filter(|p| p.owner == i).count();
                     let seat = g.player(i);
-                    let taken = i != r && seat.is_some_and(|p| p.online);
+                    let taken = i == r || seat.is_some();
                     write!(s,r#"<button class="{}" data-action="switch:{i}" {}>{}<span>{label}<small>{}</small></span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},if taken||count==0{"disabled"}else{""},crest(i),seat.map_or("AI".into(),|p|p.name.clone())).unwrap()
                 }
-                s += "</div><p class='tip'>Number of provinces held. A region whose player is online cannot be taken.</p>";
+                s += "</div><p class='tip'>Switching releases your current region. Claimed regions stay reserved while players are offline.</p>";
                 "Choose your region".into()
             }
             "admin" => {
@@ -235,13 +235,12 @@ impl App {
                 "Admin controls".into()
             }
             "confirm" => {
-                write!(
-                    s,
-                    "<p class='shortage'>Start over as {}? This save is lost.</p>",
-                    REGIONS[r]
-                )
-                .unwrap();
-                s += &button("reset", "flag", "Reset and start again", "danger");
+                s += "<p class='shortage'>This replaces the current save and clears all player selections.</p>";
+                s += &form(
+                    "reset",
+                    regions(r, "Starting region"),
+                    "Reset and start again",
+                );
                 s += &btn("open:admin", "close", "Cancel");
                 "Reset campaign?".into()
             }
@@ -258,9 +257,15 @@ impl App {
                 "Campaign rules".into()
             }
             "edit" => {
-                let mut fields = regions(p.owner);
+                let mut fields = regions(p.owner, "Owner");
                 fields += &field("men", "Garrison", p.troops, 0, MAX_MEN);
-                fields += &field("pop", "Population", p.population, 1, 100_000_000);
+                fields += &field(
+                    "pop",
+                    "Population",
+                    p.population,
+                    1,
+                    g.scale.population_limit(),
+                );
                 fields += &field("support", "Campaign points", p.influence[r], 0, 100);
                 for (key, label, v) in [
                     ("happy", "Happiness %", p.happiness),
@@ -368,7 +373,7 @@ impl App {
                                 item(
                                     &format!("{act}:{n}"),
                                     "clock",
-                                    &j.task.label(c),
+                                    &j.task.label(c, g.scale),
                                     &detail,
                                     &duration(eta),
                                 ),

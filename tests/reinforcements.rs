@@ -35,7 +35,7 @@ fn rally_dispatches_the_trained_type_after_switching_and_reloading() {
     assert_eq!(order.army, [0, BATCH[1], 0]);
     assert_eq!(order.start, g.now);
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.camps[to].army, [3600, BATCH[1], 0]);
+    assert_eq!(g.camps[to].army, [1, 1 + BATCH[1], 1]);
     assert_eq!(g.provinces[to].troops, count(g.camps[to].army));
 }
 

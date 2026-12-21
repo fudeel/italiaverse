@@ -3,7 +3,7 @@
 //! tribute. A deficit takes loans automatically. With no loans left the region goes
 //! bankrupt: its debt is written off at the cost of happiness, wealth and reputation.
 use crate::{
-    game::{Game, MAX_FUNDS},
+    game::{Game, MAX_FUNDS, Scale},
     geo::REGIONS,
 };
 use serde::{Deserialize, Serialize};
@@ -84,15 +84,21 @@ impl Game {
             taxes: rate,
             ..p.clone()
         }
-        .revenue();
+        .revenue(self.scale);
         revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100
     }
     /// Garrison upkeep of a province with its owner's policies and army maintenance.
     pub fn province_upkeep(&self, i: usize) -> i64 {
+        self.upkeep_at(i, self.treasury.maintenance[self.provinces[i].owner])
+    }
+    pub fn upkeep_at(&self, i: usize, pay: u32) -> i64 {
         let p = &self.provinces[i];
         let m = self.mods(p.owner);
-        p.troops as i64 / 500 * (100 + m.upkeep) / 100 * self.treasury.maintenance[p.owner] as i64
-            / 100
+        let base = match self.scale {
+            Scale::Units => p.troops as i64 * 2,
+            Scale::Legacy => p.troops as i64 / 500,
+        };
+        base * (100 + m.upkeep) / 100 * pay as i64 / 100
     }
     pub fn province_income(&self, i: usize) -> i64 {
         self.province_taxes(i) - self.province_upkeep(i)

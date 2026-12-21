@@ -44,7 +44,7 @@ fn transfer(from: usize, to: usize, men: u32) -> versalis::game::Command {
 fn troops_cross_foreign_areas_only_after_the_owner_grants_passage() {
     let (w, mut g, rome, pisa) = exclave();
     let before = g.clone();
-    let err = g.apply(&w, transfer(rome, pisa, 1000)).unwrap_err();
+    let err = g.apply(&w, transfer(rome, pisa, 1)).unwrap_err();
     assert!(err.contains("Toscana"), "{err}");
     assert_eq!(g, before);
     assert!(!g.reachable(&w, rome)[pisa]);
@@ -68,7 +68,7 @@ fn troops_cross_foreign_areas_only_after_the_owner_grants_passage() {
     assert!(g.reachable(&w, rome)[pisa]);
     let trip = g.passable(&w, rome, pisa, MARCH).unwrap();
     assert!(trip.stops.iter().any(|a| areas.contains(a)));
-    g.apply(&w, transfer(rome, pisa, 1000)).unwrap();
+    g.apply(&w, transfer(rome, pisa, 1)).unwrap();
     let order = g.orders[0].clone();
     assert_eq!(order.trip.as_ref(), Some(&trip));
     assert_eq!(
@@ -77,7 +77,7 @@ fn troops_cross_foreign_areas_only_after_the_owner_grants_passage() {
     );
     let troops = g.provinces[pisa].troops;
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.provinces[pisa].troops, troops + 1000);
+    assert_eq!(g.provinces[pisa].troops, troops + 1);
     assert!(
         g.apply(&w, Passage(TOSCANA, areas)).is_err(),
         "already granted"
@@ -141,7 +141,7 @@ fn passage_lapses_at_midnight_and_closes_with_hostility_capture_or_revocation() 
             from: w.id("RI"),
             to: w.id("TR"),
             kind: Attack,
-            men: 100,
+            men: 1,
         },
     )
     .unwrap();
@@ -243,7 +243,7 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
 fn rights_and_road_marches_survive_reload_and_legacy_cargo_is_rerouted() {
     let (w, mut g, rome, pisa) = exclave();
     negotiate(&w, &mut g, rome, pisa, MARCH);
-    g.apply(&w, transfer(rome, pisa, 500)).unwrap();
+    g.apply(&w, transfer(rome, pisa, 1)).unwrap();
     let mut copy: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     copy.migrate(&w).unwrap();
     assert_eq!(copy, g);
@@ -300,7 +300,7 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
         from: rome,
         to,
         kind: Attack,
-        men: 500,
+        men: 1,
     };
     g.apply(&w, attack(aquila)).unwrap();
     let trip = g.orders[0].trip.clone().unwrap();
@@ -318,7 +318,7 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
 #[test]
 fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts() {
     let (w, mut g, rome, pisa) = exclave();
-    let army = [g.camps[rome].army[0] / 2, 0, 0];
+    let army = [g.camps[rome].army[0].div_ceil(2), 0, 0];
     let march = |to, kind, trespass| March {
         from: rome,
         to,

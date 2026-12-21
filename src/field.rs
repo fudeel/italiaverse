@@ -96,13 +96,16 @@ impl Camp {
             && count(p.army) > 0
     }
     // A detachment within ten map units of a fort gets extra cover.
-    pub fn cover(&self) -> u32 {
+    pub fn cover(&self, scale: crate::game::Scale) -> u32 {
         let Some(p) = self.post else { return 0 };
         if LOTS.iter().zip(self.plots).any(|(&(x, y), lot)| {
-            lot.is_some_and(|b| b.kind.bonus() > 0)
+            lot.is_some_and(|b| b.kind.bonus(scale) > 0)
                 && (p.x as i32 - x as i32).pow(2) + (p.y as i32 - y as i32).pow(2) <= 100
         }) {
-            count(p.army) / 10
+            match scale {
+                crate::game::Scale::Units => count(p.army),
+                crate::game::Scale::Legacy => count(p.army) / 10,
+            }
         } else {
             0
         }

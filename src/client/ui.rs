@@ -138,7 +138,14 @@ impl App {
                 body += &self.opinion_card();
                 if own {
                     body += &pair("Geographic region", REGIONS[place.region]);
-                    body += &pair("Population", number(p.population as i64));
+                    body += &pair(
+                        "Population",
+                        if g.scale == Scale::Units {
+                            format!("{} / {MAX_POPULATION}", p.population)
+                        } else {
+                            number(p.population as i64)
+                        },
+                    );
                     body += "<h3>Neighbors</h3>";
                     let mut ids = place.neighbors.clone();
                     ids.sort_by_key(|&j| (g.owns(j), -g.approval(j, r)));
@@ -253,7 +260,7 @@ impl App {
                     body += &self.war_line(p.owner);
                     body += "<h3>Garrison</h3>";
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
-                    body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
+                    body += &pair("Fortifications", format!("+{}", g.camps[i].fort(g.scale)));
                     body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
                     // The player picks the army that attacks, nearest first.
                     let seat = self.w.places[i].seat;

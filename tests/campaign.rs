@@ -181,25 +181,28 @@ fn replay_rome_reinforcement_then_attack() {
             from: rome,
             to: ri,
             kind: Transfer,
-            men: 4400,
+            men: 3,
         },
     )
     .unwrap();
-    assert_eq!(g.provinces[rome].troops, 4000);
+    assert_eq!(g.provinces[rome].troops, 0);
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.provinces[ri].troops, 8000);
-    let survivors = 7800 - g.rules.defense(&g.provinces[aq]);
+    assert_eq!(g.provinces[ri].troops, 6);
+    let army = versalis::camp::resize(g.camps[ri].army, 5);
+    let preview = g.battle(11, aq, army);
+    assert!(preview.won());
+    let survivors = versalis::camp::count(preview.survivors);
     g.apply(
         &w,
         Send {
             from: ri,
             to: aq,
             kind: Attack,
-            men: 7800,
+            men: 5,
         },
     )
     .unwrap();
-    assert_eq!(g.provinces[ri].troops, 200);
+    assert_eq!(g.provinces[ri].troops, 1);
     let arrival = g.orders[0].end;
     g.tick(&w, arrival - g.now);
     // The battle at the border takes hours, then every area up to the seat is occupied.
@@ -307,8 +310,11 @@ fn attack_fails_at_defense_and_can_win_from_island() {
     let (w, mut g) = campaign();
     let to = w.id("OT");
     let from = w.id("RM");
+    g.set_army(to, [3, 0, 0]);
+    g.set_army(from, [7, 0, 0]);
     let troops = g.provinces[to].troops;
-    let men = g.rules.defense(&g.provinces[to]);
+    let men = 3;
+    assert!(!g.battle(g.region, to, [men, 0, 0]).won());
     g.apply(
         &w,
         Send {
@@ -328,7 +334,7 @@ fn attack_fails_at_defense_and_can_win_from_island() {
             from,
             to,
             kind: Attack,
-            men: 3000,
+            men: 4,
         },
     )
     .unwrap();

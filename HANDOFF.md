@@ -2,6 +2,8 @@
 
 ## Current work
 
+Save version 10 gives all regions 15 level 1 troops and 12 workers, with population levels from 1 to 10. `src/game.rs` allocates the roster at creation. `Scale::Legacy` preserves the old rules for existing saves. The host and guests select unclaimed regions, and disconnecting leaves the seat reserved. `cargo test --locked --test starting_forces` checks all 20 regions. The packaged test below also checks selection, reservation after restart, switching and reset.
+
 Save version 9 adds [nine victory paths](doc/victory-matrix.md). The host resolves them in `src/victory.rs` after simultaneous events. `src/client/victory.rs` shows the same goals on the trophy screen (**V**). The result survives free play. Older saves receive a fresh score deadline and empty historical counters.
 
 Use `cargo test --locked --test victory` for the campaign scenarios. After building the portable executable, run `node tests/victory_view.mjs` to check the packaged host and Wasm interface in an isolated campaign on a temporary port.

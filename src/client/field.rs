@@ -61,7 +61,7 @@ impl App {
             }
         }
         if let Some(p) = c.post {
-            write!(s,"<button class='node posted' style='left:{}%;top:{}%' data-action='posted' data-drag='posted'>{}<b>⚑ {} · +{}</b></button>",p.x,p.y,model(MODELS[main_unit(p.army)]),count(p.army),c.cover()).unwrap()
+            write!(s,"<button class='node posted' style='left:{}%;top:{}%' data-action='posted' data-drag='posted'>{}<b>⚑ {} · +{}</b></button>",p.x,p.y,model(MODELS[main_unit(p.army)]),count(p.army),c.cover(g.scale)).unwrap()
         }
         s += "</div>";
         html("field", &s)
@@ -271,7 +271,7 @@ impl App {
                 }
                 "portion" => self.choose_force(resize(
                     c.army,
-                    (count(c.army) as u64 * i as u64 / 100) as u32,
+                    (count(c.army) as u64 * i as u64).div_ceil(100) as u32,
                 )),
                 "site" if self.group.is_some_and(|r| r != i) => return self.work_here(i),
                 "site" | "group" => {

@@ -31,6 +31,7 @@ pub const TIES: [(&str, &str, &str); 8] = [
 /// Regions on the join screen, as the host lists them.
 #[derive(Deserialize)]
 pub struct Lobby {
+    pub units: bool,
     pub result: Option<crate::victory::ResultCard>,
     #[serde(default)]
     pub admin: bool,
@@ -119,6 +120,13 @@ impl App {
         attr("game", "data-mode", &self.layer.to_string());
         let net = g.income(r) + g.route_net(r);
         let land = g.provinces.iter().filter(|p| p.owner == r).count();
+        let workers: u32 = g
+            .provinces
+            .iter()
+            .zip(&g.camps)
+            .filter(|(p, _)| p.owner == r)
+            .map(|(_, c)| c.workers)
+            .sum();
         let troops: i64 = g
             .provinces
             .iter()
@@ -184,7 +192,10 @@ impl App {
                 "open:army",
                 "shield",
                 "troops",
-                format!("Troops · army pay {}%", g.treasury.maintenance[r]),
+                format!(
+                    "Garrisoned troops · {workers} workers · army pay {}%",
+                    g.treasury.maintenance[r]
+                ),
                 compact(troops),
                 None,
             ),
@@ -614,19 +625,26 @@ impl App {
             )
             .unwrap();
         }
+        if lobby.units {
+            let [infantry, armor, artillery] = START_ARMY;
+            write!(s, "<p><b>Each region starts with {} level 1 troops and {START_WORKERS} workers.</b><br>{infantry} infantry · {armor} armor · {artillery} artillery, spread across its provinces.</p>",count(START_ARMY)).unwrap();
+        }
         s += &format!(
-            "<p>Pick a free region to command. Other players see your name and can trade, ally or go to war with you. Regions without a player are run by the AI.</p><div class='fields'><label>Your name<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",
+            "<p>Choose an available region. The number beside each name shows how many provinces it holds.</p><div class='fields'><label>Your name<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",
             crate::lobby::MAX_NAME,
-            self.name
+            if crate::lobby::valid_name(&self.name) {
+                &self.name
+            } else {
+                ""
+            }
         );
         for (r, spot) in lobby.regions.iter().enumerate().take(20) {
             if spot.provinces == 0 {
                 continue;
             }
             let who = match &spot.player {
-                Some(n) if !spot.free => n.clone(),
-                Some(n) => format!("{n} · away"),
-                None => "AI".into(),
+                Some(n) => format!("Taken · {n}"),
+                None => "Available".into(),
             };
             write!(
                 s,
@@ -638,9 +656,9 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>Number of provinces held. A seat whose player is away for 20 seconds is free again.</p>";
+        s += "</div><p class='tip'>Your region stays reserved when you leave. Return in this browser to resume.</p>";
         if lobby.admin {
-            s += "<p class='tip'>You are at the host machine: you control the clock and the admin tools.</p>"
+            s += "<p class='tip'>As host, you control the clock and the admin tools.</p>"
         }
         html(
             "overlay",

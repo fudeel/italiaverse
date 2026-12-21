@@ -2,7 +2,7 @@
 use crate::{
     camp::{Camp, MAX_STOCK, SUPPLIES},
     diplomacy::FRIEND,
-    game::{Game, Province},
+    game::{Game, Province, Scale},
     geo::{REGIONS, World},
     passage::Travel,
     shipping::Trip,
@@ -71,18 +71,27 @@ pub struct Trade {
 }
 
 impl Camp {
-    pub fn hourly(&self, k: usize) -> i64 {
-        12 * (self.assigned[k] + if k == 0 { 2 * self.fishing } else { 0 }) as i64
+    pub fn hourly(&self, k: usize, scale: Scale) -> i64 {
+        // Local industry keeps small towns supplied. Assignable crews add to it.
+        let base = if scale == Scale::Units {
+            [36, 36, 24][k]
+        } else {
+            0
+        };
+        base + 12 * (self.assigned[k] + if k == 0 { 2 * self.fishing } else { 0 }) as i64
     }
 }
 impl Province {
     /// Each town has a different mix of households, workshops and building demand.
-    pub fn needs(&self, id: usize) -> [i64; 3] {
-        let scale = (self.population as i64 / 4000).min(360);
-        let troops = (self.troops as i64 / 80).min(240);
+    pub fn needs(&self, id: usize, scale: Scale) -> [i64; 3] {
+        let (people, troops) = (self.population as i64, self.troops as i64);
+        let (people, troops) = match scale {
+            Scale::Units => (people * 25, troops * 8),
+            Scale::Legacy => (people / 4000, troops / 80),
+        };
         let specialty = id % 3;
         let mut demand = [
-            565 + scale + troops,
+            565 + people.min(360) + troops.min(240),
             550 + self.jobs as i64 * 2,
             370 + self.wealth as i64,
         ];
@@ -133,7 +142,7 @@ impl Game {
         Ok(())
     }
     pub fn daily_balance(&self, i: usize, k: usize) -> i64 {
-        self.camps[i].hourly(k) * 24 - self.provinces[i].needs(i)[k]
+        self.camps[i].hourly(k, self.scale) * 24 - self.provinces[i].needs(i, self.scale)[k]
     }
     pub fn route_balance(&self, i: usize, k: usize) -> i64 {
         // Only cargo already arriving by midnight can cover that day's consumption.
@@ -156,16 +165,16 @@ impl Game {
     }
     pub fn forecast_stock(&self, i: usize, k: usize) -> i64 {
         let c = &self.camps[i];
-        let produced = c.hourly(k) * (1440 - self.now % 1440) / 12;
+        let produced = c.hourly(k, self.scale) * (1440 - self.now % 1440) / 12;
         ((c.stores[k] + produced) / 5).min(MAX_STOCK - self.trade.incoming(i)[k])
             + self.route_balance(i, k)
-            - self.provinces[i].needs(i)[k]
+            - self.provinces[i].needs(i, self.scale)[k]
     }
     pub(crate) fn province_day(&mut self) {
         let welfare: Vec<u32> = (0..20).map(|r| self.mods(r).happiness).collect();
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
             // Use the demand shown for the closing day, before jobs and wealth change.
-            let needs = p.needs(i);
+            let needs = p.needs(i, self.scale);
             p.day(welfare[p.owner]);
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;
@@ -236,7 +245,7 @@ impl Game {
             return Err(format!("Only {room} spaces left at destination"));
         }
         if !d.domestic() {
-            let reserve = self.provinces[d.other].needs(d.other)[k];
+            let reserve = self.provinces[d.other].needs(d.other, self.scale)[k];
             if d.import && stock - d.amount < reserve / 5 {
                 return Err(format!("Seller keeps {} units in reserve", reserve / 5));
             }
@@ -289,7 +298,7 @@ impl Game {
         };
         if !d.domestic() {
             let merchant = &self.provinces[d.other];
-            let demand = merchant.needs(d.other)[d.good];
+            let demand = merchant.needs(d.other, self.scale)[d.good];
             let stock =
                 self.camps[d.other].stores[d.good] / 5 + self.trade.incoming(d.other)[d.good];
             // Price each lot at its midpoint so selling it back cannot exploit a price step.

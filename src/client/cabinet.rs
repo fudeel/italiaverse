@@ -362,12 +362,12 @@ impl App {
     pub fn pay_preview(&self, pay: u32) -> String {
         let g = &self.g;
         let r = g.region;
-        let m = g.mods(r);
         let upkeep: i64 = g
             .provinces
             .iter()
-            .filter(|p| p.owner == r)
-            .map(|p| p.troops as i64 / 500 * (100 + m.upkeep) / 100 * pay as i64 / 100)
+            .enumerate()
+            .filter(|(_, p)| p.owner == r)
+            .map(|(i, _)| g.upkeep_at(i, pay))
             .sum();
         format!(
             "<div class='line'><span>Garrison upkeep</span><b>−{upkeep} gold a day</b></div><div class='line'><span>Attack and defense</span><b class='{}'>{}%</b></div>",

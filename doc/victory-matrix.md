@@ -25,7 +25,7 @@
 - **Diplomacy and culture** use active foreign governments. Diplomacy checks both opinions. Culture checks only their opinion of you. Trade pacts and friendships can overlap. Averages give each owned province equal weight.
 - **Trade** credits both sides of each completed foreign shipment, including repeat deliveries. Both warehouses must still belong to their original governments at delivery. Domestic transfers, seized loads and cargo still in transit earn nothing. Repaying a loan lets you start a new streak without losing your delivery totals.
 - **Territorial points** give each ordinary province 1 point and each original regional capital 6 in total. The 90 ordinary provinces and 20 capitals add up to 210. A coalition includes only the leader and their direct defensive allies. Allies of allies do not count automatically. Changing the roster starts a new streak at the next qualifying check.
-- **World score** adds 100 per province, 1 per 20,000 inhabitants, 1 per 50 gold, 1 per 200 garrisoned troops and your reputation. Each division rounds down after totaling the region. This is separate from territorial points and war score.
+- **World score** adds 100 per province, 5 per population level, 2 per garrisoned troop, 1 per complete 50 gold and your reputation. Workers are counted separately and give no score. Older campaigns with full headcounts retain 1 per 20,000 inhabitants and 1 per 200 troops. This is separate from territorial points and war score.
 
 ## Two peaceful starts
 

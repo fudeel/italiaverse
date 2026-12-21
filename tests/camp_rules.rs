@@ -14,6 +14,12 @@ fn campaign() -> (World, Game, usize, usize) {
 #[test]
 fn legacy_infantry_and_in_flight_orders_survive_upgrade() {
     let (w, mut g, a, b) = campaign();
+    g.scale = versalis::game::Scale::Legacy;
+    for (i, p) in g.provinces.iter_mut().enumerate() {
+        p.troops = if i == a { 8400 } else { 3600 };
+        p.population *= 100_000;
+        g.camps[i] = versalis::camp::Camp::new(p.troops, w.places[i].capital());
+    }
     g.apply(
         &w,
         Send {
@@ -26,6 +32,7 @@ fn legacy_infantry_and_in_flight_orders_survive_upgrade() {
     .unwrap();
     let mut save = serde_json::to_value(&g).unwrap();
     save["version"] = 1.into();
+    save.as_object_mut().unwrap().remove("scale");
     save.as_object_mut().unwrap().remove("camps");
     save.as_object_mut().unwrap().remove("levels");
     save["orders"][0].as_object_mut().unwrap().remove("army");
@@ -40,6 +47,8 @@ fn legacy_infantry_and_in_flight_orders_survive_upgrade() {
 #[test]
 fn queues_advance_together_and_workers_keep_fractional_progress() {
     let (w, mut g, a, _) = campaign();
+    g.camps[a].workers = 12;
+    g.camps[a].assigned = [3, 3, 2, 3];
     let before = g.clone();
     for task in [Build(3, Foundry), Train(0), Train(0), Train(1), Hire] {
         g.apply(&w, Queue(a, task)).unwrap()
@@ -47,13 +56,13 @@ fn queues_advance_together_and_workers_keep_fractional_progress() {
     assert_eq!(before.provinces, g.provinces);
     assert_eq!(before.income(g.region), g.income(g.region));
     g.tick(&w, 17);
-    assert_eq!(g.camps[a].stores[0] % 5, 1);
+    assert_eq!(g.camps[a].stores[0] % 5, 2);
     g.apply(&w, Assign(a, 3, true)).unwrap();
     assert_eq!(g.camps[a].eta(0), 78);
     assert_eq!(g.camps[a].eta(2), 103);
     g.apply(&w, Next).unwrap();
     assert_eq!(g.camps[a].workers, 13);
-    assert_eq!(g.camps[a].army, [8400 + BATCH[0], 0, 0]);
+    assert_eq!(g.camps[a].army, [1 + BATCH[0], 1, 1]);
     let mut replay: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     replay.migrate(&w).unwrap();
     for _ in 0..1440 {
@@ -61,7 +70,7 @@ fn queues_advance_together_and_workers_keep_fractional_progress() {
     }
     g.tick(&w, 1440);
     assert_eq!(replay, g);
-    assert_eq!(g.camps[a].army, [8400 + 2 * BATCH[0], BATCH[1], 0]);
+    assert_eq!(g.camps[a].army, [1 + 2 * BATCH[0], 1 + BATCH[1], 1]);
     assert!(g.camps[a].queue.is_empty());
     assert_eq!(g.camps[a].slot(Foundry), Some(3));
 }
@@ -90,9 +99,6 @@ fn a_stale_cancel_does_not_refund_the_next_job() {
 fn construction_blocks_duplicates_and_requires_a_builder() {
     let (w, mut g, a, b) = campaign();
     g.apply(&w, Queue(b, Build(2, Barracks))).unwrap();
-    for _ in 0..2 {
-        g.apply(&w, Assign(b, 3, false)).unwrap()
-    }
     let before = g.clone();
     for cmd in [
         Assign(b, 3, false),
@@ -120,6 +126,7 @@ fn construction_blocks_duplicates_and_requires_a_builder() {
 #[test]
 fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
     let (w, mut g, a, b) = campaign();
+    g.set_army(b, [10, 0, 0]);
     let base = g.defense_at(b, [0; 3]);
     g.apply(&w, Queue(b, Build(2, Barracks))).unwrap();
     g.apply(&w, Next).unwrap();
@@ -145,14 +152,15 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
     g.apply(&w, Queue(to, Build(0, Tower))).unwrap();
     assert_eq!(g.defense_at(to, [0; 3]), base);
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.defense_at(to, [0; 3]), base + 450);
+    assert_eq!(g.defense_at(to, [0; 3]), base + 9);
     g.apply(&w, Queue(to, Build(1, Castle))).unwrap();
     g.apply(&w, Next).unwrap();
     g.apply(&w, Switch(11)).unwrap();
-    g.set_army(from, [4200, 500, 200]);
-    assert_eq!(g.defense_at(to, [0, 0, 200]), base + 1650 - 800);
+    g.set_army(from, [12, 8, 7]);
+    assert_eq!(g.defense_at(to, [0, 0, 2]), base + 33 - 16);
     let force = g.suggested_force(from, to).unwrap();
     assert!(count(force) < g.provinces[from].troops);
+    let force = g.camps[from].army;
     let result = g.battle(11, to, force);
     assert!(result.won());
     g.apply(

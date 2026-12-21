@@ -10,15 +10,13 @@ use std::{
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 use versalis::{
-    game::{Command, Game},
+    game::{Command, Game, Scale},
     geo::World,
 };
 const MAP: &str = include_str!("../data/italy.topo.json");
 const SAVE: &str = "saves/admin.json";
 const PLAYERS: &str = "saves/players.json";
 const PORT: u16 = 8080;
-/// A seat whose browser has not polled for this long may be claimed by someone else.
-const AWAY: Duration = Duration::from_secs(20);
 /// Players who polled this recently show as online.
 const ONLINE: Duration = Duration::from_secs(6);
 
@@ -52,9 +50,9 @@ impl Lobby {
             .iter()
             .any(|(t, &s)| s == r && self.seen.get(t).is_some_and(|at| at.elapsed() < within))
     }
-    /// A region may be claimed when nobody plays it or its player has gone away.
+    /// Connection status is only for display. A disconnect never releases a seat.
     fn free(&self, g: &Game, r: usize) -> bool {
-        r < 20 && g.active_region(r) && (!g.human(r) || !self.recent(r, AWAY))
+        r < 20 && g.active_region(r) && !g.human(r)
     }
     /// Hand a region to a browser, releasing whatever it held before.
     fn assign(&mut self, token: &str, r: usize) {
@@ -63,6 +61,7 @@ impl Lobby {
         self.seen.insert(token.to_owned(), Instant::now());
     }
     fn lobby(&self, g: &Game, admin: bool) -> Vec<u8> {
+        let admin = admin && !g.players.iter().any(|s| s.host);
         let regions: Vec<_> = (0..20)
             .map(|r| {
                 serde_json::json!({
@@ -72,7 +71,7 @@ impl Lobby {
                 })
             })
             .collect();
-        serde_json::to_vec(&serde_json::json!({"lobby": true, "admin": admin, "regions": regions, "result": g.victory.result}))
+        serde_json::to_vec(&serde_json::json!({"lobby": true, "admin": admin, "regions": regions, "result": g.victory.result, "units": g.scale == Scale::Units}))
             .unwrap()
     }
     /// The world from one seat, with who is online now.
@@ -162,7 +161,6 @@ fn command(
         if !lobby.free(g, region) {
             return refuse(409, "That region is taken. Choose another");
         }
-        next.unseat(region);
         next.apply(
             w,
             Command::Join {
@@ -172,7 +170,7 @@ fn command(
         )
         .map_err(|e| (422, e))?;
         // A second browser on the host machine plays as a guest.
-        if admin && !g.players.iter().any(|s| s.host && s.region != region) {
+        if admin && !g.players.iter().any(|s| s.host) {
             next.players.last_mut().unwrap().host = true;
         } else {
             next.region = g.region;
@@ -180,10 +178,7 @@ fn command(
         lobby.assign(token, region);
         return Ok((next, region));
     };
-    if admin_only(&cmd) && !admin
-        || matches!(cmd, Command::FreePlay | Command::VictoryFocus(_))
-            && !g.player(r).is_some_and(|s| s.host)
-    {
+    if admin_only(&cmd) && (!admin || !g.player(r).is_some_and(|s| s.host)) {
         return refuse(403, "Only the host controls the clock and admin tools");
     }
     match cmd {
@@ -199,7 +194,6 @@ fn command(
                 .player(r)
                 .map_or(("Host".into(), admin), |s| (s.name.clone(), s.host));
             next.unseat(r);
-            next.unseat(n);
             next.region = r;
             next.apply(w, Command::Switch(n)).map_err(|e| (422, e))?;
             next.seat(n, &name, host).map_err(|e| (422, e))?;
@@ -211,7 +205,8 @@ fn command(
         }
         Command::Reset(n) => {
             next.apply(w, Command::Reset(n)).map_err(|e| (422, e))?;
-            next.seat(n, "Host", true).map_err(|e| (422, e))?;
+            next.seat(n, g.player(r).map_or("Host", |p| &p.name), true)
+                .map_err(|e| (422, e))?;
             lobby.tokens.clear();
             lobby.assign(token, n);
             Ok((next, n))
@@ -231,26 +226,11 @@ fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[
     }
     let admin = req.remote_addr().is_some_and(|a| a.ip().is_loopback());
     let token = token(&req);
-    let mut seat = token
+    let seat = token
         .as_ref()
         .and_then(|t| lobby.tokens.get(t))
         .copied()
         .filter(|&r| g.human(r));
-    // The player at the host machine takes the saved region without a lobby.
-    if seat.is_none()
-        && admin
-        && let Some(t) = &token
-        && lobby.free(g, g.region)
-        && !g.human(g.region)
-    {
-        let r = g.region;
-        if g.seat(r, "Host", true).is_ok() {
-            lobby.assign(t, r);
-            lobby.save();
-            let _ = save(g);
-            seat = Some(r);
-        }
-    }
     if let (Some(t), Some(_)) = (&token, seat) {
         lobby.seen.insert(t.clone(), Instant::now());
     }

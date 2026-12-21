@@ -338,11 +338,11 @@ impl Game {
         if land == 0 {
             return 0;
         }
-        land * 100
-            + people / 20_000
-            + self.regions[r].gold / 50
-            + troops / 200
-            + self.diplomacy.trust[r] as i64
+        let contribution = match self.scale {
+            crate::game::Scale::Units => people * 5 + troops * 2,
+            crate::game::Scale::Legacy => people / 20_000 + troops / 200,
+        };
+        land * 100 + contribution + self.regions[r].gold / 50 + self.diplomacy.trust[r] as i64
     }
     pub fn ranking(&self) -> Vec<usize> {
         let mut ids: Vec<usize> = (0..20).filter(|&r| self.active_region(r)).collect();

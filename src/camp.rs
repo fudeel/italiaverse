@@ -1,7 +1,7 @@
 //! Provincial construction and recruitment. The shared planner drives both
 //! UI quotes and server validation. All work and yields use integer units.
 use crate::{
-    game::{Game, MAX_MEN, Mission, number},
+    game::{Game, MAX_MEN, Mission, Scale, number},
     geo::World,
     passage::Travel,
     shipping::Trip,
@@ -14,7 +14,21 @@ pub const UNITS: [&str; 3] = ["Infantry", "Armor", "Artillery"];
 pub const MODELS: [&str; 3] = ["soldier", "cavalry", "cannon"];
 pub const ROLES: [&str; 4] = ["Farmers", "Woodcutters", "Quarry workers", "Builders"];
 pub const SUPPLIES: [&str; 3] = ["Food", "Timber", "Stone"];
-pub const BATCH: Army = [500, 250, 100];
+pub const BATCH: Army = [1, 1, 1];
+impl Scale {
+    pub fn batch(self) -> Army {
+        match self {
+            Self::Units => BATCH,
+            Self::Legacy => [500, 250, 100],
+        }
+    }
+    pub fn penetration(self) -> u32 {
+        match self {
+            Self::Units => 8,
+            Self::Legacy => 4,
+        }
+    }
+}
 pub const LIMIT: u8 = 3;
 pub const MAX_WORKERS: u32 = 24;
 pub const MAX_STOCK: i64 = 9999;
@@ -54,8 +68,11 @@ impl Kind {
         let i = self as usize;
         (i < 3).then_some(i)
     }
-    pub fn bonus(self) -> u32 {
-        [0, 0, 0, 450, 1200][self as usize]
+    pub fn bonus(self, scale: Scale) -> u32 {
+        match scale {
+            Scale::Units => [0, 0, 0, 9, 24][self as usize],
+            Scale::Legacy => [0, 0, 0, 450, 1200][self as usize],
+        }
     }
     pub fn cost(self) -> Price {
         [
@@ -107,13 +124,13 @@ impl Task {
             Self::Hire => None,
         }
     }
-    pub fn label(self, c: &Camp) -> String {
+    pub fn label(self, c: &Camp, scale: Scale) -> String {
         match self {
             Self::Build(_, kind) => format!("Build {}", kind.name()),
             Self::Improve(i) => format!("Upgrade {}", c.plots[i].unwrap().kind.name()),
             Self::Train(i) => {
                 let u = c.plots[i].unwrap().kind.unit().unwrap();
-                format!("Train {} {}", BATCH[u], UNITS[u])
+                format!("Train {} {}", scale.batch()[u], UNITS[u])
             }
             Self::Research(i) => format!(
                 "Upgrade {}",
@@ -180,11 +197,11 @@ impl Camp {
     pub fn idle(&self) -> u32 {
         self.workers - self.fishing - self.assigned.iter().sum::<u32>()
     }
-    pub fn fort(&self) -> u32 {
+    pub fn fort(&self, scale: Scale) -> u32 {
         self.plots
             .iter()
             .flatten()
-            .map(|b| b.kind.bonus() * b.level as u32)
+            .map(|b| b.kind.bonus(scale) * b.level as u32)
             .sum()
     }
     pub fn building(&self, i: usize) -> Result<Building, String> {
@@ -255,10 +272,10 @@ impl Camp {
             }
         }
     }
-    fn advance(&mut self, dt: i64, inbound: [i64; 3]) {
-        for (i, v) in self.stores.iter_mut().enumerate() {
-            *v = (*v + dt * (self.assigned[i] + if i == 0 { self.fishing * 2 } else { 0 }) as i64)
-                .min((MAX_STOCK - inbound[i]) * 5)
+    fn advance(&mut self, dt: i64, inbound: [i64; 3], scale: Scale) {
+        for (i, incoming) in inbound.into_iter().enumerate() {
+            self.stores[i] =
+                (self.stores[i] + dt * self.hourly(i, scale) / 12).min((MAX_STOCK - incoming) * 5)
         }
         let mut busy = [false; PLOTS + 2];
         for job in &mut self.queue {
@@ -279,12 +296,12 @@ impl Camp {
             *v = (*v + cost * 5).min((MAX_STOCK - inbound[i]) * 5)
         }
     }
-    pub fn reserved(&self) -> u32 {
+    pub fn reserved(&self, scale: Scale) -> u32 {
         self.queue
             .iter()
             .filter_map(|j| {
                 if let Task::Train(i) = j.task {
-                    Some(BATCH[self.plots[i].unwrap().kind.unit().unwrap()])
+                    Some(scale.batch()[self.plots[i].unwrap().kind.unit().unwrap()])
                 } else {
                     None
                 }
@@ -332,12 +349,13 @@ pub fn resize(army: Army, total: u32) -> Army {
         (a / n) as u32
     })
 }
-pub fn strength(army: Army, levels: Levels) -> u32 {
+pub fn strength(army: Army, levels: Levels, scale: Scale) -> u32 {
     let mut points = 0u64;
     for i in 0..3 {
         points += army[i] as u64 * [100, 160, 130][i] * (100 + 25 * (levels[i] as u64 - 1))
     }
-    (points / 10000) as u32
+    // Keep the 60% armor and 30% artillery advantages even for a single unit.
+    (points / if scale == Scale::Units { 1000 } else { 10000 }) as u32
 }
 pub fn march_minutes(base: i64, army: Army) -> i64 {
     if army[2] > 0 {
@@ -354,7 +372,11 @@ impl Game {
         if self.provinces.len() != w.places.len()
             || self.regions.len() != 20
             || self.region >= 20
-            || self.provinces.iter().any(|p| p.owner >= 20)
+            || self.provinces.iter().any(|p| {
+                p.owner >= 20
+                    || !(1..=self.scale.population_limit()).contains(&p.population)
+                    || p.troops > MAX_MEN
+            })
             || !(1..=crate::game::SAVE_VERSION).contains(&self.version)
         {
             return Err("Incompatible campaign".into());
@@ -472,8 +494,11 @@ impl Game {
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
         let p = &self.provinces[i];
         let c = &self.camps[i];
-        let men = strength(c.army, self.levels[p.owner]);
-        let bonus = c.fort().saturating_sub(attacker[2] * 4) + c.cover();
+        let men = strength(c.army, self.levels[p.owner], self.scale);
+        let bonus = c
+            .fort(self.scale)
+            .saturating_sub(attacker[2] * self.scale.penetration())
+            + c.cover(self.scale);
         let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
         ((men as u64 * (110 + p.happiness / 5) as u64 / 100 + bonus as u64)
             * self.rules.defense_pct as u64
@@ -486,8 +511,9 @@ impl Game {
     /// Attack strength with the attacker's doctrine and army pay.
     pub fn attack_strength(&self, region: usize, army: Army) -> u32 {
         let doctrine = (100 + self.mods(region).attack).max(0) as u64;
-        (strength(army, self.levels[region]) as u64 * doctrine / 100 * self.morale(region) / 100)
-            as u32
+        (strength(army, self.levels[region], self.scale) as u64 * doctrine / 100
+            * self.morale(region)
+            / 100) as u32
     }
     /// Minutes a column needs for a march under the region's policies.
     pub fn march_time(&self, region: usize, base: i64, army: Army) -> i64 {
@@ -520,7 +546,7 @@ impl Game {
             let result = self.battle(self.provinces[from].owner, to, army);
             if result.won() {
                 best = Some(army);
-                if result.attack * 10 >= result.defense * 11 {
+                if u64::from(result.attack) * 10 >= u64::from(result.defense) * 11 {
                     break;
                 }
             }
@@ -544,7 +570,7 @@ impl Game {
         for j in 0..3 {
             current[j] += army[j]
         }
-        let cap = MAX_MEN - self.camps[i].reserved();
+        let cap = MAX_MEN - self.camps[i].reserved(self.scale);
         if count(current) > cap {
             current = resize(current, cap)
         }
@@ -649,7 +675,7 @@ impl Game {
                         return Err("Unit at maximum level".into());
                     }
                     if self.camps.iter().enumerate().any(|(n,base)|self.owns(n)&&base.queue.iter().any(|j|matches!(j.task,Task::Research(s) if base.plots[s].unwrap().kind.unit()==Some(u)))){return Err("Unit upgrade already underway".into())}
-                } else if self.room(i) < BATCH[u] {
+                } else if self.room(i) < self.scale.batch()[u] {
                     return Err("Garrison full".into());
                 }
             }
@@ -682,7 +708,7 @@ impl Game {
     pub fn enqueue(&mut self, w: &World, i: usize, t: Task) -> Result<(), String> {
         let job = self.plan(i, t)?;
         let c = &mut self.camps[i];
-        let label = t.label(c);
+        let label = t.label(c, self.scale);
         self.regions[self.region].gold -= job.price.0;
         for (v, cost) in c.stores.iter_mut().zip(job.price.materials()) {
             *v -= cost * 5
@@ -731,7 +757,7 @@ impl Game {
     }
     pub fn work(&mut self, w: &World, dt: i64) {
         for i in 0..self.camps.len() {
-            self.camps[i].advance(dt, self.trade.incoming(i));
+            self.camps[i].advance(dt, self.trade.incoming(i), self.scale);
             while let Some(index) = self.camps[i].queue.iter().position(|j| j.left <= 0) {
                 let c = &mut self.camps[i];
                 let j = c.queue.remove(index);
@@ -758,8 +784,8 @@ impl Game {
                     Task::Train(slot) => {
                         let u = c.plots[slot].unwrap().kind.unit().unwrap();
                         let mut crew = [0; 3];
-                        crew[u] = BATCH[u];
-                        let group = format!("{} {}", number(BATCH[u] as i64), UNITS[u]);
+                        crew[u] = self.scale.batch()[u];
+                        let group = format!("{} {}", number(crew[u] as i64), UNITS[u]);
                         // Training can finish while the administrator is commanding another region.
                         // Attribute movement to the province owner, never to the active seat.
                         let target = c.rally;
@@ -770,7 +796,7 @@ impl Game {
                         if let Some(to) = target
                             && w.places[i].neighbors.contains(&to)
                             && self.provinces[to].owner == r
-                            && self.room(to) >= BATCH[u]
+                            && self.room(to) >= crew[u]
                             && let Ok(trip) = self.passable(w, i, to, travel)
                         {
                             self.dispatch(w, i, to, Mission::Transfer, crew, Some(trip));
@@ -801,7 +827,7 @@ impl Game {
             .iter()
             .filter(|o| o.to == i && o.region == self.provinces[i].owner && o.kind.armed());
         incoming.fold(
-            MAX_MEN.saturating_sub(self.provinces[i].troops + self.camps[i].reserved()),
+            MAX_MEN.saturating_sub(self.provinces[i].troops + self.camps[i].reserved(self.scale)),
             |room, o| room.saturating_sub(o.men),
         )
     }
@@ -909,7 +935,7 @@ impl Game {
         } else if men != 0 {
             return Err("Civilian missions travel without troops".into());
         }
-        self.pay(kind.cost(men))?;
+        self.pay(self.scale.mission_cost(kind, men))?;
         let victim = (kind == Mission::Attack).then(|| self.provinces[to].owner);
         if victim.is_some() || !closed.is_empty() {
             self.aggression(w, self.region, victim, &closed, to)

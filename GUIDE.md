@@ -8,15 +8,26 @@ Press **V** for victory progress. The [victory matrix](doc/victory-matrix.md) co
 
 1. Start the Windows executable or run `cargo run --locked -- --open` from the project directory.
 2. Open [the local campaign](http://127.0.0.1:8080/) if it did not appear automatically. No account is required.
-3. Check the region tile. The first launch selects Lazio and centers Roma. Click the tile to take control of another region.
-4. For repeatable tests, switch to Lazio, then choose **Admin → Reset campaign → Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
-5. The clock should show 1 Jan 2026, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 20,500 troops.
+3. Enter your name and choose **Lazio**. The map centers on Roma. Returning players resume their saved region. The region tile lets you switch to any unclaimed region.
+4. For repeatable tests, choose **Admin → Reset campaign**, select **Lazio** and click **Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
+5. The clock should show 1 Jan 2026, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 15 troops and 12 workers.
+
+Every region starts with **5 infantry, 5 armor and 5 artillery**, all level 1. The game places one unit at a time, starting in the capital and continuing through the remaining provinces in province-code order. The sequence continues across troop types. Workers are counted separately and distributed in the same order. Each province gets a builder first. Population is a level from 1 to 10. Ordinary provinces start at 2–5, capitals at 7–9 and Roma at 10.
+
+| Region | Provinces | Starting troops | Starting workers |
+| --- | ---: | --- | --- |
+| Valle d'Aosta | 1 | All 15 in Aosta | 12 |
+| Umbria | 2 | 8 in Perugia and 7 in Terni | 6 each |
+| Lazio | 5 | 1 of each type per province | 3 in two provinces and 2 in three |
+| Lombardia | 12 | 2 in three provinces and 1 in nine | 1 each |
+
+The allocation happens once when a campaign begins. Joining later or switching sides gives you the region as it stands. Saves dating from before version 10 keep their original scale until reset.
 
 ## 2. Manage workers and armies
 
 Choose **Army** and select an owned province. Switch between **Italy** for strategic orders and **Province** for local work. Army keeps your workers and troops separate inside the same inspector. The following practice steps are independent of the capture example below.
 
-1. Choose **Workers** in Roma. A camp starts with 12 workers, including one idle worker. Click the town hall and then **Build sites** to assign the idle worker. A four-person crew finishes an arsenal in 90 game minutes. At least one builder must remain during construction.
+1. Choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
 3. Choose **Train** and queue infantry and artillery. Production buildings operate independently while construction and hiring continue. Each building processes up to five orders in sequence, sharing its queue with unit research. The builders share one queue. The town hall hires workers up to a total of 24. Click the cross on a pending order to cancel it and reclaim its cost, subject to storage limits.
 4. To send newly trained troops to the frontier, click **Rally point** and select Rieti. New troops begin a normal reinforcement march upon completion. Selecting Roma again keeps them home. A full destination leaves the new troops at home. Losing either province clears the route.
@@ -25,15 +36,15 @@ Choose **Army** and select an owned province. Switch between **Italy** for strat
 | Site | Function | Base output or bonus |
 | --- | --- | --- |
 | Town hall | Hire one worker in one hour | 30 gold and 40 food |
-| Barracks | Infantry | 500 in 60 minutes |
-| Motor pool | Armor | 250 in 90 minutes |
-| Arsenal | Artillery | 100 in 120 minutes |
-| Radar post | Local defense | +450 per level |
-| Command bunker | Local defense | +1,200 per level |
+| Barracks | Infantry | 1 in 60 minutes |
+| Motor pool | Armor | 1 in 90 minutes |
+| Arsenal | Artillery | 1 in 120 minutes |
+| Radar post | Local defense | +9 per level |
+| Command bunker | Local defense | +24 per level |
 
 Every province has six plots in addition to the town hall. Multiple radar posts are allowed. Each other building has a limit of one per province. Training time divides by the level of the building. A building under renovation cannot train troops. Demolition frees the plot without a refund. On a change of government, workers, completed structures and supplies remain in place. Unfinished work and rally orders clear.
 
-Farmers, woodcutters and quarry workers each produce 12 food, timber or stone per game hour, stored locally up to 9,999 per resource. More builders shorten construction time. These assignments leave employment and tax calculations intact. The regional treasury pays gold costs. Garrison upkeep still depends on troop count.
+Each province produces 36 food, 36 timber and 24 stone per hour before worker assignments. Farmers, woodcutters and quarry workers each add 12 food, timber or stone per game hour, stored locally up to 9,999 per resource. More builders shorten construction time. These assignments leave employment and tax calculations intact. The regional treasury pays gold costs. Each garrisoned troop costs 2 gold per day before adjustments for pay and policies.
 
 ### Split a crew and move workers
 
@@ -43,21 +54,21 @@ To move people between provinces, select workers at any job and switch to **Ital
 
 ### Position a detachment
 
-In **Province**, choose a soldier type or drag a box around multiple troop markers. You can set exact numbers in Troops. Click a position or drag the force. One posted detachment per province can take cover within ten local map units of a radar post or command bunker. It adds 10% of its headcount to base defense. The displayed troop totals already include this detachment. Repositioning replaces its previous post. Regroup clears the post. Marching and combat reduce the posted counts when fewer soldiers remain.
+In **Province**, choose a soldier type or drag a box around multiple troop markers. You can set exact numbers in Troops. Click a position or drag the force. One posted detachment per province can take cover within ten local map units of a radar post or command bunker. Each unit in cover adds 1 defense. The displayed troop totals already include this detachment. Repositioning replaces its previous post. Regroup clears the post. Marching and combat reduce the posted counts when fewer soldiers remain.
 
 ### Capture a province near Roma
 
-1. Select **Roma → Army → Troops → Reinforce Rieti**. Enter **4,400** infantry. The origin immediately drops to 4,000. The soldiers are in transit.
+1. Select **Roma → Army → Troops → Reinforce Rieti**. Send **all 3** units. Roma temporarily has no garrison.
 2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron at the top or **Admin → Active orders → Skip to next event**.
-3. Rieti now has **8,000** troops. Select **Rieti → Army → Troops → Attack L'Aquila**. Send **7,800** troops.
-4. Skip to the next arrival. The column halts in L'Aquila's first local area and the battle against 5,600 defenders begins. Smoke and flames rise over the area and the label counts down 5 h 21 min. Skip again. Lazio wins with 1,080 troops left and starts occupying the seat. L'Aquila is the seat of Abruzzo's capital, so this takes 12 hours. Skip once more. The province changes to Lazio's color, the survivors become its garrison and Rieti has 200 troops left. Open the event log to verify each stage.
-5. For a losing case, reset and send just 2,800 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
+3. Rieti now has **6** troops. Select **Rieti → Army → Troops → Attack L'Aquila**. Send **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind.
+4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat takes 12 hours to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
+5. For a losing case, reset and send just 2 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
-Attack strength must **exceed** defense at arrival. Infantry contribute 1 strength per soldier, armor 1.6 and artillery 1.3, before regional upgrades. The defender gains 10% plus one percentage point per five happiness points. Each artillery soldier bypasses four points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
+Attack strength must **exceed** defense at arrival. Infantry contribute 10 strength per unit, armor 16 and artillery 13, before regional upgrades. The defender gains 10% plus one percentage point per five happiness points. Each artillery unit bypasses eight points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
 
-**Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 1 per complete 100 troops.
+**Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 5 per troop.
 
-Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 1,000 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
+Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
 
 Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
@@ -65,7 +76,7 @@ Troops march by road between local areas. Each province splits into three to six
 
 1. Start with fresh Lazio. Choose **Political → Missions** from an owned province. The directory ranks targets by support for your rule. Choose **Terni**, or click it north of Roma.
 2. Under **Peaceful accession**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
-3. Send the envoy. Skip to arrival. Terni joins Lazio with all 1,600 defenders preserved. No battle occurred.
+3. Send the envoy. Skip to arrival. Terni joins Lazio with all 7 defenders preserved. No battle occurred.
 4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
 5. To see the opposite outcome, start over and edit Terni. Set employment, prosperity and happiness to 100 and tax to 0. With zero campaign points the same diplomat now reaches just 24%. The province stays in Umbria.
 
@@ -176,7 +187,7 @@ Fog gathers in the Po plain and the inland basins from late evening, is thickest
 6. **Economy** — On your own land, **Economy → Budget** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
-9. **Online play** — Start the host with `--online`, then open the printed network address from a second computer or a private browser window. The newcomer sees the lobby: enter a name and pick a free region. The host's ribbon shows the new player's name and an online light. From the second browser declare war on the host and offer peace for 200 gold. The host's action button turns into **Answer proposal**, and **Proposals** offers **Counter**, **Decline** and **Accept**. Only the two parties see the proposal. Time controls and admin answer only to the host computer. Another browser may claim a region whose player has been away for 20 seconds.
+9. **Online play** — Start the host with `--online`, then open the printed network address from a second computer or a private browser window. The newcomer sees the lobby: enter a name and pick a free region. The host's ribbon shows the new player's name and an online light. From the second browser declare war on the host and offer peace for 200 gold. The host's action button turns into **Answer proposal**, and **Proposals** offers **Counter**, **Decline** and **Accept**. Only the two parties see the proposal. Time controls and admin answer only to the host computer. A claimed region stays reserved when its player goes offline. Return in the same browser at the same address to resume. Switching frees the previous region.
 
 ## 5. Build, test and package
 

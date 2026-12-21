@@ -1,5 +1,5 @@
 //! Rules shared by the authoritative Rust host and WebAssembly order previews.
-use crate::camp::{Army, Camp, Levels, Task, resize};
+use crate::camp::{Army, Camp, Levels, Task, count, resize};
 use crate::geo::{REGIONS, World, distance};
 use serde::{Deserialize, Serialize};
 
@@ -30,15 +30,35 @@ impl Rules {
     pub fn marching(self, trip: &crate::shipping::Trip) -> i64 {
         ((60 + 4 * trip.km as i64) * self.travel_pct as i64 / 100).max(1)
     }
-    pub fn defense(self, p: &Province) -> u32 {
-        (p.defense() as u64 * self.defense_pct as u64 / 100) as u32
-    }
-    pub fn income(self, p: &Province) -> i64 {
-        p.revenue() * self.revenue_pct as i64 / 100 - p.troops as i64 / 500
-    }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 9;
+pub const SAVE_VERSION: u32 = 10;
+pub const START_ARMY: Army = [5, 5, 5];
+pub const START_WORKERS: u32 = 12;
+pub const MAX_POPULATION: u32 = 10;
+
+/// Existing campaigns keep their original headcounts, orders and economic rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Scale {
+    #[default]
+    Legacy,
+    Units,
+}
+impl Scale {
+    pub fn population_limit(self) -> u32 {
+        match self {
+            Self::Units => MAX_POPULATION,
+            Self::Legacy => 100_000_000,
+        }
+    }
+    pub fn mission_cost(self, mission: Mission, men: u32) -> (i64, i64) {
+        if self == Self::Units && mission == Mission::Attack {
+            (50 + 5 * i64::from(men), 0)
+        } else {
+            mission.cost(men)
+        }
+    }
+}
 /// Events kept in the shared history. Each player sees the public ones and their own.
 pub const LOG: usize = 400;
 pub const MAX_MEN: u32 = 10_000_000;
@@ -62,9 +82,10 @@ pub struct Province {
     pub influence: [u32; 20],
 }
 impl Province {
-    pub(crate) fn revenue(&self) -> i64 {
-        self.population as i64 * self.taxes as i64 * self.jobs as i64 * self.wealth as i64
-            / 1_000_000_000
+    pub(crate) fn revenue(&self, scale: Scale) -> i64 {
+        let residents =
+            i64::from(self.population) * if scale == Scale::Units { 100_000 } else { 1 };
+        residents * self.taxes as i64 * self.jobs as i64 * self.wealth as i64 / 1_000_000_000
     }
     pub fn support(&self, r: usize) -> u32 {
         ((100 - self.happiness) * 30
@@ -73,9 +94,6 @@ impl Province {
             + (100 - self.wealth) * 10)
             / 100
             + self.influence[r]
-    }
-    pub fn defense(&self) -> u32 {
-        self.troops * (110 + self.happiness / 5) / 100
     }
     pub fn target(&self) -> u32 {
         self.target_with(0)
@@ -209,6 +227,8 @@ impl Event {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Game {
     #[serde(default)]
+    pub scale: Scale,
+    #[serde(default)]
     pub victory: crate::victory::Victory,
     #[serde(default)]
     pub diplomacy: crate::diplomacy::Diplomacy,
@@ -332,8 +352,40 @@ pub enum Command {
 fn initial_levels() -> [Levels; 20] {
     [[1; 3]; 20]
 }
+
+/// Allocate each region's reserves once, before anyone chooses a seat. Keep the
+/// cursor moving between branches so no two garrisons differ by more than one.
+fn starting_camps(w: &World) -> Vec<Camp> {
+    let mut camps: Vec<_> = w.places.iter().map(|p| Camp::new(0, p.capital())).collect();
+    for r in 0..REGIONS.len() {
+        let mut ids: Vec<_> = (0..w.places.len())
+            .filter(|&i| w.places[i].region == r)
+            .collect();
+        ids.sort_by_key(|&i| (!w.places[i].capital(), &w.places[i].code));
+        let mut towns = ids.iter().cycle();
+        for (branch, units) in START_ARMY.into_iter().enumerate() {
+            for &i in towns.by_ref().take(units as usize) {
+                camps[i].army[branch] += 1;
+            }
+        }
+        let n = ids.len() as u32;
+        for (rank, i) in ids.into_iter().enumerate() {
+            let workers = START_WORKERS / n + u32::from((rank as u32) < START_WORKERS % n);
+            let c = &mut camps[i];
+            c.workers = workers;
+            // A builder first, then one free worker. Larger crews staff local production.
+            c.assigned = [0, 0, 0, u32::from(workers > 0)];
+            for k in 0..workers.saturating_sub(2) {
+                c.assigned[k as usize % 4] += 1;
+            }
+        }
+    }
+    camps
+}
+
 impl Game {
     pub fn new(w: &World, r: usize) -> Self {
+        let camps = starting_camps(w);
         let provinces: Vec<Province> = w
             .places
             .iter()
@@ -343,37 +395,23 @@ impl Game {
                 let mut province = Province {
                     owner: p.region,
                     civic: Default::default(),
-                    population: 100000 + (n * 3517) % 410000,
-                    troops: 1200 + n % 15 * 100,
+                    population: if p.capital() { 7 + n % 3 } else { 2 + n % 4 },
+                    troops: count(camps[i].army),
                     jobs: 48 + n % 43,
                     happiness: 42 + n % 47,
                     taxes: 16 + n % 21,
                     wealth: 40 + n % 51,
                     influence: [0; 20],
                 };
-                if p.capital() {
-                    province.troops = if p.code == "AQ" {
-                        5600
-                    } else {
-                        3200 + (n % 29) * 100
-                    };
-                    province.population += 600000;
-                }
                 match p.code.as_str() {
                     "RM" => {
-                        province.troops = 8400;
-                        province.population = 1280000;
+                        province.population = MAX_POPULATION;
                         province.happiness = 78;
                         province.taxes = 22;
                         province.jobs = 84;
                         province.wealth = 76
                     }
-                    "RI" => province.troops = 3600,
-                    "VT" => province.troops = 3200,
-                    "FR" => province.troops = 2900,
-                    "LT" => province.troops = 2400,
                     "TR" => {
-                        province.troops = 1600;
                         province.jobs = 32;
                         province.happiness = 29;
                         province.taxes = 56;
@@ -385,6 +423,7 @@ impl Game {
             })
             .collect();
         let mut g = Self {
+            scale: Scale::Units,
             victory: Default::default(),
             rules: Rules::default(),
             version: SAVE_VERSION,
@@ -394,11 +433,7 @@ impl Game {
             governments: crate::politics::governments(),
             treasury: Default::default(),
             players: vec![],
-            camps: provinces
-                .iter()
-                .zip(&w.places)
-                .map(|(p, place)| Camp::new(p.troops, place.capital()))
-                .collect(),
+            camps,
             levels: initial_levels(),
             region: r,
             now: START,
@@ -415,25 +450,13 @@ impl Game {
             sieges: vec![],
             log: vec![],
         };
-        let capital = g.home(w);
         g.record(
             "flag",
-            format!("{} is under your command", REGIONS[r]),
-            Some(capital),
-        );
-        g.record(
-            "swords",
             format!(
-                "{} troops ready in {}",
-                number(g.provinces[capital].troops as i64),
-                w.places[capital].city()
+                "Campaign started · {} units and {START_WORKERS} workers per region",
+                count(START_ARMY)
             ),
-            Some(capital),
-        );
-        g.record(
-            "crown",
-            format!("{} established as capital", w.places[capital].city()),
-            Some(capital),
+            None,
         );
         g
     }
@@ -637,6 +660,10 @@ impl Game {
             }
             Switch(n) => {
                 region(n)?;
+                check(
+                    self.active_region(n) && !self.human(n),
+                    "Choose a free region",
+                )?;
                 self.region = n;
                 self.record("flag", format!("Assumed command of {}", REGIONS[n]), None)
             }
@@ -717,12 +744,12 @@ impl Game {
                     "Percentages and campaign points must be 0–100",
                 )?;
                 check(
-                    (1..=100_000_000).contains(&population) && troops <= MAX_MEN,
+                    (1..=self.scale.population_limit()).contains(&population) && troops <= MAX_MEN,
                     "Population or garrison outside allowed range",
                 )?;
                 check(
                     owner != self.provinces[target].owner
-                        || troops + self.camps[target].reserved() <= MAX_MEN,
+                        || troops + self.camps[target].reserved(self.scale) <= MAX_MEN,
                     "Cancel pending training before exceeding the garrison limit",
                 )?;
                 self.change_owner(target, owner);

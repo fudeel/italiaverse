@@ -6,8 +6,13 @@ use versalis::{
 };
 fn start() -> (World, Game, usize, usize) {
     let w = World::new(include_str!("../data/italy.topo.json"));
-    let g = Game::new(&w, 11);
+    let mut g = Game::new(&w, 11);
     let (a, b) = (w.id("RM"), w.id("RI"));
+    // Staff two full crews for the split and reassignment scenarios.
+    for i in [a, b] {
+        g.camps[i].workers = 12;
+        g.camps[i].assigned = [3, 3, 2, 3];
+    }
     (w, g, a, b)
 }
 #[test]
@@ -48,14 +53,14 @@ fn split_groups_produce_only_at_current_job() {
     )
     .unwrap();
     g.tick(&w, 60);
-    assert_eq!(g.camps[a].stores[0] - stores[0], 60 * (1 + 4));
+    assert_eq!(g.camps[a].stores[0] - stores[0], 60 * (3 + 1 + 4));
     assert_eq!(g.camps[a].idle(), 1);
     g.reassign(&w, a, a, 4, IDLE, 1).unwrap();
     g.reassign(&w, a, a, IDLE, 2, 2).unwrap();
     assert_eq!(g.camps[a].idle(), 0);
     assert_eq!(g.camps[a].assigned, [1, 3, 4, 3]);
     g.tick(&w, 60);
-    assert_eq!(g.camps[a].stores[2] - stores[2], 60 * (2 + 4));
+    assert_eq!(g.camps[a].stores[2] - stores[2], 60 * (2 + 2 + 2 + 4));
 }
 #[test]
 fn invalid_worker_orders_and_last_builders_are_rejected_without_mutation() {
@@ -99,7 +104,7 @@ fn travel_reserves_capacity_survives_reload_and_produces_nothing_until_reassigne
     assert_eq!(g, loaded);
     assert_eq!(g.camps[b].workers, 24);
     assert_eq!(g.camps[b].idle(), 13);
-    assert_eq!(stock[1], g.camps[a].stores[1]);
+    assert_eq!(stock[1] + dt * 3, g.camps[a].stores[1]);
 }
 #[test]
 fn a_captured_destination_sends_workers_home() {
@@ -142,22 +147,23 @@ fn a_post_is_part_of_the_garrison_and_only_gains_cover_near_a_fort() {
     let (w, mut g, a, _) = start();
     g.apply(&w, Queue(a, Task::Build(2, Kind::Tower))).unwrap();
     g.apply(&w, Next).unwrap();
+    g.set_army(a, [6, 0, 0]);
     let baseline = g.defense_at(a, [0; 3]);
     let (x, y) = LOTS[2];
     let mut p = Post {
-        army: [600, 0, 0],
+        army: [3, 0, 0],
         x: x + 7,
         y,
     };
     g.apply(&w, Deploy(a, Some(p))).unwrap();
-    assert_eq!(g.defense_at(a, [0; 3]), baseline + 60);
+    assert_eq!(g.defense_at(a, [0; 3]), baseline + 3);
     p.x = 15;
     g.apply(&w, Deploy(a, Some(p))).unwrap();
     assert_eq!(g.defense_at(a, [0; 3]), baseline);
     p.army = [0, 1, 0];
     assert!(g.apply(&w, Deploy(a, Some(p))).is_err());
-    g.set_army(a, [90, 0, 0]);
-    assert_eq!(g.camps[a].post.unwrap().army, [90, 0, 0]);
+    g.set_army(a, [1, 0, 0]);
+    assert_eq!(g.camps[a].post.unwrap().army, [1, 0, 0]);
     g.change_owner(a, 4);
     assert!(g.camps[a].post.is_none())
 }

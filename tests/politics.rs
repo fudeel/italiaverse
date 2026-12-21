@@ -105,7 +105,7 @@ fn a_surprise_war_costs_reputation_and_a_reconquest_does_not() {
             from: w.id("RI"),
             to: w.id("TR"),
             kind: Attack,
-            men: 500,
+            men: 1,
         },
     )
     .unwrap();
@@ -186,7 +186,7 @@ fn allies_join_the_defender_and_peace_brings_a_truce() {
                 from: w.id("RI"),
                 to: w.id("TR"),
                 kind: Attack,
-                men: 100,
+                men: 1,
             },
         )
         .unwrap_err();
@@ -219,7 +219,8 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
     assert!(umbria.log.iter().all(|e| !e.message.contains("proposes")));
     // Only the receiver answers.
     assert!(g.apply(&w, Answer(id, true)).is_err());
-    g.apply(&w, Switch(TOSCANA)).unwrap();
+    // The host runs the command from Anna's existing seat.
+    g.region = TOSCANA;
     g.apply(&w, Answer(id, true)).unwrap();
     assert!(g.diplomacy.open_borders(LAZIO, TOSCANA));
     assert!(
@@ -228,7 +229,7 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
             .is_some()
     );
     assert!(g.view(LAZIO).log[0].notifies(LAZIO));
-    g.apply(&w, Switch(LAZIO)).unwrap();
+    g.region = LAZIO;
     let err = g.apply(&w, Declare(TOSCANA)).unwrap_err();
     assert!(err.contains("Non-aggression"), "{err}");
     // A player signs trade pacts by proposal only.
@@ -241,7 +242,7 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
     p.apply(&w, Passage(TOSCANA, areas)).unwrap();
     let id = p.diplomacy.proposals[0].id;
     assert!(p.diplomacy.passage.is_empty());
-    p.apply(&w, Switch(TOSCANA)).unwrap();
+    p.region = TOSCANA;
     p.apply(&w, Answer(id, false)).unwrap();
     assert!(p.diplomacy.requests[LAZIO][TOSCANA] > p.now);
 
@@ -266,7 +267,7 @@ fn provinces_change_hands_in_a_peace_and_besiegers_go_home() {
             from: ri,
             to: tr,
             kind: Attack,
-            men: 3000,
+            men: 3,
         },
     )
     .unwrap();
@@ -280,7 +281,7 @@ fn provinces_change_hands_in_a_peace_and_besiegers_go_home() {
     peace.take = vec![Term::Province(tr), Term::Tribute(20)];
     g.apply(&w, Propose(peace)).unwrap();
     let id = g.diplomacy.proposals[0].id;
-    g.apply(&w, Switch(UMBRIA)).unwrap();
+    g.region = UMBRIA;
     g.apply(&w, Answer(id, true)).unwrap();
     assert_eq!(g.provinces[tr].owner, LAZIO);
     assert!(g.sieges.is_empty());
@@ -348,7 +349,7 @@ fn legacy_attacks_join_a_war_and_new_state_survives_reload() {
             from: w.id("RI"),
             to: w.id("TR"),
             kind: Attack,
-            men: 500,
+            men: 1,
         },
     )
     .unwrap();
