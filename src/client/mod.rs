@@ -17,6 +17,7 @@ mod models;
 mod roads;
 mod treaties;
 mod ui;
+mod works;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -115,6 +116,13 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 pay: None,
                 notes: vec![],
                 name: "Player".into(),
+                sight: Default::default(),
+                fortify: None,
+                anchor: None,
+                chain: false,
+                hover: None,
+                crew: 4,
+                structure: None,
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -178,6 +186,18 @@ struct App {
     notes: Vec<Event>,
     /// The name this browser joins an online game with.
     name: String,
+    /// What this government and its allies see; the rest of the map lies in fog.
+    sight: crate::sight::Sight,
+    /// The structure being placed on the map grid, where a wall starts and whether that square
+    /// is already ordered, and the square under the pointer.
+    fortify: Option<crate::works::Work>,
+    anchor: Option<crate::works::Cell>,
+    chain: bool,
+    hover: Option<crate::works::Cell>,
+    /// Workers sent with each new structure.
+    crew: u32,
+    /// The structure whose card is open.
+    structure: Option<u32>,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -239,8 +259,10 @@ impl App {
             self.reform = None;
             self.pay = None;
         }
-        let orders =
-            g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
+        let orders = g.orders != self.g.orders
+            || g.parties != self.g.parties
+            || g.sieges != self.g.sieges
+            || g.works != self.g.works;
         let changes = switching
             || g.diplomacy != self.g.diplomacy
             || g.trade != self.g.trade
@@ -282,7 +304,7 @@ impl App {
         if ok
             && matches!(
                 self.dialog.as_str(),
-                "" | "relations" | "routes" | "deal" | "war" | "diplomacy"
+                "" | "relations" | "routes" | "deal" | "war" | "diplomacy" | "structure"
             )
             && self.g.log != g.log
             && let Some(item) = g.log.first()
@@ -303,6 +325,16 @@ impl App {
             None
         };
         self.g = g;
+        let sight = self.g.sight(&self.w, self.g.region);
+        if switching || sight != self.sight {
+            self.sight = sight;
+            self.veil()
+        }
+        if switching {
+            self.fortify = None;
+            self.anchor = None;
+            self.structure = None;
+        }
         if switching {
             self.tracking = None;
             self.ledger = 0;
@@ -385,7 +417,7 @@ impl App {
             }
         } else if matches!(
             self.dialog.as_str(),
-            "orders" | "active" | "transfer" | "relations" | "routes"
+            "orders" | "active" | "transfer" | "relations" | "routes" | "structure"
         ) || matches!(
             self.dialog.as_str(),
             "log"
@@ -434,9 +466,14 @@ impl App {
             || !self.g.orders.is_empty()
             || !self.g.parties.is_empty()
             || !self.g.sieges.is_empty()
+            || !self.g.works.crews.is_empty()
+            || !self.g.works.sorties.is_empty()
             || self.layer == 1 && !self.g.trade.shipments.is_empty()
         {
             self.movement()
+        }
+        if self.fortify.is_some() && (orders || ok) {
+            self.ghost()
         }
         self.atmosphere()
     }
@@ -578,6 +615,13 @@ impl App {
                 self.height * self.mid(),
             ),
             "key" => match data {
+                "Escape" if self.anchor.is_some() && self.fortify.is_some() => {
+                    self.anchor = None;
+                    self.chain = false;
+                    self.ghost();
+                    self.tools()
+                }
+                "Escape" if self.fortify.is_some() => self.set_fortify(None),
                 "Escape" if self.confirming => {
                     self.confirming = false;
                     self.dialog_view()
@@ -949,6 +993,8 @@ impl App {
                 _ => Mission::Aid,
             }),
             "form" => self.form(data),
+            "fortify" | "crew" | "hover" | "place" | "recall" | "teardown" | "structure"
+            | "raze" => self.works_action(cmd, data, x, y),
             _ => {}
         }
     }

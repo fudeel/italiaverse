@@ -291,7 +291,7 @@ impl Order {
         )
     }
     /// Share of the road behind the column at a minute.
-    fn progress(&self, t: i64) -> f32 {
+    pub fn progress(&self, t: i64) -> f32 {
         let pause: i64 = self
             .halts
             .iter()
@@ -945,6 +945,36 @@ impl Game {
                     (0..20).any(|r| armed & 1 << r != 0 && self.diplomacy.at_war(owner, r))
                 })
     }
+    /// The enemy force a standing watchtower aims at now, if one is in range.
+    pub fn tower_target(&self, w: &World, s: &Structure) -> Option<Point> {
+        if s.kind != Work::Tower || !s.standing(self.now) {
+            return None;
+        }
+        let owner = self.provinces[s.province].owner;
+        let p = s.at();
+        let columns = self
+            .orders
+            .iter()
+            .filter(|o| o.kind.armed())
+            .map(|o| (o.region, o.position(w, self.now)));
+        let sorties = self
+            .works
+            .sorties
+            .iter()
+            .map(|x| (x.region, x.position(self.now)));
+        let sieges = self
+            .sieges
+            .iter()
+            .map(|x| (x.region, w.areas[x.area()].center));
+        columns
+            .chain(sorties)
+            .chain(sieges)
+            .filter(|&(r, at)| {
+                self.diplomacy.at_war(owner, r) && distance(p, at) <= TOWER_RANGE * CELL
+            })
+            .map(|(_, at)| at)
+            .min_by(|a, b| distance(p, *a).total_cmp(&distance(p, *b)))
+    }
     /// Every watchtower fires on the nearest enemy force within range.
     pub(crate) fn volley(&mut self, w: &World) {
         if self.now % VOLLEY != 0 || !self.threat() {
@@ -1211,7 +1241,8 @@ impl Game {
             let to = w.areas[road.to].center;
             let len = distance(seat, to).max(0.01);
             let (dx, dy) = ((to.0 - seat.0) / len, (to.1 - seat.1) / len);
-            for (along, side) in [(2.5, 1.2), (2., -1.2), (1.5, 1.)] {
+            // A few kilometres out along the road, clear of the town, covering its approach.
+            for (along, side) in [(4.5, 1.2), (3.5, -1.2), (2.5, 1.2), (2., -1.2), (1.5, 1.)] {
                 let p = (
                     seat.0 + dx * along - dy * side,
                     seat.1 + dy * along + dx * side,

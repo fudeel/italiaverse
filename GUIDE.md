@@ -59,6 +59,13 @@ Conquest takes time. An attack marches only to the first local area of its targe
 
 Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
+### Fortify a road and watch the crews
+
+1. Press 4, select Roma and open **Fortify**. Set the crew to 4 and choose **Watchtower**. The camera closes in on Roma and the grid appears.
+2. Click a green square a few squares off a trunk road. The hint names the town the workers come from. Choose **Wall**, click a square across the road, then another a few squares away: the preview shows the line and its cost.
+3. Press Space. The crews follow the road, slow down in open country and build. Each structure is ready after its labor divided by the crew: 960 worker-minutes for a watchtower, 240 for a wall square. They walk home when done and the town's idle workers return.
+4. Declare war on Abruzzo and attack L'Aquila from Rieti. When the siege comes within 5 km of Abruzzo's watchtower near L'Aquila, the tower fires and the besiegers lose 40 soldiers every half hour. Outside your sight the land turns dark and the garrisons there disappear.
+
 ## 3. Win a province without fighting
 
 1. Start with fresh Lazio. Choose **Political → Missions** from an owned province. The directory ranks targets by support for your rule. Choose **Terni**, or click it north of Roma.
@@ -222,6 +229,8 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
 | `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
+| `src/works.rs`, `src/client/works.rs`, `tests/works.rs` | The map grid, watchtowers and walls, work crews and sorties with timed waypoints, tower fire, walls that stop columns, the Fortify tab, placement preview and structure card |
+| `src/sight.rs` | What each government and its allies see, and the fog that hides other forces from a seat |
 | `src/siege.rs`, `tests/siege.rs` | Timed battles, occupation of local areas, relief, joined columns and conquest estimates |
 | `src/geo.rs` | Province identity, topology, projection, adjacency, capitals, island links and connectivity test |
 | `src/main.rs` | Native HTTP host, clock integration, file persistence, player keys and seats, request restrictions and static assets |
@@ -239,7 +248,7 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 
 **Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Requests from this computer may use the clock and admin commands, and other computers get status 403 for them. The browser polls while visible.
 
-**Save compatibility** - Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals, reputation and player seats. Older saves start with a regional council everywhere, full army pay, no loans and reputation 50. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+**Save compatibility** - Version 10 adds structures, work crews, sorties and halts at walls. Older saves get one watchtower per province on load. Version 9 maps version 8 districts onto comuni. Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals, reputation and player seats. Older saves start with a regional council everywhere, full army pay, no loans and reputation 50. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
 ## 7. Verification and next milestones
 
@@ -249,6 +258,8 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 - [x] Make battles and occupation take game time, and bring the map to life with fog, smoke, smog and celebrations.
 - [x] Add forms of government with policy cards, a ledger with loans and bankruptcy, declared wars with casus belli and war score, truces, treaties, deals and rankings.
 - [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only from the host computer.
+- [x] Add a map grid with watchtowers and walls built by visible work crews, tower fire, off-road travel and a fog of war.
+- [ ] Count tower losses in the attack forecast and move camp buildings onto the live map.
 - [ ] Add persistent user accounts and server-side authorization in place of browser keys.
 - [ ] Introduce a match ID and an active-game list. Associate authenticated accounts with their active matches.
 - [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, rate limits and load testing. Keep the current deterministic solo scenarios as regression tests.

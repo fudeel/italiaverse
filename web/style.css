@@ -629,7 +629,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] :is(#map,#field){background:transparent}
 #stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
 #stage[data-scene] #fog{opacity:0;transition:none}
-#stage[data-scene] :is(#labels,#movement,#scenery) use,
+#stage[data-scene] :is(#labels,#movement,#scenery,#works) use,
 #stage[data-scene] .node .mini{opacity:0;filter:none}
 #stage[data-scene] :is(.ship,.float,.balloon,.bob){animation:none}
 #stage[data-scene] :is(#labels,#movement,#scenery) ellipse:not(.ring){fill:transparent;stroke-opacity:.55}
@@ -952,3 +952,27 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 @media(max-height:550px) and (max-width:760px){:root{--head:46px}}
 .columns .line span,#payview .line span,.weigh .line span{color:#c6d6e4}
 :is(.card,.pledge,.polity,.slot){justify-content:start}
+
+/* Fortifications on the map grid, the placement preview and the fog of war. */
+#atlas #works{pointer-events:none}
+#works .rampart{pointer-events:none}
+#ghost{pointer-events:none}
+#ghost rect,#ghost circle{vector-effect:non-scaling-stroke}
+#ghost .taken{fill:#0c2437;fill-opacity:.35;stroke:#d8e6ef;stroke-width:1}
+#ghost .site{fill:#7dffc4;fill-opacity:.38;stroke:#c9ffe6;stroke-width:2}
+#ghost .site.blocked{fill:#ff6b6b;fill-opacity:.42;stroke:#ffc2c2}
+#ghost .start{fill:none;stroke:#ffe29a;stroke-width:2.5;stroke-dasharray:4 3}
+#ghost .range{fill:#ffd27a;fill-opacity:.06;stroke:#ffd27a;stroke-width:1.5;stroke-dasharray:6 5}
+#ghost .range.hostile{fill:#ff6b5b;stroke:#ff6b5b}
+#ghost .sight{fill:none;stroke:#bff4ff;stroke-opacity:.5;stroke-width:1.2;stroke-dasharray:2 6}
+#stage[data-scene] #ghost .cells{display:none}
+.veil{fill:#031019;fill-opacity:.58;pointer-events:none}
+body[data-build] #map,body[data-build] #map .town{cursor:crosshair}
+#movement .volley{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:3 11;animation:volley .5s linear infinite;filter:drop-shadow(0 0 4px #ff8b3d)}
+#movement .volley.v1{stroke-width:2;animation-delay:-.25s;opacity:.8}
+#movement .impact{animation:impact .6s ease-out infinite;opacity:.8}
+@keyframes volley{to{stroke-dashoffset:-14}}
+@keyframes impact{from{opacity:.9}to{opacity:0}}
+.row.fortify .mini{width:46px;height:46px;flex:none}
+.row.fortify[aria-pressed=true]{background:#1d4a44;box-shadow:inset 0 0 0 1px #8bf9dc}
+.row.fortify small+small{color:#a9c8d8}

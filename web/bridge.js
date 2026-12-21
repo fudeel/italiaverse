@@ -220,6 +220,10 @@ try {
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
   });
   const bounds=e=>({x:Math.min(drag.startX,e.clientX),y:Math.min(drag.startY,e.clientY),w:Math.abs(drag.startX-e.clientX),h:Math.abs(drag.startY-e.clientY)});
+  // While placing a watchtower or a wall the square under the pointer lights up.
+  let hoverAt=null,hovering=0;
+  const hoverFrame=()=>{hovering=0;if(hoverAt)send("hover",...hoverAt)};
+  const onMap=e=>{const rect=map.getBoundingClientRect();return [e.clientX-rect.left,e.clientY-rect.top]};
   // A selected army previews the road to the province under the pointer.
   let aimed="";
   const hover=e=>{
@@ -235,6 +239,10 @@ try {
       send("pinch",next.x,next.y,next.distance/drag.distance);
       Object.assign(drag,next);
       return;
+    }
+    if(!drag&&document.body.dataset.build&&map.contains(e.target)){
+      hoverAt=onMap(e);
+      if(!hovering)hovering=requestAnimationFrame(hoverFrame);
     }
     if(!drag)return hover(e);
     if(e.pointerId!==drag.id)return;
@@ -298,6 +306,8 @@ try {
   });
   document.addEventListener("click",e=>{
     if(moved&&e.detail){moved=false;return}
+    // In build mode a click on the map places on the square under it.
+    if(document.body.dataset.build&&map.contains(e.target))return send("place",...onMap(e));
     const action=e.target.closest("[data-action]");
     if(action&&!action.disabled)send(action.dataset.action,...point(e));
     else if(e.target===el("overlay"))send("key:Escape");

@@ -266,7 +266,9 @@ impl App {
         html("action", &self.action());
         html("notes", &self.notes_view());
         // One short line on what a click does now. Empty when the map speaks for itself.
+        let fortify = self.fortify_hint();
         let hint = match self.layer {
+            3 if let Some(h) = &fortify => h.as_str(),
             1 if self.tracking.is_some() => "A departure · B arrival",
             1 if self.goods.is_some() => "Daily surplus · deficit in red",
             _ if self.planning() => "Click the map to change target · Esc to cancel",

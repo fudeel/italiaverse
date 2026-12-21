@@ -37,8 +37,9 @@ fn opinion_color(v: i16) -> &'static str {
         _ => "#099577",
     }
 }
-/// Deepest zoom, in screen pixels per map unit: the smallest comuni are still a few pixels wide.
-pub const MAX_SCALE: f32 = 40.;
+/// Deepest zoom, in screen pixels per map unit: a grid square is a large target to click and
+/// workers walking the roads are easy to follow.
+pub const MAX_SCALE: f32 = 60.;
 /// Comune outlines appear from this zoom, the roads between comuni from `LANES`.
 pub const COMUNI: f32 = 3.2;
 pub const LANES: f32 = 7.;
@@ -78,7 +79,7 @@ pub fn init(w: &World) {
     ] {
         write!(s,r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
-    s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
+    s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern><pattern id="cells" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#e9f6ff" opacity=".55" stroke-width=".04"/></pattern><radialGradient id="eyefade"><stop offset=".7" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><mask id="sight" maskUnits="userSpaceOnUse" x="-1000" y="-850" width="2000" height="1700"><rect x="-1000" y="-850" width="2000" height="1700" fill="#fff"/><g id="veil"></g></mask></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
     let mut shores = String::new();
     for arc in w.arcs.iter().filter(|a| a.sides.len() == 1) {
         shores += &path(&arc.points, false);
@@ -137,7 +138,7 @@ pub fn init(w: &World) {
         }
         g + "</g>"
     };
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g>{}{}<g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##,group("districts",inner),group("lanes",lanes)).unwrap();
+    write!(s,r##"<g id="provinces"></g><rect class="veil" x="-1000" y="-850" width="2000" height="1700" mask="url(#sight)"/><g id="passage"></g><g id="occupied"></g>{}{}<g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g><g id="ghost"></g></g><g id="areanames"></g><g id="scenery"></g><g id="works"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##,group("districts",inner),group("lanes",lanes)).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -254,12 +255,13 @@ impl App {
     }
     pub fn focus(&mut self, id: usize) {
         self.center = self.at(id);
+        // Close enough to see the comuni, the roads and the squares towers stand on.
         self.scale = if self.width < 800. {
-            1.63
+            3.2
         } else {
-            (self.height / 360.).clamp(1.82, 2.85).max(self.min_scale())
+            (self.height / 150.).clamp(3.6, 6.).max(self.min_scale())
         };
-        self.center.1 -= 10.;
+        self.center.1 -= 4.;
     }
     pub fn zoom(&mut self, factor: f32, x: f32, y: f32) {
         let z = (self.scale * factor).clamp(self.min_scale(), MAX_SCALE);
@@ -742,6 +744,7 @@ impl App {
             if self.layer == 3
                 && (main || mine || z >= 1.28)
                 && state.troops > 0
+                && self.garrison_seen(i)
                 && (main
                     || mine
                     || capital
@@ -899,7 +902,16 @@ impl App {
                 let width = (label.chars().count() as i32 * 7 + 8).max(88);
                 write!(formation,r##"<g class="town" data-action="open:active"><title>{info}</title><rect x="{}" y="20" width="{width}" height="16" rx="3" fill="#162435" stroke="#e1be75"/><text class="unitcount" y="32">{label}</text></g>"##,-width/2).unwrap()
             }
-            let key = format!("mission-{}-{}-{}-{}", o.start, o.end, o.from, o.to);
+            let key = format!("mission-{}-{}-{}", o.start, o.from, o.to);
+            let left = match o
+                .halts
+                .iter()
+                .find(|h| (h.from..h.until).contains(&self.g.now))
+            {
+                Some(h) => format!("Wall · {}", super::duration(h.until - self.g.now)),
+                None => super::duration(o.end - self.g.now),
+            };
+            let lw = (left.chars().count() as i32 * 7 + 12).max(56);
             let running = self.g.speed > 0;
             // Armies follow their road itinerary. Envoys and older marches arc directly.
             let (line, (ux, uy), angle) = if let Some(trip) = &o.trip {
@@ -908,12 +920,13 @@ impl App {
                     let (u, v) = self.spot(k);
                     write!(d, "{}{u} {v}", if j == 0 { "M" } else { "L" }).unwrap()
                 }
-                let (leg, f) = trip.leg_at(t.clamp(0., 1.));
+                // Walls stop the column where its road crosses them.
+                let (leg, _) = trip.leg_at(o.progress(self.g.now));
                 let (p, r) = self.spot(trip.stops[leg]);
                 let (u, v) = self.spot(trip.stops[leg + 1]);
                 (
                     d,
-                    (p + (u - p) * f, r + (v - r) * f),
+                    self.project(o.position(&self.w, self.g.now)),
                     ((v - r) / self.pitch()).atan2(u - p),
                 )
             } else {
@@ -924,13 +937,15 @@ impl App {
                     ((b - y - 2. * mid * (1. - 2. * t)) / self.pitch()).atan2(a - x),
                 )
             };
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
+            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="{}" y="2" width="{lw}" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{left}</text></g>"##,5.*q,5.*q,-lw/2).unwrap()
         }
         if matches!(self.layer, 0 | 3) {
-            for siege in &self.g.sieges {
+            for siege in self.g.sieges.iter().filter(|x| self.siege_seen(x)) {
                 self.siege_marker(&mut s, siege)
             }
         }
+        self.works_units(&mut s);
+        self.structures();
         html("commerce", &lines);
         html("movement", &s);
         self.route_view()

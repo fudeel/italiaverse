@@ -65,6 +65,16 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 
 **Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To move workers to another town, select a group, adjust its size, switch to Italy, pick a friendly city and confirm.
 
+### Fortify the roads
+
+Open **Army**, select one of your provinces and choose **Fortify**. Pick **Watchtower** or **Wall** and the crew size, then click squares on the map: the camera closes in and a grid covers the land. Green squares can take the structure, red ones cannot. A wall takes two clicks, where it starts and where it ends, and the next click continues it. Escape stops. Workers leave the nearest town with hands to spare, follow the roads, cross open country three times slower and build on the spot. You can watch them walk and work.
+
+A watchtower sees 14 km around and, at war, fires every half hour on the nearest enemy column, sortie or siege within 5 km. A wall stops enemy columns where their road crosses it until they break through. To bring down an enemy structure, click it and choose an army: the troops leave the road, march across country and raze it.
+
+### Fog of war
+
+You see your land and your allies', and the country around your garrisons, columns, crews and towers. Everything else lies under a dark mist. Enemy troops, crews and works there are hidden until you get close or build a watchtower within sight of them.
+
 ### The screen
 
 ![The campaign screen as Lazio: yields along the top, launch buttons and leader ribbon below them, the lens panel and Play button at the bottom and Roma in the province panel](docs/HUD.png)
@@ -111,7 +121,7 @@ To follow a shipment:
 
 ### Exploring the 3D map
 
-The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
+The campaign opens close over your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
 
 The 3D view uses WebGL 2 and works offline. On devices without WebGL the interactive atlas stays available. In **Army → Province** the camera stays fixed so you can select squads and place defenses precisely.
 
@@ -132,6 +142,7 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Army. |
 | Click an army | Select it in Army. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
+| Army → Fortify | Place watchtowers and walls on the map grid. Escape cancels a wall's start, then leaves build mode. |
 | A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |
 | Cloud button | Turn weather and effects on or off. |

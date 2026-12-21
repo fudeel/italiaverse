@@ -252,9 +252,13 @@ impl App {
                 } else {
                     body += &self.war_line(p.owner);
                     body += "<h3>Garrison</h3>";
-                    body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
-                    body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
-                    body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
+                    if self.garrison_seen(i) {
+                        body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
+                        body += &pair("Fortifications", format!("+{}", g.camps[i].fort()));
+                        body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
+                    } else {
+                        body += "<p class='tip'>Hidden by fog · march troops near it or build a watchtower within 14 km of its town</p>"
+                    }
                     // The player picks the army that attacks, nearest first.
                     let seat = self.w.places[i].seat;
                     let mut armies: Vec<usize> = (0..self.w.places.len())

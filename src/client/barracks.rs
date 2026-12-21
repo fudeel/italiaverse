@@ -9,7 +9,7 @@ pub fn model(name: &str) -> String {
         r##"<svg class="mini" aria-hidden="true" viewBox="-64 -98 128 128"><use href="#m{name}"/></svg>"##
     )
 }
-fn cost(p: Price) -> String {
+pub fn cost(p: Price) -> String {
     [p.0, p.1, p.2, p.3]
         .into_iter()
         .zip(["gold", "food", "timber", "stone"])
@@ -18,7 +18,7 @@ fn cost(p: Price) -> String {
         .collect::<Vec<_>>()
         .join(" · ")
 }
-fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
+pub fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
     format!(
         r#"<button type="button" class="{class}" data-action="{cmd}" {}>{label}</button>"#,
         if disabled { "disabled" } else { "" }
@@ -53,6 +53,9 @@ impl App {
             notice("Select a province you control");
             return;
         }
+        if self.fortify.is_some() {
+            self.set_fortify(None)
+        }
         self.open("");
         self.layer = 3;
         self.local = true;
@@ -72,7 +75,11 @@ impl App {
         }
         if matches!(key, "tab" | "erect" | "plot") {
             self.reset_selection();
-            self.local = key != "tab" || i != 3
+            // Troops and fortifications are handled on the live map, the rest in the camp.
+            self.local = key != "tab" || !matches!(i, 3 | 7);
+            if self.local && self.fortify.is_some() {
+                self.set_fortify(None)
+            }
         }
         let c = &self.g.camps[id];
         match key {
@@ -141,7 +148,13 @@ impl App {
             6 => 0,
             n => n,
         };
-        for (i, k) in [(3, "Troops"), (2, "Workers"), (1, "Build"), (0, "Train")] {
+        for (i, k) in [
+            (3, "Troops"),
+            (7, "Fortify"),
+            (2, "Workers"),
+            (1, "Build"),
+            (0, "Train"),
+        ] {
             s += &action(
                 &format!("tab:{i}"),
                 k,
@@ -183,6 +196,7 @@ impl App {
             2 => self.workers(),
             3 => self.troops(),
             6 => self.rally_points(),
+            7 => self.fortify_tab(),
             _ => self.site(),
         };
         s += "</div>";

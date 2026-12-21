@@ -798,6 +798,93 @@ impl Model {
         }
         self.rod([-20., 26., -22.], [14., 26., -20.], 1.3, 0x6e7781);
     }
+    /// A stone watchtower with a timber gallery under a tiled roof, about one grid square wide.
+    fn watchtower(&mut self) {
+        let stone = 0xb3a58e;
+        let band = 0x8d806c;
+        self.block([0., 0., 0.], [34., 6., 34.], 0x7d7466);
+        self.block([0., 6., 0.], [25., 58., 25.], stone);
+        for y in [22., 44.] {
+            self.block([0., y, 0.], [26.5, 2.5, 26.5], band)
+        }
+        for (x, z, w, d) in [
+            (0., 12.6, 3., 1.2),
+            (12.6, 0., 1.2, 3.),
+            (0., -12.6, 3., 1.2),
+            (-12.6, 0., 1.2, 3.),
+        ] {
+            self.block([x, 31., z], [w, 10., d], DARK)
+        }
+        self.block([0., 64., 0.], [34., 5., 34.], WOOD);
+        for i in 0..4 {
+            let t = -14. + i as f32 * 9.33;
+            for (x, z) in [(t, 15.5), (t, -15.5), (15.5, t), (-15.5, t)] {
+                self.block([x, 69., z], [4.5, 6., 4.5], stone)
+            }
+        }
+        for (x, z) in [(-13., -13.), (13., -13.), (-13., 13.), (13., 13.)] {
+            self.block([x, 69., z], [2.5, 17., 2.5], WOOD)
+        }
+        self.cone([0., 86., 0.], 23., 0., 21., 0xb04a2c);
+        self.rod([0., 104., 0.], [0., 121., 0.], 0.8, DARK);
+        self.block([5.5, 114., 0.], [10., 6., 0.8], GOLD);
+        self.glow = true;
+        self.cone([0., 69., 0.], 4.5, 1.5, 6., 0xffb347);
+        self.glow = false;
+    }
+    /// A wall square: a squat stone bastion the ramparts to its neighbours run into.
+    fn bastion(&mut self) {
+        let stone = 0xd6c8ac;
+        self.block([0., 0., 0.], [25., 38., 25.], stone);
+        self.block([0., 38., 0.], [28., 3., 28.], 0xa8987c);
+        for (x, z) in [(-10., -10.), (10., -10.), (-10., 10.), (10., 10.)] {
+            self.block([x, 41., z], [7., 7., 7.], stone)
+        }
+    }
+    /// A length of rampart between two wall squares, along +x.
+    fn rampart(&mut self, len: f32) {
+        let stone = 0xdccfb4;
+        self.block([0., 0., 0.], [len, 30., 14.], stone);
+        self.block([0., 30., 0.], [len, 2., 16.], 0xa8987c);
+        let n = (len / 9.) as usize;
+        for i in 0..n {
+            let x = -len / 2. + (i as f32 + 0.5) * len / n as f32;
+            for z in [-6.5, 6.5] {
+                self.block([x, 32., z], [4.5, 6., 3.], stone)
+            }
+        }
+    }
+    /// A site under construction: rising courses, poles, beams, a hoist and stacked material.
+    fn scaffold(&mut self, tall: bool) {
+        let h = if tall { 72. } else { 32. };
+        let pole = 0xc8a36a;
+        self.block([0., 0., 0.], [32., 5., 32.], 0x8d806c);
+        self.block(
+            [0., 5., 0.],
+            [24., if tall { 24. } else { 11. }, 24.],
+            0xb3a58e,
+        );
+        let corners = [(-15., -15.), (15., -15.), (15., 15.), (-15., 15.)];
+        for (x, z) in corners {
+            self.rod([x, 0., z], [x, h, z], 1.3, pole)
+        }
+        for y in [h * 0.45, h * 0.92] {
+            for k in 0..4 {
+                let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                self.rod([a.0, y, a.1], [b.0, y, b.1], 0.9, pole)
+            }
+        }
+        if tall {
+            self.rod([15., h, 15.], [-8., h + 13., -6.], 1.1, WOOD);
+            self.rod([-8., h + 13., -6.], [-8., h - 10., -6.], 0.4, DARK);
+            self.block([-8., h - 16., -6.], [6., 6., 6.], 0xa7a29c);
+        }
+        self.block([26., 0., 9.], [10., 7., 9.], 0xa7a29c);
+        self.block([25., 7., 9.], [7., 4., 7.], 0xc4c0b8);
+        for z in [-11., -15.] {
+            self.cylinder([22., 2.2, z], 2.2, 17., false, WOOD, pole)
+        }
+    }
     /// A soft cluster of balls for smoke, smog and fog, grown around the middle of the texture.
     fn cloud(&mut self, lumps: &[(f32, f32, f32, f32)], k: f32, color: u32) {
         for &(x, y, z, r) in lumps {
@@ -1159,6 +1246,12 @@ pub fn definitions() -> String {
     add("works", 0.62, Model::works);
     add("cavalry", 0.48, |m| m.armor(false));
     add("cannon", 0.58, |m| m.armor(true));
+    add("watch", 0.6, Model::watchtower);
+    add("wall", 0.6, Model::bastion);
+    add("rampart", 0., |m| m.rampart(40.));
+    add("rampartd", 0., |m| m.rampart(56.6));
+    add("scaffold", 0.6, |m| m.scaffold(true));
+    add("footing", 0.6, |m| m.scaffold(false));
     // Cache the real model from twelve headings. The map changes heading at each junction.
     for heading in 0..12 {
         for kind in 0..5 {

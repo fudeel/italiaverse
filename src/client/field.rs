@@ -84,6 +84,9 @@ impl App {
         self.atmosphere()
     }
     pub fn mode(&mut self, id: usize) {
+        if self.fortify.is_some() {
+            self.set_fortify(None)
+        }
         self.open("");
         self.reset_selection();
         self.layer = id;

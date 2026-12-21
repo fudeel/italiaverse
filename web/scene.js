@@ -16,6 +16,7 @@ uniform bool roads;
 uniform bool shadow;
 out vec3 position;
 flat out vec3 paint;
+flat out float fogged;
 void main(){
     int bits = int(vertex.w);
     paint = vec3(bits>>16,(bits>>8)&255,bits&255)/255.;
@@ -27,6 +28,7 @@ void main(){
         v.y = 0.;
     }
     position = roads ? world(v) : origin.xyz+v;
+    fogged = local ? 0. : fogAt(roads ? v.xz : ground(origin.xyz));
     gl_Position = project(position);
 }`;
 
@@ -35,10 +37,11 @@ precision highp float;
 ${camera}
 in vec3 position;
 flat in vec3 paint;
+flat in float fogged;
 uniform bool shadow;
 out vec4 color;
 void main() {
-    if(shadow){ color=vec4(.025,.069,.105,.38); return; }
+    if(shadow){ color=vec4(.025,.069,.105,.38*(1.-.7*fogged)); return; }
     vec3 n=normalize(cross(dFdx(position),dFdy(position)));
     if(dot(n.yz,slope)<0.) n=-n;
     float sun=max(0.,dot(n,normalize(vec3(-.65,.88,-.36))));
@@ -47,6 +50,8 @@ void main() {
     vec3 lit=paint*(vec3(.39,.46,.54)+.185*sky+vec3(.54,.50,.40)*sun)+.095*rim;
     lit*=mix(vec3(1.),vec3(.62,.74,.91),night);
     if(paint.r>.93 && paint.g>.65 && paint.b<.64) lit+=night*.53*vec3(1.,.75,.28);
+    float gray=dot(lit,vec3(.3,.59,.11));
+    lit=mix(lit,mix(vec3(gray),lit,.3)*.42+vec3(.05,.07,.09),fogged*.85);
     color=vec4(lit,1.);
 }`;
 
@@ -105,7 +110,12 @@ function viewState(stage) {
     const hex=parseInt(use.getAttribute("fill").slice(1),16);
     palette.set([(hex>>16)/255,(hex>>8&255)/255,(hex&255)/255],id*3);
   }
-  return {local,w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,
+  // Hills flatten as the camera closes in, so the grid and the pieces on it stay level.
+  const relief=local?1:Math.min(1,Math.pow(3/zoom,1.25));
+  const build=!!document.body.dataset.build;
+  const cells=local?0:Math.min(1,Math.max(0,(zoom-6)/6))*(build?.8:.35);
+  const veiling=local?0:(document.body.dataset.mode==="3"?1:.6);
+  return {local,w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,relief,cells,veiling,
     left:local?0:x,top:local?0:y,night:el("weather").dataset.night==="true",
     fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
     natural:stage.dataset.natural==="true"};
@@ -117,7 +127,7 @@ function anchors(view, meshes) {
   const {local,w,h,yaw,fx,follow}=view;
   const items=[];
   const root=el("stage").getBoundingClientRect();
-  const selector=local?"#ground .mini use":"#labels use, #movement use, #scenery use";
+  const selector=local?"#ground .mini use":"#labels use, #movement use, #scenery use, #works use";
   for(const use of document.querySelectorAll(selector)) {
     if(use.closest("#scenery")&&!fx)continue;
     if(use.closest('[data-drag^="hands:"]'))continue;
@@ -139,6 +149,7 @@ function anchors(view, meshes) {
     const battle=use.closest("[data-battle]");
     const unit=use.closest(".squad,.posted,[data-drag^='soldiers:']");
     items.push({key,x,y,size,angle,vehicle,battle,unit,element:use,
+      busy:!!use.closest('[data-busy="true"]'),
       animated:vehicle?.dataset.running==="true"||local,
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
       muted:follow&&!!use.closest("#labels")});
@@ -185,8 +196,8 @@ function makeModels(gl,meshes) {
   };
 }
 
-function addTerrainDetails(objects,view,scatter) {
-  const {w,h,local,left,top,zoom,pitch,c,s,yaw}=view;
+function addTerrainDetails(objects,view,scatter,trees) {
+  const {w,h,local,left,top,zoom,pitch,c,s,yaw,relief}=view;
   if(local){
     // Leave the interactive work sites clear. Frame the camp with trees.
     for(let i=0;i<145;i++) {
@@ -203,8 +214,39 @@ function addTerrainDetails(objects,view,scatter) {
     const x=(a.x*c-a.z*s-left)*zoom;
     const y=((a.x*s+a.z*c)*pitch-top)*zoom;
     if(x < -50 || x>w+50 || y < -50 || y>h+110)continue;
-    objects.add(a.type,x,a.h*zoom,y/pitch,a.size*zoom,a.angle+yaw);
+    // Woods keep a natural size close up instead of towering over the grid.
+    objects.add(a.type,x,a.h*zoom*relief,y/pitch,a.size*Math.min(zoom,7),a.angle+yaw);
   }
+  for(let i=0;i<trees.length;i+=6)objects.add(trees[i],trees[i+1],trees[i+2],trees[i+3],trees[i+4],trees[i+5]);
+}
+
+// Close up, copses and farmsteads fill the grid squares. A hash of each square places them,
+// so they stay put while the camera moves. Clearances follow the scatter's rules.
+function deepTrees(view,land) {
+  const {w,h,local,left,top,zoom,pitch,c,s,relief}=view;
+  const result=[];
+  if(local||zoom<8)return result;
+  const density=Math.min(1,(zoom-8)/6);
+  const dx=w/zoom,dy=h/(zoom*pitch),cx=left+dx/2,cy=top/pitch+dy/2;
+  const wx=cx*c+cy*s,wy=cy*c-cx*s,r=Math.hypot(dx,dy)/2+2;
+  const fract=v=>v-Math.floor(v);
+  for(let gy=Math.floor(wy-r);gy<=wy+r;gy++){
+    if(gy<-849||gy>848)continue;
+    for(let gx=Math.floor(wx-r);gx<=wx+r;gx++){
+      if(gx<-999||gx>998)continue;
+      const u=fract(Math.sin(gx*12.9898+gy*78.233)*43758.5453);
+      if(u>.2*density)continue;
+      const at=4*((gy+850)*2000+gx+1000);
+      const height=land[at]*18/255;
+      if(land[at+1]<2||height<.34||height>8.5)continue;
+      const v=fract(u*917.31),X=gx+.2+.6*v,Z=gy+.2+.6*fract(v*31.7);
+      const x=(X*c-Z*s-left)*zoom,y=((X*s+Z*c)*pitch-top)*zoom;
+      if(x< -60||x>w+60||y< -60||y>h+120)continue;
+      const farm=height<1.55&&v<.14;
+      result.push(farm?(v<.07?"hamlet":"crops"):"grove",x,height*zoom*relief,y/pitch,zoom*(farm?.07:.1)*(.75+.5*v),v*6.3);
+    }
+  }
+  return result;
 }
 
 function dust(points,item,t,pitch) {
@@ -225,6 +267,17 @@ function dust(points,item,t,pitch) {
         const f=(t*.83+i*.67)%1;
         dot(dx+9*f,6+f*62,Math.cos(i)*19,4+10*(1-f),1,.75-f*.48,.13,1-f);
       }
+    }
+  }
+  if(item.busy) {
+    // Hammers, chisels and dust at a site under construction.
+    for(let i=0;i<18;i++){
+      const u=(t*.9+i*.618)%1;
+      dot(Math.sin(i*7.3)*24,8+u*62,Math.cos(i*3.1)*19,3+5*(1-u),1,.8,.38,(1-u)*.9);
+    }
+    for(let i=0;i<8;i++){
+      const u=(t*.3+i*.37)%1;
+      dot(Math.sin(i*5)*26+u*12,4+u*30,Math.cos(i*2)*20,14+u*26,.74,.68,.58,(1-u)*.35);
     }
   }
   if(key==="mballoons") {
@@ -360,6 +413,61 @@ function markings(gl) {
   };
 }
 
+// What the player sees, in map coordinates at half a texel per map unit: their land and
+// their allies' in red, the circles around their garrisons, columns and towers in green.
+// Rust writes the same shapes into the SVG mask of the flat map.
+function veilLayer(gl) {
+  const canvas=document.createElement("canvas");
+  canvas.width=1000;
+  canvas.height=850;
+  const ctx=canvas.getContext("2d");
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,0,255]));
+  gl.activeTexture(gl.TEXTURE0);
+  const paths=new Map();
+  let previous=null;
+  return ()=>{
+    const node=el("veil");
+    if(!node||node._html===undefined||node._html===previous)return;
+    previous=node._html;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalCompositeOperation="source-over";
+    ctx.fillStyle="#000";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.setTransform(.5,0,0,.5,500,425);
+    ctx.globalCompositeOperation="lighter";
+    ctx.fillStyle="#f00";
+    for(const item of node.children){
+      if(item.localName!=="use")continue;
+      const id=item.getAttribute("href").slice(1);
+      if(!paths.has(id))paths.set(id,new Path2D(el(id).getAttribute("d")));
+      ctx.fill(paths.get(id),"evenodd");
+    }
+    for(const item of node.children){
+      if(item.localName!=="circle")continue;
+      const x=Number(item.getAttribute("cx")),y=Number(item.getAttribute("cy")),r=Number(item.getAttribute("r"));
+      const fade=ctx.createRadialGradient(x,y,0,x,y,r);
+      fade.addColorStop(0,"#0f0");
+      fade.addColorStop(.7,"#0f0");
+      fade.addColorStop(1,"#000");
+      ctx.fillStyle=fade;
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fill();
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+}
+
 function renderer(gl,meshes,image) {
   const ground=program(gl,groundVertex,groundFragment);
   const object=program(gl,objectVertex,objectFragment);
@@ -367,6 +475,7 @@ function renderer(gl,meshes,image) {
   const drawGround=patch(gl,ground);
   const objects=makeModels(gl,meshes);
   const lines=markings(gl);
+  const sight=veilLayer(gl);
   const scatter=scenery(image);
   const cloud=gl.createVertexArray();
   gl.bindVertexArray(cloud);
@@ -380,13 +489,15 @@ function renderer(gl,meshes,image) {
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
 
-  let view,items,banks,interpolateUntil=0;
+  let view,items,banks,trees=[],interpolateUntil=0;
   return (now,dirty)=>{
     const stage=el("stage"), canvas=gl.canvas;
     if(dirty) {
       view=viewState(stage);
       items=anchors(view,meshes);
       banks=fogBanks(view);
+      trees=deepTrees(view,scatter.land);
+      sight();
       if(items.some(a=>a.animated))interpolateUntil=now+580;
     }
     const {w,h,local,left,top,pitch,zoom,c,s,fx,night}=view;
@@ -408,6 +519,9 @@ function renderer(gl,meshes,image) {
       if(shader.time)gl.uniform1f(shader.time,t);
       if(shader.night)gl.uniform1f(shader.night,night&&fx?1:0);
       if(shader.local)gl.uniform1i(shader.local,local);
+      if(shader.relief)gl.uniform1f(shader.relief,view.relief);
+      if(shader.veiling)gl.uniform1f(shader.veiling,view.veiling);
+      if(shader.veil)gl.uniform1i(shader.veil,2);
     };
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(.027,.16,.265,1);
@@ -415,9 +529,10 @@ function renderer(gl,meshes,image) {
     activate(ground);
     gl.uniform1i(ground.natural,view.natural);
     gl.uniform3fv(ground.palette,view.palette);
+    gl.uniform1f(ground.cells,view.cells);
     drawGround(view);
     activate(object);
-    addTerrainDetails(objects,view,scatter);
+    addTerrainDetails(objects,view,scatter,trees);
     objects.draw(object);
     lines(view,ratio);
     activate(object);
@@ -532,6 +647,7 @@ export async function startScene(meshes) {
     const observer=new MutationObserver(refresh);
     for(const id of ["map","field"])observer.observe(el(id),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-night","data-fog"]});
     observer.observe(stage,{attributes:true,attributeFilter:["data-local","data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
+    observer.observe(document.body,{attributes:true,attributeFilter:["data-build","data-mode"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
     document.addEventListener("visibilitychange",refresh);

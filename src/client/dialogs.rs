@@ -55,6 +55,11 @@ impl App {
                 s += "<p>Only the player at the host machine edits the world and the rules.</p>";
                 "Admin controls".into()
             }
+            "structure" => {
+                let (title, body) = self.structure_view();
+                s += &body;
+                title
+            }
             "governments" | "diplomacy" => {
                 s += &self.diplomacy_view();
                 "Diplomacy".into()
