@@ -43,6 +43,9 @@ pub struct Siege {
     pub fighting: bool,
     pub since: i64,
     pub until: i64,
+    /// Soldiers lost to watchtowers.
+    #[serde(default)]
+    pub shot: u32,
 }
 impl Siege {
     /// The comune being fought over or occupied.
@@ -177,6 +180,7 @@ impl Game {
             if count(s.army) > MAX_MEN {
                 s.army = resize(s.army, MAX_MEN)
             }
+            s.shot += o.shot;
             let msg = format!("{} troops joined the siege of {name}", number(o.men as i64));
             return self.record("swords", msg, Some(to));
         }
@@ -198,6 +202,7 @@ impl Game {
             fighting: false,
             since: self.now,
             until: self.now,
+            shot: o.shot,
         };
         self.schedule(w, &mut s);
         let defender = s.defender;

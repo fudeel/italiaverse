@@ -60,6 +60,8 @@ pub struct Place {
     pub rings: Vec<Vec<i32>>,
     /// Comuni of this province. The first is the seat comune.
     pub areas: Vec<usize>,
+    /// Smallest box around the outline: west, north, east, south.
+    pub bounds: [f32; 4],
 }
 impl Place {
     pub fn capital(&self) -> bool {
@@ -196,7 +198,15 @@ impl World {
                 rings,
                 neighbors: vec![],
                 areas: vec![],
+                bounds: [0.; 4],
             });
+        }
+        for k in 0..w.places.len() {
+            let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+            for (x, y) in w.places[k].rings.iter().flat_map(|r| w.ring(r)) {
+                b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+            }
+            w.places[k].bounds = b;
         }
         for arc in &w.arcs {
             if let [a, b] = arc.sides[..] {
@@ -238,6 +248,20 @@ impl World {
     }
     pub fn id(&self, s: &str) -> usize {
         self.places.iter().position(|p| p.code == s).unwrap()
+    }
+    /// The province that contains a point, if it lies on land.
+    pub fn province_at(&self, (x, y): Point) -> Option<usize> {
+        self.places.iter().position(|p| {
+            let [a, b, c, d] = p.bounds;
+            (a..=c).contains(&x)
+                && (b..=d).contains(&y)
+                && p.rings
+                    .iter()
+                    .filter(|r| crate::areas::contains(&self.ring(r), (x, y)))
+                    .count()
+                    % 2
+                    == 1
+        })
     }
     pub fn ring(&self, r: &[i32]) -> Vec<Point> {
         let mut out = vec![];

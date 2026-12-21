@@ -7,9 +7,11 @@ use versalis::{
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 
+/// Siege rules on their own: no watchtowers fire on the besiegers.
 fn campaign() -> (World, Game) {
     let w = World::new(include_str!("../data/italy.topo.json"));
-    let g = Game::new(&w, LAZIO);
+    let mut g = Game::new(&w, LAZIO);
+    g.works = Default::default();
     (w, g)
 }
 fn attack(from: usize, to: usize, men: u32) -> versalis::game::Command {
@@ -239,6 +241,9 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     legacy.migrate(&w).unwrap();
     assert_eq!(legacy.version, SAVE_VERSION);
     assert!(legacy.sieges.is_empty());
+    // The upgrade raised a watchtower in every province. Leave them out of this siege.
+    assert_eq!(legacy.works.structures.len(), w.places.len());
+    legacy.works = Default::default();
     arrive(&w, &mut legacy);
     let s = legacy.siege(aq, LAZIO).unwrap();
     assert_eq!(s.path, vec![w.depot(aq)]);

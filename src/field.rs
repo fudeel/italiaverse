@@ -150,6 +150,7 @@ impl Game {
         let c = &self.camps[i];
         MAX_WORKERS.saturating_sub(
             c.workers
+                + self.away(i)
                 + self.inbound(i)
                 + c.queue
                     .iter()

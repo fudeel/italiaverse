@@ -1,7 +1,10 @@
 //! Seats for online play. Each player commands one region. A region without a player is
 //! run by the AI, which answers deals and passage requests at once. Every player receives
 //! the shared world but only the events and proposals meant for them.
-use crate::{game::Game, geo::REGIONS};
+use crate::{
+    game::Game,
+    geo::{REGIONS, World},
+};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_NAME: usize = 20;
@@ -66,10 +69,12 @@ impl Game {
     pub fn unseat(&mut self, region: usize) {
         self.players.retain(|s| s.region != region);
     }
-    /// The world as one player may see it.
-    pub fn view(&self, r: usize) -> Game {
+    /// The world as one player may see it: its own events and proposals, and no enemy forces
+    /// or works in the fog.
+    pub fn view(&self, w: &World, r: usize) -> Game {
         let mut g = self.clone();
         g.region = r;
+        self.fog(w, &mut g, r);
         g.log.retain(|e| e.visible(r));
         g.diplomacy
             .proposals

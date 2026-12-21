@@ -38,7 +38,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 9;
+pub const SAVE_VERSION: u32 = 10;
 /// Events kept in the shared history. Each player sees the public ones and their own.
 pub const LOG: usize = 400;
 pub const MAX_MEN: u32 = 10_000_000;
@@ -175,6 +175,12 @@ pub struct Order {
     /// Road itinerary of an armed march. Envoys travel directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip: Option<crate::shipping::Trip>,
+    /// Enemy walls on the road where the column stops to break through.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub halts: Vec<crate::works::Halt>,
+    /// Soldiers lost to watchtowers on the way.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shot: u32,
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Event {
@@ -237,6 +243,9 @@ pub struct Game {
     /// Battles and occupations under way, in the order they began.
     #[serde(default)]
     pub sieges: Vec<crate::siege::Siege>,
+    /// Watchtowers, walls, the crews building them and the troops sent to raze them.
+    #[serde(default)]
+    pub works: crate::works::Works,
     pub log: Vec<Event>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -261,6 +270,23 @@ pub enum Command {
     },
     /// Ask a government for passage through some of its comuni.
     Passage(usize, Vec<usize>),
+    /// Workers of a province walk out to build a watchtower or a line of wall squares.
+    Build {
+        from: usize,
+        kind: crate::works::Work,
+        cells: Vec<crate::works::Cell>,
+        workers: u32,
+    },
+    /// Call a work crew home.
+    Recall(u32),
+    /// Tear down one of your own structures.
+    Demolish(u32),
+    /// Troops leave the road to raze a structure of another government.
+    Raze {
+        from: usize,
+        target: u32,
+        army: Army,
+    },
     Exchange(crate::economy::Deal, i64, bool),
     EndRoute(u32),
     LocalSupply(usize, usize),
@@ -404,8 +430,10 @@ impl Game {
             ],
             orders: vec![],
             sieges: vec![],
+            works: Default::default(),
             log: vec![],
         };
+        g.seed_works(w);
         let capital = g.home(w);
         g.record(
             "flag",
@@ -553,6 +581,15 @@ impl Game {
                 self.region = n;
             }
             Passage(owner, areas) => self.request_passage(w, owner, areas)?,
+            Build {
+                from,
+                kind,
+                cells,
+                workers,
+            } => self.build(w, from, kind, cells, workers)?,
+            Recall(id) => self.recall(id)?,
+            Demolish(id) => self.demolish(w, id)?,
+            Raze { from, target, army } => self.raze(w, from, target, army)?,
             Exchange(deal, expected, weekly) => self.exchange(w, deal, expected, weekly)?,
             EndRoute(id) => self.end_route(id)?,
             LocalSupply(i, k) => self.local_supply(w, i, k)?,
@@ -740,9 +777,12 @@ impl Game {
             let before = self.now;
             self.now = end
                 .min(night)
-                .min(self.next_event().map_or(end, |dt| before + dt));
+                .min(self.next_event().map_or(end, |dt| before + dt))
+                .min(self.next_volley().map_or(end, |dt| before + dt));
             self.work(w, self.now - before);
             self.finish_field(w);
+            self.works_events(w);
+            self.volley(w);
             if self.now == night {
                 self.trade.yesterday = std::mem::take(&mut self.trade.today);
                 self.trade.partners = [0; 20];

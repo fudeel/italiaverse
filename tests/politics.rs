@@ -210,11 +210,11 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
     assert!(g.apply(&w, Propose(borders)).is_err());
     let id = g.diplomacy.proposals[0].id;
     // The counterpart sees and is notified. A third government sees nothing.
-    let anna = g.view(TOSCANA);
+    let anna = g.view(&w, TOSCANA);
     assert_eq!(anna.region, TOSCANA);
     assert_eq!(anna.diplomacy.proposals.len(), 1);
     assert!(anna.log[0].notifies(TOSCANA));
-    let umbria = g.view(UMBRIA);
+    let umbria = g.view(&w, UMBRIA);
     assert!(umbria.diplomacy.proposals.is_empty());
     assert!(umbria.log.iter().all(|e| !e.message.contains("proposes")));
     // Only the receiver answers.
@@ -227,7 +227,7 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
             .bond(LAZIO, TOSCANA, Accord::NonAggression)
             .is_some()
     );
-    assert!(g.view(LAZIO).log[0].notifies(LAZIO));
+    assert!(g.view(&w, LAZIO).log[0].notifies(LAZIO));
     g.apply(&w, Switch(LAZIO)).unwrap();
     let err = g.apply(&w, Declare(TOSCANA)).unwrap_err();
     assert!(err.contains("Non-aggression"), "{err}");
@@ -257,6 +257,7 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
 #[test]
 fn provinces_change_hands_in_a_peace_and_besiegers_go_home() {
     let (w, mut g) = campaign();
+    g.works = Default::default();
     let (ri, tr, pg) = (w.id("RI"), w.id("TR"), w.id("PG"));
     g.seat(UMBRIA, "Uma", false).unwrap();
     let rieti = g.provinces[ri].troops;

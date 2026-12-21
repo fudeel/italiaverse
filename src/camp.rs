@@ -404,6 +404,10 @@ impl Game {
             // Generated districts gave way to comuni. Remap every saved local area.
             self.adopt_comuni(w);
         }
+        if self.version < 10 {
+            // Every province starts with a watchtower beside the road out of its seat.
+            self.seed_works(w);
+        }
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self
@@ -463,6 +467,7 @@ impl Game {
         }
         self.check_field()?;
         self.check_sieges(w)?;
+        self.check_works(w)?;
         self.check_diplomacy()?;
         self.check_treaties(w)?;
         self.check_politics(w)?;
@@ -564,6 +569,7 @@ impl Game {
             self.camps[i].post = None;
             self.camps[i].queue.clear();
             self.camps[i].rally = None;
+            self.works_owner(i);
             for camp in &mut self.camps {
                 if camp.rally == Some(i) {
                     camp.rally = None;
@@ -580,6 +586,7 @@ impl Game {
             .chain(self.field_events())
             .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
             .chain(self.sieges.iter().map(|s| s.until - self.now))
+            .chain(self.works_next())
             .chain((!self.trade.routes.is_empty()).then_some(1440 - self.now % 1440))
             .min()
     }
@@ -854,7 +861,11 @@ impl Game {
             start: self.now,
             end,
             trip,
+            halts: vec![],
+            shot: 0,
         });
+        // Enemy walls on the road stop the column until it breaks through.
+        self.halt_column(w, self.orders.len() - 1);
         self.orders.sort_by_key(|o| o.end);
     }
     pub fn march(

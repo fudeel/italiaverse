@@ -76,8 +76,8 @@ impl Lobby {
             .unwrap()
     }
     /// The world from one seat, with who is online now.
-    fn view(&self, g: &Game, r: usize) -> Vec<u8> {
-        let mut v = g.view(r);
+    fn view(&self, g: &Game, w: &World, r: usize) -> Vec<u8> {
+        let mut v = g.view(w, r);
         for s in &mut v.players {
             s.online = self.recent(s.region, ONLINE);
         }
@@ -274,7 +274,7 @@ fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[
         lobby.tokens.retain(|_, s| next.human(*s));
         lobby.save();
         *g = next;
-        return reply(req, 200, "application/json", &lobby.view(g, r));
+        return reply(req, 200, "application/json", &lobby.view(g, w, r));
     }
     if req.method() != &Method::Get {
         return reply(req, 405, "text/plain", b"Unsupported method");
@@ -293,7 +293,7 @@ fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[
         "/api/map" => ("application/json", MAP.as_bytes()),
         "/api/game" => {
             return match seat {
-                Some(r) => reply(req, 200, "application/json", &lobby.view(g, r)),
+                Some(r) => reply(req, 200, "application/json", &lobby.view(g, w, r)),
                 None => reply(req, 401, "application/json", &lobby.lobby(g, admin)),
             };
         }

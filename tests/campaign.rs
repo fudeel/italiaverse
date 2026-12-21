@@ -174,6 +174,7 @@ fn failed_order_cannot_spend_or_create_units() {
 #[test]
 fn replay_rome_reinforcement_then_attack() {
     let (w, mut g) = campaign();
+    g.works = Default::default();
     let (rome, ri, aq) = (w.id("RM"), w.id("RI"), w.id("AQ"));
     g.apply(
         &w,

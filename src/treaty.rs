@@ -470,6 +470,8 @@ impl Game {
                 self.orders.push(o)
             }
         }
+        self.recall_sorties(a, b);
+        self.lift_halts(a, b);
         let _ = w;
         self.record_to(
             "flag",

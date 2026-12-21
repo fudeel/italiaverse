@@ -139,6 +139,8 @@ fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
 #[test]
 fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
     let (w, mut g, _, from) = campaign();
+    // The preview leaves out watchtowers, so this battle has none.
+    g.works = Default::default();
     let to = w.id("TR");
     g.apply(&w, Switch(9)).unwrap();
     let base = g.defense_at(to, [0; 3]);
