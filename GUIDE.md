@@ -2,6 +2,8 @@
 
 The [README](README.md) contains launch instructions, controls, credits and the completion checklist. This guide gives repeatable scenarios, expected outcomes and the implementation path for the next contributor.
 
+Press **V** for victory progress. The [victory matrix](doc/victory-matrix.md) covers all nine endings, including peaceful walkthroughs for Lazio and Valle d’Aosta. Run `cargo test --locked --test victory` to replay the campaign checks.
+
 ## 1. Start a test campaign
 
 1. Start the Windows executable or run `cargo run --locked -- --open` from the project directory.
@@ -209,6 +211,7 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
 | `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, the government screen and the ledger |
+| `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, reputation, deals and proposals, and their screens |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |

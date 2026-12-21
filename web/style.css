@@ -709,7 +709,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 @keyframes pulse{50%{box-shadow:0 0 0 6px #e0862f30}}
 
 /* Leader ribbon */
-#ribbon{right:calc(var(--edge) - 6px);top:calc(var(--edge) - 6px);display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:5px;padding:6px;overflow:hidden;max-height:77px;max-width:calc(100% - 500px)}
+#ribbon{right:calc(var(--edge) - 6px);top:calc(var(--edge) - 6px);display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:5px;padding:6px;overflow:hidden;max-height:77px;max-width:calc(100% - 540px)}
 #ribbon:empty{display:none}
 .leader{position:relative;flex-direction:column;gap:3px;width:56px;padding:5px 0 4px;border-radius:14px;background:var(--glass);border:2px solid #2f4b66;box-shadow:0 4px 12px #0005}
 .leader .crest{width:38px;filter:none}
@@ -951,3 +951,56 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 @media(max-height:550px) and (max-width:760px){:root{--head:46px}}
 .columns .line span,#payview .line span,.weigh .line span{color:#c6d6e4}
 :is(.card,.pledge,.polity,.slot){justify-content:start}
+
+/* Victory paths and final standings */
+#stage .launch[data-action="open:victory"]{border-color:var(--ring)}
+#stage .launch[data-action="open:victory"] .ico,.goal-card header .ico{color:#ffda8c}
+.act.finish .ring{border-color:#f8cc79;background:radial-gradient(#885721,#53320f)}
+.victory-head,.finish-line{background:radial-gradient(ellipse at top left,#28516d,transparent 70%),#102539;border:1px solid #41627a;border-radius:13px;padding:14px 18px}
+.victory-head,.victory-head button,.goal-card header,.goal-card footer,.goal-row,.goal-link{display:flex;align-items:center;gap:9px}
+.victory-head .crest{width:46px}
+.victory-head div,.victory-head button{display:grid;gap:3px;text-align:left}
+.victory-head div b{font-size:19px;color:#fff}
+.victory-head small,.goal-card small{font-size:12px;color:#bed3e5}
+.victory-head button{grid-template-columns:1fr auto;margin-left:auto;text-align:right;font-size:15px;color:#ffda8c;padding:5px;white-space:nowrap}
+.victory-head button .ico{grid-area:1/2/3/3;width:16px}
+.content .rival-watch{background:#382f28;color:#ffdaa3;padding:10px 12px;border-radius:10px;font-size:13px}
+.content .allied-watch{background:#163e3e;color:#88f5c2;padding:10px 12px;border-radius:10px;font-size:13px}
+.goal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.goal-controls{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.goal-grid+.goal-grid,.goal-controls+.goal-grid,.victory-head+.goal-grid{margin-top:12px}
+.goal-card:only-child{grid-column:1/-1}
+.goal-card{display:flex;flex-direction:column;min-width:0;background:#0e2032;border:1px solid #304b64;border-radius:13px;padding:14px 16px 10px}
+.goal-card header{margin-bottom:9px;color:#f3f9ff;font-size:16px}
+.goal-card header small{margin-left:auto;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+.night-count{background:#203a52;border-radius:6px;padding:4px 7px}
+.goal-card .counting{color:#88f5c2;background:#163e3e}
+.goal-row{justify-content:space-between;font-size:13px;color:#d4dfeb;padding:4px 0}
+.goal-row b{white-space:nowrap;font-variant-numeric:tabular-nums;color:#ffda9d}
+.goal-row.met b{color:#7ce6b8}
+.goal-row.met b:before{content:"✓ ";font-weight:bold}
+.content .goal-card p{font-size:13px;line-height:1.45;margin:8px 0;color:#a6bfd4}
+.content .goal-card .blocked{color:#ffd090}
+.goal-card footer{margin-top:auto;border-top:1px solid #273f54;flex-wrap:wrap;column-gap:18px;row-gap:0}
+.goal-link{font-size:13px;color:var(--accent);font-weight:680;padding:9px 0 3px;gap:2px}
+.goal-link:hover,.victory-head button:hover{color:white}
+#overlay .goal-link .ico{width:13px;height:13px}
+.goal-card.research{grid-column:1/-1}
+.research-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0 10px}
+.research-steps div{display:grid;gap:6px;background:#172e44;border:1px solid transparent;padding:10px;border-radius:9px;font-size:13px;color:#c2d4e5}
+.research-steps .current{border-color:var(--accent);color:white;background:#193e57}
+.research .primary{margin-bottom:12px}
+.finish-line{display:grid;text-align:center;justify-items:center;gap:9px;padding:24px;color:#f4faff}
+#overlay .finish-line>.ico{width:54px;height:54px;color:#ffda8c}
+.finish-line small{font-size:13px;letter-spacing:1px;color:#c1d9eb}
+.finish-line strong{font-size:26px;margin-bottom:8px}
+.finish-line div{display:grid;gap:5px;line-height:1.45}
+.finish-line div b{color:#ffda8c;font-size:17px}
+@media(max-width:760px){
+ .goal-grid,.research-steps{grid-template-columns:minmax(0,1fr)}
+ .goal-card,.victory-head{padding:10px 12px}
+ .victory-head .crest{display:none}
+ .victory-head div b{font-size:16px}
+ .goal-card header{font-size:15px;flex-wrap:wrap}
+ .research-steps div{gap:3px}
+}

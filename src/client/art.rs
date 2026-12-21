@@ -17,6 +17,10 @@ pub fn definitions() -> String {
     );
     let icons = [
         (
+            "trophy",
+            r#"<path d="M6 3H18V8C18 13 15 16 12 16S6 13 6 8ZM6 5H2V7Q2 12 8 13M18 5H22V7Q22 12 16 13M12 16V20M7 21H17"/>"#,
+        ),
+        (
             "truck",
             r#"<path d="M3 17H2V5H15V17H9M15 9H19L22 13V17H21"/><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/>"#,
         ),

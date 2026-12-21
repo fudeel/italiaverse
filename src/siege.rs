@@ -317,7 +317,6 @@ impl Game {
             Some(to),
             &[owner, s.region],
         );
-        self.unified(s.region);
         None
     }
     pub(crate) fn check_sieges(&self, w: &World) -> Result<(), String> {

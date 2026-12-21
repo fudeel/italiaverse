@@ -1,6 +1,6 @@
 # ItaliaVersalis
 
-A browser strategy game about uniting Italy, in the spirit of grand strategy and real-time war games. Lead one of 20 regions, win the other provinces through diplomacy, trade or war, and hold them together. Play alone against the other governments, or open the campaign to friends on your network so that each player leads a region of their own.
+A browser strategy game about leading one of 20 Italian regions. Win peacefully through diplomacy, trade, culture, prosperity or science, share a coalition victory, claim territory, unite Italy or lead the rankings at the deadline. Play alone against the other governments or open the campaign to friends on your network.
 
 New campaigns start in Lazio on 1 January 2026 at 08:00, paused. All 110 provinces can change hands. The regional rivalries, populations, economies and armies are fictional.
 
@@ -9,6 +9,7 @@ New campaigns start in Lazio on 1 January 2026 at 08:00, paused. All 110 provinc
 - [Play](#play)
 - [Update the game](#update-the-game)
 - [How to play](#how-to-play)
+- [Victory matrix](doc/victory-matrix.md)
 - [Controls](#controls)
 - [Saves](#saves)
 - [How it is built](#how-it-is-built)
@@ -46,6 +47,12 @@ powershell -ExecutionPolicy Bypass -File update.ps1
 
 ## How to play
 
+### Winning a campaign
+
+Press **V** or select the gold trophy for the nine victory paths. Each shows your progress and the actions you can take. The [victory matrix](doc/victory-matrix.md) gives exact targets and two peaceful openings. You can win without expanding beyond your starting borders. All paths are active by default. Before starting the clock, the host can use **Victory rules** to choose a single objective. Unification always counts.
+
+The first victory stops the clock. The host can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
+
 ### The four modes
 
 Each mode keeps your province selected and changes the map, the information and the actions on offer. Press 1 to 4 to switch.
@@ -69,7 +76,7 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 
 ![The campaign screen as Lazio: yields along the top, launch buttons and leader ribbon below them, the lens panel and Play button at the bottom and Roma in the province panel](docs/HUD.png)
 
-The layout follows Civilization VI. The top bar shows your region and your yields: gold with its daily net, influence with its daily gain, reputation, provinces, troops and your form of government, then any wars and the date. The round buttons below it open the main screens: **Government**, **Diplomacy**, **Ledger**, **Routes**, **Army**, **Rankings**, **Orders**, **Find** and **Home**. A red badge counts proposals that await your answer.
+The top bar shows your region, gold and daily net, influence and daily gain, reputation, provinces, troops, form of government, wars and date. The round buttons below it open **Government**, **Diplomacy**, **Ledger**, **Routes**, **Army**, **Victory paths**, **Rankings**, **Orders**, **Find** and **Home**. A red badge counts proposals that await your answer.
 
 Along the top right, the leader ribbon shows the governments that matter to you: enemies first, then other players, allies, treaty partners, neighbors and the strongest opinions. Each crest shows the player's name or the government's opinion of you, a dot for a proposal waiting on you and a light for a player who is online. Click a crest for its relations, or **All** for every government.
 
@@ -126,9 +133,9 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Control | Effect |
 | --- | --- |
 | Upper-left region button | Command another region in the same save. Use Admin → Reset campaign after switching for a fresh start as that region. Online, it shows the regions that are free. |
-| Round buttons below the top bar | Government, diplomacy, ledger, routes, army, rankings, active orders for this mode, find a province by name or code, or return home. |
+| Round buttons below the top bar | Government, diplomacy, ledger, routes, army, victory paths, rankings, active orders for this mode, find a province by name or code, or return home. |
 | Leader ribbon | Open a government's relations. The first button lists every government. |
-| G, D, B and W | Open Government, Diplomacy, Ledger or Rankings. |
+| G, D, B, V and W | Open Government, Diplomacy, Ledger, Victory paths or Rankings. |
 | Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Army. |
 | Click an army | Select it in Army. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
@@ -167,7 +174,8 @@ By default the server listens only on this computer and every tab controls the s
 - [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-route previews and passage negotiated with each area's owner.
 - [x] Timed battles and occupation, battle smoke, morning fog, smog over army industry and celebrations in the happiest towns.
-- [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements, peaceful campaigns and victory when one side unifies the map.
+- [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements and peaceful campaigns.
+- [x] Nine victory paths with live progress, shared coalition results, a civilian satellite program and free play.
 - [x] Daily taxes, employment, happiness, prosperity, income, garrison upkeep, civilian demand and influence.
 - [x] Opinion of your rule, directional relations between governments, third-party reactions, state visits, embargoes, pacts and goods exchange.
 - [x] Province and region edits, campaign rules, clock overrides, automatic saving and reset.

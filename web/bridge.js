@@ -157,7 +157,7 @@ try {
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","b","d","f","g","h","n","l","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","b","d","f","g","h","n","l","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   el("terrain").addEventListener("click",()=>{

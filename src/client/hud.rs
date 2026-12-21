@@ -31,6 +31,7 @@ pub const TIES: [(&str, &str, &str); 8] = [
 /// Regions on the join screen, as the host lists them.
 #[derive(Deserialize)]
 pub struct Lobby {
+    pub result: Option<crate::victory::ResultCard>,
     #[serde(default)]
     pub admin: bool,
     pub regions: Vec<Spot>,
@@ -175,7 +176,7 @@ impl App {
                 "open:nation",
                 "flag",
                 "land",
-                "Provinces held · hold all to win".into(),
+                "Provinces held · see all victory paths (V)".into(),
                 format!("{land}<small>/{}</small>", g.provinces.len()),
                 None,
             ),
@@ -324,6 +325,7 @@ impl App {
             ("open:ledger", "bank", "Ledger", 0),
             ("open:routes", "truck", "Trade and shipments", freight),
             ("open:army", "shield", "Forces", 0),
+            ("open:victory", "trophy", "Victory paths (V)", 0),
             ("open:rankings", "podium", "World rankings", 0),
             ("open:orders", "clock", "Active orders", self.pending()),
             ("open:find", "search", "Find province", 0),
@@ -488,7 +490,15 @@ impl App {
             .iter()
             .filter(|p| p.offer.to == r)
             .count();
-        let (class, act, k, label, detail) = if incoming > 0 {
+        let (class, act, k, label, detail) = if g.victory.finished() {
+            (
+                "finish",
+                "open:result",
+                "trophy",
+                "Campaign over".into(),
+                "View result".into(),
+            )
+        } else if incoming > 0 {
             (
                 "ask",
                 "open:proposals",
@@ -529,7 +539,7 @@ impl App {
             "<button class='act {class}' data-action='{act}' title='{label}'><span class='plate'><b>{label}</b><small>{detail}</small></span><span class='ring'>{}</span></button>",
             icon(k)
         );
-        if self.host() {
+        if self.host() && !g.victory.finished() {
             s += &button("next", "fast", "Next event (N)", "only next")
         }
         s
@@ -582,7 +592,9 @@ impl App {
         }
         let e = self.notes.remove(k);
         let r = self.g.region;
-        if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r) && e.icon == "branch" {
+        if e.icon == "trophy" {
+            self.open("victory")
+        } else if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r) && e.icon == "branch" {
             self.open("proposals")
         } else if let Some(i) = e.place {
             self.pick(i, true)
@@ -593,7 +605,16 @@ impl App {
     }
     /// The join screen of an online game, before the browser commands a region.
     pub fn lobby_view(&self, lobby: &Lobby) {
-        let mut s = format!(
+        let mut s = String::new();
+        if let Some(result) = &lobby.result {
+            write!(
+                s,
+                "<p class='finish-line'><b>Campaign result</b> · {}</p>",
+                result.summary()
+            )
+            .unwrap();
+        }
+        s += &format!(
             "<p>Pick a free region to command. Other players see your name and can trade, ally or go to war with you. Regions without a player are run by the AI.</p><div class='fields'><label>Your name<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",
             crate::lobby::MAX_NAME,
             self.name

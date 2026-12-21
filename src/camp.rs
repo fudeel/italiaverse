@@ -400,6 +400,7 @@ impl Game {
                 }
             }
         }
+        let legacy_victory = self.version < 9;
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self
@@ -465,7 +466,8 @@ impl Game {
         self.check_treasury()?;
         self.check_players()?;
         self.check_routes(w)?;
-        self.check_trade(w)
+        self.check_trade(w)?;
+        self.migrate_victory(legacy_victory)
     }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
         let p = &self.provinces[i];

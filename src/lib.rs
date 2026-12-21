@@ -12,6 +12,7 @@ pub mod shipping;
 pub mod siege;
 pub mod treasury;
 pub mod treaty;
+pub mod victory;
 
 #[cfg(target_arch = "wasm32")]
 mod client;

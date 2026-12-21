@@ -253,6 +253,9 @@ impl Game {
         Ok(())
     }
     pub(crate) fn retire_region(&mut self, r: usize) {
+        if self.victory.result.is_none() {
+            self.victory.progress[r] = Default::default();
+        }
         let d = &mut self.diplomacy;
         d.pacts.retain(|&(a, b)| a != r && b != r);
         d.embargoes.retain(|&(a, b)| a != r && b != r);
@@ -263,7 +266,11 @@ impl Game {
         d.proposals.retain(|p| p.from != r && p.offer.to != r);
         self.treasury.tributes.retain(|t| t.from != r && t.to != r);
         self.treasury.loans[r] = 0;
-        self.unseat(r);
+        // An eliminated host still needs the clock, result and reset controls,
+        // even when the last remaining government belongs to a guest.
+        if !self.player(r).is_some_and(|s| s.host) {
+            self.unseat(r);
+        }
     }
     /// Return the government and local components independently for the map inspector.
     pub fn sentiment(&self, id: usize, player: usize) -> (i16, i16) {

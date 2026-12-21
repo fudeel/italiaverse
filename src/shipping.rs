@@ -286,6 +286,13 @@ impl Game {
                 }
                 note += " · goodwill +3";
             }
+            // Count each fulfilled foreign shipment, independently of daily goodwill.
+            if !d.domestic()
+                && self.provinces[src].owner == d.seller()
+                && self.provinces[dst].owner == d.buyer()
+            {
+                self.victory.delivery(d.region, d.partner, d.amount as u64);
+            }
             self.record_event(
                 "truck",
                 format!(

@@ -48,7 +48,7 @@ impl App {
         let threshold = g.rules.threshold;
         let admin = matches!(
             self.dialog.as_str(),
-            "admin" | "confirm" | "rules" | "edit" | "funds"
+            "admin" | "confirm" | "rules" | "edit" | "funds" | "objectives"
         );
         let title = match self.dialog.as_str() {
             _ if admin && !self.host() => {
@@ -88,8 +88,47 @@ impl App {
                 "Ledger".into()
             }
             "rankings" => {
+                s += &btn("open:victory", "trophy", "Victory paths (V)");
                 s += &self.rankings_view();
                 "World rankings".into()
+            }
+            "victory" | "result" => {
+                s += &self.victory_view();
+                match &g.victory.result {
+                    Some(_) if g.victory.free_play => "Campaign result · Free play",
+                    Some(result) if result.won(r) => "Victory",
+                    Some(_) => "Campaign over",
+                    None => "Victory paths",
+                }
+                .into()
+            }
+            "objectives" => {
+                if g.can_choose_victory() {
+                    let mut options = String::from(
+                        "<label>Campaign objective<select name='path'><option value='0'>All nine paths</option>",
+                    );
+                    for (i, path) in crate::victory::PATHS.iter().enumerate() {
+                        write!(
+                            options,
+                            "<option value='{}' {}>{}</option>",
+                            i + 1,
+                            if g.victory.focus == Some(*path) {
+                                "selected"
+                            } else {
+                                ""
+                            },
+                            path.title()
+                        )
+                        .unwrap();
+                    }
+                    options += "</select></label>";
+                    s += "<p>Choose for all players before starting the clock. With one objective, only that path and full unification can win. The deadline applies only when World score is active.</p>";
+                    s += &form("objectives", options, "Apply victory rules");
+                } else {
+                    s += "<p>Victory rules are locked once the campaign starts.</p>";
+                }
+                s += &btn("open:victory", "trophy", "View paths");
+                "Victory rules".into()
             }
             "exchange" => {
                 s += &self.exchange_ui();
@@ -155,6 +194,15 @@ impl App {
                     "Support, defense, travel and daily income",
                     "",
                 );
+                if g.can_choose_victory() {
+                    s += &item(
+                        "open:objectives",
+                        "trophy",
+                        "Victory rules",
+                        "All paths or one objective",
+                        "",
+                    );
+                }
                 s += &item(
                     "open:regions",
                     "flag",
@@ -542,7 +590,7 @@ impl App {
                     }
                     "nation" => write!(
                         s,
-                        "<p class='tip'>{} of {} provinces · hold all to win</p>",
+                        "<p class='tip'>{} of {} provinces · hold all for unification</p><button class='secondary' data-action='open:victory'>All victory paths (V)</button>",
                         ids.len(),
                         self.w.places.len()
                     )
@@ -631,6 +679,7 @@ impl App {
                     ("D", "Diplomacy"),
                     ("B", "Ledger"),
                     ("W", "World rankings"),
+                    ("V", "Victory paths and science program"),
                     ("?", "This sheet"),
                 ] {
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
@@ -670,6 +719,8 @@ impl App {
                         | "deal"
                         | "ledger"
                         | "rankings"
+                        | "victory"
+                        | "result"
                         | "proposals"
                         | "war"
                 ) {

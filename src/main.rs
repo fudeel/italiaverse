@@ -72,7 +72,7 @@ impl Lobby {
                 })
             })
             .collect();
-        serde_json::to_vec(&serde_json::json!({"lobby": true, "admin": admin, "regions": regions}))
+        serde_json::to_vec(&serde_json::json!({"lobby": true, "admin": admin, "regions": regions, "result": g.victory.result}))
             .unwrap()
     }
     /// The world from one seat, with who is online now.
@@ -95,6 +95,8 @@ fn admin_only(cmd: &Command) -> bool {
     matches!(
         cmd,
         Command::Configure(_)
+            | Command::VictoryFocus(_)
+            | Command::FreePlay
             | Command::Speed(_)
             | Command::Advance(_)
             | Command::AwaitShipment(_)
@@ -178,7 +180,10 @@ fn command(
         lobby.assign(token, region);
         return Ok((next, region));
     };
-    if admin_only(&cmd) && !admin {
+    if admin_only(&cmd) && !admin
+        || matches!(cmd, Command::FreePlay | Command::VictoryFocus(_))
+            && !g.player(r).is_some_and(|s| s.host)
+    {
         return refuse(403, "Only the host controls the clock and admin tools");
     }
     match cmd {

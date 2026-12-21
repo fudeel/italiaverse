@@ -38,7 +38,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 8;
+pub const SAVE_VERSION: u32 = 9;
 /// Events kept in the shared history. Each player sees the public ones and their own.
 pub const LOG: usize = 400;
 pub const MAX_MEN: u32 = 10_000_000;
@@ -209,6 +209,8 @@ impl Event {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Game {
     #[serde(default)]
+    pub victory: crate::victory::Victory,
+    #[serde(default)]
     pub diplomacy: crate::diplomacy::Diplomacy,
     #[serde(default)]
     pub trade: crate::economy::Trade,
@@ -241,6 +243,12 @@ pub struct Game {
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Command {
+    /// Before starting the clock, optionally focus on a single victory type.
+    VictoryFocus(Option<crate::victory::Path>),
+    /// Fund the next civilian research project for the commanding region.
+    FundScience,
+    /// The host can keep playing after the official result.
+    FreePlay,
     ForeignPolicy(usize, crate::diplomacy::Policy),
     /// Declare war with the best casus belli available, or as a surprise.
     Declare(usize),
@@ -377,6 +385,7 @@ impl Game {
             })
             .collect();
         let mut g = Self {
+            victory: Default::default(),
             rules: Rules::default(),
             version: SAVE_VERSION,
             diplomacy: Default::default(),
@@ -538,7 +547,30 @@ impl Game {
         let valid = |id: usize| check(id < w.places.len(), "Unknown province");
         let region = |id: usize| check(id < 20, "Unknown region");
         let r = self.region;
+        if self.victory.finished() && !matches!(cmd, FreePlay | Reset(_) | Join { .. } | Switch(_))
+        {
+            return Err("Campaign over. The host can continue in free play or reset.".into());
+        }
         match cmd {
+            VictoryFocus(path) => {
+                check(
+                    self.can_choose_victory(),
+                    "Choose victory paths before starting the clock",
+                )?;
+                self.victory.focus = path;
+                let title = path.map_or("All paths", |p| p.title());
+                self.record("trophy", format!("Campaign objective · {title}"), None);
+            }
+            FundScience => self.fund_science()?,
+            FreePlay => {
+                check(self.victory.finished(), "No finished campaign to continue")?;
+                self.victory.free_play = true;
+                self.record(
+                    "flag",
+                    "Free play started. The campaign result is final.".into(),
+                    None,
+                );
+            }
             ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
             Declare(b) => self.declare(w, b)?,
             Propose(offer) => self.propose(w, offer)?,
@@ -714,6 +746,7 @@ impl Game {
                     w.places[target].city()
                 };
                 self.record("settings", format!("Admin updated {name}"), Some(target));
+                self.check_unification();
             }
             Funds {
                 region: n,
@@ -735,7 +768,7 @@ impl Game {
     /// Step across exact arrivals and midnights. Fast-forwarding produces identical outcomes.
     pub fn tick(&mut self, w: &World, minutes: i64) {
         let end = self.now + minutes;
-        while self.now < end {
+        while self.now < end && !self.victory.finished() {
             let night = (self.now / 1440 + 1) * 1440;
             let before = self.now;
             self.now = end
@@ -755,6 +788,8 @@ impl Game {
                 self.settle_trade(w);
                 self.province_day();
             }
+            let territory_event =
+                !self.sieges.is_empty() || self.orders.first().is_some_and(|o| o.end <= self.now);
             while self.orders.first().is_some_and(|o| o.end <= self.now) {
                 let o = self.orders.remove(0);
                 self.arrive(w, o)
@@ -762,18 +797,18 @@ impl Game {
             self.contest(w);
             self.siege_events(w);
             self.expire_proposals();
+            // Resolve simultaneous arrivals and captures before awarding the campaign.
+            if territory_event || self.now == night {
+                self.check_unification();
+            }
+            if self.now == night && self.victory.result.is_none() {
+                self.victory_midnight(w);
+            }
         }
     }
     /// Gold to fund local jobs under the region's policies.
     pub fn invest_cost(&self, r: usize) -> i64 {
         200 - self.mods(r).invest
-    }
-    /// The clock stops when one government holds every province.
-    pub(crate) fn unified(&mut self, r: usize) {
-        if self.provinces.iter().all(|p| p.owner == r) {
-            self.speed = 0;
-            self.record("crown", format!("{} unified Italy!", REGIONS[r]), None)
-        }
     }
     fn arrive(&mut self, w: &World, o: Order) {
         let r = o.region;
@@ -829,9 +864,6 @@ impl Game {
             Some(o.to),
             &[r, owner],
         );
-        if taken {
-            self.unified(r)
-        }
     }
 }
 pub fn number(v: i64) -> String {

@@ -17,6 +17,7 @@ mod models;
 mod roads;
 mod treaties;
 mod ui;
+mod victory;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -219,6 +220,8 @@ impl App {
         }
         let switching =
             !self.initialized || self.g.region != g.region || ok && self.dialog == "confirm";
+        let show_result =
+            g.victory.finished() && (switching || g.victory.result != self.g.victory.result);
         if switching {
             self.notes.clear();
             self.reform = None;
@@ -243,6 +246,7 @@ impl App {
             || g.levels != self.g.levels
             || g.rules != self.g.rules;
         let redraw = changes
+            || g.victory != self.g.victory
             || ok
             || orders
             || g.speed != self.g.speed
@@ -342,7 +346,13 @@ impl App {
                 *v = (*v).min(n)
             }
         }
-        if ok || switching {
+        if show_result {
+            self.open("result")
+        } else if ok && self.dialog == "objectives" {
+            self.open("victory")
+        } else if ok && self.dialog == "victory" && !switching {
+            self.dialog_view()
+        } else if ok || switching {
             self.tax_draft = None;
             if self.dialog == "send" {
                 // A dispatched army leaves the selection.
@@ -392,6 +402,8 @@ impl App {
                 | "government"
                 | "ledger"
                 | "rankings"
+                | "victory"
+                | "result"
                 | "war"
         ) && (redraw || negotiated)
         {
@@ -455,7 +467,10 @@ impl App {
         self.tools();
         self.panel()
     }
-    fn toggle(&self) {
+    fn toggle(&mut self) {
+        if self.g.victory.finished() {
+            return self.open("result");
+        }
         send(Command::Speed(if self.g.speed == 0 {
             self.speed
         } else {
@@ -611,6 +626,7 @@ impl App {
                 "d" => self.open("diplomacy"),
                 "b" => self.open("ledger"),
                 "w" => self.open("rankings"),
+                "v" => self.open("victory"),
                 "a" if self.layer == 3 && self.dialog.is_empty() && self.g.owns(self.selected) => {
                     self.choose_force(self.g.camps[self.selected].army);
                     self.redraw()
@@ -888,6 +904,17 @@ impl App {
             | "relocate" | "more" | "fewer" | "whole" | "clear" | "portion" | "soldiers"
             | "hands" => self.interact(cmd, id, x, y),
             "play" => self.toggle(),
+            "fund-science" => send(Command::FundScience),
+            "free-play" => send(Command::FreePlay),
+            "develop" => {
+                self.ledger = 2;
+                self.mode(1);
+                self.pick(id, true);
+            }
+            "services" => {
+                self.mode(2);
+                self.pick(id, true);
+            }
             "speed" => send(Command::Speed(id as u32)),
             "arrive" => send(Command::AwaitShipment(id as u32)),
             "jump" => send(Command::Advance(id as i64)),
@@ -955,6 +982,14 @@ impl App {
         };
         let id = self.selected;
         send(match f["form"].as_str() {
+            "objectives" => {
+                let path = v("path") as usize;
+                Command::VictoryFocus(
+                    path.checked_sub(1)
+                        .and_then(|i| crate::victory::PATHS.get(i))
+                        .copied(),
+                )
+            }
             "rules" => Command::Configure(Rules {
                 threshold: v("threshold"),
                 defense_pct: v("defense"),

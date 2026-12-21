@@ -2,6 +2,10 @@
 
 ## Current work
 
+Save version 9 adds [nine victory paths](doc/victory-matrix.md). The host resolves them in `src/victory.rs` after simultaneous events. `src/client/victory.rs` shows the same goals on the trophy screen (**V**). The result survives free play. Older saves receive a fresh score deadline and empty historical counters.
+
+Use `cargo test --locked --test victory` for the campaign scenarios. After building the portable executable, run `node tests/victory_view.mjs` to check the packaged host and Wasm interface in an isolated campaign on a temporary port.
+
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
 `web/scene.js` renders meshes, shadows, surface markings and particles. `web/terrain.js` draws a camera-sized grid and samples `web/landscape.png` for illustrative elevation, province IDs and coast distance. Rebuild that file with `cargo run --release --bin terrain -- --landscape` after changing the projection, geography, province order or roads. The grass, villages and groves are decorative. The Economy resource models identify the selected good. The campaign colors and balances still come from Rust.
