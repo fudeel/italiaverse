@@ -119,7 +119,7 @@ impl Game {
             _ => &mut p.wealth,
         };
         *value = (*value + 6).min(100);
-        self.record(
+        self.note(
             "bank",
             format!(
                 "{} in {} · {} {} used",
@@ -162,10 +162,11 @@ impl Game {
             - self.provinces[i].needs(i)[k]
     }
     pub(crate) fn province_day(&mut self) {
+        let welfare: Vec<u32> = (0..20).map(|r| self.mods(r).happiness).collect();
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
             // Use the demand shown for the closing day, before jobs and wealth change.
             let needs = p.needs(i);
-            p.day();
+            p.day(welfare[p.owner]);
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;
                 if c.stores[k] < 0 {
@@ -280,9 +281,10 @@ impl Game {
         let distance_fee = i64::from(trip.km) / 140 + trip.crossings(w) as i64;
         let halls = i64::from(self.provinces[d.home].civic.market)
             + i64::from(self.provinces[d.other].civic.market);
+        let m = self.mods(d.region);
         let mut q = Quote {
             value: 0,
-            freight: (2 + distance_fee - halls).max(1) * lots,
+            freight: (2 + distance_fee - halls - m.freight).max(1) * lots,
             duty: 0,
         };
         if !d.domestic() {
@@ -308,6 +310,7 @@ impl Game {
             } else {
                 10
             };
+            let rate = if m.duty_half { rate / 2 } else { rate };
             q.duty = (q.value * rate + 99) / 100;
         }
         self.available(d, q)?;
@@ -360,13 +363,14 @@ impl Game {
             .position(|r| r.id == id && [r.deal.region, r.deal.partner].contains(&self.region))
             .ok_or("No such route under your control")?;
         let r = self.trade.routes.remove(i);
-        self.record(
+        self.whisper(
             "coins",
             format!(
                 "{} cancelled a {} route",
                 REGIONS[self.region], SUPPLIES[r.deal.good]
             ),
             Some(r.deal.home),
+            &[r.deal.region, r.deal.partner],
         );
         Ok(())
     }

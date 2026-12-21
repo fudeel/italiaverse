@@ -68,12 +68,19 @@ impl Game {
             Travel::Troops { region, target } => ([region, region], target),
             Travel::Cargo { region, partner } => ([region, partner], None),
         };
+        let d = &self.diplomacy;
+        // Open borders and alliances open a whole land. Troops also cross enemy land at war.
+        let welcome: Vec<bool> = (0..20)
+            .map(|owner| {
+                guests.contains(&owner)
+                    || guests.iter().any(|&g| d.open_borders(owner, g))
+                    || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
+            })
+            .collect();
         let mut open: Vec<bool> = w
             .areas
             .iter()
-            .map(|a| {
-                Some(a.province) == target || guests.contains(&self.provinces[a.province].owner)
-            })
+            .map(|a| Some(a.province) == target || welcome[self.provinces[a.province].owner])
             .collect();
         for p in &self.diplomacy.passage {
             if guests.contains(&p.guest) && self.passage_valid(w, p) {
@@ -164,7 +171,9 @@ impl Game {
     /// The owner's reply: opinion of the guest, pact goodwill, less a cost for every area.
     pub fn passage_score(&self, owner: usize, guest: usize, areas: usize) -> i16 {
         let d = &self.diplomacy;
-        d.opinion[owner][guest] + if d.pact(owner, guest) { PACT_BONUS } else { 0 }
+        d.opinion[owner][guest]
+            + if d.pact(owner, guest) { PACT_BONUS } else { 0 }
+            + self.mods(guest).goodwill
             - AREA_PENALTY * areas.min(MAX_PASSAGE) as i16
     }
     pub fn passage_check(&self, w: &World, owner: usize, areas: &[usize]) -> Result<(), String> {
@@ -199,6 +208,9 @@ impl Game {
         if self.regions[guest].power < request_cost(areas.len()).1 {
             return Err("Not enough influence".into());
         }
+        if self.human(owner) && self.diplomacy.pending(guest, owner).is_some() {
+            return Err("Wait for their answer to your last proposal".into());
+        }
         Ok(())
     }
     pub(crate) fn request_passage(
@@ -213,6 +225,15 @@ impl Game {
         self.pay(request_cost(n))?;
         let place = Some(w.areas[areas[0]].province);
         let what = plural(n, "local area");
+        if self.human(owner) {
+            // A player answers the request like any other proposal.
+            let offer = crate::treaty::Offer {
+                to: owner,
+                passage: areas,
+                ..Default::default()
+            };
+            return self.propose(w, offer);
+        }
         if self.passage_score(owner, guest, n) >= WELCOME {
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;
             let d = &mut self.diplomacy;
@@ -226,23 +247,25 @@ impl Game {
                     until,
                 })
             }
-            self.record(
+            self.record_to(
                 "branch",
                 format!(
                     "{} granted {} passage through {what} for {PASSAGE_DAYS} days",
                     REGIONS[owner], REGIONS[guest]
                 ),
                 place,
+                &[guest],
             );
         } else {
             self.diplomacy.requests[guest][owner] = self.now + 1440;
-            self.record(
+            self.whisper(
                 "branch",
                 format!(
                     "{} refused {} passage through {what} · their opinion {:+}",
                     REGIONS[owner], REGIONS[guest], self.diplomacy.opinion[owner][guest]
                 ),
                 place,
+                &[guest],
             );
         }
         Ok(())
@@ -265,10 +288,11 @@ impl Game {
             .collect();
         self.diplomacy.passage = kept;
         for (owner, guest) in ended {
-            self.record(
+            self.record_to(
                 "branch",
                 format!("{} closed its roads to {}", REGIONS[owner], REGIONS[guest]),
                 None,
+                &[guest],
             )
         }
     }

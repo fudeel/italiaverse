@@ -200,7 +200,7 @@ impl Game {
             let c = &mut self.camps[from];
             c.allocate(source, remaining);
             c.allocate(role, next);
-            self.record(
+            self.note(
                 "people",
                 format!(
                     "{} · {amount} workers → {}",
@@ -224,7 +224,7 @@ impl Game {
                 start: self.now,
                 end,
             });
-            self.record(
+            self.note(
                 "people",
                 format!("{amount} workers travelling to {}", w.places[to].city()),
                 Some(to),
@@ -256,7 +256,7 @@ impl Game {
                 p.civic.relief_day = Some(day)
             }
         }
-        self.record(
+        self.note(
             "bank",
             format!("{} funded in {}", kind.name(), w.places[i].city()),
             Some(i),
@@ -278,20 +278,22 @@ impl Game {
                 }
                 self.camps[i].workers += n;
                 left -= n;
-                self.record(
+                self.whisper(
                     "people",
                     format!("{n} workers ready at {} town hall", w.places[i].city()),
                     Some(i),
+                    &[a.region],
                 );
                 if left == 0 {
                     break;
                 }
             }
             if left > 0 {
-                self.record(
+                self.whisper(
                     "people",
                     format!("{left} workers dispersed after losing their destination"),
                     Some(a.to),
+                    &[a.region],
                 )
             }
         }
@@ -302,20 +304,24 @@ impl Game {
                 p.civic.market_end = None;
                 p.jobs = (p.jobs + 18).min(100);
                 p.wealth = (p.wealth + 14).min(100);
-                self.record(
+                let owner = self.provinces[i].owner;
+                self.whisper(
                     "coins",
                     format!("Market opened in {}", w.places[i].city()),
                     Some(i),
+                    &[owner],
                 )
             }
             if self.provinces[i].civic.water_end == Some(self.now) {
                 let c = &mut self.provinces[i].civic;
                 c.water = true;
                 c.water_end = None;
-                self.record(
+                let owner = self.provinces[i].owner;
+                self.whisper(
                     "heart",
                     format!("Fountains opened in {}", w.places[i].city()),
                     Some(i),
+                    &[owner],
                 )
             }
         }
