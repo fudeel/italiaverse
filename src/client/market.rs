@@ -58,7 +58,7 @@ impl App {
         }
         if self.goods.is_none() {
             s += &self.manifest();
-            write!(s,"<h3>Local economy</h3><button class='policy' data-action='ledger:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.rules.income(&g.provinces[i]),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
+            write!(s,"<h3>Local economy</h3><button class='policy' data-action='ledger:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.province_income(i),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
         }
         if g.owns(i)
             && let Some(k) = self.goods
@@ -76,7 +76,7 @@ impl App {
                 } else {
                     "Trade open"
                 });
-            write!(s,"<button class='diplomat' data-action='compare'>{}<span><b>{}</b><small>{info} · Negotiate</small></span>{}{}</button>",art::crest(b),REGIONS[b],council::score(g.diplomacy.opinion[b][g.region]),icon("right")).unwrap();
+            write!(s,"<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small>{info} · Negotiate</small></span>{}{}</button>",art::crest(b),REGIONS[b],council::score(g.diplomacy.opinion[b][g.region]),icon("right")).unwrap();
         }
         s
     }
@@ -96,6 +96,12 @@ impl App {
         }
         s += "</div>";
         s += &button("open:routes", "map", "Manage routes", "secondary");
+        s + &self.shortages()
+    }
+    /// Provinces that run out of a good at midnight.
+    pub fn shortages(&self) -> String {
+        let g = &self.g;
+        let mut s = String::new();
         let mut risks = Vec::new();
         for i in 0..g.provinces.len() {
             if g.owns(i) {

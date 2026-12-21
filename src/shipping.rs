@@ -241,7 +241,7 @@ impl Game {
             end,
             trip,
         });
-        self.record(
+        self.whisper(
             "truck",
             format!(
                 "{} {} dispatched · {} → {}",
@@ -251,6 +251,7 @@ impl Game {
                 w.places[to].city()
             ),
             Some(from),
+            &[d.region, d.partner],
         );
     }
 
@@ -297,6 +298,10 @@ impl Game {
                 Some(dst),
                 Some([d.region, d.partner]),
             );
+            // Both partners hear of the delivery, and whoever seized it.
+            let parties = crate::game::bits(&[d.region, d.partner, self.provinces[dst].owner]);
+            self.log[0].to = crate::game::bits(&[d.region, d.partner]);
+            self.log[0].only = parties;
         }
     }
 }

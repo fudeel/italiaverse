@@ -46,9 +46,11 @@ impl App {
     fn minutes(&self, travel: Travel, from: usize, trip: &Trip) -> i64 {
         match travel {
             Travel::Cargo { .. } => trip.duration(self.g.rules.travel_pct),
-            Travel::Troops { .. } => {
-                march_minutes(self.g.rules.marching(trip), self.marching_army(from))
-            }
+            Travel::Troops { .. } => self.g.march_time(
+                self.g.region,
+                self.g.rules.marching(trip),
+                self.marching_army(from),
+            ),
         }
     }
     /// After an attack reaches the border: the road it occupies to the seat and the minutes

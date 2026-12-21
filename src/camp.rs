@@ -379,6 +379,27 @@ impl Game {
                 }
             }
         }
+        if self.version < 8 {
+            // Attacks under way before wars existed belong to a war from now on.
+            let fights: Vec<(usize, usize)> = self
+                .orders
+                .iter()
+                .filter(|o| o.kind == Mission::Attack)
+                .filter_map(|o| Some((o.region, o.defender?)))
+                .chain(self.sieges.iter().map(|s| (s.region, s.defender)))
+                .collect();
+            for (a, b) in fights {
+                if a != b && a.max(b) < 20 && !self.diplomacy.at_war(a, b) {
+                    self.diplomacy.wars.push(crate::treaty::War {
+                        attacker: a,
+                        defender: b,
+                        cause: crate::treaty::Casus::Surprise,
+                        since: self.now,
+                        score: 0,
+                    })
+                }
+            }
+        }
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self
@@ -439,6 +460,10 @@ impl Game {
         self.check_field()?;
         self.check_sieges(w)?;
         self.check_diplomacy()?;
+        self.check_treaties(w)?;
+        self.check_politics(w)?;
+        self.check_treasury()?;
+        self.check_players()?;
         self.check_routes(w)?;
         self.check_trade(w)
     }
@@ -447,12 +472,27 @@ impl Game {
         let c = &self.camps[i];
         let men = strength(c.army, self.levels[p.owner]);
         let bonus = c.fort().saturating_sub(attacker[2] * 4) + c.cover();
+        let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
         ((men as u64 * (110 + p.happiness / 5) as u64 / 100 + bonus as u64)
             * self.rules.defense_pct as u64
+            / 100
+            * doctrine
+            / 100
+            * self.morale(p.owner)
             / 100) as u32
     }
+    /// Attack strength with the attacker's doctrine and army pay.
+    pub fn attack_strength(&self, region: usize, army: Army) -> u32 {
+        let doctrine = (100 + self.mods(region).attack).max(0) as u64;
+        (strength(army, self.levels[region]) as u64 * doctrine / 100 * self.morale(region) / 100)
+            as u32
+    }
+    /// Minutes a column needs for a march under the region's policies.
+    pub fn march_time(&self, region: usize, base: i64, army: Army) -> i64 {
+        (march_minutes(base, army) * (100 + self.mods(region).march) / 100).max(1)
+    }
     pub fn battle(&self, region: usize, to: usize, army: Army) -> Battle {
-        let attack = strength(army, self.levels[region]);
+        let attack = self.attack_strength(region, army);
         let defense = self.defense_at(to, army);
         let (side, losses) = if attack > defense {
             (army, count(army) as u64 * defense as u64 / attack as u64)
@@ -647,7 +687,7 @@ impl Game {
         }
         c.next_job = c.next_job.wrapping_add(1);
         c.queue.push(job);
-        self.record(
+        self.note(
             "clock",
             format!("{} · {label} queued", w.places[i].city()),
             Some(i),
@@ -743,10 +783,11 @@ impl Game {
                         }
                     }
                 };
-                self.record(
+                self.whisper(
                     "shield",
                     format!("{} · {report}", w.places[i].city()),
                     Some(i),
+                    &[r],
                 );
             }
         }
@@ -773,7 +814,7 @@ impl Game {
         }
         self.camps[from].rally = to;
         let destination = to.unwrap_or(from);
-        self.record(
+        self.note(
             "flag",
             format!(
                 "{} recruits will gather in {}",
@@ -797,7 +838,7 @@ impl Game {
             || self.rules.travel(kind, w, from, to),
             |t| self.rules.marching(t),
         );
-        let end = self.now + march_minutes(base, army);
+        let end = self.now + self.march_time(self.provinces[from].owner, base, army);
         self.orders.push(crate::game::Order {
             region: self.provinces[from].owner,
             defender: (kind == Mission::Attack).then_some(self.provinces[to].owner),
@@ -841,6 +882,9 @@ impl Game {
             if men == 0 {
                 return Err("Select troops to dispatch".into());
             }
+            if kind == Mission::Attack {
+                self.hostility_check(self.region, self.provinces[to].owner)?;
+            }
             let target = (kind == Mission::Attack).then_some(to);
             let travel = Travel::Troops {
                 region: self.region,
@@ -874,7 +918,7 @@ impl Game {
         }
         self.set_army(from, remain);
         self.dispatch(w, from, to, kind, army, trip);
-        self.record(
+        self.note(
             kind.icon(),
             format!("{} sent to {}", kind.title(), w.places[to].city()),
             Some(to),

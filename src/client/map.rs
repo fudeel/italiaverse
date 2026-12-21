@@ -243,6 +243,11 @@ impl App {
         for (i, p) in self.g.provinces.iter().enumerate() {
             let mut title = format!("{} · {}", self.w.places[i].name, REGIONS[p.owner]);
             let color = match self.layer {
+                0 if self.lens == 1 => {
+                    let (_, label, color) = super::hud::TIES[self.tie(p.owner)];
+                    write!(title, " · {label}").unwrap();
+                    color
+                }
                 0 => {
                     let v = self.g.approval(i, self.g.region);
                     write!(
@@ -402,7 +407,7 @@ impl App {
             } else if let Some(k) = self.goods {
                 self.g.daily_balance(i, k)
             } else {
-                self.g.rules.income(province)
+                self.g.province_income(i)
             };
             let hue = if self.layer == 0 && status.abs() < 10 {
                 "#d5e5f6"

@@ -21,6 +21,21 @@ pub struct Diplomacy {
     /// When a refused guest may ask the same owner again. Guest first, owner second.
     #[serde(default)]
     pub requests: [[i64; 20]; 20],
+    #[serde(default)]
+    pub wars: Vec<crate::treaty::War>,
+    #[serde(default)]
+    pub truces: Vec<crate::treaty::Truce>,
+    /// Open borders, non-aggression pacts and defensive alliances.
+    #[serde(default)]
+    pub bonds: Vec<crate::treaty::Bond>,
+    /// Deals waiting for a player's answer.
+    #[serde(default)]
+    pub proposals: Vec<crate::treaty::Proposal>,
+    #[serde(default)]
+    pub next_proposal: u32,
+    /// Reputation, 0 to 100. Surprise wars, broken alliances and bankruptcy lower it.
+    #[serde(default = "crate::treaty::trust")]
+    pub trust: [i16; 20],
 }
 impl Default for Diplomacy {
     fn default() -> Self {
@@ -94,6 +109,12 @@ impl Default for Diplomacy {
             visits: [[0; 20]; 20],
             passage: vec![],
             requests: [[0; 20]; 20],
+            wars: vec![],
+            truces: vec![],
+            bonds: vec![],
+            proposals: vec![],
+            next_proposal: 0,
+            trust: crate::treaty::trust(),
         }
     }
 }
@@ -141,6 +162,8 @@ pub enum Policy {
     Embargo,
     Lift,
     Revoke,
+    /// Leave an alliance or close open borders before they lapse.
+    Break(crate::treaty::Accord),
 }
 impl Policy {
     pub fn cost(self) -> (i64, i64) {
@@ -159,6 +182,9 @@ impl Policy {
             Self::Embargo => "Impose embargo",
             Self::Lift => "Lift embargo",
             Self::Revoke => "Revoke passage",
+            Self::Break(crate::treaty::Accord::Alliance) => "Leave alliance",
+            Self::Break(crate::treaty::Accord::Access) => "Close borders",
+            Self::Break(_) => "End treaty",
         }
     }
 }
@@ -200,7 +226,7 @@ impl Game {
             .iter()
             .filter(|&&(a, b)| a == r || b == r)
             .count() as i64
-            * DIVIDEND
+            * (DIVIDEND + self.mods(r).dividend)
     }
     pub(crate) fn check_diplomacy(&self) -> Result<(), String> {
         let d = &self.diplomacy;
@@ -231,6 +257,13 @@ impl Game {
         d.pacts.retain(|&(a, b)| a != r && b != r);
         d.embargoes.retain(|&(a, b)| a != r && b != r);
         d.passage.retain(|p| p.owner != r && p.guest != r);
+        d.wars.retain(|x| x.attacker != r && x.defender != r);
+        d.truces.retain(|x| x.a != r && x.b != r);
+        d.bonds.retain(|x| x.a != r && x.b != r);
+        d.proposals.retain(|p| p.from != r && p.offer.to != r);
+        self.treasury.tributes.retain(|t| t.from != r && t.to != r);
+        self.treasury.loans[r] = 0;
+        self.unseat(r);
     }
     /// Return the government and local components independently for the map inspector.
     pub fn sentiment(&self, id: usize, player: usize) -> (i16, i16) {
@@ -258,7 +291,7 @@ impl Game {
             return 0;
         }
         let bonus = self.diplomacy.opinion[p.owner][player] / 10;
-        (k.gain(p) as i16 + bonus).max(1) as u32
+        (k.gain(p) as i16 + bonus).max(1) as u32 + self.mods(player).support
     }
     pub(crate) fn mission_relations(&mut self, r: usize, other: usize, k: Mission) {
         self.diplomacy.adjust(other, r, k.goodwill());
@@ -281,6 +314,10 @@ impl Game {
                 return Err("Their treasury is full".into());
             }
             Policy::Pact if d.pact(a, b) => return Err("Pact already signed".into()),
+            Policy::Pact if self.human(b) => {
+                return Err("A player decides. Send them a proposal".into());
+            }
+            Policy::Pact if d.at_war(a, b) => return Err("You are at war".into()),
             Policy::Pact if d.block(a, b).is_some() || d.mutual(a, b) < FRIEND => {
                 return Err("Requires open trade and both opinions at +30".into());
             }
@@ -295,6 +332,10 @@ impl Game {
             {
                 return Err("They hold no passage through your areas".into());
             }
+            Policy::Break(kind) if d.bond(a, b, kind).is_none() => {
+                return Err(format!("No {} with them", kind.title().to_lowercase()));
+            }
+            Policy::Visit if d.at_war(a, b) => return Err("You are at war".into()),
             _ => {}
         }
         let (gold, power) = k.cost();
@@ -337,9 +378,13 @@ impl Game {
                 d.passage.retain(|p| p.owner != a || p.guest != b);
                 d.adjust(b, a, -10);
             }
+            Policy::Break(kind) => {
+                self.break_bond(b, kind);
+                return Ok(());
+            }
         }
         self.review_ties();
-        self.record(
+        self.record_to(
             "branch",
             format!(
                 "{} · {} and {} · their opinion {:+}",
@@ -349,10 +394,11 @@ impl Game {
                 self.diplomacy.opinion[b][a]
             ),
             None,
+            &[b],
         );
         Ok(())
     }
-    fn review_ties(&mut self) {
+    pub(crate) fn review_ties(&mut self) {
         for (a, b) in std::mem::take(&mut self.diplomacy.pacts) {
             if self.diplomacy.mutual(a, b) < 0 || self.diplomacy.block(a, b).is_some() {
                 self.record(
@@ -362,6 +408,24 @@ impl Game {
                 );
             } else {
                 self.diplomacy.pacts.push((a, b))
+            }
+        }
+        // Closed relations end open borders and alliances too.
+        for x in std::mem::take(&mut self.diplomacy.bonds) {
+            if self.diplomacy.block(x.a, x.b).is_some() {
+                self.record_to(
+                    "branch",
+                    format!(
+                        "{} between {} and {} ended",
+                        x.kind.title(),
+                        REGIONS[x.a],
+                        REGIONS[x.b]
+                    ),
+                    None,
+                    &[x.a, x.b],
+                );
+            } else {
+                self.diplomacy.bonds.push(x)
             }
         }
         self.close_hostile_passage();
@@ -394,8 +458,35 @@ impl Game {
         }
         result
     }
+    /// A war with a casus belli angers the victim, but its friends only cool toward you.
+    pub fn justified(&self, attacker: usize, victim: usize) -> Vec<(usize, i16)> {
+        let d = &self.diplomacy;
+        let old = d.opinion[victim][attacker];
+        let mut result = vec![(victim, (old - 35).clamp(-100, -50))];
+        for observer in 0..20 {
+            if observer == attacker || observer == victim || !self.active_region(observer) {
+                continue;
+            }
+            let tie = d.opinion[observer][victim];
+            let before = d.opinion[observer][attacker];
+            let after = if d.pact(observer, victim) || d.allied(observer, victim) {
+                (before - 20).max(-100)
+            } else if tie >= FRIEND {
+                (before - 10).max(-100)
+            } else if tie <= ENEMY && old > CLOSED {
+                (before + 8).min(100)
+            } else {
+                continue;
+            };
+            if after != before {
+                result.push((observer, after))
+            }
+        }
+        result
+    }
     /// Every opinion of the marching region that changes at dispatch, from one snapshot: the
-    /// attack on `victim` and its friends and rivals, then each owner of a closed area crossed.
+    /// declaration of war on `victim` and its friends and rivals, then each owner of a closed
+    /// area crossed. A war already under way provokes nobody again.
     pub fn provocations(
         &self,
         w: &World,
@@ -404,8 +495,14 @@ impl Game {
         closed: &[usize],
     ) -> Vec<(usize, i16, Cause)> {
         let mut out = vec![];
+        let victim = victim.filter(|&b| !self.diplomacy.at_war(attacker, b));
         if let Some(b) = victim {
-            for (i, (c, v)) in self.reactions(attacker, b).into_iter().enumerate() {
+            let list = if self.casus_belli(w, attacker, b) == crate::treaty::Casus::Surprise {
+                self.reactions(attacker, b)
+            } else {
+                self.justified(attacker, b)
+            };
+            for (i, (c, v)) in list.into_iter().enumerate() {
                 let cause = if i == 0 {
                     Cause::Attacked
                 } else if v < self.diplomacy.opinion[c][attacker] {
@@ -440,23 +537,35 @@ impl Game {
         place: usize,
     ) {
         let mut report = vec![];
+        let new_war = victim
+            .filter(|&b| !self.diplomacy.at_war(a, b))
+            .map(|b| (b, self.casus_belli(w, a, b)));
+        let mut notified = vec![a];
         for (r, score, _) in self.provocations(w, a, victim, closed) {
             self.diplomacy.opinion[r][a] = score;
             report.push(format!("{} {score:+}", REGIONS[r]));
+            notified.push(r);
         }
         let what = match victim {
             Some(b) => {
-                self.diplomacy.adjust(a, b, -25);
+                notified.push(b);
+                if new_war.is_some() {
+                    self.diplomacy.adjust(a, b, -25);
+                }
                 format!("{} attacked {}", REGIONS[a], REGIONS[b])
             }
             None => format!("{} marched without passage", REGIONS[a]),
         };
+        if let Some((b, cause)) = new_war {
+            self.open_war(w, a, b, cause);
+        }
         self.review_ties();
-        self.record(
-            "swords",
-            format!("{what} · {}", report.join(", ")),
-            Some(place),
-        );
+        let msg = if report.is_empty() {
+            what
+        } else {
+            format!("{what} · {}", report.join(", "))
+        };
+        self.record_to("swords", msg, Some(place), &notified);
     }
 }
 impl Mission {

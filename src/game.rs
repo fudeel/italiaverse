@@ -38,7 +38,9 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 7;
+pub const SAVE_VERSION: u32 = 8;
+/// Events kept in the shared history. Each player sees the public ones and their own.
+pub const LOG: usize = 400;
 pub const MAX_MEN: u32 = 10_000_000;
 pub const MAX_FUNDS: i64 = 1_000_000_000;
 type Outcome = Result<(), String>;
@@ -60,7 +62,7 @@ pub struct Province {
     pub influence: [u32; 20],
 }
 impl Province {
-    fn revenue(&self) -> i64 {
+    pub(crate) fn revenue(&self) -> i64 {
         self.population as i64 * self.taxes as i64 * self.jobs as i64 * self.wealth as i64
             / 1_000_000_000
     }
@@ -76,12 +78,16 @@ impl Province {
         self.troops * (110 + self.happiness / 5) / 100
     }
     pub fn target(&self) -> u32 {
-        (30 + self.jobs / 2 + self.wealth / 3 + if self.civic.water { 8 } else { 0 })
+        self.target_with(0)
+    }
+    /// The happiness target with the owner's policies.
+    pub fn target_with(&self, bonus: u32) -> u32 {
+        (30 + bonus + self.jobs / 2 + self.wealth / 3 + if self.civic.water { 8 } else { 0 })
             .saturating_sub(self.taxes)
             .min(100)
     }
-    pub(crate) fn day(&mut self) {
-        self.happiness = approach(self.happiness, self.target());
+    pub(crate) fn day(&mut self, bonus: u32) {
+        self.happiness = approach(self.happiness, self.target_with(bonus));
         if self.taxes > 55 {
             self.jobs = self.jobs.saturating_sub(1)
         } else if self.taxes < 20 {
@@ -179,6 +185,26 @@ pub struct Event {
     /// Original trading regions can identify their receipts even if the warehouse changes hands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt: Option<[usize; 2]>,
+    /// Governments notified of this event, one bit each.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub to: u32,
+    /// Governments allowed to see the event, one bit each. Zero makes it public.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub only: u32,
+}
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+pub fn bits(regions: &[usize]) -> u32 {
+    regions.iter().fold(0, |m, &r| m | 1 << r)
+}
+impl Event {
+    pub fn visible(&self, r: usize) -> bool {
+        self.only == 0 || self.only & 1 << r != 0
+    }
+    pub fn notifies(&self, r: usize) -> bool {
+        self.to & 1 << r != 0
+    }
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Game {
@@ -194,6 +220,13 @@ pub struct Game {
     pub rules: Rules,
     #[serde(default)]
     pub parties: Vec<crate::field::Party>,
+    #[serde(default = "crate::politics::governments")]
+    pub governments: Vec<crate::politics::Government>,
+    #[serde(default)]
+    pub treasury: crate::treasury::Treasury,
+    /// Regions commanded by people. Every other region is run by the AI.
+    #[serde(default)]
+    pub players: Vec<crate::lobby::Seat>,
     pub version: u32,
     pub region: usize,
     pub now: i64,
@@ -209,6 +242,23 @@ pub struct Game {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Command {
     ForeignPolicy(usize, crate::diplomacy::Policy),
+    /// Declare war with the best casus belli available, or as a surprise.
+    Declare(usize),
+    /// Offer a deal. A player answers later, an AI government at once.
+    Propose(crate::treaty::Offer),
+    Answer(u32, bool),
+    Retract(u32),
+    /// Change the form of government and the policy cards together.
+    Reform(crate::politics::Form, Vec<crate::politics::Card>),
+    Borrow,
+    Repay,
+    /// Army pay in percent of full upkeep.
+    Maintenance(u32),
+    /// Take command of a free region in an online game.
+    Join {
+        region: usize,
+        name: String,
+    },
     /// Ask a government for passage through some of its local areas.
     Passage(usize, Vec<usize>),
     Exchange(crate::economy::Deal, i64, bool),
@@ -332,6 +382,9 @@ impl Game {
             diplomacy: Default::default(),
             trade: Default::default(),
             parties: vec![],
+            governments: crate::politics::governments(),
+            treasury: Default::default(),
+            players: vec![],
             camps: provinces
                 .iter()
                 .zip(&w.places)
@@ -391,13 +444,14 @@ impl Game {
             .get(id)
             .is_some_and(|p| p.owner == self.region)
     }
+    /// Gold a region gains or loses at the next midnight, from its ledger.
     pub fn income(&self, r: usize) -> i64 {
-        self.provinces
-            .iter()
-            .filter(|p| p.owner == r)
-            .map(|p| self.rules.income(p))
-            .sum::<i64>()
-            + self.pact_income(r)
+        self.ledger(r).total()
+    }
+    /// The happiness target of a province under its owner's policies.
+    pub fn target(&self, i: usize) -> u32 {
+        let p = &self.provinces[i];
+        p.target_with(self.mods(p.owner).happiness)
     }
     pub fn record(&mut self, icon: &str, message: String, place: Option<usize>) {
         self.record_event(icon, message, place, None);
@@ -409,17 +463,67 @@ impl Game {
         place: Option<usize>,
         receipt: Option<[usize; 2]>,
     ) {
-        self.log.insert(
-            0,
-            Event {
-                at: self.now,
-                icon: icon.into(),
-                message,
-                place,
-                receipt,
-            },
-        );
-        self.log.truncate(100);
+        self.log_event(Event {
+            at: self.now,
+            icon: icon.into(),
+            message,
+            place,
+            receipt,
+            to: 0,
+            only: 0,
+        });
+    }
+    fn log_event(&mut self, e: Event) {
+        self.log.insert(0, e);
+        self.log.truncate(LOG);
+    }
+    /// A public event that also notifies the governments concerned.
+    pub(crate) fn record_to(
+        &mut self,
+        icon: &str,
+        message: String,
+        place: Option<usize>,
+        to: &[usize],
+    ) {
+        self.log_event(Event {
+            at: self.now,
+            icon: icon.into(),
+            message,
+            place,
+            receipt: None,
+            to: bits(to),
+            only: 0,
+        });
+    }
+    /// An event only the governments concerned see and are notified of.
+    pub(crate) fn whisper(
+        &mut self,
+        icon: &str,
+        message: String,
+        place: Option<usize>,
+        to: &[usize],
+    ) {
+        self.log_event(Event {
+            at: self.now,
+            icon: icon.into(),
+            message,
+            place,
+            receipt: None,
+            to: bits(to),
+            only: bits(to),
+        });
+    }
+    /// A private note for the commanding region about its own decision.
+    pub(crate) fn note(&mut self, icon: &str, message: String, place: Option<usize>) {
+        self.log_event(Event {
+            at: self.now,
+            icon: icon.into(),
+            message,
+            place,
+            receipt: None,
+            to: 0,
+            only: bits(&[self.region]),
+        });
     }
     pub(crate) fn pay(&mut self, (gold, power): (i64, i64)) -> Outcome {
         let r = &mut self.regions[self.region];
@@ -436,6 +540,18 @@ impl Game {
         let r = self.region;
         match cmd {
             ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
+            Declare(b) => self.declare(w, b)?,
+            Propose(offer) => self.propose(w, offer)?,
+            Answer(id, accept) => self.answer(w, id, accept)?,
+            Retract(id) => self.retract(id)?,
+            Reform(form, cards) => self.reform(form, cards)?,
+            Borrow => self.borrow()?,
+            Repay => self.repay()?,
+            Maintenance(pct) => self.set_maintenance(pct)?,
+            Join { region: n, name } => {
+                self.seat(n, &name, false)?;
+                self.region = n;
+            }
             Passage(owner, areas) => self.request_passage(w, owner, areas)?,
             Exchange(deal, expected, weekly) => self.exchange(w, deal, expected, weekly)?,
             EndRoute(id) => self.end_route(id)?,
@@ -522,7 +638,7 @@ impl Game {
                             p.jobs < 100 || p.wealth < 100 || p.happiness < 100,
                             "Fully developed",
                         )?;
-                        self.pay((200, 0))?;
+                        self.pay((self.invest_cost(r), 0))?;
                         let p = &mut self.provinces[id];
                         p.jobs = (p.jobs + 12).min(100);
                         p.wealth = (p.wealth + 8).min(100);
@@ -536,7 +652,7 @@ impl Game {
                     }
                     _ => unreachable!(),
                 };
-                self.record(icon, msg, Some(id));
+                self.note(icon, msg, Some(id));
             }
             Send {
                 from,
@@ -633,12 +749,8 @@ impl Game {
             }
             self.unload(w);
             if self.now == night {
-                for r in 0..20 {
-                    let income = self.income(r);
-                    let region = &mut self.regions[r];
-                    region.gold = (region.gold + income).clamp(0, self.trade.gold_limit(r));
-                    region.power = (region.power + self.rules.influence_daily).min(MAX_FUNDS)
-                }
+                self.settle_treasury();
+                self.review_bonds();
                 self.review_passage(w);
                 self.settle_trade(w);
                 self.province_day();
@@ -649,7 +761,12 @@ impl Game {
             }
             self.contest(w);
             self.siege_events(w);
+            self.expire_proposals();
         }
+    }
+    /// Gold to fund local jobs under the region's policies.
+    pub fn invest_cost(&self, r: usize) -> i64 {
+        200 - self.mods(r).invest
     }
     /// The clock stops when one government holds every province.
     pub(crate) fn unified(&mut self, r: usize) {
@@ -664,6 +781,12 @@ impl Game {
         let name = w.places[o.to].city();
         if o.kind == Mission::Attack && owner != r {
             if o.defender != Some(owner) {
+                // A new owner protected by a truce or a treaty turns the column back.
+                if let Err(why) = self.hostility_check(r, owner) {
+                    self.retreat(r, o.from, o.army);
+                    let msg = format!("Attack on {name} called off · {why}");
+                    return self.record_to("flag", msg, Some(o.to), &[r]);
+                }
                 self.aggression(w, r, Some(owner), &[], o.to);
             }
             return self.invade(w, o);
@@ -700,7 +823,12 @@ impl Game {
         if taken {
             self.change_owner(o.to, r);
         }
-        self.record(if taken { "flag" } else { o.kind.icon() }, msg, Some(o.to));
+        self.record_to(
+            if taken { "flag" } else { o.kind.icon() },
+            msg,
+            Some(o.to),
+            &[r, owner],
+        );
         if taken {
             self.unified(r)
         }
