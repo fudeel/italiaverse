@@ -3,7 +3,9 @@ use super::{
     art::{crest, icon},
     *,
 };
-use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, plural, request_cost};
+use crate::passage::{
+    MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, municipalities, plural, request_cost,
+};
 use crate::shipping::Trip;
 use std::fmt::Write;
 
@@ -86,8 +88,12 @@ impl App {
             .is_some_and(|&a| self.w.occupation(a) == crate::siege::CAPITAL_MINUTES);
         let areas = format!(
             "{} to occupy{}",
-            plural(road.len(), "area"),
-            if capital { ", capital 12h" } else { "" }
+            municipalities(road.len()),
+            if capital {
+                ", capital 12h"
+            } else {
+                ", seat 6h"
+            }
         );
         match estimate {
             Some(m) => format!(
@@ -103,7 +109,7 @@ impl App {
             ),
         }
     }
-    /// Color of the leg that enters an area: home roads, open foreign roads, the target or
+    /// Color of the leg that enters a comune: home roads, open foreign roads, the target or
     /// a trespass.
     fn leg_hue(&self, travel: Travel, area: usize, closed: &[usize]) -> &'static str {
         let province = self.w.areas[area].province;
@@ -148,8 +154,7 @@ impl App {
                 write!(line,r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
             }
             for &a in &closed {
-                let p = self.w.areas[a].province;
-                write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap();
+                write!(closures,r##"<path d="{}" fill-rule="evenodd" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##,super::map::area_path(&self.w,a)).unwrap();
                 let (x, y) = self.spot(a);
                 write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
             }
@@ -175,14 +180,14 @@ impl App {
                         "#ff8f8f"
                     }
                 };
-                write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><title>{} · {} to occupy</title><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##,self.w.areas[seat].name,plural(road.len(), "area")).unwrap();
+                write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><title>{} · {} to occupy</title><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##,self.w.areas[seat].name,municipalities(road.len())).unwrap();
             }
             let (sx, sy) = self.spot(trip.stops[0]);
             let (x, y) = self.spot(*trip.stops.last().unwrap());
             let hue = self.leg_hue(travel, *trip.stops.last().unwrap(), &[]);
             let (label, tone) = match (travel, closed.len()) {
                 (_, 0) => (format!("{eta}{fall}"), hue),
-                (Travel::Cargo { .. }, n) => (format!("{} closed", plural(n, "area")), "#ff8f8f"),
+                (Travel::Cargo { .. }, n) => (format!("{} closed", municipalities(n)), "#ff8f8f"),
                 (_, n) => (format!("{eta} · ⚠ {n} closed{fall}"), "#ff8f8f"),
             };
             let half = label.chars().count() as i32 * 4 + 10;
@@ -229,7 +234,7 @@ impl App {
             .join("<i>›</i>")
     }
     /// Route summary for the march plan: time, distance and arrival. Troops may still cross
-    /// closed areas, as a trespass. An attack arrives at the border and adds its conquest.
+    /// closed comuni, as a trespass. An attack arrives at the border and adds its conquest.
     pub fn route_card(&self, travel: Travel, from: usize, trip: &Trip, closed: &[usize]) -> String {
         let g = &self.g;
         let eta = self.minutes(travel, from, trip);
@@ -263,7 +268,7 @@ impl App {
                 s,
                 "<small class='missing'>{} No passage · {} of {}</small>",
                 icon("alert"),
-                plural(areas.len(), "area"),
+                municipalities(areas.len()),
                 REGIONS[owner]
             )
             .unwrap()
@@ -280,7 +285,7 @@ impl App {
             self.stops(trip, closed)
         )
     }
-    /// One passage request to every government whose areas are closed.
+    /// One passage request to every government whose comuni are closed.
     pub fn offers(&self, closed: &[usize]) -> String {
         self.g
             .closed_by_owner(&self.w, closed)
@@ -288,7 +293,7 @@ impl App {
             .map(|(owner, areas)| self.passage_offer(owner, &areas))
             .collect()
     }
-    /// The stops of a route, then one request to every owner whose areas are closed.
+    /// The stops of a route, then one request to every owner whose comuni are closed.
     pub fn waypoints(&self, trip: &Trip, closed: &[usize]) -> String {
         self.stop_list(trip, closed) + &self.offers(closed)
     }
@@ -319,7 +324,7 @@ impl App {
             if reason.is_some() { "disabled" } else { "" },
             crest(owner),
             REGIONS[owner],
-            plural(areas.len(), "area"),
+            municipalities(areas.len()),
             request_cost(areas.len()).1,
             reason
                 .map(|m| format!("<small class='missing'>{m}</small>"))
@@ -328,49 +333,78 @@ impl App {
             icon("right")
         )
     }
-    /// Local areas of a province with the passage each one gives the commanding region.
+    /// Comuni of a province and the passage they give the commanding region: a summary, then
+    /// every comune folded away.
     pub fn area_rights(&self, i: usize) -> String {
         let g = &self.g;
         let r = g.region;
         let place = &self.w.places[i];
         let owner = g.provinces[i].owner;
-        let mut s = format!("<h3>Local areas · {}</h3>", place.areas.len());
+        let mut s = format!("<h3>Municipalities · {}</h3>", place.areas.len());
+        let mut names = vec![];
+        let mut closed = vec![];
+        let mut guests: Vec<(usize, usize, i64)> = vec![];
         for &a in &place.areas {
-            let (status, class) = if owner == r {
-                let guests: Vec<_> = g
-                    .diplomacy
-                    .passage
-                    .iter()
-                    .filter(|p| p.area == a && g.passage_valid(&self.w, p))
-                    .map(|p| REGIONS[p.guest])
-                    .collect();
-                if guests.is_empty() {
-                    ("Yours".into(), "")
-                } else {
-                    (format!("Open to {}", guests.join(", ")), "positive")
+            let class = if owner == r {
+                for p in g.diplomacy.passage.iter() {
+                    if p.area == a && g.passage_valid(&self.w, p) {
+                        match guests.iter_mut().find(|v| v.0 == p.guest) {
+                            Some(v) => (v.1, v.2) = (v.1 + 1, v.2.min(p.until)),
+                            None => guests.push((p.guest, 1, p.until)),
+                        }
+                    }
                 }
+                "own"
             } else if let Some(t) = g.passage_until(&self.w, a, r) {
-                (format!("Open until {}", date(t)), "positive")
+                match guests.first_mut() {
+                    Some(v) => (v.1, v.2) = (v.1 + 1, v.2.min(t)),
+                    None => guests.push((r, 1, t)),
+                }
+                "foreign"
             } else {
-                ("Closed".into(), "negative")
+                closed.push(a);
+                "closed"
             };
-            write!(
-                s,
-                "<div class='datum'><span>{}</span><b class='{class}'>{status}</b></div>",
+            names.push(format!(
+                r#"<span class="{class}">{}</span>"#,
                 self.w.areas[a].name
-            )
-            .unwrap()
+            ));
         }
-        if owner != r {
-            let closed: Vec<usize> = place
-                .areas
-                .iter()
-                .copied()
-                .filter(|&a| g.passage_until(&self.w, a, r).is_none())
-                .collect();
-            if !closed.is_empty() {
-                s += &self.passage_offer(owner, &closed)
+        let datum = |label: &str, value: String, class: &str| {
+            format!("<div class='datum'><span>{label}</span><b class='{class}'>{value}</b></div>")
+        };
+        if owner == r {
+            if guests.is_empty() {
+                s += &datum("Passage", "Closed to foreign troops".into(), "");
             }
+            for (guest, n, until) in guests {
+                s += &datum(
+                    &format!("Open to {}", REGIONS[guest]),
+                    format!("{n} · until {}", date(until)),
+                    "positive",
+                );
+            }
+        } else {
+            if let Some(&(_, n, until)) = guests.first() {
+                s += &datum(
+                    "Open to you",
+                    format!("{n} · until {}", date(until)),
+                    "positive",
+                );
+            }
+            if !closed.is_empty() {
+                s += &datum("Closed", closed.len().to_string(), "negative");
+            }
+        }
+        write!(
+            s,
+            "<details class='stops'><summary>{}</summary><p>{}</p></details>",
+            municipalities(place.areas.len()),
+            names.join(" ")
+        )
+        .unwrap();
+        if owner != r && !closed.is_empty() {
+            s += &self.passage_offer(owner, &closed)
         }
         s
     }
@@ -387,8 +421,8 @@ impl App {
         };
         format!(
             "<h3>Passage</h3><div class='line'><span>Open to you</span><b>{}</b></div><div class='line'><span>Open to them</span><b>{}</b></div>",
-            plural(count(b, a), "area"),
-            plural(count(a, b), "area")
+            municipalities(count(b, a)),
+            municipalities(count(a, b))
         )
     }
 }

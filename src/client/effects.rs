@@ -247,17 +247,17 @@ impl App {
                 beside(&mut fumes, seat, (-86., 4.), &stacks);
             }
         }
-        // Battles: the attacker's color marks occupied areas, smoke rises where they fight.
+        // Battles: the attacker's color marks occupied comuni, smoke rises where they fight.
         for (n, s) in self.g.sieges.iter().enumerate() {
             let hue = PALETTE[s.region];
-            let p = s.province;
             for &a in &s.path[..s.taken] {
-                write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap();
+                let d = super::map::area_path(&self.w, a);
+                write!(occupied,r##"<path d="{d}" fill-rule="evenodd" fill="{hue}" fill-opacity=".5"/><path d="{d}" fill-rule="evenodd" fill="url(#seized)"/>"##).unwrap();
                 let (x, y) = self.spot(a);
                 write!(fumes,r##"<g transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
-            write!(occupied,r##"<use class="contested" href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();
+            write!(occupied,r##"<path class="contested" d="{}" fill-rule="evenodd" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##,super::map::area_path(&self.w, a)).unwrap();
             let (x, y) = self.spot(a);
             let seed = n as u64 * 7919 + a as u64;
             write!(

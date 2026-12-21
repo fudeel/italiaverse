@@ -1,4 +1,4 @@
-//! Deterministic road and ferry itineraries between local areas. The server and the map use the
+//! Deterministic road and ferry itineraries between comuni. The server and the map use the
 //! same leg durations.
 use crate::{
     camp::SUPPLIES,
@@ -12,7 +12,7 @@ use std::collections::BinaryHeap;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Trip {
-    /// Local areas from departure to arrival.
+    /// Comuni from departure to arrival.
     pub stops: Vec<usize>,
     /// Unscaled minutes from departure at each stop.
     pub elapsed: Vec<i64>,
@@ -85,7 +85,7 @@ impl World {
     pub fn valid_trip(&self, t: &Trip, from: usize, to: usize) -> bool {
         self.valid_road(t, from, |a| a == self.depot(to))
     }
-    /// Attacks halt in a local area of their target.
+    /// Attacks halt in a comune of their target.
     pub fn valid_attack(&self, t: &Trip, from: usize, to: usize) -> bool {
         self.valid_road(t, from, |a| self.areas[a].province == to)
     }

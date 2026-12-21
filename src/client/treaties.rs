@@ -329,7 +329,7 @@ impl App {
             write!(
                 s,
                 "<div class='pledge' aria-pressed='true'><b>Passage</b><small>Through {} of theirs · 10 days</small></div>",
-                crate::passage::plural(self.draft.passage.len(), "local area")
+                crate::passage::municipalities(self.draft.passage.len())
             )
             .unwrap()
         }

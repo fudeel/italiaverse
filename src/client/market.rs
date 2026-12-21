@@ -1,7 +1,7 @@
 //! Goods inspector, live prices and route management. Quotes use the same Rust rules as the host.
 use super::{art::icon, ui::button, *};
 use crate::economy::{Deal, LOT, MAX_LOTS};
-use crate::passage::{Travel, plural};
+use crate::passage::Travel;
 use std::fmt::Write;
 
 fn select_option(id: usize, current: usize, label: &str) -> String {
@@ -337,7 +337,7 @@ impl App {
         } else {
             format!(
                 "<b class='missing'>No passage</b><small>{} closed · ask below</small>",
-                plural(closed.len(), "area")
+                crate::passage::municipalities(closed.len())
             )
         };
         write!(

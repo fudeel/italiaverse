@@ -1,20 +1,9 @@
-//! Local areas split every province into districts around its seat. Roads join neighbouring
-//! areas, cross every shared border and follow the six ferry links. Only basic arithmetic is
-//! used, so the host and the WebAssembly client build identical networks.
+//! Local areas are the comuni (municipalities) of every province, with their ISTAT borders.
+//! Roads join comuni that share a border, inside a province and across it. Ferries reach the
+//! islands of a province from its mainland and follow the six sea links between provinces.
+//! Only basic arithmetic is used, so the host and the WebAssembly client build identical
+//! networks.
 use crate::geo::{FERRIES, Point, World, distance};
-
-pub const DIRECTIONS: [&str; 8] = [
-    "Est",
-    "Nord-Est",
-    "Nord",
-    "Nord-Ovest",
-    "Ovest",
-    "Sud-Ovest",
-    "Sud",
-    "Sud-Est",
-];
-/// Map units between road crossings sampled along a shared border.
-const CROSSING: f32 = 24.;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Road {
@@ -27,20 +16,21 @@ impl Road {
         if self.ferry {
             45 + 2 * self.km as i64
         } else {
-            4 + self.km as i64
+            1 + self.km as i64
         }
     }
 }
 pub struct Area {
     pub name: String,
     pub province: usize,
+    /// Label point inside the comune. The seat comune uses the seat of its province.
     pub center: Point,
-    /// Voronoi cell around the center. The map clips it to the province outline.
-    pub cell: Vec<Point>,
+    /// Outline of the comune as signed arc indices, like the rings of a province.
+    pub rings: Vec<Vec<i32>>,
     pub roads: Vec<Road>,
 }
 
-fn shoelace(r: &[Point]) -> f32 {
+pub fn shoelace(r: &[Point]) -> f32 {
     let mut sum = 0.;
     for (k, &(x, y)) in r.iter().enumerate() {
         let (u, v) = r[(k + 1) % r.len()];
@@ -60,82 +50,8 @@ pub fn contains(r: &[Point], (x, y): Point) -> bool {
     }
     inside
 }
-/// Keep the half of the polygon closer to `a` than to `b`.
-fn clip(poly: &[Point], a: Point, b: Point) -> Vec<Point> {
-    let (nx, ny) = (b.0 - a.0, b.1 - a.1);
-    let c = (nx * (a.0 + b.0) + ny * (a.1 + b.1)) * 0.5;
-    let side = |p: Point| nx * p.0 + ny * p.1 - c;
-    let mut out = vec![];
-    for k in 0..poly.len() {
-        let (p, q) = (poly[k], poly[(k + 1) % poly.len()]);
-        let (sp, sq) = (side(p), side(q));
-        if sp <= 0. {
-            out.push(p)
-        }
-        if (sp <= 0.) != (sq <= 0.) {
-            let t = sp / (sp - sq);
-            out.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t))
-        }
-    }
-    out
-}
-/// Compass sector of a vector, counter-clockwise from east, without trigonometry.
-fn sector(dx: f32, dy: f32) -> usize {
-    let (x, y) = (dx, -dy);
-    const TAN: f32 = 0.414_213_57;
-    if y.abs() <= x.abs() * TAN {
-        if x >= 0. { 0 } else { 4 }
-    } else if x.abs() <= y.abs() * TAN {
-        if y > 0. { 2 } else { 6 }
-    } else {
-        match (x > 0., y > 0.) {
-            (true, true) => 1,
-            (false, true) => 3,
-            (false, false) => 5,
-            (true, false) => 7,
-        }
-    }
-}
-fn nearest(seeds: &[Point], p: Point) -> usize {
-    (0..seeds.len())
-        .min_by(|&a, &b| distance(seeds[a], p).total_cmp(&distance(seeds[b], p)))
-        .unwrap()
-}
-/// Seeds start at the seat, spread by farthest point and settle with a few Lloyd steps.
-fn seeds(seat: Point, grid: &[Point], n: usize) -> Vec<Point> {
-    let mut seeds = vec![seat];
-    while seeds.len() < n {
-        let far = |p: &Point| distance(seeds[nearest(&seeds, *p)], *p);
-        let next = grid
-            .iter()
-            .copied()
-            .max_by(|a, b| far(a).total_cmp(&far(b)))
-            .unwrap();
-        seeds.push(next)
-    }
-    for _ in 0..8 {
-        let mut clusters = vec![vec![]; n];
-        for &p in grid {
-            clusters[nearest(&seeds, p)].push(p)
-        }
-        for k in 1..n {
-            let points = &clusters[k];
-            if points.is_empty() {
-                continue;
-            }
-            let count = points.len() as f32;
-            let mean = (
-                points.iter().map(|p| p.0).sum::<f32>() / count,
-                points.iter().map(|p| p.1).sum::<f32>() / count,
-            );
-            // Snap to the cluster so every center stays on land inside the province.
-            seeds[k] = points[nearest(points, mean)];
-        }
-    }
-    seeds
-}
 impl World {
-    /// The seat area holds the town hall, warehouse and garrison of a province.
+    /// The seat comune holds the town hall, warehouse and garrison of a province.
     pub fn depot(&self, i: usize) -> usize {
         self.places[i].areas[0]
     }
@@ -144,6 +60,22 @@ impl World {
     }
     pub fn ferry(&self, a: usize, b: usize) -> bool {
         self.road(a, b).is_some_and(|r| r.ferry)
+    }
+    /// Border of a comune as closed rings of map points.
+    pub fn outline(&self, a: usize) -> Vec<Vec<Point>> {
+        self.areas[a].rings.iter().map(|r| self.ring(r)).collect()
+    }
+    /// Surface of a comune in square map units.
+    pub fn surface(&self, a: usize) -> f32 {
+        self.outline(a).iter().map(|r| shoelace(r).abs()).sum()
+    }
+    /// The comune of a province that contains a point.
+    pub fn area_at(&self, province: usize, p: Point) -> Option<usize> {
+        self.places[province]
+            .areas
+            .iter()
+            .copied()
+            .find(|&a| self.outline(a).iter().filter(|r| contains(r, p)).count() % 2 == 1)
     }
     fn join(&mut self, a: usize, b: usize, ferry: bool) {
         if a == b || self.road(a, b).is_some() {
@@ -155,150 +87,57 @@ impl World {
         self.areas[a].roads.push(Road { to: b, km, ferry });
         self.areas[b].roads.push(Road { to: a, km, ferry });
     }
-    pub(crate) fn subdivide(&mut self) {
+    pub(crate) fn connect(&mut self) {
+        for k in 0..self.arcs.len() {
+            if let [a, b] = self.arcs[k].areas[..] {
+                self.join(a, b, false)
+            }
+        }
+        // Every province forms one network. Islands and exclaves join the part that holds the
+        // seat by their shortest link: a ferry from an island, a road from an exclave.
         for i in 0..self.places.len() {
-            let rings: Vec<Vec<Point>> =
-                self.places[i].rings.iter().map(|r| self.ring(r)).collect();
-            // Islands keep the district of the nearest mainland center.
-            let main = rings
-                .iter()
-                .max_by(|a, b| shoelace(a).abs().total_cmp(&shoelace(b).abs()))
-                .unwrap();
-            let size = shoelace(main).abs();
-            let seat = self.places[i].seat;
-            let (mut l, mut t, mut r, mut b) = (seat.0, seat.1, seat.0, seat.1);
-            for &(x, y) in main {
-                (l, t, r, b) = (l.min(x), t.min(y), r.max(x), b.max(y));
-            }
-            let step = (size / 140.).sqrt().max(1.);
-            let inside = |p: Point| {
-                contains(main, p) && rings.iter().filter(|r| contains(r, p)).count() % 2 == 1
-            };
-            let mut grid = vec![];
-            let mut y = t + step * 0.5;
-            while y < b {
-                let mut x = l + step * 0.5;
-                while x < r {
-                    if inside((x, y)) {
-                        grid.push((x, y))
-                    }
-                    x += step;
+            let ids = self.places[i].areas.clone();
+            let mut group = vec![usize::MAX; ids.len()];
+            for start in 0..ids.len() {
+                if group[start] != usize::MAX {
+                    continue;
                 }
-                y += step;
-            }
-            let n = ((size / 650.).round() as usize)
-                .clamp(3, 6)
-                .min(grid.len() + 1);
-            let seeds = seeds(seat, &grid, n);
-            let frame = [
-                (l - 40., t - 40.),
-                (r + 40., t - 40.),
-                (r + 40., b + 40.),
-                (l - 40., b + 40.),
-            ];
-            let base = self.areas.len();
-            let city = self.places[i].city().to_owned();
-            let mut taken = [false; 8];
-            for (k, &center) in seeds.iter().enumerate() {
-                let mut cell = frame.to_vec();
-                for (j, &other) in seeds.iter().enumerate() {
-                    if j != k {
-                        cell = clip(&cell, center, other)
-                    }
-                }
-                let name = if k == 0 {
-                    format!("{city} Centro")
-                } else {
-                    let s = sector(center.0 - seat.0, center.1 - seat.1);
-                    let free = [0, 1, 7, 2, 6, 3, 5, 4]
-                        .into_iter()
-                        .map(|d| (s + d) % 8)
-                        .find(|&d| !taken[d])
-                        .unwrap();
-                    taken[free] = true;
-                    format!("{city} {}", DIRECTIONS[free])
-                };
-                self.areas.push(Area {
-                    name,
-                    province: i,
-                    center,
-                    cell,
-                    roads: vec![],
-                });
-            }
-            self.places[i].areas = (base..base + seeds.len()).collect();
-            // Neighbouring cells share an edge on their bisector. Skip pairs that only meet
-            // across a bay, then join any remaining components by their shortest link.
-            let mut group: Vec<usize> = (0..seeds.len()).collect();
-            for k in 0..seeds.len() {
-                for j in k + 1..seeds.len() {
-                    let (a, c) = (seeds[k], seeds[j]);
-                    let shared = self.areas[base + k]
-                        .cell
-                        .iter()
-                        .filter(|v| (distance(**v, a) - distance(**v, c)).abs() < 0.02)
-                        .count();
-                    let mid = ((a.0 + c.0) * 0.5, (a.1 + c.1) * 0.5);
-                    if shared >= 2 && contains(main, mid) {
-                        self.join(base + k, base + j, false);
-                        let (from, to) = (group[j], group[k]);
-                        group
-                            .iter_mut()
-                            .filter(|g| **g == from)
-                            .for_each(|g| *g = to);
+                group[start] = start;
+                let mut queue = vec![start];
+                while let Some(k) = queue.pop() {
+                    for r in &self.areas[ids[k]].roads {
+                        if let Some(j) = ids.iter().position(|&a| a == r.to)
+                            && group[j] == usize::MAX
+                        {
+                            group[j] = start;
+                            queue.push(j)
+                        }
                     }
                 }
             }
             loop {
-                let link = (0..seeds.len())
-                    .flat_map(|k| (0..seeds.len()).map(move |j| (k, j)))
-                    .filter(|&(k, j)| group[k] != group[j])
+                let link = (0..ids.len())
+                    .filter(|&k| group[k] == group[0])
+                    .flat_map(|k| (0..ids.len()).map(move |j| (k, j)))
+                    .filter(|&(_, j)| group[j] != group[0])
                     .min_by(|&(a, b), &(c, d)| {
-                        distance(seeds[a], seeds[b]).total_cmp(&distance(seeds[c], seeds[d]))
+                        let (a, b, c, d) = (ids[a], ids[b], ids[c], ids[d]);
+                        distance(self.areas[a].center, self.areas[b].center)
+                            .total_cmp(&distance(self.areas[c].center, self.areas[d].center))
                     });
                 let Some((k, j)) = link else { break };
-                self.join(base + k, base + j, false);
-                let (from, to) = (group[j], group[k]);
-                group
-                    .iter_mut()
-                    .filter(|g| **g == from)
-                    .for_each(|g| *g = to);
-            }
-        }
-        // Border crossings link the districts that meet along every shared arc.
-        for a in 0..self.arcs.len() {
-            let [p, q] = self.arcs[a].sides[..] else {
-                continue;
-            };
-            let points = &self.arcs[a].points;
-            let length: f32 = points.windows(2).map(|s| distance(s[0], s[1])).sum();
-            let samples = (length / CROSSING).ceil().max(1.) as usize;
-            let mut crossings = vec![];
-            for s in 0..samples {
-                let mut goal = (s as f32 + 0.5) * length / samples as f32;
-                let mut spot = points[0];
-                for leg in points.windows(2) {
-                    let d = distance(leg[0], leg[1]);
-                    if goal <= d && d > 0. {
-                        let t = goal / d;
-                        spot = (
-                            leg[0].0 + (leg[1].0 - leg[0].0) * t,
-                            leg[0].1 + (leg[1].1 - leg[0].1) * t,
-                        );
-                        break;
-                    }
-                    goal -= d;
-                    spot = leg[1];
+                let part = group[j];
+                let members: Vec<usize> = (0..ids.len()).filter(|&m| group[m] == part).collect();
+                let island = !members.iter().any(|&m| {
+                    self.areas[ids[m]]
+                        .roads
+                        .iter()
+                        .any(|r| self.areas[r.to].province != i)
+                });
+                self.join(ids[k], ids[j], island);
+                for m in members {
+                    group[m] = group[0]
                 }
-                let side = |i: usize| {
-                    let ids = &self.places[i].areas;
-                    let centers: Vec<Point> = ids.iter().map(|&k| self.areas[k].center).collect();
-                    ids[nearest(&centers, spot)]
-                };
-                crossings.push((side(p), side(q)))
-            }
-            for (u, v) in crossings {
-                self.join(u, v, false)
             }
         }
         for (a, b) in FERRIES {
@@ -306,20 +145,150 @@ impl World {
             self.join(a, b, true)
         }
     }
+    /// Roads drawn at every zoom: the fastest links between the seats of neighbouring
+    /// provinces. The other roads between comuni appear when the map is close.
+    pub fn trunks(&self) -> Vec<(usize, usize)> {
+        let mut out = std::collections::BTreeSet::new();
+        for (i, p) in self.places.iter().enumerate() {
+            for &n in p.neighbors.iter().filter(|&&n| n > i) {
+                let open: Vec<bool> = self
+                    .areas
+                    .iter()
+                    .map(|a| a.province == i || a.province == n)
+                    .collect();
+                let (trip, closed) = self.path(self.depot(i), self.depot(n), &open);
+                if !closed.is_empty() {
+                    continue;
+                }
+                for leg in trip.stops.windows(2) {
+                    out.insert((leg[0].min(leg[1]), leg[0].max(leg[1])));
+                }
+            }
+        }
+        out.into_iter().collect()
+    }
+}
+
+/// Version 8 split each province into three to six generated districts. Their centers, in
+/// saved index order, map old routes, sieges and passage rights onto comuni.
+struct Districts(Vec<(usize, Point)>);
+impl Districts {
+    fn new(w: &World) -> Self {
+        Self(
+            include_str!("../data/districts-v8.csv")
+                .lines()
+                .map(|l| {
+                    let v: Vec<&str> = l.split(',').collect();
+                    (w.id(v[0]), (v[1].parse().unwrap(), v[2].parse().unwrap()))
+                })
+                .collect(),
+        )
+    }
+    /// The comune at the center of an old district.
+    fn comune(&self, w: &World, k: usize, province: usize) -> usize {
+        let Some(&(p, c)) = self.0.get(k).filter(|d| d.0 == province) else {
+            return w.depot(province);
+        };
+        w.area_at(p, c).unwrap_or_else(|| {
+            let ids = &w.places[p].areas;
+            *ids.iter()
+                .min_by(|&&a, &&b| {
+                    distance(w.areas[a].center, c).total_cmp(&distance(w.areas[b].center, c))
+                })
+                .unwrap()
+        })
+    }
+    /// Every comune whose label lies in an old district.
+    fn cell(&self, w: &World, k: usize) -> Vec<usize> {
+        let Some(&(p, _)) = self.0.get(k) else {
+            return vec![];
+        };
+        let near = |c: Point| {
+            (0..self.0.len())
+                .filter(|&j| self.0[j].0 == p)
+                .min_by(|&a, &b| distance(self.0[a].1, c).total_cmp(&distance(self.0[b].1, c)))
+        };
+        w.places[p]
+            .areas
+            .iter()
+            .copied()
+            .filter(|&a| near(w.areas[a].center) == Some(k))
+            .collect()
+    }
+}
+impl crate::game::Game {
+    /// Move a version 8 campaign from generated districts onto comuni. Marches and cargo keep
+    /// their timing on the new roads, sieges keep their share of the road already occupied, and
+    /// passage covers every comune of the district it was granted for.
+    pub(crate) fn adopt_comuni(&mut self, w: &World) {
+        let old = Districts::new(w);
+        for o in &mut self.orders {
+            if o.trip.is_none() || o.from.max(o.to) >= w.places.len() {
+                continue;
+            }
+            o.trip = Some(if o.kind == crate::game::Mission::Attack {
+                let last = o.trip.as_ref().and_then(|t| t.stops.last().copied());
+                let entry = old.comune(w, last.unwrap_or(usize::MAX), o.to);
+                w.border(&w.path(w.depot(o.from), entry, &[]).0, o.to)
+            } else {
+                w.itinerary(o.from, o.to)
+            })
+        }
+        for s in &mut self.trade.shipments {
+            let (a, b) = s.deal.endpoints();
+            if a != b && a.max(b) < w.places.len() {
+                s.trip = w.itinerary(a, b)
+            }
+        }
+        for s in &mut self.sieges {
+            if s.province >= w.places.len() || s.path.is_empty() {
+                continue;
+            }
+            let path = w.invasion(old.comune(w, s.path[0], s.province));
+            s.taken = if s.taken == 0 {
+                0
+            } else {
+                (s.taken * path.len() / s.path.len()).clamp(1, path.len() - 1)
+            }
+            .min(path.len() - 1);
+            s.path = path;
+        }
+        let mut granted: Vec<crate::passage::Passage> = vec![];
+        for p in std::mem::take(&mut self.diplomacy.passage) {
+            for area in old.cell(w, p.area) {
+                if !granted.iter().any(|q| q.area == area && q.guest == p.guest) {
+                    granted.push(crate::passage::Passage { area, ..p })
+                }
+            }
+        }
+        self.diplomacy.passage = granted;
+        for p in &mut self.diplomacy.proposals {
+            let mut areas: Vec<usize> = vec![];
+            for &k in &p.offer.passage {
+                for a in old.cell(w, k) {
+                    if !areas.contains(&a) {
+                        areas.push(a)
+                    }
+                }
+            }
+            areas.truncate(crate::passage::MAX_PASSAGE);
+            p.offer.passage = areas;
+        }
+    }
 }
 
 #[test]
-fn every_province_splits_into_connected_areas_with_border_roads() {
+fn every_province_splits_into_connected_comuni_with_border_roads() {
     let w = crate::geo::fixture();
-    assert!(w.areas.len() > 3 * w.places.len());
+    assert_eq!(w.areas.len(), 7896);
     for (i, p) in w.places.iter().enumerate() {
-        assert!((3..=6).contains(&p.areas.len()), "{}", p.name);
+        assert!(!p.areas.is_empty(), "{}", p.name);
         assert_eq!(w.areas[w.depot(i)].center, p.seat);
         let mut names: Vec<_> = p.areas.iter().map(|&a| &w.areas[a].name).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), p.areas.len());
-        // Every district is reachable from the seat without leaving the province.
+        assert_eq!(names.len(), p.areas.len(), "{}", p.name);
+        // Every comune is reachable from the seat without leaving the province.
         let mut seen = vec![w.depot(i)];
         let mut q = vec![w.depot(i)];
         while let Some(a) = q.pop() {
@@ -341,8 +310,34 @@ fn every_province_splits_into_connected_areas_with_border_roads() {
                 w.places[n].name
             );
         }
+        // Label points lie inside their comune, except where a seat sits on the coast.
+        // Generalized borders leave Miagliano without a surface.
+        for &a in p.areas[1..].iter().filter(|&&a| w.surface(a) > 0.) {
+            assert_eq!(
+                w.area_at(i, w.areas[a].center),
+                Some(a),
+                "{}",
+                w.areas[a].name
+            );
+        }
     }
     let (rc, me) = (w.depot(w.id("RC")), w.depot(w.id("ME")));
     assert!(w.ferry(rc, me) && w.ferry(me, rc));
     assert!(!w.ferry(w.depot(w.id("RM")), w.depot(w.id("RI"))));
+    let named = |s: &str| w.areas.iter().position(|a| a.name == s).unwrap();
+    // Capri and Anacapri share the island and reach the mainland by ferry.
+    let island = [named("Capri"), named("Anacapri")];
+    assert!(w.road(island[0], island[1]).is_some_and(|r| !r.ferry));
+    let links = island
+        .iter()
+        .flat_map(|&a| &w.areas[a].roads)
+        .filter(|r| !island.contains(&r.to));
+    assert!(links.clone().count() > 0 && links.clone().all(|r| r.ferry));
+    assert!(
+        w.road(named("Fiumicino"), named("Roma"))
+            .is_some_and(|r| !r.ferry)
+    );
+    // Trunk roads join every pair of neighbouring seats over land.
+    let trunks = w.trunks();
+    assert!(trunks.len() > 300 && trunks.len() < w.areas.len());
 }

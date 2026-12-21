@@ -1,5 +1,6 @@
 //! Offline cartography. Illustrative ridged relief, coastal soundings and paper grain.
-//! Run with cargo run --release --bin terrain after changing the projection.
+//! Run with cargo run --release --bin terrain after changing the projection or the borders,
+//! and again with -- --landscape for the WebGL elevation map.
 use std::{fs::File, io::BufWriter};
 use versalis::geo::*;
 
@@ -264,17 +265,19 @@ fn landscape(world: &World, mask: &[u8], alt: &[f32], paper: &[f32], sea: &[u16]
             *d = 0;
         }
     }
-    for (a, site) in world.areas.iter().enumerate() {
-        for road in site.roads.iter().filter(|r| r.to > a && !r.ferry) {
-            let (x, y) = site.center;
-            let (u, v) = world.areas[road.to].center;
-            let steps = (distance((x, y), (u, v)) * 2.).ceil() as usize;
-            for j in 0..=steps {
-                let t = j as f32 / steps.max(1) as f32;
-                let px = (1000. + x + (u - x) * t).round() as usize;
-                let py = (850. + y + (v - y) * t).round() as usize;
-                clearance[py * X + px] = 0
-            }
+    // Only trunk roads are raised as meshes. Roads between comuni are drawn flat when close.
+    for (a, b) in world.trunks() {
+        if world.ferry(a, b) {
+            continue;
+        }
+        let (x, y) = world.areas[a].center;
+        let (u, v) = world.areas[b].center;
+        let steps = (distance((x, y), (u, v)) * 2.).ceil() as usize;
+        for j in 0..=steps {
+            let t = j as f32 / steps.max(1) as f32;
+            let px = (1000. + x + (u - x) * t).round() as usize;
+            let py = (850. + y + (v - y) * t).round() as usize;
+            clearance[py * X + px] = 0
         }
     }
     for i in X..X * Y {

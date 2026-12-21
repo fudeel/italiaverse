@@ -41,7 +41,13 @@ send("mode:0");
 send("pan", 110, -230);
 const focus = center();
 const roads = markup.get("map").match(/id="roads">(.+?)<\/g>/)[1];
-assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, 6);
+// Six sea links between provinces and eighteen ferries to the islands of a province.
+assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, 24);
+// Comune borders and the roads between comuni, one path per province.
+for (const layer of ["districts","lanes"]) {
+  const paths = markup.get("map").match(new RegExp(`id="${layer}">(.+?)</g>`))[1].split("<path").length-1;
+  assert.ok(paths > 100 && paths <= 110, layer);
+}
 assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 110);
 for (const name of ["roads","grove","hamlet","crops","mfarm","mforest","mquarry","msoldier",
   "mcavalry","mcannon","mrome","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
@@ -67,4 +73,12 @@ for (const mode of [0,1,2,3]) {
 }
 send("pinch",600,400,1.3);
 samePoint(center(),focus);
-console.log("Passed geometry, projection, layer switching, reset and pinch checks.");
+// Zoom far enough to read the comuni, then back out.
+for (let i=0;i<40;i++) send("in");
+assert.equal(attributes.get("stage.data-detail"),"3");
+const [,,width] = attributes.get("atlas.viewBox").split(" ").map(Number);
+assert.ok(Math.abs(1200/width-40) < .01, "deepest zoom");
+samePoint(center(),focus);
+for (let i=0;i<40;i++) send("out");
+assert.equal(attributes.get("stage.data-detail"),"0");
+console.log("Passed geometry, projection, layer switching, reset, pinch and zoom checks.");

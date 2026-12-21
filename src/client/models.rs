@@ -884,36 +884,38 @@ impl Model {
         STANDARD.encode(data)
     }
 }
-/// Raised asphalt, verges and lane markings. Fetch the endpoints straight
-/// from the routing graph, skipping the dotted sea crossings.
-pub fn road_mesh(world: &crate::geo::World) {
+/// Raised asphalt, verges and lane markings along the trunk roads. Fetch the
+/// endpoints straight from the routing graph, skipping the dotted sea crossings.
+/// Roads between comuni are drawn flat on the map when it is close.
+pub fn road_mesh(world: &crate::geo::World, trunks: &[(usize, usize)]) {
     let mut m = Model::geometry();
-    for (i, a) in world.areas.iter().enumerate() {
-        for r in a.roads.iter().filter(|r| r.to > i && !r.ferry) {
-            let (x, z) = a.center;
-            let (u, v) = world.areas[r.to].center;
-            let len = (u - x).hypot(v - z).max(0.001);
-            let (dx, dz) = ((u - x) / len, (v - z) / len);
-            let p = |d: f32, w: f32, y| [x + d * dx - w * dz, y, z + d * dz + w * dx];
-            for side in [-1., 1.] {
-                let edge = |d| p(d, side * 0.68, 0.28);
-                let verge = |d| p(d, side * 1.04, 0.0);
-                m.quad(verge(0.), verge(len), edge(len), edge(0.), 0xc6b88b);
-            }
-            let mut strip = |start, end, w: f32, y, color| {
-                m.quad(
-                    p(start, w, y),
-                    p(end, w, y),
-                    p(end, -w, y),
-                    p(start, -w, y),
-                    color,
-                )
-            };
-            strip(0., len, 0.68, 0.28, 0x40515a);
-            for j in 0..(len / 3.) as usize {
-                let d = j as f32 * 3. + 0.7;
-                strip(d, d + 1.6, 0.077, 0.32, 0xffedb5);
-            }
+    for &(i, j) in trunks {
+        if world.ferry(i, j) {
+            continue;
+        }
+        let (x, z) = world.areas[i].center;
+        let (u, v) = world.areas[j].center;
+        let len = (u - x).hypot(v - z).max(0.001);
+        let (dx, dz) = ((u - x) / len, (v - z) / len);
+        let p = |d: f32, w: f32, y| [x + d * dx - w * dz, y, z + d * dz + w * dx];
+        for side in [-1., 1.] {
+            let edge = |d| p(d, side * 0.68, 0.28);
+            let verge = |d| p(d, side * 1.04, 0.0);
+            m.quad(verge(0.), verge(len), edge(len), edge(0.), 0xc6b88b);
+        }
+        let mut strip = |start, end, w: f32, y, color| {
+            m.quad(
+                p(start, w, y),
+                p(end, w, y),
+                p(end, -w, y),
+                p(start, -w, y),
+                color,
+            )
+        };
+        strip(0., len, 0.68, 0.28, 0x40515a);
+        for k in 0..(len / 3.) as usize {
+            let d = k as f32 * 3. + 0.7;
+            strip(d, d + 1.6, 0.077, 0.32, 0xffedb5);
         }
     }
     m.upload("roads");

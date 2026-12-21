@@ -26,7 +26,7 @@ impl Rules {
     pub fn travel(self, mission: Mission, w: &World, from: usize, to: usize) -> i64 {
         (mission.duration(w, from, to) * self.travel_pct as i64 / 100).max(1)
     }
-    /// Marches follow roads between local areas. Unit types adjust this in `march_minutes`.
+    /// Marches follow roads between comuni. Unit types adjust this in `march_minutes`.
     pub fn marching(self, trip: &crate::shipping::Trip) -> i64 {
         ((60 + 4 * trip.km as i64) * self.travel_pct as i64 / 100).max(1)
     }
@@ -38,7 +38,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 8;
+pub const SAVE_VERSION: u32 = 9;
 /// Events kept in the shared history. Each player sees the public ones and their own.
 pub const LOG: usize = 400;
 pub const MAX_MEN: u32 = 10_000_000;
@@ -259,7 +259,7 @@ pub enum Command {
         region: usize,
         name: String,
     },
-    /// Ask a government for passage through some of its local areas.
+    /// Ask a government for passage through some of its comuni.
     Passage(usize, Vec<usize>),
     Exchange(crate::economy::Deal, i64, bool),
     EndRoute(u32),

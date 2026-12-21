@@ -1,8 +1,8 @@
-//! Conquest takes time. An attack halts in the first local area of its target province and
-//! fights the garrison there. Once no defender is left, it occupies one area after another
-//! along the road to the seat: six hours each, twelve for the seat of a regional capital. The
-//! province changes hands when its seat falls. Defenders who arrive meanwhile stop the
-//! occupation until a new battle is won.
+//! Conquest takes time. An attack halts in the first comune of its target province and fights
+//! the garrison there. Once no defender is left, it occupies one comune after another along
+//! the road to the seat: an hour each, six for the seat comune and twelve for the seat of a
+//! regional capital. The province changes hands when its seat falls. Defenders who arrive
+//! meanwhile stop the occupation until a new battle is won.
 use crate::{
     camp::{Army, count, resize},
     game::{Game, MAX_MEN, Order, number},
@@ -12,8 +12,10 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Minutes to occupy an undefended local area.
-pub const AREA_MINUTES: i64 = 6 * 60;
+/// Minutes to occupy an undefended comune.
+pub const AREA_MINUTES: i64 = 60;
+/// Minutes to occupy the seat comune of a province.
+pub const SEAT_MINUTES: i64 = 6 * 60;
 /// Minutes to occupy the seat of a regional capital.
 pub const CAPITAL_MINUTES: i64 = 12 * 60;
 /// A battle lasts two hours plus half an hour per 1,000 strength of the weaker side.
@@ -34,7 +36,7 @@ pub struct Siege {
     /// Where the first column set out.
     pub from: usize,
     pub army: Army,
-    /// Local areas from the border to the seat. The first `taken` are occupied.
+    /// Comuni from the border to the seat. The first `taken` are occupied.
     pub path: Vec<usize>,
     pub taken: usize,
     /// A battle with the garrison is under way. Otherwise `path[taken]` is being occupied.
@@ -43,7 +45,7 @@ pub struct Siege {
     pub until: i64,
 }
 impl Siege {
-    /// The local area being fought over or occupied.
+    /// The comune being fought over or occupied.
     pub fn area(&self) -> usize {
         self.path[self.taken]
     }
@@ -57,23 +59,25 @@ impl Siege {
 }
 
 impl World {
-    /// Minutes to occupy one local area once no defender is left.
+    /// Minutes to occupy one comune once no defender is left.
     pub fn occupation(&self, area: usize) -> i64 {
         let p = self.areas[area].province;
-        if self.places[p].capital() && self.depot(p) == area {
+        if self.depot(p) != area {
+            AREA_MINUTES
+        } else if self.places[p].capital() {
             CAPITAL_MINUTES
         } else {
-            AREA_MINUTES
+            SEAT_MINUTES
         }
     }
-    /// Areas an invasion occupies, from where it crossed the border to the seat. Every
+    /// Comuni an invasion occupies, from where it crossed the border to the seat. Every
     /// province forms one road network, so the road never leaves the province.
     pub fn invasion(&self, entry: usize) -> Vec<usize> {
         let p = self.areas[entry].province;
         let open: Vec<bool> = self.areas.iter().map(|a| a.province == p).collect();
         self.path(entry, self.depot(p), &open).0.stops
     }
-    /// The march up to the first local area of the target province.
+    /// The march up to the first comune of the target province.
     pub fn border(&self, trip: &Trip, to: usize) -> Trip {
         match trip
             .stops
@@ -87,7 +91,7 @@ impl World {
 }
 
 impl Game {
-    /// Road and closed areas of a march. An attack halts in the first area of its target.
+    /// Road and closed comuni of a march. An attack halts in the first comune of its target.
     pub fn march_route(
         &self,
         w: &World,
@@ -208,7 +212,7 @@ impl Game {
             format!(
                 "{} entered undefended {name} · {} to occupy",
                 REGIONS[s.region],
-                crate::passage::plural(s.path.len(), "area")
+                crate::passage::municipalities(s.path.len())
             )
         };
         let attacker = s.region;
@@ -297,7 +301,7 @@ impl Game {
         s.taken += 1;
         if s.taken < s.path.len() {
             let msg = format!(
-                "{} occupied {} · {} of {} areas of {name}",
+                "{} occupied {} · {} of {} municipalities of {name}",
                 REGIONS[s.region],
                 w.areas[s.path[s.taken - 1]].name,
                 s.taken,

@@ -400,6 +400,10 @@ impl Game {
                 }
             }
         }
+        if self.version < 9 {
+            // Generated districts gave way to comuni. Remap every saved local area.
+            self.adopt_comuni(w);
+        }
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self

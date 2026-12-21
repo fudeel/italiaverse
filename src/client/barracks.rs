@@ -495,8 +495,8 @@ impl App {
         }
         s
     }
-    /// The march being planned and the areas it would cross without passage. An attack
-    /// halts in the first local area of its target.
+    /// The march being planned and the comuni it would cross without passage. An attack
+    /// halts in the first comune of its target.
     pub fn march_route(&self) -> (Trip, Vec<usize>) {
         self.g
             .march_route(&self.w, self.source, self.selected, self.travel())
@@ -588,7 +588,7 @@ impl App {
             write!(
                 s,
                 "<p class='shortage'>Crosses {} of {} without passage</p>",
-                crate::passage::plural(areas.len(), "area"),
+                crate::passage::municipalities(areas.len()),
                 REGIONS[owner]
             )
             .unwrap()

@@ -68,9 +68,12 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             let w = World::new(data);
             let g = Game::new(&w, 11);
             let marinas = effects::marinas(&w);
+            let (sizes, ranked) = map::ranked(&w);
             html("art", &art::definitions());
             map::init(&w);
             *app = Some(App {
+                sizes,
+                ranked,
                 selected: g.home(&w),
                 w,
                 g,
@@ -121,6 +124,9 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
 struct App {
     w: World,
     g: Game,
+    /// Surface of every comune and the comuni from the largest down, for their names.
+    sizes: Vec<f32>,
+    ranked: Vec<usize>,
     selected: usize,
     show: bool,
     initialized: bool,

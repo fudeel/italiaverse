@@ -10,7 +10,7 @@ use crate::{
     diplomacy::{CLOSED, Diplomacy, ENEMY, FRIEND, Policy},
     game::{Game, MAX_FUNDS, Mission},
     geo::{REGIONS, World},
-    passage::{MAX_PASSAGE, PASSAGE_DAYS, Passage, plural},
+    passage::{MAX_PASSAGE, PASSAGE_DAYS, Passage, municipalities},
     treasury::{MAX_TRIBUTE, TRIBUTE_DAYS, Tribute},
 };
 use serde::{Deserialize, Serialize};
@@ -184,7 +184,7 @@ pub struct Offer {
     pub take: Vec<Term>,
     #[serde(default)]
     pub pledges: Vec<Pledge>,
-    /// Local areas of the receiver the proposer's troops and cargo may cross.
+    /// Comuni of the receiver the proposer's troops and cargo may cross.
     #[serde(default)]
     pub passage: Vec<usize>,
 }
@@ -523,7 +523,7 @@ impl Game {
         if !o.passage.is_empty() {
             parts.push(format!(
                 "passage through {}",
-                plural(o.passage.len(), "local area")
+                municipalities(o.passage.len())
             ))
         }
         parts.join(" · ")
@@ -615,12 +615,12 @@ impl Game {
         }
         if !o.passage.is_empty() {
             if o.passage.len() > MAX_PASSAGE {
-                return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
+                return Err(format!("Request 1 to {MAX_PASSAGE} municipalities"));
             }
             if o.passage.iter().enumerate().any(|(i, &a)| {
                 a >= w.areas.len() || o.passage[..i].contains(&a) || self.area_owner(w, a) != to
             }) {
-                return Err("Choose local areas held by that government".into());
+                return Err("Choose municipalities held by that government".into());
             }
             if o.passage
                 .iter()
@@ -718,10 +718,7 @@ impl Game {
             }
         }
         if !o.passage.is_empty() {
-            f.push((
-                "Passage",
-                -crate::passage::AREA_PENALTY * o.passage.len() as i16,
-            ))
+            f.push(("Passage", -crate::passage::penalty(o.passage.len())))
         }
         let _ = w;
         f

@@ -555,12 +555,13 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 }
 
 /* Local areas, roads and planned routes */
-#atlas :is(#route,#passage,#districts,#roads,#closures,#areanames,#occupied,#scenery){pointer-events:none}
+#atlas :is(#route,#passage,#districts,#lanes,#roads,#closures,#areanames,#occupied,#scenery){pointer-events:none}
 #districts{fill:none;stroke:#f6e3b8;stroke-opacity:.5;stroke-width:.8px;stroke-dasharray:3 3}
-#districts path,#roads path,#route path,#closures use,#passage use{vector-effect:non-scaling-stroke}
+#districts path,#lanes path,#roads path,#route path,#closures path,#passage path{vector-effect:non-scaling-stroke}
+#lanes{fill:none;stroke:#f3dfae;stroke-opacity:.62;stroke-width:1px;stroke-linecap:round}
 #roads{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 #areanames{font:620 3px DM;fill:#fbefd6;stroke:#0b2233;stroke-width:.55px;paint-order:stroke;stroke-linejoin:round;opacity:.9}
-#stage:not([data-detail="1"],[data-detail="2"]) :is(#districts,#roads),#stage:not([data-detail="2"]) #areanames{display:none}
+#stage:not([data-detail="1"],[data-detail="2"],[data-detail="3"]) #roads,#stage:not([data-detail="2"],[data-detail="3"]) :is(#districts,#areanames),#stage:not([data-detail="3"]) #lanes{display:none}
 #route{fill:none;stroke-linejoin:round}
 #route .endpoint text{font-size:12px}
 .itinerary{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0 6px}

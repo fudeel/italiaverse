@@ -1,5 +1,5 @@
-//! Passage rights. Every local area belongs to the government of its province. Troops and
-//! cargo cross foreign areas only where the owner granted passage. Owners answer a request
+//! Passage rights. Every comune belongs to the government of its province. Troops and cargo
+//! cross foreign comuni only where the owner granted passage. Owners answer a request
 //! from their opinion of the guest, so the forecast and the reply always agree.
 use crate::{
     game::Game,
@@ -9,11 +9,14 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 pub const PASSAGE_DAYS: i64 = 7;
-/// Owners accept when opinion and pact goodwill, less the area cost, reach this score.
+/// Owners accept when opinion and pact goodwill, less a cost for the comuni, reach this score.
 pub const WELCOME: i16 = 0;
 pub const PACT_BONUS: i16 = 20;
-pub const AREA_PENALTY: i16 = 3;
-pub const MAX_PASSAGE: usize = 24;
+/// Opinion each started group of `AREA_GROUP` comuni costs.
+pub const AREA_PENALTY: i16 = 1;
+pub const AREA_GROUP: usize = 4;
+/// Enough for every comune of the largest province.
+pub const MAX_PASSAGE: usize = 320;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Passage {
@@ -24,23 +27,38 @@ pub struct Passage {
     pub until: i64,
 }
 
-/// Who travels decides which local areas are open.
+/// Who travels decides which comuni are open.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Travel {
-    /// Troops of a region. An attack may enter every area of the province it targets.
+    /// Troops of a region. An attack may enter every comune of the province it targets.
     Troops {
         region: usize,
         target: Option<usize>,
     },
-    /// Goods cross the areas of both trading partners and any passage either one holds.
+    /// Goods cross the comuni of both trading partners and any passage either one holds.
     Cargo { region: usize, partner: usize },
 }
 
+/// Influence for a request: six, and one for every eight comuni started.
 pub fn request_cost(areas: usize) -> (i64, i64) {
-    (0, 6 + 2 * areas as i64)
+    (0, 6 + areas.div_ceil(8) as i64)
+}
+/// Opinion a request costs: one for every four comuni started.
+pub fn penalty(areas: usize) -> i16 {
+    AREA_PENALTY * areas.min(MAX_PASSAGE).div_ceil(AREA_GROUP) as i16
 }
 pub fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+pub fn municipalities(n: usize) -> String {
+    format!(
+        "{n} {}",
+        if n == 1 {
+            "municipality"
+        } else {
+            "municipalities"
+        }
+    )
 }
 
 impl Game {
@@ -89,7 +107,7 @@ impl Game {
         }
         open
     }
-    /// Best road itinerary between two province seats and the closed areas it still needs.
+    /// Best road itinerary between two province seats and the closed comuni it still needs.
     pub fn route(&self, w: &World, from: usize, to: usize, travel: Travel) -> (Trip, Vec<usize>) {
         w.path(w.depot(from), w.depot(to), &self.open_areas(w, travel))
     }
@@ -107,7 +125,7 @@ impl Game {
             Err(format!("No permitted route · {}", self.closure(w, &closed)))
         }
     }
-    /// Closed areas grouped by the government that can open them, in route order.
+    /// Closed comuni grouped by the government that can open them, in route order.
     pub fn closed_by_owner(&self, w: &World, closed: &[usize]) -> Vec<(usize, Vec<usize>)> {
         let mut groups: Vec<(usize, Vec<usize>)> = vec![];
         for &a in closed {
@@ -126,7 +144,7 @@ impl Game {
                 format!(
                     "passage needed from {} for {}",
                     REGIONS[*owner],
-                    plural(areas.len(), "local area")
+                    municipalities(areas.len())
                 )
             })
             .collect::<Vec<_>>()
@@ -150,7 +168,7 @@ impl Game {
             for road in &w.areas[a].roads {
                 let b = road.to;
                 let p = w.areas[b].province;
-                // An attack may enter any province that borders a reachable area.
+                // An attack may enter any province that borders a reachable comune.
                 if self.provinces[p].owner != r {
                     out[p] = true
                 }
@@ -168,13 +186,13 @@ impl Game {
         out[from] = false;
         out
     }
-    /// The owner's reply: opinion of the guest, pact goodwill, less a cost for every area.
+    /// The owner's reply: opinion of the guest, pact goodwill, less a cost for every comune.
     pub fn passage_score(&self, owner: usize, guest: usize, areas: usize) -> i16 {
         let d = &self.diplomacy;
         d.opinion[owner][guest]
             + if d.pact(owner, guest) { PACT_BONUS } else { 0 }
             + self.mods(guest).goodwill
-            - AREA_PENALTY * areas.min(MAX_PASSAGE) as i16
+            - penalty(areas)
     }
     pub fn passage_check(&self, w: &World, owner: usize, areas: &[usize]) -> Result<(), String> {
         let guest = self.region;
@@ -182,12 +200,12 @@ impl Game {
             return Err("Choose another active government".into());
         }
         if areas.is_empty() || areas.len() > MAX_PASSAGE {
-            return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
+            return Err(format!("Request 1 to {MAX_PASSAGE} municipalities"));
         }
         if areas.iter().enumerate().any(|(i, &a)| {
             a >= w.areas.len() || areas[..i].contains(&a) || self.area_owner(w, a) != owner
         }) {
-            return Err("Choose local areas held by that government".into());
+            return Err("Choose municipalities held by that government".into());
         }
         if areas
             .iter()
@@ -224,7 +242,7 @@ impl Game {
         let n = areas.len();
         self.pay(request_cost(n))?;
         let place = Some(w.areas[areas[0]].province);
-        let what = plural(n, "local area");
+        let what = municipalities(n);
         if self.human(owner) {
             // A player answers the request like any other proposal.
             let offer = crate::treaty::Offer {

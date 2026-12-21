@@ -37,8 +37,27 @@ fn opinion_color(v: i16) -> &'static str {
         _ => "#099577",
     }
 }
+/// Deepest zoom, in screen pixels per map unit: the smallest comuni are still a few pixels wide.
+pub const MAX_SCALE: f32 = 40.;
+/// Comune outlines appear from this zoom, the roads between comuni from `LANES`.
+pub const COMUNI: f32 = 3.2;
+pub const LANES: f32 = 7.;
+/// Border of one comune as an even-odd SVG path.
+pub fn area_path(w: &World, a: usize) -> String {
+    w.outline(a).iter().map(|r| path(r, true)).collect()
+}
+/// Surface of every comune, and the comuni from the largest to the smallest: the order their
+/// names claim space in.
+pub fn ranked(w: &World) -> (Vec<f32>, Vec<usize>) {
+    let size: Vec<f32> = (0..w.areas.len()).map(|a| w.surface(a)).collect();
+    let mut order: Vec<usize> = (0..w.areas.len()).collect();
+    order.sort_by(|&a, &b| size[b].total_cmp(&size[a]));
+    (size, order)
+}
 pub fn init(w: &World) {
-    models::road_mesh(w);
+    let trunks = w.trunks();
+    models::road_mesh(w, &trunks);
+    let trunks: std::collections::HashSet<(usize, usize)> = trunks.into_iter().collect();
     let mut s = String::from(r##"<svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##);
     s += &models::definitions();
     for (i, p) in w.places.iter().enumerate() {
@@ -51,9 +70,6 @@ pub fn init(w: &World) {
             r##"<path id="p{i}" vector-effect="non-scaling-stroke" fill-rule="evenodd" d="{d}"/><clipPath id="c{i}"><use href="#p{i}" clip-rule="evenodd"/></clipPath>"##
         )
         .unwrap()
-    }
-    for (k, a) in w.areas.iter().enumerate() {
-        write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
     }
     for (key, hue) in [
         ("granted", "#7dffc4"),
@@ -90,23 +106,38 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    // Area outlines and roads are static. Text stays upright as the camera turns.
-    let mut districts = String::new();
-    for (i, p) in w.places.iter().enumerate() {
-        let mut d = String::new();
-        for &a in &p.areas {
-            d += &path(&w.areas[a].cell, true)
+    // Comune borders, roads and ferries are static. One path per province lets the browser
+    // skip what lies off screen. Text stays upright as the camera turns.
+    let mut inner = vec![String::new(); w.places.len()];
+    for arc in &w.arcs {
+        if let [a, b] = arc.areas[..]
+            && w.areas[a].province == w.areas[b].province
+        {
+            inner[w.areas[a].province] += &path(&arc.points, false)
         }
-        write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
     }
+    let mut lanes = vec![String::new(); w.places.len()];
     let (mut roads, mut ferries) = (String::new(), String::new());
     for (k, a) in w.areas.iter().enumerate() {
         for r in a.roads.iter().filter(|r| r.to > k) {
             let leg = path(&[a.center, w.areas[r.to].center], false);
-            if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
+            if r.ferry {
+                ferries += &leg
+            } else if trunks.contains(&(k, r.to)) {
+                roads += &leg
+            } else {
+                lanes[a.province] += &leg
+            }
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    let group = |id: &str, paths: Vec<String>| {
+        let mut g = format!(r#"<g id="{id}">"#);
+        for d in paths.iter().filter(|d| !d.is_empty()) {
+            write!(g, r#"<path d="{d}"/>"#).unwrap()
+        }
+        g + "</g>"
+    };
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g>{}{}<g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##,group("districts",inner),group("lanes",lanes)).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -151,7 +182,7 @@ impl App {
     pub fn at(&self, i: usize) -> Point {
         self.project(self.w.places[i].seat)
     }
-    /// Center of a local area in screen-aligned map coordinates.
+    /// Center of a comune in screen-aligned map coordinates.
     pub fn spot(&self, a: usize) -> Point {
         self.project(self.w.areas[a].center)
     }
@@ -193,7 +224,9 @@ impl App {
         attr("atlas", "viewBox", &frame);
         attr("weather", "viewBox", &frame);
         self.fx_scale();
-        let detail = if z >= 3.2 {
+        let detail = if z >= LANES {
+            "3"
+        } else if z >= COMUNI {
             "2"
         } else if z >= 1.25 {
             "1"
@@ -229,7 +262,7 @@ impl App {
         self.center.1 -= 10.;
     }
     pub fn zoom(&mut self, factor: f32, x: f32, y: f32) {
-        let z = (self.scale * factor).clamp(self.min_scale(), 7.);
+        let z = (self.scale * factor).clamp(self.min_scale(), MAX_SCALE);
         let q = 1. / self.scale - 1. / z;
         self.center.0 += (x - self.width * self.anchor()) * q;
         self.center.1 += (y - self.height * self.mid()) * q;
@@ -281,8 +314,7 @@ impl App {
         if self.layer != 2 {
             for p in &self.g.diplomacy.passage {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
-                    let i = self.w.areas[p.area].province;
-                    write!(rights,r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · passage until {}</title></use>"##,p.area,self.w.areas[p.area].name,super::date(p.until)).unwrap()
+                    write!(rights,r##"<path d="{}" fill-rule="evenodd" fill="url(#granted)"><title>{} · passage until {}</title></path>"##,area_path(&self.w,p.area),self.w.areas[p.area].name,super::date(p.until)).unwrap()
                 }
             }
         }
@@ -338,28 +370,48 @@ impl App {
         }
         html("selection", &s)
     }
-    /// Omit district captions that would cover a unit or another caption.
+    /// Names of the comuni on screen, the largest first. A name needs a comune about half as
+    /// wide as itself and never covers a unit or another caption.
     /// Coordinates and exclusions are expressed in zoomed map pixels.
     fn districts(&self, mut boxes: Vec<(f32, f32, f32, f32)>) {
         let z = self.scale;
-        if z < 3.2 || self.tracking.is_some() {
+        if z < COMUNI || self.tracking.is_some() {
             html("areanames", "");
             return;
         }
+        let (cx, cy) = self.center;
+        let (hw, hh) = (self.width * 0.5 + 60., self.height * 0.5 + 20.);
         let mut names = String::new();
-        for (i, area) in self.w.areas.iter().enumerate() {
-            if self.w.depot(area.province) == i {
+        let mut shown = 0;
+        for &i in &self.ranked {
+            let area = &self.w.areas[i];
+            let width = area.name.chars().count() as f32 * 5.9;
+            let room = self.sizes[i].sqrt() * z;
+            if room < 9. {
+                // Every comune after this one is smaller still.
+                break;
+            }
+            if room < width * 0.5 {
                 continue;
             }
             let (x, y) = self.spot(i);
+            if self.w.depot(area.province) == i
+                || ((x - cx) * z).abs() > hw
+                || ((y - cy) * z).abs() > hh
+            {
+                continue;
+            }
             let (tx, ty) = (x * z, y * z + 10.);
-            let width = area.name.chars().count() as f32 * 5.9;
             if boxes.iter().any(|&(a, b, w, h)| {
                 (a - tx).abs() < (w + width) * 0.5 + 4. && (b - ty).abs() < h * 0.5 + 9.
             }) {
                 continue;
             }
             boxes.push((tx, ty, width, 15.));
+            shown += 1;
+            if shown > 500 {
+                break;
+            }
             write!(
                 names,
                 r#"<text transform="translate({x} {y}) scale({})" y="13">{}</text>"#,

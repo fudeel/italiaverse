@@ -2,7 +2,7 @@ use versalis::{
     camp::count,
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
-    siege::{AREA_MINUTES, CAPITAL_MINUTES, fight_minutes},
+    siege::{AREA_MINUTES, CAPITAL_MINUTES, SEAT_MINUTES, fight_minutes},
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
@@ -27,12 +27,12 @@ fn arrive(w: &World, g: &mut Game) {
 }
 
 #[test]
-fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
+fn undefended_comuni_take_an_hour_and_a_capital_seat_twelve() {
     let (w, mut g) = campaign();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
     g.set_army(aq, [0; 3]);
     g.apply(&w, attack(ri, aq, 1000)).unwrap();
-    // The column halts in the first local area of the province, not at the seat.
+    // The column halts in the first comune of the province, not at the seat.
     let trip = g.orders[0].trip.clone().unwrap();
     let entry = *trip.stops.last().unwrap();
     assert_eq!(w.areas[entry].province, aq);
@@ -65,15 +65,28 @@ fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
 #[test]
 fn an_ordinary_seat_takes_six_hours() {
     let (w, mut g) = campaign();
-    let (ri, tr) = (w.id("RI"), w.id("TR"));
-    assert!(!w.places[tr].capital());
-    g.set_army(tr, [0; 3]);
-    g.apply(&w, attack(ri, tr, 500)).unwrap();
+    let (pg, si) = (w.id("PG"), w.id("SI"));
+    assert!(!w.places[si].capital());
+    g.change_owner(pg, LAZIO);
+    g.set_army(pg, [800, 0, 0]);
+    g.set_army(si, [0; 3]);
+    g.apply(&w, attack(pg, si, 500)).unwrap();
     arrive(&w, &mut g);
     let s = g.sieges[0].clone();
-    assert!(s.path.iter().all(|&a| w.occupation(a) == AREA_MINUTES));
-    g.tick(&w, AREA_MINUTES * s.path.len() as i64);
-    assert!(g.owns(tr));
+    assert!(s.path.len() > 1);
+    assert_eq!(w.occupation(*s.path.last().unwrap()), SEAT_MINUTES);
+    assert!(
+        s.path[..s.path.len() - 1]
+            .iter()
+            .all(|&a| w.occupation(a) == AREA_MINUTES)
+    );
+    g.tick(
+        &w,
+        AREA_MINUTES * (s.path.len() as i64 - 1) + SEAT_MINUTES - 1,
+    );
+    assert!(!g.owns(si));
+    g.tick(&w, 1);
+    assert!(g.owns(si));
 }
 
 #[test]
@@ -104,13 +117,13 @@ fn the_garrison_fights_first_and_the_battle_matches_the_forecast() {
     assert!(s.until - s.since >= 120);
     assert_eq!(g.provinces[tr].happiness, happiness);
     g.tick(&w, s.until - g.now);
-    // Defenders are gone and the column begins to occupy the border area.
+    // Defenders are gone and the column begins to occupy the border comune.
     let s = g.sieges[0].clone();
     assert!(!s.fighting && s.taken == 0);
     assert_eq!(s.army, preview.survivors);
     assert_eq!(g.provinces[tr].troops, 0);
     assert_eq!(g.provinces[tr].happiness, happiness.saturating_sub(15));
-    assert_eq!(s.until - s.since, AREA_MINUTES);
+    assert_eq!(s.until - s.since, w.occupation(s.area()));
     assert!(!g.owns(tr));
 }
 
@@ -160,7 +173,7 @@ fn defenders_who_arrive_stop_the_occupation_until_a_new_battle() {
     g.tick(&w, s.until - g.now);
     assert_eq!(g.provinces[tr].troops, 0);
     assert!(!g.sieges[0].fighting);
-    assert_eq!(g.sieges[0].until - g.now, AREA_MINUTES);
+    assert_eq!(g.sieges[0].until - g.now, w.occupation(g.sieges[0].area()));
 }
 
 #[test]

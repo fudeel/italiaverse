@@ -46,7 +46,10 @@ pub fn distance(a: Point, b: Point) -> f32 {
 #[derive(Default)]
 pub struct Arc {
     pub points: Vec<Point>,
+    /// Provinces whose outline follows this arc.
     pub sides: Vec<usize>,
+    /// Comuni whose outline follows this arc.
+    pub areas: Vec<usize>,
 }
 pub struct Place {
     pub name: String,
@@ -55,7 +58,7 @@ pub struct Place {
     pub seat: Point,
     pub neighbors: Vec<usize>,
     pub rings: Vec<Vec<i32>>,
-    /// Local areas of this province. The first is the seat area.
+    /// Comuni of this province. The first is the seat comune.
     pub areas: Vec<usize>,
 }
 impl Place {
@@ -98,22 +101,41 @@ struct Transform {
 }
 #[derive(Deserialize)]
 struct Objects {
-    provinces: Collection,
+    provinces: Collection<Props>,
+    comuni: Collection<Comune>,
 }
 #[derive(Deserialize)]
-struct Collection {
-    geometries: Vec<Geometry>,
+struct Collection<T> {
+    geometries: Vec<Geometry<T>>,
 }
 #[derive(Deserialize)]
-struct Geometry {
-    properties: Props,
+struct Geometry<T> {
+    properties: T,
     arcs: serde_json::Value,
+}
+impl<T> Geometry<T> {
+    /// Rings of a polygon, or of every part of a multipolygon.
+    fn rings(&self) -> Vec<Vec<i32>> {
+        if self.arcs[0][0].is_number() {
+            serde_json::from_value(self.arcs.clone()).unwrap()
+        } else {
+            serde_json::from_value::<Vec<Vec<Vec<i32>>>>(self.arcs.clone())
+                .unwrap()
+                .concat()
+        }
+    }
 }
 #[derive(Deserialize)]
 struct Props {
     prov_name: String,
     prov_acr: String,
     reg_istat_code_num: usize,
+}
+#[derive(Deserialize)]
+struct Comune {
+    name: String,
+    prov: usize,
+    c: [f32; 2],
 }
 pub fn index(n: i32) -> usize {
     (if n >= 0 { n } else { !n }) as usize
@@ -150,13 +172,7 @@ impl World {
             areas: vec![],
         };
         for (i, g) in topo.objects.provinces.geometries.into_iter().enumerate() {
-            let rings: Vec<Vec<i32>> = if g.arcs[0][0].is_number() {
-                serde_json::from_value(g.arcs).unwrap()
-            } else {
-                serde_json::from_value::<Vec<Vec<Vec<i32>>>>(g.arcs)
-                    .unwrap()
-                    .concat()
-            };
+            let rings = g.rings();
             let p = g.properties;
             let mut coords = include_str!("../data/seats.csv")
                 .lines()
@@ -191,7 +207,33 @@ impl World {
             let (a, b) = (w.id(a), w.id(b));
             connect(&mut w.places, a, b)
         }
-        w.subdivide();
+        // The seat comune of each province comes first in the data.
+        for g in topo.objects.comuni.geometries {
+            let rings = g.rings();
+            let c = g.properties;
+            let k = w.areas.len();
+            let place = &mut w.places[c.prov];
+            let center = if place.areas.is_empty() {
+                place.seat
+            } else {
+                (c.c[0], c.c[1])
+            };
+            place.areas.push(k);
+            for &n in rings.iter().flatten() {
+                let arc = &mut w.arcs[index(n)];
+                if !arc.areas.contains(&k) {
+                    arc.areas.push(k)
+                }
+            }
+            w.areas.push(Area {
+                name: c.name,
+                province: c.prov,
+                center,
+                rings,
+                roads: vec![],
+            });
+        }
+        w.connect();
         w
     }
     pub fn id(&self, s: &str) -> usize {

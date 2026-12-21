@@ -166,7 +166,7 @@ impl App {
         let revoke = granted.then_some((
             "revoke",
             Policy::Revoke,
-            "Close your local areas to their troops and cargo · their opinion −10",
+            "Close your municipalities to their troops and cargo · their opinion −10",
         ));
         for (key, k, description) in [
             (
