@@ -73,6 +73,12 @@ To follow a shipment:
 2. Press **Play**. Select the truck on the map or open **Fleet**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. **Skip to arrival** pauses at delivery.
 3. **Budget** sets provincial taxes and investments, **Accounts** shows regional income and shortages, and **Routes** lists active shipments and seven-day contracts.
 
+### Exploring the 3D map
+
+The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
+
+The 3D view uses WebGL 2 and works offline. On devices without WebGL the interactive atlas stays available. In **Army → Province** the camera stays fixed so you can select squads and place defenses precisely.
+
 ### Weather and life on the map
 
 Fog settles over the Po valley and the inland basins around dawn and clears by late morning. The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The cloud button beside the zoom controls turns all effects off. **3D** and **2D** switch between an angled and a flat view of the map.
@@ -91,6 +97,10 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |
 | Cloud button | Turn weather and effects on or off. |
+| Compass or Shift + drag | Rotate horizontally and tilt vertically. Middle-button drag works too. |
+| Q, E and R | Turn left, turn right or restore north and the default elevation. |
+| T or mountain button | Toggle natural terrain colors in 3D. |
+| Pinch | Zoom around the midpoint of two fingers on the campaign map. |
 | Play or Space | Run or pause. At 1× one game hour lasts six real seconds. |
 | Date or speed | Choose 1×, 5×, 20×, 100×, a custom rate up to 10,000×, or advance time at once. |
 | Double-chevron or N | Jump to the next arrival, battle, completed order or scheduled dispatch. With nothing pending it opens the time controls. |
@@ -105,7 +115,7 @@ Saves from every earlier version load and upgrade automatically. Before upgradin
 
 ## How it is built
 
-Everything is Rust. The native host owns the simulation and serves the game on the local machine. The client compiles to WebAssembly and draws the interface, the SVG map and the 3D artwork. Its small software renderer turns meshes into images of cities, units, vehicles, boats, balloons and factories, so no WebGL or JavaScript library is involved. HTML and CSS provide the page, and a small JavaScript bridge loads the WebAssembly, forwards browser events and sends requests. It contains no game rules. No npm toolchain is required.
+The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the terrain, models, shadows and particles from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
 This admin build has one shared perspective: every tab controls the same side. Other regions defend and their economies evolve, but they give no orders of their own. Switch sides to create competing orders. The server listens only on this computer and accepts admin commands without credentials, so keep it local.
 
@@ -116,7 +126,7 @@ This admin build has one shared perspective: every tab controls the same side. O
 - [x] Rust simulation, local HTTP host, WebAssembly client and admin access without sign-in.
 - [x] 20 playable regions, 110 provinces, six island crossings, regional capitals and connected land borders.
 - [x] Interactive map with four modes, event log, province details and selectable regions.
-- [x] Animated marches and envoys, cached 3D miniatures, route lines and arrival countdowns.
+- [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-route previews and passage negotiated with each area's owner.
 - [x] Timed battles and occupation, battle smoke, morning fog, smog over army industry and celebrations in the happiest towns.
 - [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements, peaceful campaigns and victory when one side unifies the map.
@@ -134,4 +144,4 @@ This admin build has one shared perspective: every tab controls the same side. O
 - Italian administrative boundaries © ISTAT, 1 January 2026 edition via [geojson-italy](https://github.com/guglielmo/geojson-italy), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Province TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_provinces.topo.json) stored locally in `data/italy.topo.json`, upstream blob `c77852f99245c03a5dbf15a83e51ecc7bc733fce`. The client reprojects, colors and labels boundaries. Shared arcs determine adjacency.
 - Surrounding land from [Natural Earth 1:50m](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson), public domain. The local extract clips and rounds the geometry, replacing the Italian coast with the ISTAT shapes. Seat coordinates and sea crossings are approximate game anchors. Relief is procedural and illustrative.
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
-- All 3D artwork is generated in Rust from meshes: city skylines, depots, military units, production facilities, trucks, armored vehicles, ferries, yachts, balloons, factories, smoke and fog. Vehicles have twelve travel headings. Distances are illustrative and roads follow the game's local areas.
+- The game generates its meshes locally. Vehicles face their current road or ferry leg in 3D and use twelve cached headings on the fallback map. Distances are illustrative and roads follow the game's local areas.

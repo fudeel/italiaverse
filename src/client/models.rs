@@ -1,5 +1,4 @@
-//! Small orthographic 3D renderer for the map miniatures. The browser only
-//! composites cached textures. Triangle visibility and lighting are computed here.
+//! Shared geometry for the live 3D map and the software-rendered UI icons.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::f32::consts::TAU;
 type V = [f32; 3];
@@ -11,6 +10,8 @@ const DARK: u32 = 0x222633;
 const WHITE: u32 = 0xffefd0;
 const RED: u32 = 0xcc331c;
 struct Model {
+    vertices: Vec<f32>,
+    capture: bool,
     rgba: Vec<u8>,
     depth: Vec<f32>,
     angle: f32,
@@ -20,10 +21,22 @@ struct Model {
 impl Model {
     fn new(angle: f32) -> Self {
         Self {
+            vertices: Vec::new(),
+            capture: false,
             rgba: vec![0; 4 * N * N],
             depth: vec![-1000.; N * N],
             angle,
             glow: false,
+        }
+    }
+    fn geometry() -> Self {
+        Self {
+            rgba: Vec::new(),
+            depth: Vec::new(),
+            capture: true,
+            angle: 0.,
+            glow: false,
+            vertices: Vec::new(),
         }
     }
     fn project(&self, [x, y, z]: V) -> V {
@@ -36,6 +49,14 @@ impl Model {
         ]
     }
     fn triangle(&mut self, a: V, b: V, c: V, color: u32) {
+        if self.capture {
+            for [x, y, z] in [a, b, c] {
+                self.vertices.extend([x, y, z, color as f32])
+            }
+            if self.rgba.is_empty() {
+                return;
+            }
+        }
         let [x, y, z] = self.project(a);
         let [u, v, w] = self.project(b);
         let [i, j, k] = self.project(c);
@@ -72,6 +93,19 @@ impl Model {
                     }
                 }
             }
+        }
+    }
+    fn upload(&self, key: &str) {
+        // The host copies this slice before returning. No WASM view survives
+        // memory growth or the drop of this temporary model.
+        unsafe {
+            super::mesh(
+                key.as_ptr(),
+                key.len(),
+                self.angle,
+                self.vertices.as_ptr(),
+                self.vertices.len(),
+            )
         }
     }
     fn quad(&mut self, a: V, b: V, c: V, d: V, color: u32) {
@@ -310,6 +344,49 @@ impl Model {
     }
     fn city(&mut self, capital: bool) {
         self.block([0., 0., 0.], [90., 3., 76.], 0x25394a);
+        if capital {
+            // Travertine amphitheatre in front of the modern Rome skyline.
+            self.cone([5., 3., 15.], 27., 27., 4., 0x926244);
+            self.cone([5., 7., 15.], 16., 16., 1., 0xdcb683);
+            for i in 0..24 {
+                let point = |j: f32, radius: f32, y: f32| {
+                    let (s, c) = (j * TAU / 24.).sin_cos();
+                    [5. + c * radius, y, 15. + s * radius * 0.78]
+                };
+                let k = i as f32;
+                let levels = if (4..15).contains(&i) { 2 } else { 3 };
+                for j in 0..levels {
+                    let y = 6. + j as f32 * 9.;
+                    for (r, stone) in [(30., 0xe9bd83), (24., 0xc69367)] {
+                        self.quad(
+                            point(k, r, y),
+                            point(k + 0.38, r, y),
+                            point(k + 0.38, r, y + 9.),
+                            point(k, r, y + 9.),
+                            stone,
+                        );
+                        self.quad(
+                            point(k, r, y + 6.5),
+                            point(k + 1., r, y + 6.5),
+                            point(k + 1., r, y + 9.),
+                            point(k, r, y + 9.),
+                            stone,
+                        );
+                    }
+                    self.quad(
+                        point(k, 30., y + 9.),
+                        point(k + 1., 30., y + 9.),
+                        point(k + 1., 24., y + 9.),
+                        point(k, 24., y + 9.),
+                        0xf6d8a2,
+                    );
+                }
+            }
+            self.block([-38., 3., 21.], [1.6, 64., 1.6], WHITE);
+            for (j, color) in [0x00a574, 0xffffff, 0xef4446].into_iter().enumerate() {
+                self.block([-34. + j as f32 * 7., 51., 21.], [7., 15., 1.5], color)
+            }
+        }
         for (i, (x, z, h)) in [
             (-25., -18., 53.),
             (0., -23., 68.),
@@ -323,6 +400,9 @@ impl Model {
         .into_iter()
         .enumerate()
         {
+            if capital && i > 2 {
+                continue;
+            }
             let h = if capital && i == 1 { 82. } else { h };
             let glass = [0x4583a2, 0x325774, 0x83aabc][i % 3];
             self.block([x, 3., z], [20., h, 17.], glass);
@@ -341,9 +421,11 @@ impl Model {
                 }
             }
             for side in [-1., 1.] {
-                self.block([x + side * 9.5, 3., z + 8.], [2., h, 2.], 0xdde8ee)
+                for face in [-1., 1.] {
+                    self.block([x + side * 9.5, 3., z + face * 8.], [2., h, 2.], 0xdde8ee)
+                }
             }
-            self.block([x, h + 3., z], [22., 2., 19.], 0xf3fbff);
+            self.block([x, h + 3., z], [22., 2., 19.], 0xc3d8e6);
             self.block([x, h + 5., z], [9., 3., 7.], 0x7197aa);
             if i == 1 {
                 self.block([x, h + 5., z], [1.5, 15., 1.5], 0xdbeeff);
@@ -802,11 +884,106 @@ impl Model {
         STANDARD.encode(data)
     }
 }
+/// Raised asphalt, verges and lane markings. Fetch the endpoints straight
+/// from the routing graph, skipping the dotted sea crossings.
+pub fn road_mesh(world: &crate::geo::World) {
+    let mut m = Model::geometry();
+    for (i, a) in world.areas.iter().enumerate() {
+        for r in a.roads.iter().filter(|r| r.to > i && !r.ferry) {
+            let (x, z) = a.center;
+            let (u, v) = world.areas[r.to].center;
+            let len = (u - x).hypot(v - z).max(0.001);
+            let (dx, dz) = ((u - x) / len, (v - z) / len);
+            let p = |d: f32, w: f32, y| [x + d * dx - w * dz, y, z + d * dz + w * dx];
+            for side in [-1., 1.] {
+                let edge = |d| p(d, side * 0.68, 0.28);
+                let verge = |d| p(d, side * 1.04, 0.0);
+                m.quad(verge(0.), verge(len), edge(len), edge(0.), 0xc6b88b);
+            }
+            let mut strip = |start, end, w: f32, y, color| {
+                m.quad(
+                    p(start, w, y),
+                    p(end, w, y),
+                    p(end, -w, y),
+                    p(start, -w, y),
+                    color,
+                )
+            };
+            strip(0., len, 0.68, 0.28, 0x40515a);
+            for j in 0..(len / 3.) as usize {
+                let d = j as f32 * 3. + 0.7;
+                strip(d, d + 1.6, 0.077, 0.32, 0xffedb5);
+            }
+        }
+    }
+    m.upload("roads");
+}
+
+/// Small scenery meshes, reused in clusters across the map and in camp.
+fn landscape_meshes() {
+    let mut m = Model::geometry();
+    for (x, z, h, tint) in [
+        (0., 0., 6., 0x185c46),
+        (-2.4, 1., 4.7, 0x307856),
+        (2., -1., 4., 0x44875b),
+    ] {
+        m.block([x, -0.6, z], [0.46, 2., 0.46], WOOD);
+        for (y, r, col) in [(0.8, 1.48, tint), (1.8, 1.15, tint + 0x0a1206)] {
+            for i in 0..6 {
+                let corner = |k: f32| {
+                    let (s, c) = (k * TAU / 6.).sin_cos();
+                    [x + c * r, y, z + s * r]
+                };
+                m.triangle(
+                    corner(i as f32),
+                    corner(i as f32 + 1.),
+                    [x, h + y - 1.8, z],
+                    col,
+                );
+            }
+        }
+    }
+    m.upload("grove");
+    let mut m = Model::geometry();
+    for (x, z, h) in [(0., 0., 2.8), (-4., 2., 1.9), (1., 4., 1.7)] {
+        m.block([x, -0.45, z], [3.4, h + 0.45, 2.4], 0xffedc9);
+        for side in [-1., 1.] {
+            let v = z + 1.45 * side;
+            m.quad(
+                [x - 1.9, h, v],
+                [x + 1.9, h, v],
+                [x + 1.9, h + 0.85, z],
+                [x - 1.9, h + 0.85, z],
+                0xc45630,
+            );
+            m.triangle(
+                [x + 1.7 * side, h, z - 1.2],
+                [x + 1.7 * side, h, z + 1.2],
+                [x + 1.7 * side, h + 0.85, z],
+                WHITE,
+            );
+            m.block([x + side, h * 0.4, z + 1.2], [0.6, 0.75, 0.15], 0x275369)
+        }
+    }
+    m.upload("hamlet");
+    let mut m = Model::geometry();
+    for i in 0..7 {
+        m.block(
+            [i as f32 * 1.2 - 3.6, -0.3, 0.],
+            [1., 1., 6.5],
+            if i % 3 == 0 { 0xeeb641 } else { 0xb6b95b },
+        );
+    }
+    m.upload("crops")
+}
 pub fn definitions() -> String {
+    landscape_meshes();
     let mut out = String::new();
     let mut add = |key: &str, angle, draw: fn(&mut Model)| {
         let mut m = Model::new(angle);
+        m.capture = true;
         draw(&mut m);
+        m.upload(&format!("m{key}"));
         out += &format!(
             r#"<image id="m{key}" x="-64" y="-96.5" width="128" height="128" href="data:image/png;base64,{}"/>"#,
             m.encode()
@@ -814,6 +991,50 @@ pub fn definitions() -> String {
     };
     add("rome", 0.48, |m| m.city(true));
     add("town", 0.68, |m| m.city(false));
+    add("suburb", 0.28, |m| {
+        for (x, z, h) in [
+            (-24., -16., 31.),
+            (8., -20., 48.),
+            (27., 9., 24.),
+            (-8., 12., 18.),
+        ] {
+            m.block([x, 0., z], [25., h, 21.], 0xf1d6ac);
+            for row in 0..(h / 8.) as usize {
+                for face in [-1., 1.] {
+                    for d in [-7., 0., 7.] {
+                        m.block(
+                            [x + d, 2. + 8. * row as f32, z + face * 10.5],
+                            [3.6, 4.6, 1.],
+                            0x275674,
+                        )
+                    }
+                    for d in [-5., 5.] {
+                        m.block(
+                            [x + face * 12.5, 2. + 8. * row as f32, z + d],
+                            [1., 4.6, 3.6],
+                            0x38677a,
+                        )
+                    }
+                }
+            }
+            for side in [-1., 1.] {
+                let v = z + side * 12.;
+                m.quad(
+                    [x - 14., h, v],
+                    [x + 14., h, v],
+                    [x + 14., h + 8., z],
+                    [x - 14., h + 8., z],
+                    0xd46643,
+                );
+                m.triangle(
+                    [x + side * 12.5, h, z - 10.5],
+                    [x + side * 12.5, h, z + 10.5],
+                    [x + side * 12.5, h + 8., z],
+                    0xffe6bd,
+                );
+            }
+        }
+    });
     add("warehouse", 0.53, |m| m.depot(0x10a99b));
     add("bank", 0.44, |m| m.depot(0xe4a23a));
     add("soldier", -0.36, |m| m.worker(4));
@@ -826,6 +1047,12 @@ pub fn definitions() -> String {
     add("mason", -0.20, |m| m.worker(2));
     add("worker", -0.26, |m| m.worker(3));
     add("forest", 0.30, |m| {
+        for (y, z) in [(5., 25.), (5., 35.), (14., 30.)] {
+            m.cylinder([-19., y, z], 5., 43., false, 0x964d27, 0xffdb94);
+            for x in [-35., -4.] {
+                m.cylinder([x, y, z], 5.4, 2., false, 0x31405a, 0x31405a)
+            }
+        }
         for (x, z, h) in [
             (-29., -9., 53.),
             (0., -23., 66.),
@@ -855,6 +1082,14 @@ pub fn definitions() -> String {
             m.cone([x, 0., z], 23., 14., h, 0x92908a);
             m.block([x, h, z], [19., 4., 17.], 0xdacdb8)
         }
+        // Tracked excavator and a jointed boom in front of the cut.
+        m.block([0., 0., 34.], [34., 7., 16.], DARK);
+        m.block([-2., 7., 34.], [26., 9., 15.], GOLD);
+        m.block([-6., 16., 34.], [13., 12., 13.], 0x284458);
+        m.block([-6., 28., 34.], [15., 2., 15.], GOLD);
+        m.rod([6., 14., 34.], [24., 38., 34.], 3., GOLD);
+        m.rod([24., 38., 34.], [36., 18., 34.], 2.5, GOLD);
+        m.block([34., 11., 34.], [11., 8., 12.], DARK)
     });
     add("farm", 0.51, |m| {
         m.block([0., 0., 0.], [85., 5., 66.], 0x835630);
@@ -863,6 +1098,19 @@ pub fn definitions() -> String {
         }
         m.block([-18., 12., -12.], [31., 24., 25.], 0xdde8ee);
         m.block([-18., 36., -12.], [34., 3., 28.], 0x235579);
+        m.block([-18., 12., 1.], [13., 16., 2.], 0xc74a35);
+        m.cone([20., 12., -19.], 11., 11., 36., 0xced3cf);
+        for y in [16., 30., 43.] {
+            m.cone([20., y, -19.], 11.5, 11.5, 2., 0x7d8d9c)
+        }
+        m.cone([20., 48., -19.], 12., 1., 11., 0xbb4330);
+        m.block([-14., 16., 22.], [28., 9., 13.], 0x3c9f49);
+        m.block([-20., 25., 22.], [13., 9., 12.], 0x205573);
+        m.block([-20., 34., 22.], [15., 2., 14.], 0xe9f9e3);
+        for z in [14., 30.] {
+            m.cylinder([-22., 19., z], 8., 5., true, DARK, GOLD);
+            m.cylinder([-4., 17., z], 5., 4., true, DARK, GOLD);
+        }
         for z in [4., 19.] {
             m.cone([23., 12., z], 10., 9., 16., 0xf0cd73)
         }
@@ -880,8 +1128,25 @@ pub fn definitions() -> String {
         m.block([15., 16., -3.], [2., 32., 2.], WOOD);
         m.block([21., 31., -3.], [12., 15., 2.], WHITE)
     });
-    add("barracks", 0.48, |m| m.depot(0x608763));
-    add("stable", 0.38, |m| m.depot(0x518ca1));
+    add("barracks", 0.48, |m| {
+        m.depot(0x608763);
+        m.block([-38., 4., 32.], [2., 65., 2.], 0xb8bec3);
+        m.block([-24., 51., 32.], [27., 17., 2.], 0x42624c);
+        for y in [55., 61.] {
+            m.block([-24., y, 33.], [14., 2., 1.], WHITE)
+        }
+    });
+    add("stable", 0.38, |m| {
+        m.depot(0x518ca1);
+        m.block([0., 8., 29.], [30., 11., 15.], 0x607a5a);
+        m.block([0., 19., 29.], [16., 9., 11.], 0x446450);
+        m.block([15., 24., 29.], [17., 3., 3.], DARK);
+        for z in [21., 37.] {
+            for x in [-10., 0., 10.] {
+                m.cylinder([x, 8., z], 5., 3., true, DARK, 0x47535a)
+            }
+        }
+    });
     add("foundry", 0.55, |m| m.depot(0xe9a34b));
     add("tower", 0.32, |m| m.station(false));
     add("castle", 0.48, |m| m.station(true));
@@ -896,10 +1161,14 @@ pub fn definitions() -> String {
     for heading in 0..12 {
         for kind in 0..5 {
             let mut m = Model::new(TAU * heading as f32 / 12.);
+            m.capture = heading == 0;
             if kind == 4 {
                 m.vessel()
             } else {
                 m.truck(kind)
+            }
+            if m.capture {
+                m.upload(&format!("rig{kind}"))
             }
             out += &format!(
                 r#"<image id="rig{kind}-{heading}" x="-64" y="-96.5" width="128" height="128" href="data:image/png;base64,{}"/>"#,

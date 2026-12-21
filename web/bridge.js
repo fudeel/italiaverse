@@ -1,4 +1,6 @@
-// Browser ABI only. Rust builds the interface, interprets inputs and owns the camera.
+// Browser ABI. Rust builds the interface, interprets inputs and owns the camera.
+import { startScene } from "./scene.js";
+const meshes = new Map();
 const el = id => document.getElementById(id);
 const utf8 = new TextDecoder(), encoder = new TextEncoder();
 let drag=null,moved=false;
@@ -40,6 +42,9 @@ async function request(body) {
   }
 }
 const host = {
+  mesh(p,n,angle,ptr,count) {
+    meshes.set(string(p,n),{angle,vertices:new Float32Array(wasm.memory.buffer,ptr,count).slice()});
+  },
   html(p,n,q,m) {
     const node=el(string(p,n));
     if(!node)return;
@@ -55,16 +60,20 @@ const host = {
     const offsets = Array.from(node.querySelectorAll("[data-scroll]"), e=>[e.id,e.scrollTop,e.scrollLeft]);
     const old=node.id==="field"&&node.querySelector("[data-town]")&&Array.from(node.querySelectorAll(".resource,.posted"));
     // Ease between the server's last two positions. Pausing and changing the camera snap to the map.
-    const rigs=node.id==="movement" && !matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? new Map(Array.from(node.querySelectorAll("[data-vehicle]"),e=>[e.dataset.vehicle,e.getAttribute("transform")])) : null;
+    const camera=node.id==="movement" && el("atlas").getAttribute("viewBox")+el("plane").getAttribute("transform");
+    const moving="[data-vehicle],[data-travel]";
+    const identity=e=>e.dataset.vehicle||e.dataset.travel;
+    const rigs=camera && camera===node._camera && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? new Map(Array.from(node.querySelectorAll(moving),e=>[identity(e),e.getAttribute("transform")])) : null;
+    if(camera)node._camera=camera;
     node.innerHTML=markup;
-    if(rigs?.size) for(const unit of node.querySelectorAll('[data-vehicle][data-running="true"]')){
-      const from=rigs.get(unit.dataset.vehicle),to=unit.getAttribute("transform");
-      if(!from||from===to)continue;
-      const coords=t=>t.slice(10,-1).split(" ").map(Number);
+    if(rigs?.size) for(const unit of node.querySelectorAll(moving)){
+      const from=rigs.get(identity(unit)),to=unit.getAttribute("transform");
+      if(unit.dataset.running!=="true"||!from||from===to)continue;
+      const coords=t=>t.slice(10,t.indexOf(")")).split(" ").map(Number);
       const [x,y]=coords(from),[u,v]=coords(to);
       if(Math.hypot(u-x,v-y)<45)
-        unit.animate([{transform:"translate("+x+"px,"+y+"px)"},{transform:"translate("+u+"px,"+v+"px)"}],{duration:390,easing:"linear"});
+        unit.animate([{translate:(x-u)+"px "+(y-v)+"px"},{translate:"0px 0px"}],{duration:390,easing:"linear"});
     }
     if(old && node.querySelector("[data-town]") && old[0]?.parentNode.querySelector("[data-town]").dataset.town===node.querySelector("[data-town]").dataset.town && !matchMedia("(prefers-reduced-motion: reduce)").matches){
       const sites=Array.from(node.querySelectorAll(".resource"));
@@ -86,7 +95,10 @@ const host = {
     for (const [name,y,x] of offsets) el(name)?.scrollTo(x,y);
     node.scrollTop=top;
   },
-  attr(p,n,q,m,v,k) { el(string(p,n)).setAttribute(string(q,m),string(v,k)); },
+  attr(p,n,q,m,v,k) {
+    const node=el(string(p,n)), key=string(q,m), value=string(v,k);
+    if(node.getAttribute(key)!==value)node.setAttribute(key,value);
+  },
   post(p,n) { request(string(p,n)); },
   alert(p,n) { notify(string(p,n)); }
 };
@@ -96,6 +108,7 @@ try {
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
   send("geo:"+geo); resize();
   await request();
+  startScene(meshes);
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
   setInterval(()=>{if(!document.hidden && !drag && !document.querySelector("button:active,#panel input:active")) request();},400);
@@ -126,28 +139,68 @@ try {
     if(e.key==="Enter"&&e.target.closest("button"))return;
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const key=e.key.length===1?e.key.toLowerCase():e.key;
-    if(e.repeat&&!["+","=","-"].includes(key))return;
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","f","h","n","l","?"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
+    if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","f","h","n","l","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
+  el("terrain").addEventListener("click",()=>{
+    const natural=stage.dataset.natural!=="true";
+    stage.dataset.natural=natural;
+    el("terrain").setAttribute("aria-pressed",natural);
+  });
+  const orient=()=>{
+    const pitch=Math.asin(Number(stage.dataset.pitch))*180/Math.PI;
+    const angle=Math.round((360-Number(stage.dataset.bearing))%360)%360;
+    el("orientation").textContent=angle+"° · "+Math.round(pitch)+"° tilt";
+  };
+  new MutationObserver(orient).observe(stage,{attributes:true,attributeFilter:["data-bearing","data-pitch"]});
+  orient();
   const point=e=>{
     const rect=(el("ground")||map).getBoundingClientRect();
     return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height];
   };
   const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
+  const touches=new Map();
+  function pinch(){
+    const [a,b]=touches.values(),rect=map.getBoundingClientRect();
+    return {x:(a.x+b.x)*.5-rect.left,y:(a.y+b.y)*.5-rect.top,
+      distance:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y))};
+  }
+  // Orbit can regenerate all city labels. Coalesce high-rate pointer input.
+  let turn=0,tilt=0,scheduled=0;
+  function orbitFrame(){
+    scheduled=0;
+    if(turn||tilt)send("orbit",turn,tilt);
+    turn=tilt=0;
+  }
   function release(){
+    if(scheduled){cancelAnimationFrame(scheduled);orbitFrame()}
     if(drag?.aim)send("aim:");
     drag=null;
+    delete stage.dataset.orbit;
     ghost.style.display=box.style.display="none";
     document.querySelectorAll(".landing").forEach(n=>n.classList.remove("landing"));
   }
   document.addEventListener("pointerdown",e=>{
-    if(drag||e.button!==0)return;
+    if(e.pointerType==="touch"&&map.contains(e.target)){
+      touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(touches.size===2&&drag?.type==="pan"){
+        drag={type:"pinch",...pinch()};
+        moved=true;
+        return;
+      }
+    }
+    if(drag)return;
+    const orbit=stage.dataset.tilt==="true" && (e.target.closest("#compass") ||
+      (map.contains(e.target) && (e.shiftKey || e.button===1)));
+    if(e.button!==0&&!(orbit&&e.button===1))return;
     moved=false;
     const token=e.target.closest("[data-drag]");
     const ground=e.target.closest("#ground");
     if(!stage.contains(e.target)&&!token)return;
-    const type=token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":ground&&e.target===ground?"box":null;
+    if(orbit){e.preventDefault();stage.dataset.orbit="true"}
+    const type=orbit?"orbit":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":ground&&e.target===ground?"box":null;
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
   });
   const bounds=e=>({x:Math.min(drag.startX,e.clientX),y:Math.min(drag.startY,e.clientY),w:Math.abs(drag.startX-e.clientX),h:Math.abs(drag.startY-e.clientY)});
@@ -159,11 +212,24 @@ try {
     if(aim!==aimed){aimed=aim;if(army)send("aim:"+army+"|"+aim);}
   };
   window.addEventListener("pointermove",e=>{
+    if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(drag?.type==="pinch"){
+      const next=pinch();
+      send("pan",next.x-drag.x,next.y-drag.y);
+      send("pinch",next.x,next.y,next.distance/drag.distance);
+      Object.assign(drag,next);
+      return;
+    }
     if(!drag)return hover(e);
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!moved&&Math.hypot(dx,dy)<5)return;
     moved=true;drag.x=e.clientX;drag.y=e.clientY;
+    if(drag.type==="orbit"){
+      turn+=dx*.48;tilt+=dy*.28;
+      if(!scheduled)scheduled=requestAnimationFrame(orbitFrame);
+      return;
+    }
     if(drag.type==="pan")return send("pan",dx,dy);
     if(drag.type==="box"){
       const {x,y,w,h}=bounds(e);
@@ -182,6 +248,12 @@ try {
     }
   });
   window.addEventListener("pointerup",e=>{
+    touches.delete(e.pointerId);
+    if(drag?.type==="pinch"){
+      if(touches.size<2)release();
+      else Object.assign(drag,pinch());
+      return;
+    }
     if(!drag||e.pointerId!==drag.id)return;
     if(moved&&drag.type==="box"){
       const {x,y,w,h}=bounds(e);let mask=0;
@@ -190,14 +262,14 @@ try {
         if(x<r.right&&x+w>r.left&&y<r.bottom&&y+h>r.top)mask|=1<<Number(token.dataset.action.split(":")[1]);
       }
       if(mask)send("box:"+mask);
-    }else if(moved&&drag.type!=="pan"){
+    }else if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
       const dest=landing(e);
       if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
       else notify("Drop on a province or a work site.");
     }
     release();
   });
-  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{release();moved=false});
+  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{touches.clear();release();moved=false});
   map.addEventListener("wheel",e=>{
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);

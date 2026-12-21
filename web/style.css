@@ -695,3 +695,66 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 .keys div{display:flex;align-items:center;gap:9px;font-size:13px;color:#c9d9e7}
 .keys kbd{min-width:52px;height:24px;font-size:11.5px;opacity:1;color:var(--accent);margin:0}
 @media(max-width:420px){.keys{grid-template-columns:minmax(0,1fr)}}
+
+/* The GPU surface and the interactive atlas share one viewport. Leave the
+   atlas in place for hit testing, drag previews and the flat map. */
+#world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden}
+#stage[data-scene] #world{visibility:visible}
+#stage[data-scene] :is(#map,#field){background:transparent}
+#stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
+#stage[data-scene] #fog{opacity:0;transition:none}
+#stage[data-scene] :is(#labels,#movement,#scenery) use,
+#stage[data-scene] .node .mini{opacity:0;filter:none}
+#stage[data-scene] :is(.ship,.float,.balloon,.bob){animation:none}
+#stage[data-scene] :is(#labels,#movement,#scenery) ellipse:not(.ring){fill:transparent;stroke-opacity:.55}
+#stage[data-scene] #provinces{opacity:1;mix-blend-mode:normal}
+#stage[data-scene] #provinces use{fill-opacity:0;stroke:#0f273986;stroke-width:.9}
+#stage[data-scene] #provinces use:hover{fill:white;fill-opacity:.13;stroke:#d9fffa}
+#stage[data-scene] #provinces use.landing{fill:#fff59b;fill-opacity:.38;stroke:#fffab7;stroke-width:3}
+#stage[data-scene] #selection use{vector-effect:non-scaling-stroke;stroke-linejoin:round;fill-opacity:.065}
+#stage[data-scene] #selection use:last-child{filter:drop-shadow(0 0 3px #03324a)}
+#stage[data-scene] #districts{stroke:#172625;stroke-opacity:.36}
+#stage[data-scene] .sea{font-size:8px;opacity:.5}
+#stage[data-scene] #borders{opacity:.79}
+#stage[data-scene] #labels .town rect{rx:6;fill:#0c2437ee;stroke:#b0d7e58c}
+#stage[data-scene] #labels .town rect[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
+#stage[data-scene] #labels .town:hover rect{stroke:white}
+#stage[data-scene] #labels .town.chosen rect{stroke:#a8ffdf;fill:#004b55}
+#stage[data-scene] .node b{border-radius:8px;color:#edfffc;background:#0a2436f5;border:1px solid #acdbcd9c}
+#stage[data-scene] .node:is([aria-pressed=true],.landing) b{color:#002b33;background:#8bf9dc}
+#compass{position:absolute;z-index:2;bottom:calc(var(--edge) + 52px);right:var(--edge);width:50px;height:50px;padding:3px;border-radius:50%;border:1px solid #83b9cc99;background:#071e32ed;box-shadow:0 3px 14px #0005;touch-action:none;cursor:grab}
+#compass svg{width:100%;height:100%}
+#compass:hover{background:#16394e}
+#compass:active{cursor:grabbing}
+#stage:is([data-local=true],[data-tilt=false]) #compass{display:none}
+#stage #hint{bottom:calc(var(--edge) + 50px);left:50%;right:auto;transform:translateX(-50%);max-width:70%}
+@media(max-width:760px){
+  #compass{width:36px;height:36px;bottom:calc(var(--edge) + 39px)}
+  #stage[data-follow=true] #compass{bottom:6px;right:48px}
+}
+@media(max-width:520px){
+  #stage:not([data-follow=true]) #zoom{flex-direction:column;right:6px;bottom:6px}
+  #stage #zoom button{height:28px;width:30px;font-size:10px;padding:0;border:0}
+  #stage:not([data-follow=true]) #compass{bottom:6px;right:46px;width:30px;height:30px}
+}
+#stage[data-scene] :is(#borders,.paths,#selection use[stroke="#ffffff"]){opacity:0}
+#stage[data-scene] #provinces use:not(:hover,.landing){stroke:transparent}
+#stage[data-scene] #provinces use:hover{fill-opacity:.07}
+#stage[data-scene] .node .mini+.mini{left:100%;top:68%}
+#areanames{font:600 10px DM;stroke:#0c2437;stroke-width:2.6px;fill:#fafff0;opacity:.82}
+#stage[data-scene] #labels .town[data-drag^="hands:"] use{opacity:1}
+#stage[data-scene] #labels .town[data-drag^="hands:"] rect{fill:#183d39}
+#stage[data-scene] #commerce>path{opacity:0}
+#terrain,#orientation{position:absolute;z-index:2;right:var(--edge);background:#071e32ed;border:1px solid #83b9cc99;color:#e3f6ff;box-shadow:0 3px 14px #0005}
+#terrain{bottom:calc(var(--edge) + 60px);right:calc(var(--edge) + 59px);width:35px;height:35px;border-radius:12px;padding:6px}
+#terrain[aria-pressed=true]{background:#76eed0;color:#052332}
+#terrain:hover{border-color:white}
+#terrain svg{width:100%;height:100%}
+#orientation{display:none;pointer-events:none;bottom:calc(var(--edge) + 110px);padding:5px 10px;border-radius:8px;font-size:12px;letter-spacing:.2px}
+#stage[data-orbit] #orientation,#compass:hover~#orientation{display:block}
+#stage:not([data-scene]) #terrain,#stage[data-local=true] #terrain{display:none}
+#stage[data-scene][data-natural=true] :is(#layers .key,#districts){display:none}
+#stage[data-scene][data-natural=true] #layers:has(>.key:only-child){display:none}
+@media(max-width:760px){#terrain{bottom:calc(var(--edge) + 41px);right:calc(var(--edge) + 42px);width:31px;height:31px}}
+@media(max-width:520px){#terrain{bottom:6px;right:83px}#stage[data-orbit] #orientation{bottom:50px;right:43px}}
+@media(max-width:360px){#terrain{bottom:155px;right:6px}}

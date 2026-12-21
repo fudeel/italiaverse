@@ -38,6 +38,7 @@ fn opinion_color(v: i16) -> &'static str {
     }
 }
 pub fn init(w: &World) {
+    models::road_mesh(w);
     let mut s = String::from(r##"<svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##);
     s += &models::definitions();
     for (i, p) in w.places.iter().enumerate() {
@@ -89,7 +90,7 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    // Local area outlines, roads and names are static. Zoom level decides their visibility.
+    // Area outlines and roads are static. Text stays upright as the camera turns.
     let mut districts = String::new();
     for (i, p) in w.places.iter().enumerate() {
         let mut d = String::new();
@@ -98,47 +99,73 @@ pub fn init(w: &World) {
         }
         write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
     }
-    let (mut roads, mut ferries, mut names) = (String::new(), String::new(), String::new());
+    let (mut roads, mut ferries) = (String::new(), String::new());
     for (k, a) in w.areas.iter().enumerate() {
         for r in a.roads.iter().filter(|r| r.to > k) {
             let leg = path(&[a.center, w.areas[r.to].center], false);
             if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
         }
-        if w.depot(a.province) != k {
-            let (x, y) = a.center;
-            write!(
-                names,
-                r#"<text x="{x:.1}" y="{:.1}">{}</text>"#,
-                y + 4.,
-                a.name
-            )
-            .unwrap()
-        }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="areanames">{names}</g><g id="borders"></g><g id="selection"></g></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
 }
 impl App {
     pub fn pitch(&self) -> f32 {
-        if self.layer <= 1 && self.inclined {
-            0.78
+        if self.inclined {
+            self.elevation.to_radians().sin()
         } else {
             1.
         }
     }
+    fn yaw(&self) -> f32 {
+        if self.inclined { self.bearing } else { 0. }
+    }
+    /// Orthographic camera shared by terrain, picking, routes and labels.
+    pub fn project(&self, (x, y): Point) -> Point {
+        let (s, c) = self.yaw().to_radians().sin_cos();
+        (x * c - y * s, (x * s + y * c) * self.pitch())
+    }
+    pub fn unproject(&self, (x, y): Point) -> Point {
+        let (s, c) = self.yaw().to_radians().sin_cos();
+        let y = y / self.pitch();
+        (x * c + y * s, y * c - x * s)
+    }
+    pub fn orbit(&mut self, angle: f32, tilt: f32) {
+        if !self.inclined || self.local {
+            return;
+        }
+        let focus = self.unproject(self.center);
+        self.bearing = (self.bearing + angle).rem_euclid(360.);
+        self.elevation = (self.elevation + tilt).clamp(28., 72.);
+        self.center = self.project(focus);
+        if self.tracking.is_some() {
+            self.frame_shipment();
+        }
+        self.view();
+        self.labels();
+        self.movement();
+        self.atmosphere()
+    }
     pub fn at(&self, i: usize) -> Point {
-        let (x, y) = self.w.places[i].seat;
-        (x, y * self.pitch())
+        self.project(self.w.places[i].seat)
     }
     /// Center of a local area in screen-aligned map coordinates.
     pub fn spot(&self, a: usize) -> Point {
-        let (x, y) = self.w.areas[a].center;
-        (x, y * self.pitch())
+        self.project(self.w.areas[a].center)
     }
     pub fn view(&mut self) {
-        attr("plane", "transform", &format!("scale(1 {})", self.pitch()));
+        let yaw = self.yaw();
+        let pitch = self.pitch();
+        attr(
+            "plane",
+            "transform",
+            &format!("scale(1 {pitch}) rotate({yaw})"),
+        );
+        attr("stage", "data-bearing", &yaw.to_string());
+        attr("stage", "data-pitch", &pitch.to_string());
+        attr("needle", "transform", &format!("rotate({yaw} 20 20)"));
         attr(
             "stage",
             "data-tilt",
@@ -154,8 +181,13 @@ impl App {
                 start.clamp(-limit, limit - size)
             }
         };
-        let left = bound(x - fw * self.anchor(), fw, 1000.);
-        let top = bound(y - fh * self.mid(), fh, 850. * self.pitch());
+        let (s, c) = yaw.to_radians().sin_cos();
+        let left = bound(x - fw * self.anchor(), fw, 1000. * c.abs() + 850. * s.abs());
+        let top = bound(
+            y - fh * self.mid(),
+            fh,
+            (850. * c.abs() + 1000. * s.abs()) * pitch,
+        );
         self.center = (left + fw * self.anchor(), top + fh * self.mid());
         let frame = format!("{left} {top} {fw} {fh}");
         attr("atlas", "viewBox", &frame);
@@ -192,7 +224,7 @@ impl App {
         self.scale = if self.width < 800. {
             1.63
         } else {
-            (self.height / 445.).clamp(1.58, 2.42).max(self.min_scale())
+            (self.height / 360.).clamp(1.82, 2.85).max(self.min_scale())
         };
         self.center.1 -= 10.;
     }
@@ -301,10 +333,48 @@ impl App {
         }
         html("selection", &s)
     }
+    /// Omit district captions that would cover a unit or another caption.
+    /// Coordinates and exclusions are expressed in zoomed map pixels.
+    fn districts(&self, mut boxes: Vec<(f32, f32, f32, f32)>) {
+        let z = self.scale;
+        if z < 3.2 || self.tracking.is_some() {
+            html("areanames", "");
+            return;
+        }
+        let mut names = String::new();
+        for (i, area) in self.w.areas.iter().enumerate() {
+            if self.w.depot(area.province) == i {
+                continue;
+            }
+            let (x, y) = self.spot(i);
+            let (tx, ty) = (x * z, y * z + 10.);
+            let width = area.name.chars().count() as f32 * 5.9;
+            if boxes.iter().any(|&(a, b, w, h)| {
+                (a - tx).abs() < (w + width) * 0.5 + 4. && (b - ty).abs() < h * 0.5 + 9.
+            }) {
+                continue;
+            }
+            boxes.push((tx, ty, width, 15.));
+            write!(
+                names,
+                r#"<text transform="translate({x} {y}) scale({})" y="13">{}</text>"#,
+                1. / z,
+                area.name
+            )
+            .unwrap();
+        }
+        html("areanames", &names)
+    }
     fn strategic_labels(&self) {
         let home = self.g.home(&self.w);
         let z = self.scale;
         let mut occupied: Vec<(f32, f32, f32, f32)> = vec![];
+        if self.layer == 0 {
+            for siege in &self.g.sieges {
+                let (x, y) = self.spot(siege.area());
+                occupied.push((x * z, y * z - 14., 124., 90.));
+            }
+        }
         let mut markers = String::new();
         let mut names = String::new();
         let mut ids = (0..self.w.places.len()).collect::<Vec<_>>();
@@ -351,13 +421,18 @@ impl App {
             );
             let tx = x * z;
             let ty = y * z;
-            let model = tracked.is_none()
+            let model = z > 1.0
+                && tracked.is_none()
                 && self.inclined
                 && (highlight
                     || (hub && z > 1.05)
                     || (z > 2.65 || (self.layer == 1 && province.civic.market && z > 1.5)));
             let height = if model {
-                if highlight { 99. } else { 74. }
+                if highlight {
+                    (88. + z * 10.).min(150.)
+                } else {
+                    80.
+                }
             } else {
                 34.
             };
@@ -379,23 +454,34 @@ impl App {
                 }
                 continue;
             }
-            occupied.push((tx, cy, width, height));
+            occupied.push((
+                tx,
+                cy,
+                if model { width.max(height) } else { width },
+                height,
+            ));
             names += &group;
             if model {
                 let key = if self.layer == 0 {
-                    if i == home || p.code == "RM" {
+                    if p.code == "RM" {
                         "rome"
+                    } else if !hub && !main {
+                        "suburb"
                     } else {
                         "town"
                     }
-                } else if highlight || province.civic.market {
-                    "warehouse"
                 } else if let Some(good) = self.goods {
                     ["farm", "forest", "quarry"][good]
+                } else if highlight || province.civic.market {
+                    "warehouse"
                 } else {
                     "bank"
                 };
-                let size = if highlight { 1.04 } else { 0.68 };
+                let size = if highlight {
+                    (0.84 + z * 0.13).min(1.65)
+                } else {
+                    (0.55 + z * 0.045).min(0.85)
+                };
                 write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model"/>"##,46.*size,15.*size).unwrap();
             } else {
                 write!(
@@ -418,6 +504,7 @@ impl App {
             }
             names += "</g>";
         }
+        self.districts(occupied);
         html("labels", &(markers + &names))
     }
     pub fn labels(&self) {
@@ -434,7 +521,7 @@ impl App {
             return self.strategic_labels();
         }
         let z = self.scale;
-        let u = (z / 1.82).clamp(0.72, 1.42);
+        let u = (z / 2.25).clamp(0.75, 1.22);
         let k = u / z;
         let mut s = String::new();
         let mut occupied: Vec<(f32, f32, f32, f32)> = vec![];
@@ -450,6 +537,13 @@ impl App {
                 true
             }
         };
+        // A battle timer occupies screen space even when a garrison moves.
+        if self.layer == 3 {
+            for siege in &self.g.sieges {
+                let (x, y) = self.spot(siege.area());
+                fits(x, y - 14. / z, 124. / z, 90. / z, true);
+            }
+        }
         // Reserve the selected camp before laying out nearby labels and units.
         let mut sites = vec![];
         if self.layer == 3
@@ -459,7 +553,7 @@ impl App {
             && crate::camp::count(self.force) == 0
         {
             let i = self.selected;
-            let (x, y) = self.w.places[i].seat;
+            let (x, y) = self.at(i);
             for (slot, place) in self.g.camps[i].plots.iter().enumerate() {
                 if let Some(b) = place {
                     let dx = (slot as f32 % 3. - 1.) * 55.;
@@ -478,6 +572,7 @@ impl App {
             (22., 358., 0.48),
         ] {
             if self.layer == 3 && z > 1.0 {
+                let (x, y) = self.project((x, y));
                 write!(s,r##"<g transform="translate({x} {y}) scale({})"><use class="ship" href="#mship"/></g>"##,size*k).unwrap()
             }
         }
@@ -489,9 +584,9 @@ impl App {
                 0
             } else if i == home {
                 1
-            } else if p.capital() {
-                2
             } else if self.g.owns(i) {
+                2
+            } else if p.capital() {
                 3
             } else {
                 4
@@ -499,7 +594,7 @@ impl App {
         });
         for i in order {
             let p = &self.w.places[i];
-            let (x, y) = p.seat;
+            let (x, y) = self.at(i);
             let state = &self.g.provinces[i];
             let capital = p.capital();
             let main = i == self.selected && self.show;
@@ -517,7 +612,7 @@ impl App {
             } else {
                 0.40
             };
-            let town = self.layer == 3 && (capital || main) && z >= 1.02;
+            let town = (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
             } else if self.layer == 2 {
@@ -532,7 +627,14 @@ impl App {
             } else {
                 7.
             };
-            let draw = (main || capital || z >= 1.4) && fits(x, y + dy * k, tw * k, h * k, main);
+            let draw = (main || capital || z >= 1.4)
+                && fits(
+                    x,
+                    y + dy * k,
+                    if town { tw.max(scale * 105.) } else { tw } * k,
+                    h * k,
+                    main,
+                );
             // Your armies stay on the map at every zoom so they can always be selected.
             let mine = self.layer == 3 && self.g.owns(i) && state.troops > 0;
             if !draw && !capital && !mine && z < 1.05 {
@@ -567,7 +669,8 @@ impl App {
             if draw && self.layer == 2 {
                 let value = format!("{}%", state.happiness);
                 let width = (value.len() as i32 * 7 + 14).max(43);
-                write!(s,r##"<rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text>"##,-width/2).unwrap()
+                let dy = if town { -scale * 79. } else { 0. };
+                write!(s,r##"<g transform="translate(0 {dy})"><rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text></g>"##,-width/2).unwrap()
             }
             s += "</g>";
             if self.layer == 3
@@ -598,7 +701,8 @@ impl App {
                 } else {
                     tw * 0.5 + if main { 42. } else { 26. }
                 };
-                let (a, b) = (x + side * off * k, y - 4. * k);
+                let mut a = x + side * off * k;
+                let mut b = y - 4. * k;
                 // The army that will march, or the one selected for the next order.
                 let chosen = mine
                     && if self.planning() {
@@ -606,7 +710,28 @@ impl App {
                     } else {
                         i == self.selected && crate::camp::count(self.force) > 0
                     };
-                if fits(a, b - 19. * k, 45. * k, 64. * k, main || mine) {
+                // Displace a friendly formation before allowing it to cover a
+                // neighbouring city. Never hide a player-controlled army.
+                let placed = [
+                    (side * off, -4.),
+                    (-side * off, -4.),
+                    (0., -27.),
+                    (side * off, 46.),
+                    (-side * off, 46.),
+                ]
+                .into_iter()
+                .take(if mine || main { 5 } else { 1 })
+                .any(|(dx, dy)| {
+                    a = x + dx * k;
+                    b = y + dy * k;
+                    fits(a, b - 21. * k, 53. * k, 77. * k, false)
+                });
+                if !placed && mine {
+                    a = x + side * off * k;
+                    b = y - 4. * k;
+                    fits(a, b - 21. * k, 53. * k, 77. * k, true);
+                }
+                if placed || mine {
                     let army = self.g.camps[i].army;
                     let u = main_unit(army);
                     let model = if !self.g.owns(i) && u == 0 {
@@ -636,7 +761,7 @@ impl App {
         }
         for (slot, b, dx, dy) in sites {
             let i = self.selected;
-            let (x, y) = self.w.places[i].seat;
+            let (x, y) = self.at(i);
             let city = self.w.places[i].city();
             let province = i;
             let (click, i) = if self.g.owns(i) {
@@ -646,6 +771,10 @@ impl App {
             };
             write!(s,r##"<g class="town" data-drop="pick:{province}" data-action="{click}:{i}" transform="translate({x} {y}) scale({k}) translate({dx} {dy})"><title>{city} · {} · Lv {}</title><use href="#m{}" class="model" transform="scale(.48)"/><rect x="-15" y="0" width="30" height="13" rx="2" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">Lv {}</text></g>"##,b.kind.name(),b.level,b.kind.model(),b.level).unwrap()
         }
+        for b in &mut occupied {
+            *b = (b.0 * z, b.1 * z, b.2 * z, b.3 * z)
+        }
+        self.districts(occupied);
         html("labels", &s)
     }
     pub fn movement(&self) {
@@ -656,10 +785,12 @@ impl App {
         }
         if self.layer == 3 {
             for a in &self.g.parties {
+                let key = format!("worker-{}-{}-{}-{}", a.start, a.end, a.from, a.to);
+                let running = self.g.speed > 0;
                 let (x, y) = self.at(a.from);
                 let (u, v) = self.at(a.to);
                 let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
             }
         }
         for o in &self.g.orders {
@@ -711,8 +842,10 @@ impl App {
                 let width = (label.chars().count() as i32 * 7 + 8).max(88);
                 write!(formation,r##"<g class="town" data-action="open:active"><title>{info}</title><rect x="{}" y="20" width="{width}" height="16" rx="3" fill="#162435" stroke="#e1be75"/><text class="unitcount" y="32">{label}</text></g>"##,-width/2).unwrap()
             }
+            let key = format!("mission-{}-{}-{}-{}", o.start, o.end, o.from, o.to);
+            let running = self.g.speed > 0;
             // Armies follow their road itinerary. Envoys and older marches arc directly.
-            let (line, (ux, uy)) = if let Some(trip) = &o.trip {
+            let (line, (ux, uy), angle) = if let Some(trip) = &o.trip {
                 let mut d = String::new();
                 for (j, &k) in trip.stops.iter().enumerate() {
                     let (u, v) = self.spot(k);
@@ -721,15 +854,20 @@ impl App {
                 let (leg, f) = trip.leg_at(t.clamp(0., 1.));
                 let (p, r) = self.spot(trip.stops[leg]);
                 let (u, v) = self.spot(trip.stops[leg + 1]);
-                (d, (p + (u - p) * f, r + (v - r) * f))
+                (
+                    d,
+                    (p + (u - p) * f, r + (v - r) * f),
+                    ((v - r) / self.pitch()).atan2(u - p),
+                )
             } else {
                 let mid = distance((x, y), (a, b)) * 0.22;
                 (
                     format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid),
                     (x + (a - x) * t, y + (b - y) * t - 2. * mid * t * (1. - t)),
+                    ((b - y - 2. * mid * (1. - 2. * t)) / self.pitch()).atan2(a - x),
                 )
             };
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
+            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
         }
         if matches!(self.layer, 0 | 3) {
             for siege in &self.g.sieges {
@@ -787,6 +925,6 @@ impl App {
         let done = siege.progress(self.g.now) * (width - 4) as f32;
         let model = MODELS[main_unit(siege.army)];
         let color = PALETTE[siege.region];
-        write!(s,r##"<g class="town siege" data-action="open:active" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+        write!(s,r##"<g class="town siege" data-battle="{}" data-action="open:active" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
     }
 }

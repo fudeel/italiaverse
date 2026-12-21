@@ -69,7 +69,7 @@ fn main() {
             1,
         )
     }
-    for place in &world.places {
+    for (id, place) in world.places.iter().enumerate() {
         fill(
             &mut mask,
             &place
@@ -77,7 +77,7 @@ fn main() {
                 .iter()
                 .map(|r| world.ring(r))
                 .collect::<Vec<_>>(),
-            2,
+            u8::try_from(id + 2).unwrap(),
         )
     }
     let mut dist: Vec<u16> = mask
@@ -182,6 +182,10 @@ fn main() {
             alt[i] = (0.17 + r * 1.5) * (h + 0.58);
         }
     }
+    if std::env::args().any(|a| a == "--landscape") {
+        landscape(&world, &mask, &alt, &paper, &dist);
+        return;
+    }
     let mut bytes = vec![0; W * H];
     for i in W + 1..W * H - W - 1 {
         let x = (i % W) as i32;
@@ -237,4 +241,65 @@ fn main() {
         .unwrap()
         .write_image_data(&bytes)
         .unwrap();
+}
+
+/// One texel per map unit. RGB stores elevation, province index (0 sea, 1
+/// foreign), and grain or coastal distance. Never read by the simulation.
+fn landscape(world: &World, mask: &[u8], alt: &[f32], paper: &[f32], sea: &[u16]) {
+    const X: usize = 2000;
+    const Y: usize = 1700;
+    let index = |i: usize| {
+        ((i / X) as f32 * S).round() as usize * W + ((i % X) as f32 * S).round() as usize
+    };
+    // Keep the baselines of roads, ports and shared borders level. The same
+    // projected paths then work for hit tests and overlays at any bearing.
+    let mut clearance = vec![32u8; X * Y];
+    for (i, d) in clearance.iter_mut().enumerate().skip(X).take(X * (Y - 2)) {
+        let k = index(i);
+        if mask[k] == 0
+            || [i - 1, i + 1, i - X, i + X]
+                .iter()
+                .any(|&j| mask[index(j)] != mask[k])
+        {
+            *d = 0;
+        }
+    }
+    for (a, site) in world.areas.iter().enumerate() {
+        for road in site.roads.iter().filter(|r| r.to > a && !r.ferry) {
+            let (x, y) = site.center;
+            let (u, v) = world.areas[road.to].center;
+            let steps = (distance((x, y), (u, v)) * 2.).ceil() as usize;
+            for j in 0..=steps {
+                let t = j as f32 / steps.max(1) as f32;
+                let px = (1000. + x + (u - x) * t).round() as usize;
+                let py = (850. + y + (v - y) * t).round() as usize;
+                clearance[py * X + px] = 0
+            }
+        }
+    }
+    for i in X..X * Y {
+        clearance[i] = clearance[i].min(1 + clearance[i - 1].min(clearance[i - X]))
+    }
+    for i in (0..X * (Y - 1)).rev() {
+        clearance[i] = clearance[i].min(1 + clearance[i + 1].min(clearance[i + X]))
+    }
+    let mut rgb = Vec::with_capacity(X * Y * 3);
+    for (i, &margin) in clearance.iter().enumerate() {
+        let k = index(i);
+        let d = ((margin as f32 - 1.) / 8.).clamp(0., 1.);
+        let height = (alt[k].max(0.) * 76. + 2.) * d * d * (3. - 2. * d);
+        let detail = if mask[k] == 0 {
+            sea[k] as f32 * 0.6
+        } else {
+            128. + paper[k] * 66.
+        };
+        rgb.extend([height.round() as u8, mask[k], detail as u8]);
+    }
+    let mut enc = png::Encoder::new(
+        BufWriter::new(File::create("web/landscape.png").unwrap()),
+        X as u32,
+        Y as u32,
+    );
+    enc.set_color(png::ColorType::Rgb);
+    enc.write_header().unwrap().write_image_data(&rgb).unwrap()
 }

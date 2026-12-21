@@ -2,6 +2,12 @@
 
 ## Current work
 
+The campaign and camp now have a live WebGL 2 renderer. Save version 7, simulation commands, routing, road costs and ferry links are unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
+
+`web/scene.js` renders meshes, shadows, surface markings and particles. `web/terrain.js` draws a camera-sized grid and samples `web/landscape.png` for illustrative elevation, province IDs and coast distance. Rebuild that file with `cargo run --release --bin terrain -- --landscape` after changing the projection, geography, province order or roads. The grass, villages and groves are decorative. The Economy resource models identify the selected good. The campaign colors and balances still come from Rust.
+
+Run `node tests/map_view.mjs` after building the release WebAssembly library. It checks the exported triangles, province and ferry counts, camera anchor, projections and mode switching without opening a campaign. The game itself has no Node dependency. Use a separate working directory and port when testing the portable binary. The flat map and interactive SVG fallback remain available without a GPU.
+
 The project root contains the active Rust host, WebAssembly client, web assets, saves and Windows release. Use the root source tree. For playtests, copy the portable build to a separate directory and use a separate port. A different port alone does not isolate a save.
 
 ## Version 7

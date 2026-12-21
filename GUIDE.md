@@ -187,10 +187,12 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 | `src/main.rs` | Native HTTP host, clock integration, file persistence, request restrictions and static assets |
 | `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |
 | `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Header, province panel, orders, admin forms and SVG icons |
-| `src/client/map.rs` | SVG paths, camera, label placement, units and moving order overlays |
+| `src/client/map.rs` | Camera, projections, interactive paths, label placement, units and moving order overlays |
+| `web/scene.js`, `web/terrain.js` | WebGL 2 scene, terrain shaders, model instances, effects and context recovery |
+| `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
 | `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
 | `src/client/effects.rs` | Fog, festivities, smog, battle smoke and occupied areas drawn over the map |
-| `src/bin/terrain.rs` | Procedural terrain and sea texture. Regenerate with `cargo run --release --bin terrain` when changing the projection or geography. |
+| `src/bin/terrain.rs` | After geography or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
 | `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
@@ -209,5 +211,5 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 - [ ] Introduce a match ID and one player seat per region. Split the active region out of shared game state. Associate authenticated accounts with their active matches.
 - [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, reconnect handling, per-player visibility and rate limits.
 - [ ] Introduce a lobby and active-game list, then multiplayer updates and load testing. Keep the current deterministic solo scenarios as regression tests.
-- [ ] Add autonomous opponents and richer conflict, trade and diplomatic rules if desired. Ferries carry commercial shipments. The Army map also has decorative ships. Vehicles use twelve cached mesh projections. A free camera and naval combat remain open work.
+- [ ] Add autonomous opponents and richer conflict, trade and diplomatic rules if desired. Ferries carry commercial shipments. The Army map also has decorative ships. Naval combat remains open work.
 

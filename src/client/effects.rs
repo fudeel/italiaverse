@@ -219,7 +219,8 @@ impl App {
                 beside(&mut sparks, seat, (0., 0.), &shells);
                 for (k, &(u, v)) in self.marinas[i].iter().take(2).enumerate() {
                     let model = if k == 0 { "yacht" } else { "cruiser" };
-                    write!(scenery,r##"<g transform="translate({u:.1} {:.1})"><g class="fx"><g class="bob" style="animation-delay:-{:.1}s"><ellipse rx="22" ry="5" fill="#e9fbff" opacity=".3"/><use href="#m{model}" transform="scale(.4)"/></g></g></g>"##,v*self.pitch(),delay(50 + k as u64)).unwrap();
+                    let (u, v) = self.project((u, v));
+                    write!(scenery,r##"<g transform="translate({u:.1} {v:.1})"><g class="fx"><g class="bob" style="animation-delay:-{:.1}s"><ellipse rx="22" ry="5" fill="#e9fbff" opacity=".3"/><use href="#m{model}" transform="scale(.4)"/></g></g></g>"##,delay(50 + k as u64)).unwrap();
                 }
             }
             let industry = self.industry(i);

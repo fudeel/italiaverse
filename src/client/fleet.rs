@@ -227,6 +227,7 @@ impl App {
                 let (a, b) = self.spot(to);
                 let (dx, dy) = (a - x, b - y);
                 let sign = if gold { -1. } else { 1. };
+                let azimuth = (sign * dy / self.pitch()).atan2(sign * dx);
                 let heading = (((sign * dy / 0.41).atan2(sign * dx) * 12. / std::f32::consts::TAU)
                     .round() as i32)
                     .rem_euclid(12);
@@ -289,7 +290,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                write!(units,r##"<g class="town vehicle" data-action="{action}:{id}" data-vehicle="{action}-{id}" data-running="{}" transform="translate({x} {y})" opacity="{opacity}"><title>{value} · {} → {}</title><g transform="scale({z})">{marker}<ellipse cy="2" rx="{}" ry="{}" stroke="{hue}" stroke-width="{}" fill="#061927" fill-opacity=".72"/><use href="#rig{kind}-{heading}" class="model" transform="scale({scale})"/><rect x="-{half}" width="{}" y="12" height="17" rx="6" fill="#07192c" stroke="{hue}"/><text y="24" fill="{hue}">{value}</text></g></g>"##,self.g.speed>0,self.w.places[a].city(),self.w.places[b].city(),scale*48.,scale*17.,if active{2.5}else{1.},2*half).unwrap();
+                write!(units,r##"<g class="town vehicle" data-action="{action}:{id}" data-vehicle="{action}-{id}" data-running="{}" transform="translate({x} {y})" opacity="{opacity}"><title>{value} · {} → {}</title><g transform="scale({z})">{marker}<ellipse cy="2" rx="{}" ry="{}" stroke="{hue}" stroke-width="{}" fill="#061927" fill-opacity=".72"/><use href="#rig{kind}-{heading}" class="model" data-azimuth="{azimuth}" transform="scale({scale})"/><rect x="-{half}" width="{}" y="12" height="17" rx="6" fill="#07192c" stroke="{hue}"/><text y="24" fill="{hue}">{value}</text></g></g>"##,self.g.speed>0,self.w.places[a].city(),self.w.places[b].city(),scale*48.,scale*17.,if active{2.5}else{1.},2*half).unwrap();
             }
         }
     }

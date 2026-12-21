@@ -25,6 +25,7 @@ unsafe extern "C" {
     fn attribute(p: *const u8, n: usize, q: *const u8, m: usize, v: *const u8, k: usize);
     fn post(p: *const u8, n: usize);
     fn alert(p: *const u8, n: usize);
+    fn mesh(p: *const u8, n: usize, angle: f32, vertices: *const f32, floats: usize);
 }
 fn html(id: &str, s: &str) {
     unsafe { mount(id.as_ptr(), id.len(), s.as_ptr(), s.len()) }
@@ -87,6 +88,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 tracking: None,
                 ledger: 0,
                 inclined: true,
+                bearing: 0.,
+                elevation: 41.,
                 qty: 0,
                 speed: 1,
                 source: 0,
@@ -126,6 +129,8 @@ struct App {
     tracking: Option<(u32, bool)>,
     ledger: usize,
     inclined: bool,
+    bearing: f32,
+    elevation: f32,
     qty: u32,
     speed: u32,
     source: usize,
@@ -454,11 +459,14 @@ impl App {
             }
             "state" | "ok" => self.receive(data, cmd == "ok"),
             "wheel" => self.zoom(if z < 0. { 1.17 } else { 1. / 1.17 }, x, y),
+            "pinch" => self.zoom(z, x, y),
             "pan" => {
                 self.center.0 -= x / self.scale;
                 self.center.1 -= y / self.scale;
                 self.view()
             }
+            "orbit" => self.orbit(x, y),
+            "north" => self.orbit(-self.bearing, 41. - self.elevation),
             "in" | "out" => self.zoom(
                 if cmd == "in" { 1.3 } else { 1. / 1.3 },
                 self.width * self.anchor(),
@@ -494,6 +502,9 @@ impl App {
                 "-" => self.handle("out", 0., 0., 0.),
                 "Home" | "h" => self.handle("home", 0., 0., 0.),
                 "f" => self.handle("fit", 0., 0., 0.),
+                "q" => self.orbit(-20., 0.),
+                "e" => self.orbit(20., 0.),
+                "r" => self.handle("north", 0., 0., 0.),
                 "n" => self.handle("next", 0., 0., 0.),
                 "l" => self.open("log"),
                 "?" => self.open("help"),
@@ -510,6 +521,8 @@ impl App {
             "launch" if self.confirming => self.launch(),
             "home" => self.pick(self.g.home(&self.w), true),
             "fit" => {
+                self.bearing = 0.;
+                self.elevation = 41.;
                 self.scale = self.fit_scale();
                 self.center = (
                     11. + (self.anchor() - 0.5) * self.width / self.scale,
@@ -523,7 +536,8 @@ impl App {
                 self.panel();
                 self.view();
                 self.labels();
-                self.movement()
+                self.movement();
+                self.atmosphere()
             }
             "pick" if self.planning() => self.retarget(id),
             "pick" => self.destination(id),
@@ -606,9 +620,9 @@ impl App {
                 })
             }
             "tilt" => {
-                let old = self.pitch();
+                let focus = self.unproject(self.center);
                 self.inclined = !self.inclined;
-                self.center.1 *= self.pitch() / old;
+                self.center = self.project(focus);
                 self.frame_shipment();
                 self.view();
                 self.redraw()

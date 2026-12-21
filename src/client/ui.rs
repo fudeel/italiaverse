@@ -179,15 +179,11 @@ impl App {
             &if local {
                 String::new()
             } else {
-                (if self.layer <= 1 {
-                    format!(
-                        "<button data-action='tilt' title='Tilt map' aria-pressed='{}'>{}</button>",
-                        self.inclined,
-                        if self.inclined { "3D" } else { "2D" }
-                    )
-                } else {
-                    String::new()
-                }) + &format!(
+                format!(
+                    "<button data-action='tilt' title='Switch between terrain and flat map' aria-label='3D terrain' aria-pressed='{}'>{}</button>",
+                    self.inclined,
+                    if self.inclined { "3D" } else { "2D" }
+                ) + &format!(
                     "<button data-action='effects' title='Weather and effects' aria-pressed='{}'>{}</button>",
                     self.effects,
                     icon("cloud")

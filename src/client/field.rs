@@ -86,9 +86,7 @@ impl App {
     pub fn mode(&mut self, id: usize) {
         self.open("");
         self.reset_selection();
-        let old = self.pitch();
         self.layer = id;
-        self.center.1 *= self.pitch() / old;
         if self.tracking.take().is_some() {
             self.focus(self.selected);
         }

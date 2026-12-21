@@ -569,6 +569,10 @@ impl App {
                     ("H", "Home province"),
                     ("F", "Fit Italy"),
                     ("+ −", "Zoom"),
+                    ("Shift + drag", "Orbit and tilt the terrain"),
+                    ("Q / E", "Rotate the map"),
+                    ("R", "Reset north and elevation"),
+                    ("T", "Natural terrain colors"),
                     ("L", "Event log"),
                     ("?", "This sheet"),
                 ] {
