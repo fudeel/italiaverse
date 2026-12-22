@@ -54,7 +54,9 @@ impl App {
                 s += "<p class='tip'>The host can continue in free play or start a new campaign.</p>";
             }
             s += &button("open:rankings", "podium", "World rankings", "secondary");
-            if self.host() {
+            if self.portal {
+                s += "<a href='/game/new' class='secondary'>New campaign</a>";
+            } else if self.host() {
                 s += &button("open:confirm", "flag", "New campaign", "secondary");
             }
             return s;
@@ -93,7 +95,10 @@ impl App {
             );
             s += "</div>";
         }
-        if !g.active_region(r) {
+        if !g.active_region(r) && self.portal {
+            s += "<p class='tip'>Your government has no provinces. Open the campaign menu to return to the dashboard.</p>";
+            return s;
+        } else if !g.active_region(r) {
             s += "<p class='tip'>Your government has no provinces. Choose a free region to compete.</p>";
             s += &button("open:regions", "flag", "Change region", "secondary");
             return s;

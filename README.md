@@ -6,7 +6,7 @@ Choose any unclaimed region. New campaigns start paused on 1 January 2026 at 08:
 
 Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artillery) and **12 separate workers**. They are spread as evenly as possible across the region. Lazio has 3 troops in each of 5 provinces. Valle d'Aosta has all 15 in one. Each training order adds one unit, and population is shown on a 1–10 scale.
 
-**Existing saves** keep their original headcounts and rules. To use the smaller scale, back up your `saves` folder, then choose **Admin → Reset campaign**, select your starting region and confirm. Reset replaces the campaign for everyone.
+**Existing simulator saves** remain in [the local simulator](http://127.0.0.1:8080/admin). Account campaigns are stored separately. See [the platform guide](doc/player-platform.md) for authentication, Stripe, Linux and PostgreSQL migration.
 
 ## Contents
 
@@ -22,7 +22,11 @@ Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artill
 
 ## Play
 
-**Windows** — Double-click `ItaliaVersalis.exe` in the project folder. It starts a local server and opens [the campaign](http://127.0.0.1:8080/) in your browser. Keep the console window open while you play. If the browser does not open, visit that address. No network connection, map key or sign-in is needed.
+**Windows** — Double-click `ItaliaVersalis.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Credits** to try simulated purchases, then open the coin button in the game to spend coins. No keys are needed locally.
+
+**Simulator** — Open [/admin](http://127.0.0.1:8080/admin) on the host computer for the original game with its editor, tests and saves. No account is needed here.
+
+**Linux** — Run the native `./ItaliaVersalis` host or use the self-building `./ItaliaVersalis-linux.run` bundle. See [Linux setup](doc/player-platform.md#linux) for prerequisites and public hosting.
 
 **From source** — Open PowerShell in this folder. The first command is needed only once.
 
@@ -33,7 +37,7 @@ cargo run --locked -- --open
 
 With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build offline. On other platforms run `cargo run --locked` and open the address yourself. Only one copy of the game can use port 8080 at a time.
 
-**Online** — Start the game with `--online`, for example `ItaliaVersalis.exe --online` or `cargo run --locked -- --open --online`. The console prints the address other players open, such as `http://192.168.1.20:8080`. Each browser picks a free region and a name, then plays that region: it sees its own treasury, proposals and notifications, and everyone sees the same map, wars and treaties. The player at the host computer keeps the clock and the admin tools. A claimed region stays reserved when its player goes offline. Return in the same browser at the same address to resume. Switching to a free region releases the old one and keeps both regions’ current forces. Your firewall may ask to allow the game on private networks.
+**Online** — Use `--online` for trusted LAN tests with disposable credentials. Create an invitation game and copy the code from your dashboard. Each player signs in with an account on that host and claims one seat. The campaign owner controls the clock. Use a reverse proxy with HTTPS and `IV_PUBLIC_URL` for public hosting.
 
 ## Update the game
 
@@ -158,15 +162,15 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 ## Saves
 
-The game saves to `saves/admin.json` after every accepted command and about every two seconds during play. Pause before closing the console with Ctrl+C. Closing the browser tab leaves the server running. On restart the campaign loads paused, with no progress while it was closed. To back up a campaign, stop the game and copy the entire `saves` folder, including `players.json` for seat ownership. Reset replaces the campaign and its rules.
+Account campaigns, membership, sessions and wallet transactions use `saves/italia.sqlite3`. The host automatically saves orders and pauses an inactive campaign after a six-second polling gap. Each browser may open several campaigns independently. Archived campaigns can be restored by their owner.
 
-Online seats are saved in `saves/players.json`, so players keep their region when the host restarts. Saves from every earlier version load and upgrade automatically. Before upgrading, the game keeps a copy of the original, for example `saves/admin-v6.backup.json`. Attacks already marching in an older save besiege only the main town of their target when they arrive. Stop older copies of the game before starting a new one.
+The local simulator keeps `saves/admin.json` and `saves/players.json`. It saves after each command and about every two seconds during play. Pause before closing. Older simulator saves are backed up when migrated. Reset affects only this simulator. Stop the host and copy the complete saves folder for a backup.
 
 ## How it is built
 
 The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the terrain, models, shadows and particles from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
-By default the server listens only on this computer and every tab controls the same side. With `--online` it also accepts other computers. Each browser keeps a random player key in its local storage. The host gives that key one region and answers each request from that region's point of view: its own proposals, whispers and notifications stay private. Players give orders to their own region only. The clock, admin tools and switching sides answer only to the computer that runs the host. There are no passwords, so open the game only on a network you trust. Regions without a player defend themselves, run their economies and answer deals, but give no orders of their own.
+The host defaults to loopback. Account games use expiring session cookies and server-side authorization. Only the simulator uses the legacy browser token and admin controls. Unclaimed governments defend their provinces, run their economies and answer deals.
 
 [GUIDE.md](GUIDE.md) covers tests, release builds and a map of the source. [HANDOFF.md](HANDOFF.md) records each release, how it was verified and the remaining work.
 
@@ -188,7 +192,8 @@ By default the server listens only on this computer and every tab controls the s
 - [x] Declared wars with a casus belli, war score, allies who join, truces, reputation, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play on a local network with one seat per region, private proposals and notifications, and a host clock.
-- [ ] Player accounts, secure sessions and a list of active matches for each account.
+- [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
+- [x] Local SQLite, PostgreSQL export, coin history, boosts and simulated or Stripe Checkout purchases.
 - [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and naval combat.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and load tests.
 

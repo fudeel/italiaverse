@@ -1,0 +1,219 @@
+use super::*;
+
+pub(super) struct User {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub created: i64,
+    pub recovery: bool,
+}
+fn email(v: &Value) -> Result<String> {
+    let value = field(v, "email")?.trim().to_ascii_lowercase();
+    let (a, b) = value.split_once('@').unwrap_or_default();
+    if value.len() > 254
+        || a.is_empty()
+        || b.contains('@')
+        || !b.contains('.')
+        || b.split('.').any(str::is_empty)
+        || !value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b".-_+@".contains(&c))
+    {
+        return Err(Error::invalid("Enter a valid email address."));
+    }
+    Ok(value)
+}
+fn name(v: &Value) -> Result<&str> {
+    let s = field(v, "name")?.trim();
+    if !versalis::lobby::valid_name(s) {
+        return Err(Error::invalid(
+            "Use 1–20 letters, digits, spaces, dots, underscores or dashes.",
+        ));
+    }
+    Ok(s)
+}
+fn key(cfg: &Config) -> &'static str {
+    if cfg.public.is_some() {
+        "__Host-iv"
+    } else {
+        "iv_session"
+    }
+}
+fn cookie(cfg: &Config, token: &str, age: i64) -> String {
+    format!(
+        "{}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{}",
+        key(cfg),
+        if cfg.public.is_some() { "; Secure" } else { "" }
+    )
+}
+pub(super) fn session(req: &Request, cfg: &Config) -> String {
+    let token = header(req, "Cookie")
+        .split(';')
+        .filter_map(|s| s.trim().split_once('='))
+        .find(|(k, _)| *k == key(cfg))
+        .map_or("", |(_, v)| v);
+    crypto::digest(token)
+}
+pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
+    Ok(db
+        .query_row(
+            "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL FROM accounts a
+        JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND s.expires>?2",
+            params![session, now()],
+            |r| {
+                Ok(User {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    email: r.get(2)?,
+                    created: r.get(3)?,
+                    recovery: r.get(4)?,
+                })
+            },
+        )
+        .optional()?)
+}
+fn wrong() -> Error {
+    Error(401, "Email, password or recovery code is incorrect.".into())
+}
+pub(super) fn sign_in(
+    db: &mut Connection,
+    cfg: &Config,
+    path: &str,
+    v: &Value,
+    out: &mut Option<String>,
+) -> Result<Value> {
+    let email = email(v)?;
+    let value = field(v, "password")?;
+    let registering = path == "/api/register";
+    let recovering = path == "/api/recover";
+    let new_hash = if registering || recovering {
+        crypto::password(value)?
+    } else {
+        String::new()
+    };
+    let (id, original) = if registering {
+        (crypto::random(), String::new())
+    } else {
+        let record = db
+            .query_row(
+                "SELECT id,password_hash FROM accounts WHERE email=?1",
+                [&email],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        if !recovering {
+            let hash = record
+                .as_ref()
+                .map(|r| r.1.as_str())
+                .unwrap_or("pbkdf2-sha256$600000$dummy$invalid");
+            if !crypto::verify(value, hash)? {
+                return Err(wrong());
+            }
+        }
+        record.ok_or_else(wrong)?
+    };
+    let tx = transaction(db)?;
+    if registering {
+        if tx.execute("INSERT INTO accounts (id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING",
+            params![id,email,name(v)?,new_hash,now()])?==0 {
+            return Err(Error(409,"This email is already registered. Sign in instead.".into()));
+        }
+    } else if recovering {
+        let code = crypto::digest(field(v, "code")?.trim());
+        if tx.execute("UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2 AND email=?3 AND recovery_hash=?4",
+            params![new_hash,id,email,code])?!=1 {return Err(wrong());}
+        tx.execute("DELETE FROM sessions WHERE account_id=?1", [&id])?;
+    } else if !exists(
+        &tx,
+        "SELECT 1 FROM accounts WHERE id=?1 AND email=?2 AND password_hash=?3",
+        params![id, email, original],
+    )? {
+        return Err(wrong());
+    }
+    let token = crypto::random();
+    let age = 30 * 24 * 3600;
+    tx.execute("DELETE FROM sessions WHERE expires<=?1", [now()])?;
+    tx.execute(
+        "INSERT INTO sessions(token_hash,account_id,expires) VALUES (?1,?2,?3)",
+        params![crypto::digest(&token), id, now() + age],
+    )?;
+    tx.commit()?;
+    *out = Some(cookie(cfg, &token, age));
+    Ok(json!({}))
+}
+
+pub(super) fn logout(
+    db: &Connection,
+    cfg: &Config,
+    session: &str,
+    out: &mut Option<String>,
+) -> Result<Value> {
+    db.execute("DELETE FROM sessions WHERE token_hash=?1", [session])?;
+    *out = Some(cookie(cfg, "", 0));
+    Ok(json!({}))
+}
+
+pub(super) fn change(
+    db: &mut Connection,
+    u: &User,
+    session: &str,
+    path: &str,
+    v: &Value,
+) -> Result<Value> {
+    let original: String = db.query_row(
+        "SELECT password_hash FROM accounts WHERE id=?1",
+        [&u.id],
+        |r| r.get(0),
+    )?;
+    if !crypto::verify(field(v, "current")?, &original)? {
+        return Err(Error::invalid("Current password is incorrect."));
+    }
+    let new_hash = if path == "/api/password" {
+        Some(crypto::password(field(v, "password")?)?)
+    } else {
+        None
+    };
+    let tx = transaction(db)?;
+    if !exists(
+        &tx,
+        "SELECT 1 FROM accounts a JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND a.password_hash=?2",
+        params![session, original],
+    )? {
+        return Err(Error::login());
+    }
+    let mut result = json!({});
+    if path == "/api/profile" {
+        let email = email(v)?;
+        if exists(
+            &tx,
+            "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
+            params![email, u.id],
+        )? {
+            return Err(Error(409, "That address is already in use.".into()));
+        }
+        tx.execute(
+            "UPDATE accounts SET email=?1,name=?2 WHERE id=?3",
+            params![email, name(v)?, u.id],
+        )?;
+    } else if path == "/api/recovery-code" {
+        let code = crypto::random();
+        tx.execute(
+            "UPDATE accounts SET recovery_hash=?1 WHERE id=?2",
+            params![crypto::digest(&code), u.id],
+        )?;
+        result = json!({"code":code});
+    } else {
+        if let Some(hash) = new_hash {
+            tx.execute(
+                "UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2",
+                params![hash, u.id],
+            )?;
+        }
+        tx.execute(
+            "DELETE FROM sessions WHERE account_id=?1 AND token_hash<>?2",
+            params![u.id, session],
+        )?;
+    }
+    tx.commit()?;
+    Ok(result)
+}

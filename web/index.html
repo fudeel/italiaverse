@@ -39,6 +39,19 @@
 <aside id="panel" aria-label="Selected province"></aside>
 <div id="dragghost"></div><div id="box"></div>
 <div id="overlay"></div>
+<dialog id="campaign-menu" aria-labelledby="campaign-title">
+  <button id="leave-menu" aria-label="Close">×</button>
+  <small id="campaign-title">Campaign menu</small>
+  <h2><span id="coin-balance"></span> coins</h2>
+  <p id="wallet-info"></p>
+  <div id="boost-list"></div>
+  <output id="boost-result" role="status"></output>
+  <div class="campaign-links">
+    <a id="buy-coins" href="/game/credits">Get coins</a>
+    <a href="/game">Dashboard</a>
+    <a href="/game/account">Account</a>
+  </div>
+</dialog>
 <div role="status" id="toast"></div>
 <div id="load">ItaliaVersalis</div>
 <script type="module" src="/bridge.js"></script>

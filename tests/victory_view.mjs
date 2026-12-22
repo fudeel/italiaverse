@@ -40,7 +40,8 @@ function action(event) {
 const url = "http://127.0.0.1:" + port;
 const headers = {"Content-Type": "application/json", "X-Player": "victory-test-host"};
 async function start() {
-  server = spawn(hostPath, ["--no-open", "--port", String(port)], {cwd: dir, windowsHide: true});
+  server = spawn(hostPath, ["--no-open", "--port", String(port)], {cwd: dir, windowsHide: true,
+    env:{...process.env, IV_DATABASE_PATH:"saves/italia.sqlite3", IV_PUBLIC_URL:"", STRIPE_SECRET_KEY:"", STRIPE_WEBHOOK_SECRET:""}});
   for (let i=0; i<100; i++) {
     if (server.exitCode !== null) throw Error("Isolated game did not start");
     if (await fetch(url, {method: "GET"}).catch(() => null)) return;
@@ -179,7 +180,7 @@ try {
   console.log("Passed packaged victory screen, funding, end screen, restart, free play and reset.");
 } finally {
   await stop();
-  for (const file of ["admin.json", "players.json", "admin.json.tmp"]) {
+  for (const file of ["admin.json", "players.json", "admin.json.tmp", "italia.sqlite3", "italia.sqlite3-shm", "italia.sqlite3-wal"]) {
     rmSync(join(dir, "saves", file), {force:true});
   }
   rmSync(hostPath, {force:true});

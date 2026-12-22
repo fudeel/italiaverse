@@ -7,7 +7,7 @@ Press **V** for victory progress. The [victory matrix](doc/victory-matrix.md) co
 ## 1. Start a test campaign
 
 1. Start the Windows executable or run `cargo run --locked -- --open` from the project directory.
-2. Open [the local campaign](http://127.0.0.1:8080/) if it did not appear automatically. No account is required.
+2. Open [the local simulator](http://127.0.0.1:8080/admin) for the editor and experiments below. For regular games, see [accounts and deployment](doc/player-platform.md).
 3. Enter your name and choose **Lazio**. The map centers on Roma. Returning players resume their saved region. The region tile lets you switch to any unclaimed region.
 4. For repeatable tests, choose **Admin → Reset campaign**, select **Lazio** and click **Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
 5. The clock should show 1 Jan 2026, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 15 troops and 12 workers.
@@ -187,7 +187,7 @@ Fog gathers in the Po plain and the inland basins from late evening, is thickest
 6. **Economy** — On your own land, **Economy → Budget** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
-9. **Online play** — Start the host with `--online`, then open the printed network address from a second computer or a private browser window. The newcomer sees the lobby: enter a name and pick a free region. The host's ribbon shows the new player's name and an online light. From the second browser declare war on the host and offer peace for 200 gold. The host's action button turns into **Answer proposal**, and **Proposals** offers **Counter**, **Decline** and **Accept**. Only the two parties see the proposal. Time controls and admin answer only to the host computer. A claimed region stays reserved when its player goes offline. Return in the same browser at the same address to resume. Switching frees the previous region.
+9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Invite friends** in the first profile and copy the dashboard code. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the owner can advance time. Restart and sign in again to check that both accounts keep their regions.
 
 ## 5. Build, test and package
 
@@ -214,10 +214,14 @@ The portable binary saves beside itself under `saves/`. Pass `--no-open` to supp
 
 If port 8080 is busy, stop the previous host before starting another instance. For a damaged save, stop the host and move the save to a backup location. Starting with the save absent creates a clean campaign. If a browser still shows previous artwork after a rebuild, use Ctrl+F5.
 
+Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_view.mjs` after packaging. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
+
 ## 6. Source map
 
 | Location | Responsibility |
 | --- | --- |
+| `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
+| `web/portal.js`, `web/atlas.js`, `web/portal.css` | Landing page, region picker, dashboard, account and credits |
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |

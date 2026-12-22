@@ -51,6 +51,12 @@ impl App {
             "admin" | "confirm" | "rules" | "edit" | "funds" | "objectives"
         );
         let title = match self.dialog.as_str() {
+            _ if self.portal
+                && ((admin && self.dialog != "objectives") || self.dialog == "regions") =>
+            {
+                s += "<a class='secondary' href='/game'>Back to campaigns</a>";
+                "Campaign menu".into()
+            }
             _ if admin && !self.host() => {
                 s += "<p>Only the player at the host machine edits the world and the rules.</p>";
                 "Admin controls".into()
@@ -299,7 +305,7 @@ impl App {
             "time" if !self.host() => {
                 write!(
                     s,
-                    "<p>{} {} · {}</p><p class='tip'>The player at the host machine runs the shared clock. Everyone sees the same time.</p>",
+                    "<p>{} {} · {}</p><p class='tip'>The campaign host runs the shared clock. Everyone sees the same time.</p>",
                     date(g.now),
                     time(g.now),
                     if g.speed == 0 {

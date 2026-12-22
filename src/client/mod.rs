@@ -72,6 +72,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             html("art", &art::definitions());
             map::init(&w);
             *app = Some(App {
+                portal: false,
                 selected: g.home(&w),
                 w,
                 g,
@@ -120,6 +121,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
     })
 }
 struct App {
+    portal: bool,
     w: World,
     g: Game,
     selected: usize,
@@ -515,6 +517,10 @@ impl App {
         }
     }
     fn handle(&mut self, s: &str, x: f32, y: f32, z: f32) {
+        if s == "portal" {
+            self.portal = true;
+            return;
+        }
         let (cmd, data) = s.split_once(':').unwrap_or((s, ""));
         let id = data.parse::<usize>().unwrap_or_default();
         // Before the host seats this browser only the join screen and the camera respond.

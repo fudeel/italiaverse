@@ -138,8 +138,13 @@ impl App {
         let who = g
             .player(r)
             .map_or(String::new(), |s| format!("<small>{}</small>", s.name));
+        let menu = if self.portal {
+            "data-portal='menu' title='Campaign menu'"
+        } else {
+            "data-action='open:regions' title='Change region'"
+        };
         let mut s = format!(
-            "<button class='realm' data-action='open:regions' title='Change region'><span class='shield'>{}</span><div><strong>{}</strong>{who}</div>{}</button><div class='yields'>",
+            "<button class='realm' {menu}><span class='shield'>{}</span><div><strong>{}</strong>{who}</div>{}</button><div class='yields'>",
             crest(r),
             REGIONS[r],
             icon("chev")
@@ -243,7 +248,9 @@ impl App {
         .unwrap();
         s += &button("open:log", "scroll", "History (L)", "only history");
         s += &button("open:help", "keys", "Controls (?)", "only");
-        if self.host() {
+        if self.portal {
+            write!(s,"<button class='wallet-link' data-portal='menu' title='Coins and campaign boosts'>{}<b id='coin-count'></b></button>",icon("coins")).unwrap();
+        } else if self.host() {
             s += &button("open:admin", "settings", "Admin", "only")
         }
         s += "</div>";

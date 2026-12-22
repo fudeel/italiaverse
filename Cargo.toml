@@ -20,6 +20,8 @@ base64 = "0.22"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tiny_http = "0.12"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
 
 [profile.release]
 opt-level = 3

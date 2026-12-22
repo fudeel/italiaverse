@@ -1004,3 +1004,19 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
  .goal-card header{font-size:15px;flex-wrap:wrap}
  .research-steps div{gap:3px}
 }
+/* Player wallet. The modal is outside the frequently redrawn WASM HUD. */
+.wallet-link{color:#ffd47d;padding:8px;gap:4px;background:#ffca4712;border:1px solid #efcb7338;border-radius:9px}
+.wallet-link .ico{color:inherit}
+#campaign-menu{width:min(420px,94vw);padding:26px;border:1px solid #638397;border-radius:16px;background:linear-gradient(145deg,#172e46,#091523);color:#eaf2fe;box-shadow:0 12px 70px #000b}
+#campaign-menu::backdrop{background:#010a16aa;backdrop-filter:blur(4px)}
+#campaign-menu h2{color:#ffdc95;font-size:30px;margin:6px 0}
+#leave-menu{position:absolute;top:15px;right:18px;font-size:26px;width:32px}
+#campaign-menu small{text-transform:uppercase;letter-spacing:2px;color:#a9c5e1}
+#campaign-menu p{color:#c1d5e5;margin:6px 0 18px;line-height:1.55}
+#boost-list{display:grid;gap:8px}
+#boost-list button{border:1px solid #977039;padding:14px;background:#ffc96912;color:#ffdb91;border-radius:7px;font-weight:700}
+#boost-list button:disabled{opacity:.55}
+#boost-result{display:block;color:#ffdc95;margin:14px 0}
+.campaign-links{display:flex;justify-content:space-between;border-top:1px solid #465665;padding-top:16px}
+.campaign-links a{color:#8eedd5;font-weight:700;text-decoration:none}
+@media(max-width:550px){#bar:has(.wallet-link) .realm{max-width:95px}.wallet-link{padding:5px}.wallet-link .ico{width:14px}}

@@ -1,4 +1,11 @@
 /target/
 /saves/
 /ItaliaVersalis.exe
+/ItaliaVersalis
+/ItaliaVersalis-linux.run
+/.iv-linux-version
+/.iv-build.*/
+/.env
+*.sqlite3*
+/release/
 

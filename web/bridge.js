@@ -6,12 +6,17 @@ const utf8 = new TextDecoder(), encoder = new TextEncoder();
 let drag=null,moved=false;
 let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
-// Each browser names itself with a random token. The host maps it to the region it commands.
-const player = (() => {
+const portal = location.pathname === "/game/play";
+const campaign = new URLSearchParams(location.search).get("id");
+const menu = el("campaign-menu");
+let wallet, balance = 0;
+const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
+// Only the isolated simulator uses a local browser token.
+const player = portal ? null : (() => {
   const key = "italiaversalis-player";
   let token = localStorage.getItem(key);
   if (!/^[0-9a-f]{32}$/.test(token||"")) {
-    token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
+    token = nonce();
     localStorage.setItem(key, token);
   }
   return token;
@@ -27,27 +32,49 @@ function notify(text) {
   clearTimeout(timer);
   timer = setTimeout(()=>el("toast").textContent="",3800);
 }
-async function request(body) {
+async function request(body, boost) {
   if (busy) {
+    if (boost) return false;
     if (body && !pending) pending = body;
     else if (body) notify("Please wait for the current request.");
     return;
   }
   busy = true;
   try {
-    const response = await fetch(body?"/api/command":"/api/game",body?{method:"POST",body,headers:{"Content-Type":"application/json","X-Player":player}}:{headers:{"X-Player":player}});
-    const result = await response.text();
+    const response = portal ? await fetch(boost?"/api/spend":body?"/api/order":"/api/state", {
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({id:campaign,command:body?JSON.parse(body):undefined,...boost})
+    }) : await fetch(body?"/api/command":"/api/game",body?{method:"POST",body,headers:{"Content-Type":"application/json","X-Player":player}}:{headers:{"X-Player":player}});
+    let result;
+    if (portal) {
+      if (response.status===401) return location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
+      if (response.status===404) return location.replace("/game");
+      const data=await response.json();
+      if (!response.ok) {
+        if (menu.open) el("boost-result").textContent=data.error;
+        else notify(data.error);
+        return false;
+      }
+      result=data.state;
+      balance=data.balance;
+    } else result=await response.text();
     // An online game asks a new browser to pick a free region first.
-    if (!body && response.status===401) {
+    if (!portal && !body && response.status===401) {
       if (previous!==result) send("lobby:"+result);
       previous = result;
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && (drag || document.querySelector("button:active, input:active"))) return;
+    if (!body && !boost && (drag || document.querySelector("button:active, input:active"))) return;
     if (body || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
-  } catch(e) { console.error(e); notify("Connection interrupted. Check the local game server."); }
+    if (portal && el("coin-count")) el("coin-count").textContent=balance;
+    return true;
+  } catch(e) {
+    console.error(e);
+    if (menu.open) el("boost-result").textContent="Connection interrupted. Check your balance before retrying.";
+    else notify("Connection interrupted. Check the game server.");
+  }
   finally {
     busy = false;
     if (pending) {
@@ -55,6 +82,40 @@ async function request(body) {
       pending=undefined;
       request(next);
     }
+  }
+}
+function walletMenu() {
+  el("coin-balance").textContent=balance;
+  el("wallet-info").textContent=wallet.mode==="disabled" ? "Payments are unavailable." :
+    (wallet.mode==="live"?"":wallet.mode==="local"?"Simulated coins. ":"Stripe test coins. ")+
+    "Boosts apply immediately to your region in this campaign. Other players can see them in history.";
+  el("buy-coins").href="/game/credits?game="+encodeURIComponent(campaign);
+  el("boost-list").replaceChildren();
+  for (const boost of wallet.boosts) {
+    const button=document.createElement("button");
+    const award=boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
+    button.textContent=award+" · "+boost.cost+" coins";
+    button.disabled=boost.cost>balance;
+    let order;
+    button.onclick=async()=>{
+      if (!order) {
+        el("boost-result").textContent="";
+        order={boost:boost.code,nonce:nonce()};
+        button.textContent="Confirm "+award+" for "+boost.cost+" coins";
+        el("boost-list").replaceChildren(button);
+        const cancel=document.createElement("button");
+        cancel.textContent="Cancel";
+        cancel.onclick=walletMenu;
+        el("boost-list").append(cancel);
+        return;
+      }
+      button.disabled=true;
+      if (await request(undefined,order)) {
+        el("boost-result").textContent=award+" added to your region.";
+        walletMenu();
+      } else button.disabled=false;
+    };
+    el("boost-list").append(button);
   }
 }
 const host = {
@@ -119,15 +180,22 @@ const host = {
   alert(p,n) { notify(string(p,n)); }
 };
 try {
+  if(portal){
+    wallet=await fetch("/api/session").then(r=>r.json());
+    if(!wallet.user) location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
+    if(!campaign) location.replace("/game");
+    el("leave-menu").onclick=()=>menu.close();
+    menu.onclick=e=>{if(e.target===menu)menu.close()};
+  }
   const [module,geo]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text())]);
   wasm=module.instance.exports;
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
-  send("geo:"+geo); resize();
+  send("geo:"+geo); if(portal)send("portal"); resize();
   await request();
   startScene(meshes);
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !drag && !document.querySelector("button:active,input:active")) request();},400);
+  setInterval(()=>{if(!document.hidden && !drag && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
   document.addEventListener("submit",e=>{
     e.preventDefault();
@@ -149,6 +217,7 @@ try {
   });
   document.addEventListener("change",e=>{if(e.target.dataset.change) send(e.target.dataset.change+":"+e.target.value);});
   document.addEventListener("keydown",e=>{
+    if(menu.open)return;
     if(e.target.matches("input,select,textarea,summary") && e.key!=="Escape")return;
     if(e.key===" "&&e.target.closest("button")&&e.target.matches(":focus-visible"))return;
     // A focused button answers Enter itself.
@@ -297,6 +366,12 @@ try {
     if(dest)send(dest.dataset.drop,...point(e));
   });
   document.addEventListener("click",e=>{
+    if (portal && e.target.closest("[data-portal]")) {
+      el("boost-result").textContent="";
+      walletMenu();
+      menu.showModal();
+      return;
+    }
     if(moved&&e.detail){moved=false;return}
     const action=e.target.closest("[data-action]");
     if(action&&!action.disabled)send(action.dataset.action,...point(e));

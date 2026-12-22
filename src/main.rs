@@ -1,11 +1,11 @@
-//! Game host. By default it serves one local player at 127.0.0.1. With `--online` it also
-//! accepts players from the network: each browser claims a free region and sees the world
-//! from that seat. Only the player at the host machine controls the clock and admin tools.
+//! Portable host for the player portal and the independent local simulator.
+mod platform;
 use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
     path::Path,
     process::Command as Process,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -128,12 +128,19 @@ fn load(w: &World) -> Game {
     g
 }
 fn reply(req: Request, status: u16, mime: &str, data: &[u8]) {
-    let res=Response::from_data(data).with_status_code(status)
+    respond(req, status, mime, data, None)
+}
+fn respond(req: Request, status: u16, mime: &str, data: &[u8], cookie: Option<String>) {
+    let mut res=Response::from_data(data).with_status_code(status)
  .with_header(Header::from_bytes("Content-Type",mime).unwrap())
  .with_header(Header::from_bytes("Cache-Control",if mime=="image/png"||mime=="font/ttf"{"private, max-age=3600"}else{"no-store"}).unwrap())
  .with_header(Header::from_bytes("X-Content-Type-Options","nosniff").unwrap())
+ .with_header(Header::from_bytes("Referrer-Policy","same-origin").unwrap())
  .with_header(Header::from_bytes("Cross-Origin-Resource-Policy","same-origin").unwrap())
  .with_header(Header::from_bytes("Content-Security-Policy","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'").unwrap());
+    if let Some(value) = cookie {
+        res.add_header(Header::from_bytes("Set-Cookie", value).unwrap());
+    }
     let _ = req.respond(res);
 }
 fn header<'a>(req: &'a Request, name: &'static str) -> &'a str {
@@ -219,12 +226,53 @@ fn command(
         }
     }
 }
-fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[u8], port: u16) {
+fn handle(
+    mut req: Request,
+    g: &mut Game,
+    lobby: &mut Lobby,
+    w: &World,
+    wasm: &[u8],
+    port: u16,
+    portal: &platform::Portal,
+) {
     let host = header(&req, "Host").to_owned();
-    if !lobby.online && host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+    let local_host = host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}");
+    let admin = local_host
+        && req.remote_addr().is_some_and(|a| a.ip().is_loopback())
+        && portal.config.public.is_none()
+        && [
+            "Forwarded",
+            "X-Forwarded-For",
+            "X-Real-IP",
+            "X-Forwarded-Host",
+            "X-Forwarded-Proto",
+        ]
+        .iter()
+        .all(|h| header(&req, h).is_empty());
+    let path = req.url().split('?').next().unwrap();
+    if matches!(path, "/admin" | "/admin/" | "/api/game" | "/api/command") && !admin {
+        return reply(
+            req,
+            403,
+            "text/plain",
+            b"Simulator only available directly on this computer.",
+        );
+    }
+    if let Some(origin) = &portal.config.public {
+        if origin != &format!("https://{host}") {
+            return reply(req, 403, "text/plain", b"Use the configured public URL.");
+        }
+    } else if !local_host
+        && !(lobby.online
+            && host
+                .strip_suffix(&format!(":{port}"))
+                .is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok()))
+    {
         return reply(req, 403, "text/plain", b"Local access only");
     }
-    let admin = req.remote_addr().is_some_and(|a| a.ip().is_loopback());
+    if path.starts_with("/api/") && !matches!(path, "/api/map" | "/api/game" | "/api/command") {
+        return portal.submit(req);
+    }
     let token = token(&req);
     let seat = token
         .as_ref()
@@ -265,7 +313,17 @@ fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[
         return reply(req, 405, "text/plain", b"Unsupported method");
     }
     let (mime, bytes): (&str, &[u8]) = match req.url().split('?').next().unwrap() {
-        "/" => (
+        "/" | "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits"
+        | "/game/login" | "/game/register" | "/game/recover" | "/game/join" | "/dashboard"
+        | "/account" | "/credits" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../web/portal.html"),
+        ),
+        "/portal.js" => ("text/javascript", include_bytes!("../web/portal.js")),
+        "/portal.css" => ("text/css", include_bytes!("../web/portal.css")),
+        "/atlas.js" => ("text/javascript", include_bytes!("../web/atlas.js")),
+        "/cin.ttf" => ("font/ttf", include_bytes!("../web/cin.ttf")),
+        "/game/play" | "/admin" | "/admin/" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/index.html"),
         ),
@@ -328,14 +386,27 @@ fn main() {
         .unwrap_or(PORT);
     let online = std::env::args().any(|a| a == "--online");
     let wasm = client();
-    let w = World::new(MAP);
-    let mut g = load(&w);
-    let mut lobby = Lobby::load(&g);
-    lobby.online = online;
+    let w = Arc::new(World::new(MAP));
+    let config = platform::Config::load(port, online);
     let bind = if online { "0.0.0.0" } else { "127.0.0.1" };
     let server = Server::http((bind, port)).expect("Port busy. Stop the previous copy first.");
-    println!("ItaliaVersalis • your game at http://127.0.0.1:{port}");
-    if online {
+    let portal = platform::Portal::start(config, w.clone());
+    let mut g = if portal.config.public.is_none() {
+        load(&w)
+    } else {
+        Game::new(&w, 11)
+    };
+    let mut lobby = if portal.config.public.is_none() {
+        Lobby::load(&g)
+    } else {
+        Lobby::default()
+    };
+    lobby.online = online;
+    println!("ItaliaVersalis • player portal at {}/", portal.config.base);
+    if portal.config.public.is_none() {
+        println!("Local simulator: http://127.0.0.1:{port}/admin");
+    }
+    if online && portal.config.public.is_none() {
         // The address other computers use. Connecting a UDP socket sends no packet.
         let lan = std::net::UdpSocket::bind("0.0.0.0:0")
             .and_then(|s| s.connect("192.0.2.1:9").and(s.local_addr()))
@@ -343,13 +414,18 @@ fn main() {
             .unwrap_or_else(|_| "this-computer".into());
         println!("Online • other players join at http://{lan}:{port} and pick a free region");
     }
-    #[cfg(target_os = "windows")]
-    if (cfg!(feature = "portable") || std::env::args().any(|a| a == "--open"))
+    if (cfg!(all(feature = "portable", windows)) || std::env::args().any(|a| a == "--open"))
         && !std::env::args().any(|a| a == "--no-open")
     {
-        let _ = Process::new("explorer.exe")
-            .arg(format!("http://127.0.0.1:{port}/"))
-            .spawn();
+        let _ = Process::new(if cfg!(windows) {
+            "explorer.exe"
+        } else {
+            "xdg-open"
+        })
+        .env_remove("STRIPE_SECRET_KEY")
+        .env_remove("STRIPE_WEBHOOK_SECRET")
+        .arg(format!("{}/", portal.config.base))
+        .spawn();
     }
     let mut last = Instant::now();
     let mut saved = last;
@@ -372,7 +448,7 @@ fn main() {
             }
         }
         if let Some(req) = req {
-            handle(req, &mut g, &mut lobby, &w, &wasm, port)
+            handle(req, &mut g, &mut lobby, &w, &wasm, port, &portal)
         }
     }
 }
