@@ -1,9 +1,10 @@
 use versalis::{
+    catalog::item,
     diplomacy::{FRIEND, Policy},
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
-    politics::{CARD_COST, Card, FORM_COST, Form},
-    treasury::{INTEREST, LOAN, TRIBUTE_DAYS},
+    politics::{Card, Form},
+    treasury::TRIBUTE_DAYS,
     treaty::{Accord, Casus, Offer, Pledge, TRUCE_DAYS, Term},
 };
 const LAZIO: usize = 11;
@@ -27,9 +28,9 @@ fn offer(to: usize) -> Offer {
 }
 
 #[test]
-fn a_form_of_government_and_its_cards_change_the_ledger_and_the_clock_of_reform() {
+fn a_form_of_government_and_its_cards_change_the_budget_and_the_clock_of_reform() {
     let (w, mut g) = campaign();
-    let before = g.ledger(LAZIO);
+    let before = g.budget(LAZIO);
     assert_eq!(before.total(), g.income(LAZIO));
     let power = g.regions[LAZIO].power;
     // Two military cards do not fit a regional council.
@@ -39,8 +40,11 @@ fn a_form_of_government_and_its_cards_change_the_ledger_and_the_clock_of_reform(
     assert!(err.contains("slots"), "{err}");
     let cards = vec![Card::TaxReform, Card::Exchange, Card::Conscription];
     g.apply(&w, Reform(Form::Republic, cards.clone())).unwrap();
-    assert_eq!(g.regions[LAZIO].power, power - FORM_COST - 3 * CARD_COST);
-    let after = g.ledger(LAZIO);
+    assert_eq!(
+        g.regions[LAZIO].power,
+        power - item("reform").power - 3 * item("policy_card").power
+    );
+    let after = g.budget(LAZIO);
     assert!(after.taxes > before.taxes, "{after:?} {before:?}");
     // The tax slider previews the same policy bonus at another rate.
     let rome = g.provinces.iter().position(|p| p.owner == LAZIO).unwrap();
@@ -66,17 +70,11 @@ fn a_form_of_government_and_its_cards_change_the_ledger_and_the_clock_of_reform(
 }
 
 #[test]
-fn doctrines_and_army_pay_change_battle_strength_and_march_time() {
+fn doctrines_change_battle_strength_and_march_time() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     let army = g.camps[ri].army;
     let base = g.battle(LAZIO, tr, army);
-    g.apply(&w, Maintenance(50)).unwrap();
-    let cheap = g.battle(LAZIO, tr, army);
-    assert_eq!(cheap.attack, base.attack * 75 / 100);
-    assert!(g.ledger(LAZIO).upkeep < campaign().1.ledger(LAZIO).upkeep);
-    assert!(g.apply(&w, Maintenance(49)).is_err());
-    g.apply(&w, Maintenance(100)).unwrap();
     g.apply(&w, Reform(Form::Council, vec![Card::Shock]))
         .unwrap();
     assert_eq!(g.battle(LAZIO, tr, army).attack, base.attack * 110 / 100);
@@ -283,8 +281,8 @@ fn provinces_change_hands_in_a_peace_and_besiegers_go_home() {
     assert_eq!(g.provinces[tr].troops, 0);
     assert!(g.provinces[pg].troops >= perugia + garrison);
     assert!(g.diplomacy.truce(LAZIO, UMBRIA).is_some());
-    assert_eq!(g.ledger(LAZIO).tribute_in, 20);
-    assert_eq!(g.ledger(UMBRIA).tribute_out, 20);
+    assert_eq!(g.budget(LAZIO).tribute_in, 20);
+    assert_eq!(g.budget(UMBRIA).tribute_out, 20);
     // Tribute is paid for ten midnights.
     for _ in 0..TRIBUTE_DAYS {
         assert_eq!(g.treasury.tributes.len(), 1);
@@ -294,19 +292,15 @@ fn provinces_change_hands_in_a_peace_and_besiegers_go_home() {
 }
 
 #[test]
-fn loans_cover_deficits_until_bankruptcy_writes_them_off() {
+fn deficits_stop_at_zero_and_removed_controls_are_rejected() {
     let (w, mut g) = campaign();
-    let gold = g.regions[LAZIO].gold;
-    g.apply(&w, Borrow).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, gold + LOAN);
-    assert_eq!(g.ledger(LAZIO).interest, INTEREST);
+    for cmd in [r#""Borrow""#, r#""Repay""#, r#"{"Maintenance":50}"#] {
+        assert!(serde_json::from_str::<versalis::game::Command>(cmd).is_err());
+    }
+    let before = g.income(LAZIO);
     g.apply(&w, Reform(Form::Council, vec![Card::CentralBank]))
         .unwrap();
-    assert_eq!(g.ledger(LAZIO).interest, INTEREST / 2);
-    g.apply(&w, Repay).unwrap();
-    assert!(g.apply(&w, Repay).is_err());
-
-    // A deficit takes an emergency loan.
+    assert!(g.income(LAZIO) > before);
     g.regions[LAZIO].gold = 0;
     g.treasury.tributes.push(versalis::treasury::Tribute {
         from: LAZIO,
@@ -317,20 +311,7 @@ fn loans_cover_deficits_until_bankruptcy_writes_them_off() {
     let net = g.income(LAZIO);
     assert!(net < 0);
     midnight(&w, &mut g);
-    assert_eq!(g.treasury.loans[LAZIO], 1);
-    assert_eq!(g.regions[LAZIO].gold, LOAN + net);
-
-    // Without credit the region goes bankrupt.
-    let limit = g.loan_limit(LAZIO);
-    g.treasury.loans[LAZIO] = limit;
-    g.regions[LAZIO].gold = 0;
-    let rome = w.id("RM");
-    let happy = g.provinces[rome].happiness;
-    midnight(&w, &mut g);
-    assert_eq!(g.treasury.loans[LAZIO], 0);
     assert_eq!(g.regions[LAZIO].gold, 0);
-    assert!(g.treasury.tributes.is_empty());
-    assert!(g.provinces[rome].happiness < happy);
 }
 
 #[test]
@@ -346,7 +327,6 @@ fn legacy_attacks_join_a_war_and_new_state_survives_reload() {
         },
     )
     .unwrap();
-    g.apply(&w, Borrow).unwrap();
     g.apply(&w, Reform(Form::Federation, vec![Card::Envoys]))
         .unwrap();
     g.seat(TOSCANA, "Anna", false).unwrap();
@@ -368,7 +348,7 @@ fn legacy_attacks_join_a_war_and_new_state_survives_reload() {
     legacy.migrate(&w).unwrap();
     assert_eq!(legacy.version, SAVE_VERSION);
     assert!(legacy.diplomacy.at_war(LAZIO, UMBRIA));
-    assert_eq!(legacy.treasury.maintenance, [100; 20]);
+    assert!(legacy.treasury.tributes.is_empty());
 
     let mut corrupt = g.clone();
     corrupt.governments[LAZIO].cards = vec![Card::Shock, Card::Blitz, Card::Fortress];

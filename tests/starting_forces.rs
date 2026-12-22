@@ -78,6 +78,9 @@ fn train_one_of_each_type_and_keep_workers_separate() {
     g.apply(&w, Queue(i, Task::Build(2, Kind::Foundry)))
         .unwrap();
     g.apply(&w, Next).unwrap();
+    assert!(g.apply(&w, Queue(i, Task::Train(2))).is_err());
+    g.apply(&w, Study("ballistics".into())).unwrap();
+    g.apply(&w, Next).unwrap();
     for u in 0..3 {
         let mut expected = g.camps[i].army;
         expected[u] += 1;

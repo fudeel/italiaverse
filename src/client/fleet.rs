@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 const RIGS: [&str; 5] = [
     "Refrigerated truck",
-    "Timber hauler",
+    "Wood hauler",
     "Stone tipper",
     "Armored gold truck",
     "Cargo ferry",
@@ -35,8 +35,10 @@ impl App {
             .iter()
             .find(|s| s.id == id && s.visible(self.g.region))
         {
+            self.show = true;
+            self.node = None;
             self.tracking = Some((id, gold && !s.deal.domestic()));
-            self.ledger = 1;
+            self.economy_tab = 1;
             self.goods = Some(s.deal.good);
             self.frame_shipment();
             self.view()
@@ -159,7 +161,7 @@ impl App {
             out += "<h3>Recent deliveries</h3>";
             for event in receipts {
                 if let Some(i) = event.place.filter(|&i| i < g.provinces.len()) {
-                    write!(out,"<button class='policy' data-action='go:{i}'><div><b>{}</b><small>{} · {} · View warehouse</small></div>{}</button>",event.message,date(event.at),time(event.at),icon("right")).unwrap();
+                    write!(out,"<button class='policy' data-action='go:{i}'><div><b>{}</b><small>{} · {} · View city stock</small></div>{}</button>",event.message,date(event.at),time(event.at),icon("right")).unwrap();
                 }
             }
         }

@@ -127,6 +127,7 @@ fn construction_blocks_duplicates_and_requires_a_builder() {
 fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
     let (w, mut g, a, b) = campaign();
     g.set_army(b, [10, 0, 0]);
+    let happiness = g.provinces[b].happiness;
     let base = g.defense_at(b, [0; 3]);
     g.apply(&w, Queue(b, Build(2, Barracks))).unwrap();
     g.apply(&w, Next).unwrap();
@@ -140,6 +141,8 @@ fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
         assert_eq!(g.levels[9][0], 1);
     }
     assert!(g.apply(&w, Queue(a, Research(0))).is_err());
+    // Isolate unit strength from happiness changes over four campaign days.
+    g.provinces[b].happiness = happiness;
     assert_eq!(g.defense_at(b, [0; 3]), base * 3 / 2);
 }
 
@@ -148,6 +151,10 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
     let (w, mut g, _, from) = campaign();
     let to = w.id("TR");
     g.apply(&w, Switch(9)).unwrap();
+    for id in ["engineering", "fortification"] {
+        g.apply(&w, Study(id.into())).unwrap();
+        g.apply(&w, Next).unwrap();
+    }
     let base = g.defense_at(to, [0; 3]);
     g.apply(&w, Queue(to, Build(0, Tower))).unwrap();
     assert_eq!(g.defense_at(to, [0; 3]), base);

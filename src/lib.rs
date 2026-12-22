@@ -1,11 +1,15 @@
 pub mod areas;
 pub mod camp;
+pub mod catalog;
+pub mod coalitions;
 pub mod diplomacy;
 pub mod economy;
 pub mod field;
 pub mod game;
 pub mod geo;
 pub mod lobby;
+pub mod logistics;
+pub mod network;
 pub mod passage;
 pub mod politics;
 pub mod shipping;

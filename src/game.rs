@@ -32,7 +32,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 10;
+pub const SAVE_VERSION: u32 = 11;
 pub const START_ARMY: Army = [5, 5, 5];
 pub const START_WORKERS: u32 = 12;
 pub const MAX_POPULATION: u32 = 10;
@@ -53,7 +53,8 @@ impl Scale {
     }
     pub fn mission_cost(self, mission: Mission, men: u32) -> (i64, i64) {
         if self == Self::Units && mission == Mission::Attack {
-            (50 + 5 * i64::from(men), 0)
+            let cost = crate::catalog::item("attack");
+            (cost.gold + cost.per_unit * i64::from(men), 0)
         } else {
             mission.cost(men)
         }
@@ -157,11 +158,11 @@ impl Mission {
     }
     pub fn cost(self, men: u32) -> (i64, i64) {
         match self {
-            Self::Attack => (50 + men as i64 / 100, 0),
+            Self::Attack => (crate::catalog::item("attack").gold + men as i64 / 100, 0),
             Self::Transfer => (0, 0),
-            Self::Diplomacy => (40, 15),
-            Self::Propaganda => (90, 8),
-            Self::Aid => (250, 0),
+            Self::Diplomacy => crate::catalog::item("diplomacy").cost(),
+            Self::Propaganda => crate::catalog::item("propaganda").cost(),
+            Self::Aid => crate::catalog::item("aid").cost(),
         }
     }
     pub fn gain(self, p: &Province) -> u32 {
@@ -227,6 +228,8 @@ impl Event {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Game {
     #[serde(default)]
+    pub network: crate::network::Network,
+    #[serde(default)]
     pub scale: Scale,
     #[serde(default)]
     pub victory: crate::victory::Victory,
@@ -263,6 +266,11 @@ pub struct Game {
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Command {
+    Study(String),
+    Rush(usize, u32),
+    Junction(crate::network::RoadOrder),
+    CoalitionOrder(crate::coalitions::Action),
+    Trade(crate::logistics::Action),
     /// Before starting the clock, optionally focus on a single victory type.
     VictoryFocus(Option<crate::victory::Path>),
     /// Fund the next civilian research project for the commanding region.
@@ -278,10 +286,6 @@ pub enum Command {
     Retract(u32),
     /// Change the form of government and the policy cards together.
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
-    Borrow,
-    Repay,
-    /// Army pay in percent of full upkeep.
-    Maintenance(u32),
     /// Take command of a free region in an online game.
     Join {
         region: usize,
@@ -301,6 +305,7 @@ pub enum Command {
     },
     Deploy(usize, Option<crate::field::Post>),
     Civic(usize, crate::field::Project),
+    ChangeCivic(usize, crate::field::Project, i64, bool),
     Configure(Rules),
     Speed(u32),
     Advance(i64),
@@ -423,6 +428,7 @@ impl Game {
             })
             .collect();
         let mut g = Self {
+            network: Default::default(),
             scale: Scale::Units,
             victory: Default::default(),
             rules: Rules::default(),
@@ -478,7 +484,7 @@ impl Game {
     }
     /// Gold a region gains or loses at the next midnight, from its ledger.
     pub fn income(&self, r: usize) -> i64 {
-        self.ledger(r).total()
+        self.budget(r).total()
     }
     /// The happiness target of a province under its owner's policies.
     pub fn target(&self, i: usize) -> u32 {
@@ -575,6 +581,12 @@ impl Game {
             return Err("Campaign over. The host can continue in free play or reset.".into());
         }
         match cmd {
+            ChangeCivic(i, k, end, rush) => self.change_civic(w, i, k, end, rush)?,
+            Study(id) => self.study(id)?,
+            Rush(i, key) => self.rush(w, i, key)?,
+            Junction(order) => self.road_order(w, order)?,
+            CoalitionOrder(action) => self.coalition_order(action)?,
+            Trade(action) => self.trade_order(w, action)?,
             VictoryFocus(path) => {
                 check(
                     self.can_choose_victory(),
@@ -600,9 +612,6 @@ impl Game {
             Answer(id, accept) => self.answer(w, id, accept)?,
             Retract(id) => self.retract(id)?,
             Reform(form, cards) => self.reform(form, cards)?,
-            Borrow => self.borrow()?,
-            Repay => self.repay()?,
-            Maintenance(pct) => self.set_maintenance(pct)?,
             Join { region: n, name } => {
                 self.seat(n, &name, false)?;
                 self.region = n;
@@ -803,6 +812,7 @@ impl Game {
                 .min(self.next_event().map_or(end, |dt| before + dt));
             self.work(w, self.now - before);
             self.finish_field(w);
+            self.finish_network(w);
             if self.now == night {
                 self.trade.yesterday = std::mem::take(&mut self.trade.today);
                 self.trade.partners = [0; 20];
@@ -835,9 +845,12 @@ impl Game {
     }
     /// Gold to fund local jobs under the region's policies.
     pub fn invest_cost(&self, r: usize) -> i64 {
-        200 - self.mods(r).invest
+        (crate::catalog::item("jobs").gold - self.mods(r).invest).max(0)
     }
-    fn arrive(&mut self, w: &World, o: Order) {
+    fn arrive(&mut self, w: &World, mut o: Order) {
+        if self.road_arrival(w, &mut o) {
+            return;
+        }
         let r = o.region;
         let owner = self.provinces[o.to].owner;
         let name = w.places[o.to].city();

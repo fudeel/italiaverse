@@ -15,7 +15,7 @@ pub const LENSES: [(&str, &str); 4] = [
     ("globe", "Political"),
     ("chart", "Economy"),
     ("happy", "Happiness"),
-    ("shield", "Army"),
+    ("map", "Region"),
 ];
 /// How another government stands with the player, for the ribbon and the Treaties lens.
 pub const TIES: [(&str, &str, &str); 8] = [
@@ -133,6 +133,13 @@ impl App {
             .iter()
             .filter(|p| p.owner == r)
             .map(|p| p.troops as i64)
+            .chain(
+                g.network
+                    .nodes
+                    .values()
+                    .filter(|n| g.owns(n.province))
+                    .map(|n| count(n.army) as i64),
+            )
             .sum();
         let influence = g.rules.influence_daily + g.mods(r).influence;
         let who = g
@@ -149,20 +156,12 @@ impl App {
             REGIONS[r],
             icon("chev")
         );
-        let loans = g.treasury.loans[r];
         for (action, k, class, title, value, rate) in [
             (
-                "open:ledger",
+                "marketplace",
                 "coins",
                 "gold",
-                format!(
-                    "Treasury · {net:+} gold at midnight{}",
-                    if loans > 0 {
-                        format!(" · {loans} loans")
-                    } else {
-                        String::new()
-                    }
-                ),
+                format!("Treasury · {net:+} gold at midnight"),
                 compact(g.regions[r].gold),
                 Some(net),
             ),
@@ -183,13 +182,10 @@ impl App {
                 None,
             ),
             (
-                "open:army",
+                "mode:3",
                 "shield",
                 "troops",
-                format!(
-                    "Garrisoned troops · {workers} workers · army pay {}%",
-                    g.treasury.maintenance[r]
-                ),
+                format!("Garrisoned troops · {workers} workers"),
                 compact(troops),
                 None,
             ),
@@ -214,11 +210,11 @@ impl App {
         )
         .unwrap();
         s += "</div><div class='control'>";
-        let wars = g.diplomacy.enemies(r).count();
-        if wars > 0 {
+        if let Some(enemy) = g.diplomacy.enemies(r).next() {
+            let wars = g.diplomacy.enemies(r).count();
             write!(
                 s,
-                "<button class='yield war' data-action='open:diplomacy' title='Wars'>{}<b>{wars}</b></button>",
+                "<button class='yield war' data-action='peer:{enemy}' title='Open relations with an enemy'>{}<b>{wars}</b></button>",
                 icon("swords")
             )
             .unwrap()
@@ -252,29 +248,22 @@ impl App {
     /// Everything that floats over the map.
     pub fn tools(&self) {
         let g = &self.g;
-        let local = self.layer == 3 && self.local;
-        attr("stage", "data-local", if local { "true" } else { "false" });
         html("launch", &self.launch_bar());
         html("ribbon", &self.ribbon());
-        html("lens", &self.lens_panel(local));
-        html(
-            "zoom",
-            &if local {
-                String::new()
-            } else {
-                format!(
-                    "<button data-action='tilt' title='Switch between terrain and flat map' aria-label='3D terrain' aria-pressed='{}'>{}</button>",
-                    self.inclined,
-                    if self.inclined { "3D" } else { "2D" }
-                ) + &format!(
-                    "<button data-action='effects' title='Weather and effects' aria-label='Weather and effects' aria-pressed='{}'>{}</button>",
-                    self.effects,
-                    icon("cloud")
-                ) + &button("out", "minus", "Zoom out (−)", "only")
-                    + &button("fit", "map", "Fit Italy (F)", "only")
-                    + &button("in", "plus", "Zoom in (+)", "only")
-            },
-        );
+        html("lens", &self.lens_panel());
+        html("zoom", &{
+            format!(
+                "<button data-action='tilt' title='Switch between terrain and flat map' aria-label='3D terrain' aria-pressed='{}'>{}</button>",
+                self.inclined,
+                if self.inclined { "3D" } else { "2D" }
+            ) + &format!(
+                "<button data-action='effects' title='Weather and effects' aria-label='Weather and effects' aria-pressed='{}'>{}</button>",
+                self.effects,
+                icon("cloud")
+            ) + &button("out", "minus", "Zoom out (−)", "only")
+                + &button("fit", "map", "Fit Italy (F)", "only")
+                + &button("in", "plus", "Zoom in (+)", "only")
+        });
         html("action", &self.action());
         html("notes", &self.notes_view());
         // One short line on what a click does now. Empty when the map speaks for itself.
@@ -282,21 +271,8 @@ impl App {
             1 if self.tracking.is_some() => "A departure · B arrival",
             1 if self.goods.is_some() => "Daily surplus · deficit in red",
             _ if self.planning() => "Click the map to change target · Esc to cancel",
-            3 if self.group.is_some() => {
-                if local {
-                    "Click a work site · Esc to cancel"
-                } else {
-                    "Click a town of yours · Esc to cancel"
-                }
-            }
-            3 if count(self.force) > 0 => {
-                if local {
-                    "Click ground to post troops · Esc to cancel"
-                } else {
-                    "Click a province to move or attack · Esc to deselect"
-                }
-            }
-            3 if local => "Drag workers to a site",
+            3 if self.group.is_some() => "Click a town of yours · Esc to cancel",
+            3 if count(self.force) > 0 => "Choose a destination · Esc to deselect",
             3 => "Click an army to select it",
             _ => "",
         };
@@ -304,7 +280,6 @@ impl App {
         // A selected army previews its road to the province under the pointer.
         let armed = self.layer == 3
             && self.dialog.is_empty()
-            && !local
             && self.group.is_none()
             && count(self.force) > 0
             && g.owns(self.selected);
@@ -330,15 +305,23 @@ impl App {
             .count();
         let freight = g.trade.shipments.iter().filter(|s| s.visible(r)).count();
         let mut s = String::new();
+        if incoming > 0 {
+            s += &button(
+                "open:proposals",
+                "scroll",
+                &format!("Proposals ({incoming})"),
+                "secondary",
+            )
+        }
         if !self.portal {
             s += "<a class='manage-link' href='/admin/manage'>Manage campaigns</a>";
         }
         for (action, k, label, badge) in [
             ("open:government", "crown", "Government", 0),
-            ("open:diplomacy", "branch", "Diplomacy", incoming),
-            ("open:ledger", "bank", "Ledger", 0),
+            ("open:diplomacy", "branch", "Diplomacy", 0),
+            ("open:research", "star", "Research", 0),
             ("open:routes", "truck", "Trade and shipments", freight),
-            ("open:army", "shield", "Forces", 0),
+            ("marketplace", "coins", "Resource market", 0),
             ("open:victory", "trophy", "Victory paths (V)", 0),
             ("open:rankings", "podium", "World rankings", 0),
             ("open:orders", "clock", "Active orders", self.pending()),
@@ -382,9 +365,8 @@ impl App {
             (rank, -d.opinion[b][a].abs())
         });
         let mut s = format!(
-            "<button class='leader more' data-action='open:diplomacy' title='All governments · {}' aria-label='All governments'>{}<span class='tag'>All</span></button>",
-            ids.len(),
-            icon("globe")
+            "<button class='leader more' data-action='open:diplomacy' title='Active coalitions' aria-label='Active coalitions'>{}<span class='tag'>Teams</span></button>",
+            icon("branch")
         );
         for &b in &ids {
             let (key, label, _) = TIES[self.tie(b)];
@@ -426,11 +408,11 @@ impl App {
         s
     }
     /// Lenses, after the Civilization VI minimap: one per mode with its own filters and key.
-    fn lens_panel(&self, local: bool) -> String {
-        let g = &self.g;
+    fn lens_panel(&self) -> String {
         let mut s = String::from("<div class='options'>");
         match self.layer {
             0 => {
+                s += "<button data-action='open:coalitions'>Coalitions</button>";
                 for (j, label) in ["Opinion", "Treaties"].iter().enumerate() {
                     write!(
                         s,
@@ -450,7 +432,7 @@ impl App {
                 }
             }
             1 => {
-                for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Timber"), (2, "Stone")] {
+                for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Wood"), (2, "Stone")] {
                     write!(
                         s,
                         "<button data-action='goods:{j}' aria-pressed='{}'>{label}</button>",
@@ -462,14 +444,7 @@ impl App {
             2 => {
                 s += "<span class='key'>Happiness <small>0</small><i></i><small>100%</small></span>"
             }
-            _ => write!(
-                s,
-                "<button data-action='view:0' aria-pressed='{}'>Italy</button><button data-action='view:1' aria-pressed='{}' {}>Province</button>",
-                !local,
-                local,
-                if g.owns(self.selected) { "" } else { "disabled" }
-            )
-            .unwrap(),
+            _ => s += "<span class='key'>Select a city or road intersection</span>",
         }
         s += "</div><nav class='lenses' aria-label='Map lens'>";
         for (i, (key, label)) in LENSES.iter().enumerate() {

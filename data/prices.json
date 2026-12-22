@@ -1,0 +1,60 @@
+{
+  "starting_tokens": 40,
+  "warehouse_capacity": 2500,
+  "deposit_per_day": 24,
+  "exchange": {
+    "food_lot":24, "wood_lot":30, "stone_lot":36,
+    "spread":2, "base_freight":2, "km_per_gold":140,
+    "friendly_duty_pct":4, "neutral_duty_pct":10, "hostile_duty_pct":20
+  },
+  "packs": [
+    {"code":"pocket", "coins":100, "cents":199},
+    {"code":"reserve", "coins":300, "cents":499},
+    {"code":"vault", "coins":700, "cents":999}
+  ],
+  "boosts": [
+    {"code":"gold", "label":"Treasury grant", "cost":50, "gold":500, "power":0},
+    {"code":"power", "label":"Diplomatic support", "cost":30, "gold":0, "power":25},
+    {"code":"tokens", "label":"Construction tokens", "cost":10, "gold":0, "power":0, "tokens":10}
+  ],
+  "items": {
+    "barracks": {"gold":100,"wood":80,"stone":40,"iron":6,"minutes":180,"rush_tokens":4},
+    "motor_pool": {"gold":160,"wood":120,"stone":40,"iron":12,"oil":4,"minutes":240,"rush_tokens":6},
+    "arsenal": {"gold":220,"wood":100,"stone":120,"iron":18,"electronics":4,"minutes":360,"rush_tokens":8},
+    "radar": {"gold":90,"wood":40,"stone":80,"electronics":6,"silicon":4,"minutes":150,"rush_tokens":4},
+    "bunker": {"gold":380,"wood":150,"stone":240,"iron":24,"electronics":8,"minutes":540,"rush_tokens":12},
+    "warehouse": {"gold":150,"wood":90,"stone":60,"iron":8,"minutes":180,"rush_tokens":5},
+    "barricade": {"gold":80,"wood":60,"stone":40,"iron":4,"minutes":120,"rush_tokens":3},
+    "trap": {"gold":50,"iron":4,"electronics":2,"minutes":60,"rush_tokens":2},
+    "infantry": {"gold":75,"food":60,"iron":2,"minutes":60},
+    "armor": {"gold":110,"food":90,"wood":20,"iron":8,"oil":6,"electronics":2,"minutes":90},
+    "artillery": {"gold":145,"food":20,"wood":40,"stone":35,"iron":6,"oil":2,"silicon":2,"minutes":120},
+    "worker": {"gold":30,"food":40,"minutes":60},
+    "unit_upgrade": {"gold":200,"food":40,"wood":60,"stone":60,"silicon":4,"bullion":2},
+    "market_hall": {"gold":320,"minutes":720,"rush_tokens":12},
+    "fountains": {"gold":260,"minutes":480,"rush_tokens":9},
+    "food_program":{"food":300},
+    "wood_program":{"wood":300},
+    "stone_program":{"stone":300},
+    "upkeep":{"gold":2},
+    "relief": {"gold":80},
+    "jobs": {"gold":200},
+    "attack": {"gold":50,"per_unit":5},
+    "diplomacy": {"gold":40,"power":15},
+    "propaganda": {"gold":90,"power":8},
+    "aid": {"gold":250},
+    "reform": {"power":60},
+    "policy_card": {"power":10},
+    "visit": {"gold":100,"power":8},
+    "pact": {"power":15},
+    "embargo": {"power":5},
+    "ballistics": {"gold":250,"power":10},
+    "engineering": {"gold":300,"power":12},
+    "fortification": {"gold":400,"power":18},
+    "logistics": {"gold":450,"power":20},
+    "automation": {"gold":550,"power":25},
+    "campus": {"gold":600,"power":20},
+    "satellite": {"gold":900,"power":30},
+    "launch": {"gold":1500,"power":50}
+  }
+}

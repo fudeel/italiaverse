@@ -12,7 +12,7 @@ pub fn model(name: &str) -> String {
 fn cost(p: Price) -> String {
     [p.0, p.1, p.2, p.3]
         .into_iter()
-        .zip(["gold", "food", "timber", "stone"])
+        .zip(["gold", "food", "wood", "stone"])
         .filter(|(v, _)| *v != 0)
         .map(|(v, k)| format!("{v} {k}"))
         .collect::<Vec<_>>()
@@ -41,6 +41,15 @@ impl App {
         self.g.field_events().count()
             + self.g.trade.routes.len()
             + self.g.trade.shipments.len()
+            + self.g.network.commerce.loads.len()
+            + self
+                .g
+                .network
+                .nodes
+                .values()
+                .filter(|n| n.job.is_some())
+                .count()
+            + usize::from(self.g.network.regions[self.g.region].project.is_some())
             + self.g.orders.len()
             + self.g.camps.iter().map(|c| c.queue.len()).sum::<usize>()
     }
@@ -54,8 +63,9 @@ impl App {
         }
         self.open("");
         self.layer = 3;
-        self.local = true;
-        self.tab = 0;
+        self.show = true;
+        self.node = None;
+        self.tab = 1;
         self.reset_selection();
         self.redraw()
     }
@@ -71,7 +81,8 @@ impl App {
         }
         if matches!(key, "tab" | "erect" | "plot") {
             self.reset_selection();
-            self.local = key != "tab" || i != 3
+            self.show = true;
+            self.node = None;
         }
         let c = &self.g.camps[id];
         match key {
@@ -123,24 +134,14 @@ impl App {
         self.redraw()
     }
     pub fn army_tabs(&self) -> String {
-        let g = &self.g;
-        let c = &g.camps[self.selected];
-        let mut s = String::from("<div class='stock'>");
-        for (k, v) in [
-            ("Gold", g.regions[g.region].gold),
-            ("Food", c.stores[0] / 5),
-            ("Timber", c.stores[1] / 5),
-            ("Stone", c.stores[2] / 5),
-        ] {
-            write!(s, "<div><small>{k}</small><b>{}</b></div>", number(v)).unwrap()
-        }
-        s += "</div><div class='camptabs'>";
+        let mut s = self.balances();
+        s += "<div class='camptabs'>";
         let current = match self.tab {
             4 | 5 => 1,
             6 => 0,
             n => n,
         };
-        for (i, k) in [(3, "Troops"), (2, "Workers"), (1, "Build"), (0, "Train")] {
+        for (i, k) in [(1, "Build"), (3, "Troops"), (2, "Workers"), (0, "Train")] {
             s += &action(
                 &format!("tab:{i}"),
                 k,
@@ -172,13 +173,25 @@ impl App {
             write!(s,"<div class='queuehead'><b>Queue · {}</b>{}</div><div class='workqueue' data-scroll id='jobs-{id}'>",c.queue.len(),if self.portal{String::new()}else{action("finish","Skip to completion","tiny",false)}).unwrap();
             for (i, j) in c.queue.iter().enumerate() {
                 let active = !c.queue[..i].iter().any(|a| a.task.lane() == j.task.lane());
+                if j.task.construction() {
+                    if active {
+                        let price = crate::catalog::item(j.task.catalog_id(c).unwrap()).rush_tokens;
+                        s += &action(
+                            &format!("rush:{}", j.id),
+                            &format!("Finish now · {price} tokens"),
+                            "tiny fill",
+                            g.network.regions[g.region].tokens < price,
+                        )
+                    }
+                    s += "<small>Cancel to recover 50% of materials</small>"
+                }
                 write!(s,r#"<div class="job"><div><b>{}</b><small>{} · {}</small><div class="track"><i style="width:{}%"></i></div></div>{}</div>"#,j.task.label(c,g.scale),if active{"Working"}else{"Queued"},duration(c.eta(i)),100-j.left*100/j.total,button(&format!("cancel:{}",j.id),"close",&format!("Cancel {} and refund",j.task.label(c,g.scale)),"only")).unwrap()
             }
             s += "</div>"
         }
         s += &match self.tab {
             0 => self.training(),
-            1 => self.build(),
+            1 => self.build() + &self.road_list(),
             2 => self.workers(),
             3 => self.troops(),
             6 => self.rally_points(),
@@ -209,7 +222,7 @@ impl App {
             action("portion:100", "All <kbd>A</kbd>", "tiny fill", false)
         )
         .unwrap();
-        if n > 0 && !self.local {
+        if n > 0 {
             s += "<p class='tip'>Drag onto the map or click a province</p>"
         }
         if let Some(p) = c.post {
@@ -221,16 +234,6 @@ impl App {
             )
             .unwrap();
             s += &button("regroup", "flag", "Regroup", "secondary")
-        }
-        if self.local {
-            let cover = if g.scale == Scale::Units {
-                "+1 defense per unit"
-            } else {
-                "10% cover"
-            };
-            write!(s, "<p class='tip'>Click ground to post troops · near a radar or bunker adds {cover}</p>").unwrap()
-        } else {
-            s += &button("view:1", "focus", "Post troops in province", "secondary")
         }
         s += "<p class='tip'>Select troops, then tap a destination. Hold the destination for orders.</p>";
         s
@@ -246,7 +249,7 @@ impl App {
             g.inbound(id)
         );
         if g.scale == Scale::Units {
-            s += "<p class='tip'>Local production per hour · 36 food, 36 timber and 24 stone. Workers add to these yields.</p>";
+            s += "<p class='tip'>Local production per hour · 36 food, 36 wood and 24 stone. Workers add to these yields.</p>";
         }
         if let Some(r) = self.group {
             write!(
@@ -260,17 +263,13 @@ impl App {
                 button("clear", "close", "Deselect workers", "only")
             )
             .unwrap();
-            s += &if self.local {
-                button("view:0", "map", "Send to another town", "secondary")
-            } else {
-                button("view:1", "focus", "Back to work sites", "secondary")
-            }
+            s += "<p>Assign a role below or select another city to send workers.</p>";
         }
         for r in [IDLE, 0, 1, 2, 4, 3] {
             let n = c.group(r);
             let desc = match r {
                 0 => format!("+{} food/h", 12 * n),
-                1 => format!("+{} timber/h", 12 * n),
+                1 => format!("+{} wood/h", 12 * n),
                 2 => format!("+{} stone/h", 12 * n),
                 3 => format!("{n}× build speed"),
                 4 => format!("+{} food/h · {n}/3", 24 * n),
@@ -303,9 +302,15 @@ impl App {
         let g = &self.g;
         let id = self.selected;
         let c = &g.camps[id];
-        let (price, work) = c.quote(t, g.levels[g.region]).unwrap();
+        let (price, extra, work) = g.job_quote(id, t).unwrap();
+        let mut label_cost = cost(price);
+        for (n, name) in extra.into_iter().zip(&crate::catalog::GOODS[3..]) {
+            if n > 0 {
+                write!(label_cost, " · {n} {name}").unwrap()
+            }
+        }
         let rate = c.rate(t).max(1);
-        let tip = format!("{} · {}", cost(price), duration((work + rate - 1) / rate));
+        let tip = format!("{} · {}", label_cost, duration((work + rate - 1) / rate));
         let err = g.plan(id, t).err();
         let note = if let Some(reason) = &err {
             format!("{tip}<br>{reason}")
@@ -394,7 +399,12 @@ impl App {
                     } else {
                         "Requires a training building"
                     },
-                    action("erect", &format!("Build {}", kind.name()), "tiny", pending)
+                    action(
+                        &format!("build:{u}"),
+                        &format!("Build {}", kind.name()),
+                        "tiny",
+                        pending || self.free_plot().is_none()
+                    )
                 )
                 .unwrap()
             }
@@ -409,7 +419,22 @@ impl App {
         } else {
             self.free_plot()
         };
-        let mut s = if let Some(i) = slot {
+        let mut slots = String::from("<div class='plotstrip'>");
+        for (i, p) in c.plots.iter().enumerate() {
+            let title = p.map_or_else(
+                || {
+                    if c.empty(i) {
+                        "Free".into()
+                    } else {
+                        "Busy".into()
+                    }
+                },
+                |b| format!("Lv {}", b.level),
+            );
+            write!(slots,"<button data-action='plot:{i}' aria-pressed='{}'><b>{}</b><small>{title}</small></button>",Some(i)==slot,i+1).unwrap()
+        }
+        let mut s = slots + "</div>";
+        s += &if let Some(i) = slot {
             format!("<p class='tip'>Building on plot {}</p>", i + 1)
         } else {
             String::from("<p class='tip'>No free plot · pick a building to upgrade or remove</p>")
@@ -423,11 +448,12 @@ impl App {
                 purpose(k, self.g.scale)
             )
             .unwrap();
-            if let Some(place) = c.slot(k)
-                && k != Kind::Tower
-            {
+            if let Some(place) = c.slot(k) {
                 s += &action(&format!("plot:{place}"), "Manage", "tiny corner", false);
-            } else if let Some(plot) = slot {
+            }
+            if (k == Kind::Tower || c.slot(k).is_none())
+                && let Some(plot) = slot
+            {
                 s += &self.quote_ui(Task::Build(plot, k), &format!("build:{i}"), "Build")
             }
             s += "</div></div>"
@@ -511,46 +537,6 @@ impl App {
             army: self.force,
             trespass: !closed.is_empty(),
         })
-    }
-    /// Validate against the same rules as dispatch, without modifying the campaign.
-    pub fn radial_menu(&self, to: usize) -> String {
-        let g = &self.g;
-        if to >= g.provinces.len()
-            || !g.owns(self.selected)
-            || count(self.force) == 0
-            || self.layer != 3
-            || !self.dialog.is_empty()
-            || self.local
-        {
-            return String::new();
-        }
-        let own = g.owns(to);
-        let kind = if own {
-            Mission::Transfer
-        } else {
-            Mission::Attack
-        };
-        let blocked = if g.victory.finished() {
-            Some("Campaign ended".to_string())
-        } else {
-            g.clone()
-                .march(&self.w, self.selected, to, kind, self.force, true)
-                .err()
-        };
-        let enabled = |valid: bool| {
-            if valid && blocked.is_none() {
-                ""
-            } else {
-                "disabled"
-            }
-        };
-        format!(
-            "<button class='move' data-action='pick:{to}' {}>Move</button><button class='attack' data-action='pick:{to}' {}>Attack</button><button class='inspect' data-action='go:{to}'>Inspect</button><button class='clear' data-action='clear'>Deselect</button><button class='cancel' data-close-wheel aria-label='Close orders'>×</button><span><b>{}</b> · {}</span>",
-            enabled(own),
-            enabled(!own),
-            self.w.places[to].city(),
-            blocked.unwrap_or_else(|| format!("{} troops", count(self.force)))
-        )
     }
     pub fn plan_title(&self) -> String {
         let city = self.w.places[self.selected].city();

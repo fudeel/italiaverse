@@ -5,7 +5,7 @@ uniform vec2 viewport;
 uniform vec2 slope;      // sin and cos of elevation
 uniform vec2 turn;       // cos and sin of bearing
 uniform vec3 frame;      // projected top left and zoom
-uniform bool local;
+
 uniform float time;
 uniform float night;
 vec2 rotateXZ(vec2 p, vec2 t) {
@@ -51,7 +51,7 @@ void main(){
     vec3 land = sampleMap(p);
     float h = land.r*18.;
     if (land.g==0.) h = -min(3.2,land.b*220.);
-    if (local) h = 2.7*noise(p*.035)+4.*noise(p*.011);
+
     pos = vec3(p.x,h,p.y);
     gl_Position = project(world(pos));
 }`;
@@ -88,11 +88,7 @@ void main() {
     float grain = random2d(floor(p*2.))-.5;
     float diffuse = max(0.,dot(normal,vec3(-.58,.72,-.38)));
     vec3 rgb;
-    if(local) {
-        float grass = noise(p*.041)*.17+noise(p*.014)*.26+noise(p*.004)*.57;
-        rgb = mix(vec3(.245,.408,.27),vec3(.64,.742,.435),grass);
-        rgb *= .69+.43*diffuse+.065*grain;
-    } else if(data.g == 0.) {
+    if(data.g == 0.) {
         // Interpolate the sea floor separately from the discrete province IDs.
         float depth = texture(atlas,(p+vec2(1000.5,850.5))/vec2(2000.,1700.)).b;
         rgb = sea(p, data.b < .04 ? data.b : depth);
@@ -132,11 +128,11 @@ export function patch(gl, shader) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);
   let columns=0,rows=0;
   return view => {
-    const {w,h,zoom,pitch,c,s,left,top,local} = view;
+    const {w,h,zoom,pitch,c,s,left,top} = view;
     const dx=w/zoom, dy=h/(zoom*pitch), cx=left+dx/2, cy=top/pitch+dy/2;
     const width=Math.abs(dx*c)+Math.abs(dy*s)+80;
     const height=Math.abs(dx*s)+Math.abs(dy*c)+80;
-    const spacing=local ? 16 : Math.max(1,Math.ceil(Math.sqrt(width*height/120000)));
+    const spacing=Math.max(1,Math.ceil(Math.sqrt(width*height/120000)));
     const nx=Math.ceil(width/spacing)+3, ny=Math.ceil(height/spacing)+3;
     gl.bindVertexArray(vao);
     if (nx>columns || ny>rows || nx*ny<columns*rows/2) {

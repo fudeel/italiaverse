@@ -8,6 +8,8 @@ Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artill
 
 **Existing simulator saves** remain in [the local simulator](http://127.0.0.1:8080/admin). Account campaigns are stored separately. See [the platform guide](doc/player-platform.md) for authentication, Stripe, Linux and PostgreSQL migration.
 
+See the [Region, research and trade guide](doc/region.md) for the controls, warehouses, market, coalitions and editable price and research files.
+
 ## Contents
 
 - [Play](#play)
@@ -74,25 +76,23 @@ Each mode keeps your province selected and changes the map, the information and 
 | 1 · Political | Opinion of your rule, relations and treaties between governments, peaceful accession | Send a diplomatic mission from Roma to Terni. It can win the province without a fight. |
 | 2 · Economy | Wealth, taxes, goods, trade and shipments | Select Roma and choose Food. Check tonight's demand, then import goods or move supplies between your provinces. |
 | 3 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
-| 4 · Army | Workers, buildings, training and marches | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and pick a plot for a radar post. |
+| 4 · Region | Workers, buildings, training and intersections | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and pick a plot for a radar post. |
 
 ### Armies and conquest
 
-In **Army → Italy**, click one of your armies, then click any province to move or attack with exactly those troops. Right-click or drag works too. As you hover, the map draws the best road through the local areas. Red legs cross areas whose owners have not given you passage. The march plan offers to ask them, or you can march anyway and anger them. Attacks and marches without passage list every diplomatic consequence and ask you to confirm.
+In **Region**, click a city to open **Build**. Choose a plot in the sidebar. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately.
 
 Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. The march plan shows when the province would fall, and the map counts down every battle.
 
-**Army → Province** opens the local map. Click or drag workers between sites, box-select soldiers and post them near defenses. To move workers to another town, select a group, adjust its size, switch to Italy, pick a friendly city and confirm.
+Select an intersection to station troops, build a warehouse or place defenses. The [Region guide](doc/region.md) covers the market, construction timers and research.
 
 ### The screen
 
 ![The campaign screen as Lazio: yields along the top, launch buttons and leader ribbon below them, the lens panel and Play button at the bottom and Roma in the province panel](docs/HUD.png)
 
-The top bar shows your region, gold and daily net, influence and daily gain, provinces, troops, form of government, wars and date. The **Menu** button opens **Government**, **Diplomacy**, **Ledger**, **Routes**, **Army**, **Victory paths**, **Rankings**, **Orders**, **Find** and **Home**. A red badge counts proposals that await your answer.
+The top bar shows the regional balances, land, garrisoned units and date. The upper-left menu includes **Government**, **Diplomacy**, **Research**, **Trade and shipments**, **Resource market**, **Victory paths**, **Rankings** and **Active orders**. Select a crest in **Players** to negotiate.
 
-Open **Players** to see every other active government. Choose a crest to negotiate, or **All** for the complete list. A dot marks an unanswered proposal. The list starts closed.
-
-Use the four map lenses along the bottom. On touchscreens, tap a province to open its controls, change lens inside the panel and use × to return to the map. Pinch to zoom. In Army mode, select troops and hold a destination for about half a second to review orders. A desktop right-click also opens the menu. Move and Attack use the same permission checks as the march planner.
+Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Hold a destination until the ring fills to see the available orders. A desktop right-click also opens the menu.
 
 ### Government
 
@@ -106,33 +106,31 @@ Open **Government** (G). Pick a form of government, then fill its slots with pol
 | Military junta | 1 economic, 2 military, 1 wildcard | +5% defense |
 | Technocracy | 2 economic, 1 military, 1 diplomatic, 1 wildcard | Needs 8 provinces |
 
-The cards change taxes, upkeep, loans, freight, happiness, mission support, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
+The cards change taxes, upkeep, freight, happiness, mission support, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
 
 ### Diplomacy and war
 
-Open **Diplomacy** (D) for wars, allies and every government with its form and its relation to you. Choose a government for its relations, then **Make a deal**. The deal table has two sides, what you give and what you ask: gold now, a daily tribute for ten days, influence and provinces. Add treaties: a peace treaty, a trade pact, open borders, a non-aggression pact or a defensive alliance. Treaties last ten days, except alliances and pacts. A computer government weighs the deal at once and shows its reasons, the way Civilization VI does. A player gets 24 game hours to accept, decline or send a counter-offer.
+Open **Diplomacy** (D) to see active coalitions. In **Political**, create a coalition, review applications and invite up to four other players. Select a government crest for relations and **Make a deal** to negotiate tribute, transfers or treaties.
 
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
-### Treasury
-
-Open **Ledger** (B). It lists every source of income and every expense for tonight: taxes, garrison upkeep, trade pact dividends, tributes and loan interest. A loan brings 500 gold and costs 10 gold of interest each midnight. You may hold three loans plus one for every two provinces. A deficit takes emergency loans at midnight. With no credit left the region goes bankrupt: its debt is written off, but every province loses happiness and wealth. The army pay slider cuts upkeep down to half pay, at the cost of combat strength: 75% at half pay.
-
 ### Politics and trade
 
-Foreign governments start neutral in gray. Use **Diplomacy** to set your stance. Players decide for themselves. Visits, deliveries and attacks affect computer opinions. Trade with another player requires a negotiated trade pact. Each pact removes duties and pays both sides 12 gold daily before policy bonuses.
+Choose a foreign province in **Political** to send a mission directly. For trade between players, use **Economy** and open **Market** or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+
+The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
 To follow a shipment:
 
-1. Open **Economy → Goods** and choose **Timber → Dispatch**. Select a partner, review the road or ferry route and confirm the quote. **Best offer** ranks foreign quotes by net price.
+1. Open **Economy → Goods** and choose **Wood → Dispatch**. Select a partner, review the road or ferry route and confirm the quote. **Best offer** ranks foreign quotes by net price.
 2. Select the truck on the map or open **Fleet**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulator also lets you skip to arrival.
-3. **Budget** sets provincial taxes and investments, **Accounts** shows regional income and shortages, and **Routes** lists active shipments and seven-day contracts.
+3. **Budget** sets provincial taxes and investments, and **Routes** lists active shipments and seven-day contracts.
 
 ### Exploring the 3D map
 
 The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
 
-The 3D view uses WebGL 2 and works offline. On devices without WebGL the interactive atlas stays available. In **Army → Province** the camera stays fixed so you can select squads and place defenses precisely.
+The 3D view uses WebGL 2 and works offline. On devices without WebGL the interactive atlas stays available.
 
 ### Weather and life on the map
 
@@ -145,11 +143,11 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Control | Effect |
 | --- | --- |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
-| Menu | Government, diplomacy, ledger, routes, army, victory paths, rankings, active orders for this mode, find a province by name or code, or return home. |
-| Players | Open a government's relations. The first button lists every government. |
-| G, D, B, V and W | Open Government, Diplomacy, Ledger, Victory paths or Rankings. |
-| Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Army. |
-| Click an army | Select it in Army. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
+| Menu | Government, diplomacy, research, routes, market, victory paths, rankings, active orders for this mode, find a province by name or code, or return home. |
+| Players | Open a government's relations. The first button lists active coalitions. |
+| G, D, B, V and W | Open Government, Diplomacy, Research, Victory paths or Rankings. |
+| Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Region. |
+| Click an army | Select it in Region. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
 | A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |
@@ -192,7 +190,7 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - [x] Opinion of your rule, directional relations between governments, third-party reactions, state visits, embargoes, pacts and goods exchange.
 - [x] Province and region edits, campaign rules, clock overrides, automatic saving and reset.
 - [x] Campaign tests and Windows browser checks. See [GUIDE.md](GUIDE.md).
-- [x] Forms of government and policy cards, a ledger with loans, bankruptcy, army pay and tribute, and rankings.
+- [x] Forms of government and policy cards, regional budgets and tribute, and rankings.
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play on a local network with one seat per region, private proposals and notifications, and a continuous clock.

@@ -13,7 +13,7 @@ pub type Levels = [u8; 3];
 pub const UNITS: [&str; 3] = ["Infantry", "Armor", "Artillery"];
 pub const MODELS: [&str; 3] = ["soldier", "cavalry", "cannon"];
 pub const ROLES: [&str; 4] = ["Farmers", "Woodcutters", "Quarry workers", "Builders"];
-pub const SUPPLIES: [&str; 3] = ["Food", "Timber", "Stone"];
+pub const SUPPLIES: [&str; 3] = ["Food", "Wood", "Stone"];
 pub const BATCH: Army = [1, 1, 1];
 impl Scale {
     pub fn batch(self) -> Army {
@@ -75,16 +75,10 @@ impl Kind {
         }
     }
     pub fn cost(self) -> Price {
-        [
-            Price(100, 0, 80, 40),
-            Price(160, 0, 120, 40),
-            Price(220, 0, 100, 120),
-            Price(90, 0, 40, 80),
-            Price(380, 0, 150, 240),
-        ][self as usize]
+        crate::catalog::item(crate::catalog::BUILDINGS[self as usize]).price()
     }
     fn work(self) -> i64 {
-        [180, 240, 360, 150, 540][self as usize]
+        crate::catalog::item(crate::catalog::BUILDINGS[self as usize]).minutes
     }
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -142,6 +136,8 @@ impl Task {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Job {
+    #[serde(default)]
+    pub industry: [i64; 5],
     pub task: Task,
     pub price: Price,
     pub total: i64,
@@ -252,22 +248,22 @@ impl Camp {
                     b.kind.work() * b.level as i64,
                 ))
             }
-            Task::Hire => Ok((Price(30, 40, 0, 0), 60)),
+            Task::Hire => {
+                let p = crate::catalog::item("worker");
+                Ok((p.price(), p.minutes))
+            }
             Task::Train(i) | Task::Research(i) => {
                 let b = self.building(i)?;
                 let u = b.kind.unit().ok_or("Select a training building")?;
                 if matches!(t, Task::Research(_)) {
                     let lv = levels[u] as i64;
-                    Ok((Price(200, 40, 60, 60).times(lv), 150 * lv))
-                } else {
                     Ok((
-                        [
-                            Price(75, 60, 0, 0),
-                            Price(110, 90, 20, 0),
-                            Price(145, 20, 40, 35),
-                        ][u],
-                        [60, 90, 120][u] / b.level as i64,
+                        crate::catalog::item("unit_upgrade").price().times(lv),
+                        crate::catalog::HOURS_48,
                     ))
+                } else {
+                    let unit = crate::catalog::item(crate::catalog::BRANCH[u]);
+                    Ok((unit.price(), (unit.minutes / b.level as i64).max(1)))
                 }
             }
         }
@@ -289,11 +285,6 @@ impl Camp {
                         1
                     }
             }
-        }
-    }
-    fn refund(&mut self, price: Price, inbound: [i64; 3]) {
-        for (i, (v, cost)) in self.stores.iter_mut().zip(price.materials()).enumerate() {
-            *v = (*v + cost * 5).min((MAX_STOCK - inbound[i]) * 5)
         }
     }
     pub fn reserved(&self, scale: Scale) -> u32 {
@@ -480,6 +471,7 @@ impl Game {
                 return Err(format!("Invalid camp in {}", w.places[i].city()));
             }
         }
+        self.check_network(w)?;
         self.check_field()?;
         self.check_sieges(w)?;
         self.check_diplomacy()?;
@@ -504,16 +496,12 @@ impl Game {
             * self.rules.defense_pct as u64
             / 100
             * doctrine
-            / 100
-            * self.morale(p.owner)
             / 100) as u32
     }
-    /// Attack strength with the attacker's doctrine and army pay.
+    /// Attack strength with the attacker's doctrine.
     pub fn attack_strength(&self, region: usize, army: Army) -> u32 {
         let doctrine = (100 + self.mods(region).attack).max(0) as u64;
-        (strength(army, self.levels[region], self.scale) as u64 * doctrine / 100
-            * self.morale(region)
-            / 100) as u32
+        (strength(army, self.levels[region], self.scale) as u64 * doctrine / 100) as u32
     }
     /// Minutes a column needs for a march under the region's policies.
     pub fn march_time(&self, region: usize, base: i64, army: Army) -> i64 {
@@ -580,6 +568,7 @@ impl Game {
         if region != self.provinces[i].owner {
             let old = self.provinces[i].owner;
             self.provinces[i].owner = region;
+            self.lost_nodes(i, old);
             self.close_invalid_routes();
             if !self.active_region(old) {
                 self.retire_region(old);
@@ -601,6 +590,7 @@ impl Game {
             .map(|o| o.end - self.now)
             .into_iter()
             .chain(self.camps.iter().filter_map(Camp::next))
+            .chain(self.network.next().map(|t| (t - self.now).max(1)))
             .chain(self.field_events())
             .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
             .chain(self.sieges.iter().map(|s| s.until - self.now))
@@ -635,7 +625,14 @@ impl Game {
         }
         let c = &self.camps[i];
         let levels = self.levels[self.region];
-        let (price, total) = c.quote(t, levels)?;
+        let (price, industry, total) = self.job_quote(i, t)?;
+        let d = &self.network.regions[self.region];
+        d.check(t.catalog_id(c)?)?;
+        for (k, cost) in industry.iter().enumerate() {
+            if d.reserve[k + 3] < *cost {
+                return Err(format!("Need more {}", crate::catalog::GOODS[k + 3]));
+            }
+        }
         let same = |j: &Job| j.task.lane() == t.lane();
         if c.queue.iter().filter(|j| same(j)).count() >= 5 {
             return Err("This queue has five orders".into());
@@ -698,6 +695,7 @@ impl Game {
             }
         }
         Ok(Job {
+            industry,
             task: t,
             price,
             total,
@@ -710,6 +708,9 @@ impl Game {
         let c = &mut self.camps[i];
         let label = t.label(c, self.scale);
         self.regions[self.region].gold -= job.price.0;
+        for (k, cost) in job.industry.iter().enumerate() {
+            self.network.regions[self.region].reserve[k + 3] -= cost;
+        }
         for (v, cost) in c.stores.iter_mut().zip(job.price.materials()) {
             *v -= cost * 5
         }
@@ -738,7 +739,14 @@ impl Game {
         }
         let c = &mut self.camps[i];
         let j = c.queue.remove(index);
-        c.refund(j.price, self.trade.incoming(i));
+        let divisor = if j.task.construction() { 2 } else { 1 };
+        let p = j.price;
+        for (k, v) in p.materials().into_iter().enumerate() {
+            self.return_stock(self.region, i, k, v / divisor)
+        }
+        for (k, cost) in j.industry.iter().enumerate() {
+            self.network.regions[self.region].reserve[k + 3] += cost / divisor;
+        }
         let r = &mut self.regions[self.region];
         r.gold = (r.gold + j.price.0).min(self.trade.gold_limit(self.region));
         Ok(())
@@ -853,7 +861,7 @@ impl Game {
         );
         Ok(())
     }
-    fn dispatch(
+    pub(crate) fn dispatch(
         &mut self,
         w: &World,
         from: usize,

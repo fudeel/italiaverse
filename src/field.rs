@@ -47,12 +47,11 @@ pub enum Project {
     Relief,
 }
 impl Project {
+    pub fn id(self) -> &'static str {
+        ["market_hall", "fountains", "relief"][self as usize]
+    }
     pub fn price(self) -> i64 {
-        match self {
-            Self::Market => 320,
-            Self::Water => 260,
-            Self::Relief => 80,
-        }
+        crate::catalog::item(self.id()).gold
     }
     pub fn name(self) -> &'static str {
         match self {
@@ -64,6 +63,8 @@ impl Project {
 }
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Civic {
+    #[serde(default)]
+    pub payments: [Option<crate::catalog::Item>; 2],
     #[serde(default)]
     pub supplied: [Option<i64>; 3],
     pub market: bool,
@@ -249,11 +250,22 @@ impl Game {
         } {
             return Err("Already provided or at capacity".into());
         }
-        self.pay((kind.price(), 0))?;
+        let d = &self.network.regions[self.region];
+        d.check(kind.id())?;
+        let duration = d.minutes(crate::catalog::item(kind.id()).minutes, true);
+        let price = crate::catalog::item(kind.id());
+        self.check_materials(i, price)?;
+        self.pay(price.cost())?;
+        for (k, v) in price.materials().into_iter().enumerate() {
+            self.take_stock(self.region, i, k, v)
+        }
+        if kind != Project::Relief {
+            self.provinces[i].civic.payments[kind as usize] = Some(price)
+        }
         let p = &mut self.provinces[i];
         match kind {
-            Project::Market => p.civic.market_end = Some(self.now + 720),
-            Project::Water => p.civic.water_end = Some(self.now + 480),
+            Project::Market => p.civic.market_end = Some(self.now + duration),
+            Project::Water => p.civic.water_end = Some(self.now + duration),
             Project::Relief => {
                 p.happiness = (p.happiness + 8).min(100);
                 p.civic.relief_day = Some(day)
@@ -264,6 +276,51 @@ impl Game {
             format!("{} funded in {}", kind.name(), w.places[i].city()),
             Some(i),
         );
+        Ok(())
+    }
+    pub fn change_civic(
+        &mut self,
+        w: &World,
+        i: usize,
+        kind: Project,
+        expected: i64,
+        rush: bool,
+    ) -> Result<(), String> {
+        if !self.owns(i) || kind == Project::Relief {
+            return Err("Select an active construction".into());
+        }
+        let c = &self.provinces[i].civic;
+        let end = if kind == Project::Market {
+            c.market_end
+        } else {
+            c.water_end
+        };
+        if end != Some(expected) {
+            return Err("Construction already changed".into());
+        }
+        let paid = c.payments[kind as usize].unwrap_or_else(|| crate::catalog::item(kind.id()));
+        let r = self.region;
+        if rush {
+            self.spend_tokens(paid.rush_tokens)?
+        } else {
+            self.regions[r].gold = (self.regions[r].gold + paid.gold).min(self.trade.gold_limit(r));
+            self.regions[r].power =
+                (self.regions[r].power + paid.power).min(crate::game::MAX_FUNDS);
+            for (k, v) in paid.materials().into_iter().enumerate() {
+                self.return_stock(r, i, k, v / 2)
+            }
+        }
+        let c = &mut self.provinces[i].civic;
+        c.payments[kind as usize] = None;
+        let end = rush.then_some(self.now);
+        if kind == Project::Market {
+            c.market_end = end
+        } else {
+            c.water_end = end
+        }
+        if rush {
+            self.finish_field(w)
+        }
         Ok(())
     }
     pub fn finish_field(&mut self, w: &World) {
@@ -305,6 +362,7 @@ impl Game {
             if p.civic.market_end == Some(self.now) {
                 p.civic.market = true;
                 p.civic.market_end = None;
+                p.civic.payments[0] = None;
                 p.jobs = (p.jobs + 18).min(100);
                 p.wealth = (p.wealth + 14).min(100);
                 let owner = self.provinces[i].owner;
@@ -319,6 +377,7 @@ impl Game {
                 let c = &mut self.provinces[i].civic;
                 c.water = true;
                 c.water_end = None;
+                c.payments[1] = None;
                 let owner = self.provinces[i].owner;
                 self.whisper(
                     "heart",

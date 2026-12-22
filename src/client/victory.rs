@@ -179,7 +179,7 @@ impl App {
             ),
             Commerce => (
                 "truck",
-                "Imports and exports count for both partners on delivery. Keep both warehouses under their original owners.",
+                "Imports and exports count for both partners on delivery. Keep both endpoints under their original owners.",
             ),
             Culture => (
                 "people",
@@ -195,7 +195,7 @@ impl App {
             ),
             Coalition => (
                 "globe",
-                "You and your direct defensive allies win together. Keep the same members each midnight.",
+                "Form a coalition of three to five players in Political. Keep the same members each midnight.",
             ),
             Dominance => (
                 "flag",
@@ -261,14 +261,15 @@ impl App {
         }
         s += "<footer>";
         match path {
-            Diplomacy | Coalition => s += &link("open:diplomacy", "Diplomacy"),
+            Diplomacy => s += &link("mode:0", "Political"),
+            Coalition => s += &link("open:coalitions", "Coalitions"),
             Commerce => {
                 s += &link("trade:0", "Exchange goods");
                 s += &link("open:routes", "Shipments");
             }
             Culture => {
                 s += &link("open:government", "Policies");
-                s += &link("open:diplomacy", "State visits");
+                s += &link("mode:0", "Political");
             }
             Prosperity | Science => {
                 // Point both science shortcuts at the same town, preferring

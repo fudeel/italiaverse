@@ -14,7 +14,9 @@ pub const MAX_LOTS: i64 = 10;
 pub const DELIVERIES: u8 = 7;
 pub const GOODWILL: i16 = 3;
 pub const PROGRAMS: [&str; 3] = ["Community kitchens", "Workshop grants", "Road repairs"];
-pub const SUPPLY_COST: i64 = 300;
+pub fn supply_cost(k: usize) -> i64 {
+    crate::catalog::item(["food_program", "wood_program", "stone_program"][k]).materials()[k]
+}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Deal {
@@ -112,15 +114,15 @@ impl Game {
         if [p.happiness, p.jobs, p.wealth][k] >= 100 {
             return Err("Already at 100%".into());
         }
-        if self.camps[i].stores[k] < SUPPLY_COST * 5 {
-            return Err(format!("Requires {SUPPLY_COST} {}", SUPPLIES[k]));
+        if self.camps[i].stores[k] < supply_cost(k) * 5 {
+            return Err(format!("Requires {} {}", supply_cost(k), SUPPLIES[k]));
         }
         Ok(())
     }
     pub(crate) fn local_supply(&mut self, w: &World, i: usize, k: usize) -> Result<(), String> {
         self.supply_check(i, k)?;
         let p = &mut self.provinces[i];
-        self.camps[i].stores[k] -= SUPPLY_COST * 5;
+        self.camps[i].stores[k] -= supply_cost(k) * 5;
         p.civic.supplied[k] = Some(self.now / 1440);
         let value = match k {
             0 => &mut p.happiness,
@@ -134,7 +136,7 @@ impl Game {
                 "{} in {} · {} {} used",
                 PROGRAMS[k],
                 w.places[i].city(),
-                SUPPLY_COST,
+                supply_cost(k),
                 SUPPLIES[k]
             ),
             Some(i),
@@ -293,13 +295,14 @@ impl Game {
         self.check_deal(d)?;
         let lots = d.amount / LOT;
         let trip = self.cargo_route(w, d)?;
-        let distance_fee = i64::from(trip.km) / 140 + trip.crossings(w) as i64;
+        let x = &crate::catalog::PRICES.exchange;
+        let distance_fee = i64::from(trip.km) / x.km_per_gold + trip.crossings(w) as i64;
         let halls = i64::from(self.provinces[d.home].civic.market)
             + i64::from(self.provinces[d.other].civic.market);
         let m = self.mods(d.region);
         let mut q = Quote {
             value: 0,
-            freight: (2 + distance_fee - halls - m.freight).max(1) * lots,
+            freight: (x.base_freight + distance_fee - halls - m.freight).max(1) * lots,
             duty: 0,
         };
         if !d.domestic() {
@@ -312,18 +315,20 @@ impl Game {
                 let step = LOT * lot + LOT / 2;
                 let mid = stock + if d.import { -step } else { step };
                 let scarcity = ((demand - mid) * 12 / demand).clamp(-12, 12);
-                let base = [24, 30, 36][d.good] + merchant.wealth as i64 / 15 + scarcity;
-                q.value += base + if d.import { 2 } else { -2 };
+                let base = [x.food_lot, x.wood_lot, x.stone_lot][d.good]
+                    + merchant.wealth as i64 / 15
+                    + scarcity;
+                q.value += (base + if d.import { x.spread } else { -x.spread }).max(1);
             }
             let ties = &self.diplomacy;
             let rate = if ties.pact(d.region, d.partner) {
                 0
             } else if ties.mutual(d.region, d.partner) >= FRIEND {
-                4
+                x.friendly_duty_pct
             } else if ties.mutual(d.region, d.partner) < 0 {
-                20
+                x.hostile_duty_pct
             } else {
-                10
+                x.neutral_duty_pct
             };
             let rate = if m.duty_half { rate / 2 } else { rate };
             q.duty = (q.value * rate + 99) / 100;

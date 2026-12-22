@@ -5,6 +5,8 @@ mod cabinet;
 mod council;
 mod fleet;
 mod market;
+mod region;
+mod selection;
 use crate::camp::*;
 mod dialogs;
 mod effects;
@@ -65,7 +67,11 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
     let s = std::str::from_utf8(&bytes).unwrap();
     APP.with(|app| {
         let mut app = app.borrow_mut();
-        if let Some(data) = s.strip_prefix("geo:") {
+        if let Some(data) = s.strip_prefix("catalog:") {
+            if let Ok((prices, tree)) = serde_json::from_str::<(String, String)>(data) {
+                crate::catalog::configure(prices, tree)
+            }
+        } else if let Some(data) = s.strip_prefix("geo:") {
             let w = World::new(data);
             let g = Game::new(&w, 11);
             let marinas = effects::marinas(&w);
@@ -80,18 +86,19 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 scale: 1.8,
                 width: 0.,
                 height: 0.,
-                show: true,
+                show: false,
+                node: None,
+                market_good: 0,
                 initialized: false,
                 dialog: String::new(),
                 layer: 0,
-                local: false,
                 group: None,
                 tax_draft: None,
                 goods: None,
                 deal: None,
                 weekly: false,
                 tracking: None,
-                ledger: 0,
+                economy_tab: 0,
                 inclined: true,
                 bearing: 0.,
                 elevation: 41.,
@@ -111,7 +118,6 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 peer: 0,
                 draft: Default::default(),
                 reform: None,
-                pay: None,
                 notes: vec![],
                 name: "Player".into(),
             });
@@ -126,6 +132,8 @@ struct App {
     g: Game,
     selected: usize,
     show: bool,
+    node: Option<usize>,
+    market_good: usize,
     initialized: bool,
     center: Point,
     scale: f32,
@@ -133,14 +141,13 @@ struct App {
     height: f32,
     dialog: String,
     layer: usize,
-    local: bool,
     group: Option<usize>,
     tax_draft: Option<u32>,
     goods: Option<usize>,
     deal: Option<crate::economy::Deal>,
     weekly: bool,
     tracking: Option<(u32, bool)>,
-    ledger: usize,
+    economy_tab: usize,
     inclined: bool,
     bearing: f32,
     elevation: f32,
@@ -169,8 +176,6 @@ struct App {
     draft: crate::treaty::Offer,
     /// A reform being drafted on the government screen.
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
-    /// Army pay on the ledger slider before it is applied.
-    pay: Option<u32>,
     /// Events addressed to this seat, newest first, until dismissed.
     notes: Vec<Event>,
     /// The name this browser joins an online game with.
@@ -227,7 +232,6 @@ impl App {
         if switching {
             self.notes.clear();
             self.reform = None;
-            self.pay = None;
             self.draft = Default::default();
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
@@ -236,11 +240,11 @@ impl App {
         }
         if negotiated {
             self.reform = None;
-            self.pay = None;
         }
         let orders =
             g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
         let changes = switching
+            || g.network != self.g.network
             || g.players != self.g.players
             || g.diplomacy != self.g.diplomacy
             || g.trade != self.g.trade
@@ -272,7 +276,7 @@ impl App {
             self.scale = (self.width.min(self.height) * 0.63 / distance(a, b).max(1.))
                 .clamp(self.min_scale(), 4.4);
             self.center = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5 - 16. / self.scale);
-            self.local = false;
+
             self.view();
             notice(if !self.portal && g.speed == 0 {
                 "On the way · Space to play"
@@ -303,19 +307,21 @@ impl App {
         } else {
             None
         };
+        let sent_force = ok && orders && self.dialog.is_empty() && count(self.force) > 0;
         self.g = g;
         if switching {
             self.tracking = None;
-            self.ledger = 0;
+            self.economy_tab = 0;
             self.deal = None;
             self.goods = None;
             self.selected = self.g.home(&self.w);
             self.focus(self.selected);
             self.view();
             self.initialized = true;
-            self.tab = 3;
+            self.tab = 1;
+            self.show = false;
+            self.node = None;
             self.reset_selection();
-            self.local = false;
         }
         if let Some(id) = launched {
             self.follow(id, false);
@@ -329,12 +335,11 @@ impl App {
         }
         if worker_move {
             self.reset_selection();
-            self.local = false;
+
             notice("Workers on the way")
         }
         if self.dialog != "send" {
             if !self.g.owns(self.selected) {
-                self.local = false;
                 self.reset_selection()
             }
             if let Some(r) = self.group {
@@ -345,15 +350,26 @@ impl App {
                     self.qty = self.qty.min(max)
                 }
             }
-            for (v, n) in self.force.iter_mut().zip(self.g.camps[self.selected].army) {
+            let army = self.available_units();
+            for (v, n) in self.force.iter_mut().zip(army) {
                 *v = (*v).min(n)
             }
+        }
+        if sent_force {
+            self.reset_selection();
+            self.show = false;
+            self.node = None;
         }
         if show_result {
             self.open("result")
         } else if ok && self.dialog == "objectives" {
             self.open("victory")
-        } else if ok && self.dialog == "victory" && !switching {
+        } else if !switching
+            && (matches!(
+                self.dialog.as_str(),
+                "research" | "cooperation" | "coalitions" | "diplomacy"
+            ) || ok && self.dialog == "victory")
+        {
             self.dialog_view()
         } else if ok || switching {
             self.tax_draft = None;
@@ -392,7 +408,7 @@ impl App {
             }
         } else if matches!(
             self.dialog.as_str(),
-            "orders" | "active" | "transfer" | "relations" | "routes" | "ledger"
+            "orders" | "active" | "transfer" | "relations" | "routes"
         ) || matches!(
             self.dialog.as_str(),
             "log"
@@ -429,9 +445,14 @@ impl App {
             self.select_border()
         }
         if redraw
+            || self.node.is_some()
+            || self.layer == 1 && self.economy_tab == 3
+            || self.g.provinces[self.selected].civic.market_end.is_some()
+            || self.g.provinces[self.selected].civic.water_end.is_some()
             || self.layer == 3 && fresh
             || self.layer == 1 && fresh
-            || self.layer == 1 && !self.g.trade.shipments.is_empty()
+            || self.layer == 1
+                && (!self.g.trade.shipments.is_empty() || !self.g.network.commerce.loads.is_empty())
             || !self.g.orders.is_empty()
             || self.g.field_events().next().is_some()
         {
@@ -442,7 +463,8 @@ impl App {
             || !self.g.orders.is_empty()
             || !self.g.parties.is_empty()
             || !self.g.sieges.is_empty()
-            || self.layer == 1 && !self.g.trade.shipments.is_empty()
+            || self.layer == 1
+                && (!self.g.trade.shipments.is_empty() || !self.g.network.commerce.loads.is_empty())
         {
             self.movement()
         }
@@ -451,12 +473,13 @@ impl App {
     fn pick(&mut self, id: usize, focus: bool) {
         self.open("");
         self.tracking = None;
-        if self.ledger == 1 {
-            self.ledger = 0;
+        if self.economy_tab == 1 {
+            self.economy_tab = 0;
         }
         self.reset_selection();
-        self.local = false;
-        self.tab = 3;
+
+        self.tab = 1;
+        self.node = None;
         self.selected = id;
         self.show = true;
         if focus {
@@ -479,21 +502,8 @@ impl App {
             0
         }))
     }
-    /// Civilian missions may start anywhere you hold, nearest first. Armies start only from
-    /// the army the player selects.
-    fn origins(&self) -> Vec<usize> {
-        let mut ids: Vec<_> = (0..self.w.places.len())
-            .filter(|&i| self.g.owns(i) && i != self.selected)
-            .collect();
-        let seat = self.w.places[self.selected].seat;
-        ids.sort_by_cached_key(|&i| distance(self.w.places[i].seat, seat) as i64);
-        ids
-    }
     fn order(&mut self, k: Mission) {
-        self.mission = k;
-        self.source = self.origins().first().copied().unwrap_or(0);
-        self.open("send");
-        self.frame_route()
+        self.send_mission(self.selected, k)
     }
     fn open(&mut self, dialog: &str) {
         if dialog == "camp" {
@@ -622,11 +632,7 @@ impl App {
                 "Escape" => {
                     self.aim = None;
                     if self.dialog.is_empty() {
-                        self.tracking = None;
-                        if self.group.is_none() && count(self.force) == 0 {
-                            self.local = false
-                        }
-                        self.reset_selection();
+                        self.deselect();
                         self.redraw()
                     } else {
                         let plan = self.dialog == "send";
@@ -651,11 +657,11 @@ impl App {
                 "?" => self.open("help"),
                 "g" => self.open("government"),
                 "d" => self.open("diplomacy"),
-                "b" => self.open("ledger"),
+                "b" => self.open("research"),
                 "w" => self.open("rankings"),
                 "v" => self.open("victory"),
                 "a" if self.layer == 3 && self.dialog.is_empty() && self.g.owns(self.selected) => {
-                    self.choose_force(self.g.camps[self.selected].army);
+                    self.choose_force(self.available_units());
                     self.redraw()
                 }
                 _ => {}
@@ -675,8 +681,8 @@ impl App {
                     68. * self.pitch() + (self.mid() - 0.46) * self.height / self.scale,
                 );
                 self.open("");
-                self.local = false;
-                self.show = true;
+
+                self.deselect();
                 self.tools();
                 self.select_border();
                 self.panel();
@@ -686,7 +692,14 @@ impl App {
                 self.atmosphere()
             }
             "pick" if self.planning() => self.retarget(id),
-            "radial" => html("radial", &self.radial_menu(id)),
+            "radial" => html("radial", &self.radial_menu(data)),
+            "act" => {
+                if let Ok(order) = serde_json::from_str::<Command>(data) {
+                    send(order)
+                }
+            }
+            "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
+            | "marketplace" => self.select_action(cmd, data, id),
             "pick" => self.destination(id),
             "aim" => {
                 // The bridge reports the dragged token and the province under the pointer.
@@ -720,18 +733,9 @@ impl App {
             "soldiers" | "hands" if id != self.selected && self.group.is_some() => {
                 self.destination(id)
             }
-            "plot" if self.group.is_some() => self.work_here(3),
-            "plot"
-                if self.local
-                    && count(self.force) > 0
-                    && self.g.camps[self.selected].plots[id]
-                        .is_some_and(|b| b.kind.bonus(self.g.scale) > 0) =>
-            {
-                self.post_force(LOTS[id].0 as f32, LOTS[id].1 as f32)
-            }
             "go" => {
-                if matches!(self.dialog.as_str(), "economy" | "ledger") {
-                    self.ledger = 2;
+                if matches!(self.dialog.as_str(), "economy") {
+                    self.economy_tab = 2;
                 }
                 self.pick(id, true)
             }
@@ -774,8 +778,8 @@ impl App {
                 self.view();
                 self.redraw()
             }
-            "ledger" => {
-                self.ledger = id;
+            "economy_tab" => {
+                self.economy_tab = id;
                 if self.tracking.take().is_some() && id != 1 {
                     self.focus(self.selected);
                     self.view();
@@ -791,7 +795,7 @@ impl App {
                 self.redraw()
             }
             "deselect" => {
-                self.tracking = None;
+                self.deselect();
                 self.redraw()
             }
             "policy" => self.policy(data),
@@ -832,23 +836,6 @@ impl App {
                 self.tools()
             }
             "regime" | "card" | "reform" | "reform-reset" => self.draft_reform(cmd, id),
-            "borrow" | "repay" => {
-                self.negotiating = true;
-                send(if cmd == "borrow" {
-                    Command::Borrow
-                } else {
-                    Command::Repay
-                })
-            }
-            "pay" => {
-                self.pay = Some(id as u32);
-                html("paylabel", &format!("{id}%"));
-                html("payview", &self.pay_preview(id as u32))
-            }
-            "maintenance" => {
-                self.negotiating = true;
-                send(Command::Maintenance(id as u32))
-            }
             "note" => self.open_note(id),
             "dismiss" => {
                 if data == "all" {
@@ -868,7 +855,7 @@ impl App {
                 self.open("relations")
             }
             "goods" => {
-                self.ledger = 0;
+                self.economy_tab = 0;
                 if self.tracking.take().is_some() {
                     self.focus(self.selected);
                     self.view();
@@ -884,7 +871,7 @@ impl App {
                     && k < 3
                 {
                     self.goods = Some(k);
-                    self.ledger = 0;
+                    self.economy_tab = 0;
                     self.pick(i, true);
                     self.redraw();
                 }
@@ -913,29 +900,22 @@ impl App {
             )),
             "amount0" | "amount1" | "amount2" => {
                 let u = cmd.as_bytes()[6] as usize - 48;
-                self.force[u] = (id as u32).min(self.g.camps[self.selected].army[u]);
+                self.force[u] = (id as u32).min(self.available_units()[u]);
                 html("chosen", &format!("{} selected", count(self.force)));
                 self.tools();
-                self.field();
+                self.panel();
                 self.select_border();
                 self.labels()
             }
             "drop" => self.drop_order(data, x, y),
-            "box" => {
-                let c = &self.g.camps[self.selected];
-                self.choose_force(std::array::from_fn(|j| {
-                    if id & (1 << j) != 0 { c.army[j] } else { 0 }
-                }));
-                self.redraw()
-            }
-            "view" | "ground" | "posted" | "unit" | "regroup" | "site" | "group" | "work"
-            | "relocate" | "more" | "fewer" | "whole" | "clear" | "portion" | "soldiers"
-            | "hands" => self.interact(cmd, id, x, y),
+            "unit" | "regroup" | "group" | "work" | "relocate" | "more" | "fewer" | "whole"
+            | "clear" | "portion" | "soldiers" | "hands" => self.interact(cmd, id, x, y),
+            "rush" => send(Command::Rush(self.selected, id as u32)),
             "play" => self.toggle(),
             "fund-science" => send(Command::FundScience),
             "free-play" => send(Command::FreePlay),
             "develop" => {
-                self.ledger = 2;
+                self.economy_tab = 2;
                 self.mode(1);
                 self.pick(id, true);
             }
@@ -986,10 +966,6 @@ impl App {
                 }
             }
             "invest" => send(Command::Invest(self.selected)),
-            "origin" => {
-                self.source = id;
-                self.dialog_view()
-            }
             "with" if self.g.owns(id) => self.plan_from(id),
             "order" => self.order(match data {
                 "talk" => Mission::Diplomacy,
@@ -1002,6 +978,9 @@ impl App {
     }
     fn form(&mut self, data: &str) {
         let f: BTreeMap<String, String> = serde_json::from_str(data).unwrap();
+        if let Some(cmd) = self.operation(&f) {
+            return send(cmd);
+        }
         let v = |s: &str| {
             f.get(s)
                 .and_then(|v| v.parse::<u32>().ok())
@@ -1060,12 +1039,6 @@ impl App {
                     trespass: false,
                 }
             }
-            "send" => Command::Send {
-                from: self.source,
-                to: id,
-                kind: self.mission,
-                men: v("men"),
-            },
             _ => return,
         })
     }

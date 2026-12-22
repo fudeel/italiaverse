@@ -73,6 +73,7 @@ impl Game {
         let welcome: Vec<bool> = (0..20)
             .map(|owner| {
                 guests.contains(&owner)
+                    || guests.iter().any(|&g| self.partners(g, owner))
                     || guests.iter().any(|&g| d.open_borders(owner, g))
                     || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
             })
@@ -333,13 +334,9 @@ impl Game {
                 o.from >= n
                     || o.to >= n
                     || o.region >= 20
-                    || o.trip.as_ref().is_some_and(|t| {
-                        !if o.kind == crate::game::Mission::Attack {
-                            w.valid_attack(t, o.from, o.to)
-                        } else {
-                            w.valid_trip(t, o.from, o.to)
-                        }
-                    })
+                    || o.trip
+                        .as_ref()
+                        .is_some_and(|t| !w.valid_march(t, o.from, o.to))
             })
         {
             return Err("Invalid passage rights or march route".into());

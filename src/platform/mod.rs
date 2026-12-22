@@ -253,7 +253,7 @@ fn api(
         return Ok(
             json!({"user":user.as_ref().map(|u|json!({"name":u.name,"email":u.email,"created":u.created,"recovery":u.recovery})),
             "mode":cfg.mode,"balance":match &user {Some(u)=>billing::balance(db,cfg,&u.id)?,None=>0},
-            "regions":REGIONS,"packs":billing::PACKS,"boosts":billing::BOOSTS}),
+            "regions":REGIONS,"packs":versalis::catalog::PRICES.packs,"boosts":versalis::catalog::PRICES.boosts}),
         );
     }
     if path == "/api/admin" {

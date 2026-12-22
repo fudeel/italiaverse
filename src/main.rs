@@ -344,6 +344,14 @@ fn handle(
         "/landscape.png" => ("image/png", include_bytes!("../web/landscape.png")),
         "/style.css" => ("text/css", include_bytes!("../web/style.css")),
         "/game.wasm" => ("application/wasm", wasm),
+        "/catalog.json" => {
+            return reply(
+                req,
+                200,
+                "application/json",
+                versalis::catalog::snapshot().as_bytes(),
+            );
+        }
         "/api/map" => ("application/json", MAP.as_bytes()),
         "/api/game" => {
             return match seat {
@@ -479,6 +487,7 @@ fn main() {
     let port = requested.unwrap_or(PORT);
     let online = std::env::args().any(|a| a == "--online");
     let wasm = client();
+    versalis::catalog::load_files();
     let mut config = platform::Config::load(port, online);
     let auto = requested.is_none() && !online && config.public.is_none();
     let _instance = if auto {

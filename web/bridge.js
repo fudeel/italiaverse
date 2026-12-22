@@ -66,7 +66,7 @@ async function request(body, boost) {
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && !boost && (drag || document.querySelector("button:active, input:active"))) return;
+    if (!body && !boost && (drag || document.querySelector("button:active, input:active, select:focus"))) return;
     if (body || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
     if (portal && el("coin-count")) el("coin-count").textContent=balance;
@@ -94,7 +94,7 @@ function walletMenu() {
   el("boost-list").replaceChildren();
   for (const boost of wallet.boosts) {
     const button=document.createElement("button");
-    const award=boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
+    const award=boost.tokens ? "+"+boost.tokens+" campaign tokens" : boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
     button.textContent=award+" · "+boost.cost+" coins";
     button.disabled=boost.cost>balance;
     let order;
@@ -127,17 +127,19 @@ const host = {
     const node=el(string(p,n));
     if(!node)return;
     const markup=string(q,m);
-    if(node._html===markup&&!['panel','overlay'].includes(node.id))return;
+    if(node._html===markup && node.id!=="overlay")return;
     node._html=markup;
     if(node.id==="overlay" && m && !node.firstChild) el("toast").textContent="";
     const top=node.scrollTop;
     // Keep keyboard focus in the camp while timers and resource totals refresh.
-    const active=document.activeElement;
+    const active=document.activeElement || document.body;
     const field=node.contains(active) && active.dataset.live;
     const action=node.contains(active) && active.dataset.action;
-    const disclosure = Array.from(node.querySelectorAll("details.finance"),e=>e.open);
+
     const offsets = Array.from(node.querySelectorAll("[data-scroll]"), e=>[e.id,e.scrollTop,e.scrollLeft]);
-    const old=node.id==="field"&&node.querySelector("[data-town]")&&Array.from(node.querySelectorAll(".resource,.posted"));
+    // Preserve unsent quantities and text across server clock updates.
+    const drafts = new Map(Array.from(node.querySelectorAll("form.operations"), f=>[f.id,new FormData(f)]));
+    const focused = active.form?.classList.contains("operations") && node.contains(active) ? [active.form.id,active.name,active.selectionStart] : null;
     // Ease between the server's last two positions. Pausing and changing the camera snap to the map.
     const camera=node.id==="movement" && el("atlas").getAttribute("viewBox")+el("plane").getAttribute("transform");
     const moving="[data-vehicle],[data-travel]";
@@ -146,7 +148,6 @@ const host = {
       ? new Map(Array.from(node.querySelectorAll(moving),e=>[identity(e),e.getAttribute("transform")])) : null;
     if(camera)node._camera=camera;
     node.innerHTML=markup;
-    node.querySelectorAll("details.finance").forEach((item,i)=>{if(i<disclosure.length)item.open=disclosure[i]});
     if(rigs?.size) for(const unit of node.querySelectorAll(moving)){
       const from=rigs.get(identity(unit)),to=unit.getAttribute("transform");
       if(unit.dataset.running!=="true"||!from||from===to)continue;
@@ -155,20 +156,18 @@ const host = {
       if(Math.hypot(u-x,v-y)<45)
         unit.animate([{translate:(x-u)+"px "+(y-v)+"px"},{translate:"0px 0px"}],{duration:390,easing:"linear"});
     }
-    if(old && node.querySelector("[data-town]") && old[0]?.parentNode.querySelector("[data-town]").dataset.town===node.querySelector("[data-town]").dataset.town && !matchMedia("(prefers-reduced-motion: reduce)").matches){
-      const sites=Array.from(node.querySelectorAll(".resource"));
-      const from=sites.findIndex((n,i)=>+n.dataset.count < +old[i].dataset.count);
-      const to=sites.findIndex((n,i)=>+n.dataset.count > +old[i].dataset.count);
-      const walk=(a,b,actor)=>{
-        const x=a.offsetLeft-b.offsetLeft,y=a.offsetTop-b.offsetTop;
-        actor?.animate([{translate:x+"px "+y+"px"},{translate:(x/2)+"px "+(y/2-14)+"px"},{translate:"0px 0px"}],{duration:540,easing:"ease-in-out"});
-      };
-      if(from>=0&&to>=0)walk(sites[from],sites[to],sites[to].querySelector(".mini:last-of-type"));
-      const post=node.querySelector(".posted"),previous=old.find(n=>n.matches(".posted"));
-      if(post && (!previous||post.style.cssText!==previous.style.cssText)) {
-        const source=previous?{offsetLeft:parseFloat(previous.style.left)*post.parentNode.clientWidth/100,offsetTop:parseFloat(previous.style.top)*post.parentNode.clientHeight/100}:node.querySelector(".squad");
-        if(source)walk(source,post,post);
+    for(const f of node.querySelectorAll("form.operations")) {
+      const draft=drafts.get(f.id);
+      if(!draft) continue;
+      for(const input of f.elements) if(input.name && input.type!=="hidden" && draft.has(input.name)){
+        input.value=draft.get(input.name);
+        if(input.type==="number"&&input.max&&Number(input.value)>Number(input.max))input.value=input.max;
       }
+    }
+    if(focused) {
+      const input=el(focused[0])?.elements.namedItem(focused[1]);
+      input?.focus({preventScroll:true});
+      if(input && focused[2]!=null)input.setSelectionRange(focused[2],focused[2]);
     }
     if(field) node.querySelector('[data-live="'+CSS.escape(field)+'"]')?.focus({preventScroll:true});
     if(action) node.querySelector(`button[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
@@ -190,10 +189,10 @@ try {
     el("leave-menu").onclick=()=>menu.close();
     menu.onclick=e=>{if(e.target===menu)menu.close()};
   }
-  const [module,geo]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text())]);
+  const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
   wasm=module.instance.exports;
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
-  send("geo:"+geo); if(portal)send("portal"); resize();
+  send("catalog:"+catalog);send("geo:"+geo); if(portal)send("portal"); resize();
   await request();
   startScene(meshes);
   el("load").remove();
@@ -212,13 +211,17 @@ try {
       for(const row of rows){row.hidden=!row.textContent.toLocaleLowerCase().includes(query);if(!row.hidden)hits++}
       el("noresult").hidden=hits>0;
     }
-    if(e.target.dataset.live)send(e.target.dataset.live+":"+e.target.value);
+    if(e.target.dataset.live && !(e.target.type==="number"&&e.target.value===""))send(e.target.dataset.live+":"+e.target.value);
     if(e.target.dataset.group){
       const f=e.target.form;
       send(e.target.dataset.group+":"+JSON.stringify(Array.from(f.querySelectorAll("[data-group]"),field=>Number(field.value))));
     }
   });
-  document.addEventListener("change",e=>{if(e.target.dataset.change) send(e.target.dataset.change+":"+e.target.value);});
+  document.addEventListener("change",e=>{
+    if(e.target.dataset.change)send(e.target.dataset.change+":"+e.target.value);
+    if(e.target.type==="number"&&e.target.dataset.live&&e.target.value==="")send(e.target.dataset.live+":0");
+    if(e.target.matches("select"))e.target.blur();
+  });
   const narrow=matchMedia("(max-width: 950px), (pointer:coarse) and (max-width: 1366px), (max-height: 540px)");
   const wheel=el("radial"),body=document.body;
   const toggles={tools:"tools-toggle",players:"players-toggle",province:"region-toggle"};
@@ -233,11 +236,11 @@ try {
   for(const [key,control] of Object.entries(toggles)){
     el(control).onclick=()=>drawer(body.classList.contains(key+"-open")?"":key);
   }
-  el("panel-close").onclick=()=>drawer();
+  el("panel-close").onclick=()=>{drawer();send("deselect")};
   narrow.addEventListener("change",()=>drawer());
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&(!wheel.hidden||body.matches(".tools-open,.players-open,.province-open")&&!el("overlay").firstChild)){
-      e.preventDefault();drawer();return;
+      e.preventDefault();if(body.classList.contains("province-open"))send("deselect");drawer();return;
     }
     if(menu.open)return;
     if(e.target.matches("input,select,textarea,summary") && e.key!=="Escape")return;
@@ -264,23 +267,44 @@ try {
   new MutationObserver(orient).observe(stage,{attributes:true,attributeFilter:["data-bearing","data-pitch"]});
   orient();
   const point=e=>{
-    const rect=(el("ground")||map).getBoundingClientRect();
+    const rect=map.getBoundingClientRect();
     return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height];
   };
   const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
   const touches=new Map();
-  let hold;
-  const cancelHold=()=>clearTimeout(hold);
+  const ring=el("hold-progress");
+  let hold,hoverTarget="",hoverX=0,hoverY=0;
+  const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","");hoverTarget=""};
   function orders(target,x,y){
-    if(!target||!body.dataset.armed||!target.startsWith("pick:"))return;
+    cancelHold();
+    if(!target)return;
     drawer();
-    send("radial:"+target.slice(5));
+    send("radial:"+target);
     if(!wheel.firstChild)return;
     const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
     wheel.style.left=clamp(x,120,innerWidth-120)+"px";
     wheel.style.top=clamp(y,116,innerHeight-172)+"px";
     wheel.hidden=false;
   }
+  function startHold(e,target,press){
+    if(!target || !wheel.hidden || el("overlay").firstChild || menu.open)return;
+    const x=e.clientX,y=e.clientY;
+    cancelHold();
+    hoverTarget=target;hoverX=x;hoverY=y;
+    ring.style.left=x+"px";ring.style.top=y+"px";
+    const delay=press?480:700;
+    ring.removeAttribute("hidden");
+    ring.getAnimations({subtree:true}).forEach(a=>a.cancel());
+    ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
+    hold=setTimeout(()=>{
+      if(press){
+        if(!drag||moved)return cancelHold();
+        moved=true;release();
+      }
+      orders(target,x,y);
+    },delay);
+  }
+  map.addEventListener("pointerleave",()=>{if(!drag)cancelHold()});
   function pinch(){
     const [a,b]=touches.values(),rect=map.getBoundingClientRect();
     return {x:(a.x+b.x)*.5-rect.left,y:(a.y+b.y)*.5-rect.top,
@@ -321,26 +345,14 @@ try {
     if(e.button!==0&&!(orbit&&e.button===1))return;
     moved=false;
     const token=e.target.closest("[data-drag]");
-    const ground=e.target.closest("#ground");
     if(!stage.contains(e.target)&&!token)return;
     if(orbit){e.preventDefault();stage.dataset.orbit="true"}
-    const type=orbit?"orbit":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":ground&&e.target===ground?"box":null;
+    const type=orbit?"orbit":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
-    if(type&&map.contains(e.target)&&body.dataset.mode==="3"&&touches.size<2){
-      const target=e.target.closest("[data-drop]")?.dataset.drop;
-      const army=token?.dataset.drag;
-      const armed=body.dataset.armed;
-      if(target&&(armed||army?.startsWith("soldiers:"))){
-        hold=setTimeout(()=>{
-          if(!drag||moved||armed!==body.dataset.armed)return;
-          moved=true;release();
-          if(!armed)send(army);
-          orders(target,e.clientX,e.clientY);
-        },480);
-      }
+    if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
+      startHold(e,e.target.closest("[data-drop]")?.dataset.drop,true);
     }
   });
-  const bounds=e=>({x:Math.min(drag.startX,e.clientX),y:Math.min(drag.startY,e.clientY),w:Math.abs(drag.startX-e.clientX),h:Math.abs(drag.startY-e.clientY)});
   // A selected army previews the road to the province under the pointer.
   let aimed="";
   const hover=e=>{
@@ -357,7 +369,14 @@ try {
       Object.assign(drag,next);
       return;
     }
-    if(!drag)return hover(e);
+    if(!drag){
+      if(e.pointerType==="mouse" && wheel.hidden){
+        const target=map.contains(e.target)&&e.target.closest("[data-drop]")?.dataset.drop;
+        if(!target)cancelHold();
+        else if(target!==hoverTarget||Math.hypot(e.clientX-hoverX,e.clientY-hoverY)>6)startHold(e,target,false);
+      }
+      return hover(e);
+    }
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!moved&&Math.hypot(dx,dy)<5)return;
@@ -368,10 +387,6 @@ try {
       return;
     }
     if(drag.type==="pan")return send("pan",dx,dy);
-    if(drag.type==="box"){
-      const {x,y,w,h}=bounds(e);
-      box.style.cssText="display:block;left:"+x+"px;top:"+y+"px;width:"+w+"px;height:"+h+"px";return;
-    }
     const workers=/^(group|hands)/.test(drag.type);
     ghost.textContent=workers?"Send workers":"Send troops";
     ghost.style.cssText="display:block;left:"+(e.clientX+12)+"px;top:"+(e.clientY+12)+"px";
@@ -392,14 +407,7 @@ try {
       return;
     }
     if(!drag||e.pointerId!==drag.id)return;
-    if(moved&&drag.type==="box"){
-      const {x,y,w,h}=bounds(e);let mask=0;
-      for(const token of document.querySelectorAll(".squad")){
-        const r=token.getBoundingClientRect();
-        if(x<r.right&&x+w>r.left&&y<r.bottom&&y+h>r.top)mask|=1<<Number(token.dataset.action.split(":")[1]);
-      }
-      if(mask)send("box:"+mask);
-    }else if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
+    if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
       const dest=landing(e);
       if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
       else notify("Drop on a province or a work site.");
@@ -412,12 +420,11 @@ try {
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
   },{passive:false});
   stage.addEventListener("contextmenu",e=>{
-    if(document.body.dataset.mode!=="3")return;
-    if(e.pointerType==="touch"){e.preventDefault();return;}
+    if(!map.contains(e.target))return;
+    if(e.pointerType==="touch"||touches.size){e.preventDefault();return;}
     e.preventDefault();
     const dest=landing(e);
-    if(dest&&body.dataset.armed)orders(dest.dataset.drop,e.clientX,e.clientY);
-    else if(dest)send(dest.dataset.drop,...point(e));
+    if(dest)orders(dest.dataset.drop,e.clientX,e.clientY);
   });
   document.addEventListener("click",e=>{
     if (portal && e.target.closest("[data-portal]")) {
@@ -437,10 +444,12 @@ try {
       if(!fromPanel)drawer();
       send(key,...point(e));
       if(narrow.matches){
-        if(el("overlay").firstChild||key==="view:1"||key==="home"||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
-        else if(/^(pick:|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
+        if(body.dataset.inspector!=="open")drawer();
+        else if(el("overlay").firstChild||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
+        else if(/^(home$|pick:|node:|inspect-node:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
       }
     }
     else if(e.target===el("overlay"))send("key:Escape");
+    else if(map.contains(e.target)){drawer();send("deselect")}
   });
 } catch(e) {el("load").textContent="Unable to load the campaign. Restart the Rust server and reload.";console.error(e);}

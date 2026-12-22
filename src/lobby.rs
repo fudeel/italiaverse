@@ -65,12 +65,47 @@ impl Game {
     }
     pub fn unseat(&mut self, region: usize) {
         self.players.retain(|s| s.region != region);
+        self.remove_membership(region);
+        let c = &mut self.network.commerce;
+        c.links.retain(|pair| !pair.contains(&region));
+        c.pending.retain(|pair| !pair.contains(&region));
+        c.offers.retain(|o| o.receiver != region);
+        c.routes.retain(|s| s.sender != region);
     }
     /// The world as one player may see it.
     pub fn view(&self, r: usize) -> Game {
         let mut g = self.clone();
         g.region = r;
         g.log.retain(|e| e.visible(r));
+        for (owner, d) in g.network.regions.iter_mut().enumerate() {
+            if owner != r {
+                d.tokens = 0;
+                d.reserve = [0; 8];
+                d.project = None;
+                d.completed.clear();
+            }
+        }
+        for c in &mut g.network.coalitions {
+            if c.members[0] != r {
+                c.invites.retain(|&b| b == r);
+                c.applications.retain(|&b| b == r)
+            }
+        }
+        let partners: Vec<_> = (0..20).filter(|&b| self.cooperating(r, b)).collect();
+        let c = &mut g.network.commerce;
+        c.pending.retain(|pair| pair.contains(&r));
+        c.links.retain(|pair| pair.contains(&r));
+        c.offers
+            .retain(|o| o.receiver == r || partners.contains(&o.receiver));
+        c.routes.retain(|s| s.sender == r);
+        c.loads.retain(|l| l.sender == r || l.terms.receiver == r);
+        for n in g.network.nodes.values_mut() {
+            if g.provinces[n.province].owner != r {
+                n.trap = false;
+                n.stock = [0; 8];
+                n.job = None;
+            }
+        }
         g.diplomacy
             .proposals
             .retain(|p| p.from == r || p.offer.to == r);

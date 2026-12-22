@@ -162,8 +162,8 @@ body[data-mode="3"]{--accent:#aacffe}
 .only{width:36px;height:36px;border-radius:6px;flex-shrink:0}
 .control .ico{color:var(--muted);width:18px}
 #stage{position:fixed;inset:var(--head) var(--panel) 0 0;isolation:isolate}
-#map,#field{position:absolute;inset:0}
-#field:empty,#stage[data-local=true] #map{visibility:hidden}
+#map{position:absolute;inset:0}
+
 #hint{position:absolute;display:flex;align-items:center;z-index:2;gap:0;min-height:42px;box-shadow:0 3px 14px #030e1c44;border:1px solid #d3b77b80;border-radius:8px;overflow:hidden;background:#132331f2}
 .stock div{padding:0 17px;border-right:1px solid var(--rim)}
 .stock div:last-child{border:0}
@@ -231,22 +231,6 @@ button:disabled{opacity:.52;cursor:default}
 .labor+.offer{margin-top:15px}
 .labor b,.pickunit b{font-size:14px}
 .labor small,.pickunit small{display:block}
-#field{touch-action:none;background:#748843 url(/meadow.png) center/cover;overflow:hidden}
-#field:before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 90px #0f191780;background:linear-gradient(#15233540,transparent 25%,transparent 75%,#1d241f44)}
-#ground{position:absolute;inset:56px 10px 64px;cursor:crosshair;touch-action:none}
-.paths{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:#eec38170;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}
-.node{position:absolute;transform:translate(-50%,-68%);display:block;text-align:center;min-width:9%;height:15%;border-radius:50%;overflow:visible}
-.node:hover,.node.landing,.node[aria-pressed=true]{background:#f6eea931;filter:brightness(1.15)}
-.node .mini{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);height:114%;width:auto;filter:drop-shadow(2px 5px 2px #1d240c80)}
-.node .mini+.mini{height:63%;left:85%;top:63%}
-.node b,.empty{position:absolute;top:93%;left:50%;transform:translateX(-50%);border:1px solid #d9c28eab;box-shadow:0 2px 4px #12191355;color:#fff4da;background:#172536f0;border-radius:5px;padding:4px 8px;font-size:clamp(11px,.94vw,14px);white-space:nowrap;line-height:1.2}
-.node em{color:#adf2cf;font-style:normal;padding-left:4px}
-.node[aria-pressed=true] b,.node.landing b{color:#172535;background:#ffe5a0;border-color:white}
-.node[aria-pressed=true] em,.node.landing em{color:#154632}
-.node.squad,.node.posted{height:12%}
-.node.posted{z-index:1}
-.node.posted b{background:#295442}
-.empty{top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;height:56%;aspect-ratio:1;border:2px dashed #fff6bd;border-radius:50%;background:#1b34267a;padding:0}
 [data-drag]{cursor:grab;touch-action:none}
 #provinces use.landing{fill:#fff2b0;stroke-width:3}
 .town.landing{filter:drop-shadow(0 1px 5px white)}
@@ -451,10 +435,10 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 .scene small{color:#d0e7f9;font-size:10px}
 .scene .only{background:#091c31cf;border-radius:10px}
 .scene h1{letter-spacing:-.7px;font-weight:720}
-.ledger{display:flex;gap:5px;flex:none;padding:9px 16px;border-bottom:1px solid var(--rim);background:#0d1e30}
-.ledger button{color:#acc3d6;border-radius:8px;min-height:36px;font-weight:650;font-size:14px;flex:1}
-.ledger button[aria-pressed=true]{background:#204155;color:var(--accent)}
-.ledger b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border-radius:6px;background:#071929;font-size:12px;color:var(--accent)}
+.economy_tab{display:flex;gap:5px;flex:none;padding:9px 16px;border-bottom:1px solid var(--rim);background:#0d1e30}
+.economy_tab button{color:#acc3d6;border-radius:8px;min-height:36px;font-weight:650;font-size:14px;flex:1}
+.economy_tab button[aria-pressed=true]{background:#204155;color:var(--accent)}
+.economy_tab b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border-radius:6px;background:#071929;font-size:12px;color:var(--accent)}
 .frame,.dialog{border:1px solid #334d65;box-shadow:0 25px 80px #020e1ad6;border-radius:18px}
 .title{background:#14263a}
 .content,.details{scrollbar-color:#34546e transparent}
@@ -529,7 +513,7 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 @media(max-width:760px){
  .scene{height:58px}.scene>div{inset:0 14px;gap:9px}
  .scene .crest{width:34px}.scene>.mini{right:14%}.scene small{font-size:9px}
- .ledger{padding:5px 11px}.ledger button{min-height:31px;font-size:13px}
+ .economy_tab{padding:5px 11px}.economy_tab button{min-height:31px;font-size:13px}
  .details{padding-top:11px}
  .commodities b{font-size:17px}
  .commodities button .rig{height:47px;margin:0 0 1px}
@@ -625,7 +609,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
    atlas in place for hit testing, drag previews and the flat map. */
 #world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden}
 #stage[data-scene] #world{visibility:visible}
-#stage[data-scene] :is(#map,#field){background:transparent}
+#stage[data-scene] #map{background:transparent}
 #stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
 #stage[data-scene] #fog{opacity:0;transition:none}
 #stage[data-scene] :is(#labels,#movement,#scenery) use,
@@ -738,7 +722,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #terrain{width:38px;height:38px;border-radius:12px;padding:7px;background:#071e32ed;border:1px solid #83b9cc99;color:#e3f6ff;box-shadow:0 3px 14px #0005}
 #terrain[aria-pressed=true]{background:#76eed0;color:#052332}
 #terrain:hover{border-color:white}
-#stage:is([data-local=true],[data-tilt=false]) #compass,#stage:not([data-scene]) #terrain,#stage[data-local=true] #terrain{display:none}
+#stage[data-tilt=false] #compass,#stage:not([data-scene]) #terrain{display:none}
 #orientation{left:var(--edge);right:auto;bottom:calc(var(--edge) + 170px)}
 #zoom{display:flex;align-items:center;border-radius:12px;overflow:hidden;background:var(--glass);border:1px solid #2f4b66;box-shadow:0 5px 16px #0004}
 #zoom:empty{display:none}
@@ -790,7 +774,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage #hint{top:calc(var(--edge) + 64px);bottom:auto;left:50%;transform:translateX(-50%);max-width:min(60%,520px);background:var(--glass);border-color:#2f4b66}
 #stage[data-follow=true] :is(#launch,#ribbon,#notes,#hint,#lens){display:none}
 
-/* Screens: government, diplomacy, deals, ledger and rankings */
+/* Screens: government, diplomacy, deals, economy_tab and rankings */
 .dialog.screen{width:min(900px,100%)}
 .dialog.lobby{width:min(680px,100%)}
 .summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}

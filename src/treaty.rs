@@ -316,6 +316,9 @@ impl Game {
     }
     /// An attack is allowed when already at war or when war may be declared.
     pub fn hostility_check(&self, a: usize, b: usize) -> Result<(), String> {
+        if self.partners(a, b) {
+            return Err("Leave the coalition before attacking a member".into());
+        }
         if self.diplomacy.at_war(a, b) {
             return Ok(());
         }
@@ -339,7 +342,13 @@ impl Game {
         let d = &self.diplomacy;
         d.allies(b)
             .into_iter()
-            .filter(|&c| c != a && !d.at_war(a, c) && !d.allied(a, c) && self.active_region(c))
+            .filter(|&c| {
+                c != a
+                    && !d.at_war(a, c)
+                    && !self.partners(a, c)
+                    && !d.allied(a, c)
+                    && self.active_region(c)
+            })
             .collect()
     }
     /// Start a war. The caller has applied the opinion changes of the declaration.

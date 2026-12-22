@@ -3,7 +3,7 @@ use versalis::{
     economy::Deal,
     field::Project::{Market, Relief, Water},
     game::{Command::*, Game, Mission, SAVE_VERSION},
-    geo::{REGIONS, World},
+    geo::World,
     politics::{Card, Form},
     treaty::{Offer, Pledge, Term},
     victory::{
@@ -85,7 +85,7 @@ fn diplomacy_from_starting_borders_stops_fast_forward_and_persists_for_every_sea
     assert!(g.view(2).log[0].message.contains("Diplomacy"));
     assert!(!g.view(2).victory.result.unwrap().won(2));
     let finished = g.clone();
-    for cmd in [Speed(1), Advance(DAY), Borrow, FundScience] {
+    for cmd in [Speed(1), Advance(DAY), FundScience] {
         assert!(g.apply(&w, cmd).is_err());
     }
     g.tick(&w, DAY);
@@ -129,7 +129,7 @@ fn cultural_exchange_and_devoted_neighbors_without_annexations() {
 }
 
 #[test]
-fn a_single_province_can_win_by_services_and_jobs_but_debt_resets_the_streak() {
+fn a_single_province_can_win_by_services_and_jobs_but_unemployment_resets_the_streak() {
     let (w, mut g) = campaign(1);
     let i = w.id("AO");
     assert_eq!(g.provinces.iter().filter(|p| p.owner == 1).count(), 1);
@@ -153,10 +153,10 @@ fn a_single_province_can_win_by_services_and_jobs_but_debt_resets_the_streak() {
     }
     nights(&w, &mut g, 4);
     assert_eq!(streak(&g, 1, Prosperity), 4);
-    g.apply(&w, Borrow).unwrap();
+    g.provinces[i].jobs = 20;
     g.tick(&w, DAY);
     assert_eq!(streak(&g, 1, Prosperity), 0);
-    g.apply(&w, Repay).unwrap();
+    g.provinces[i].jobs = 99;
     let start = g.now;
     g.tick(&w, 10 * DAY);
     assert_eq!(g.now, start + 5 * DAY);
@@ -273,34 +273,39 @@ fn war_blocks_peaceful_paths_and_pauses_funded_research_without_double_charging(
 }
 
 #[test]
-fn coalition_wins_together_by_accepted_alliances_and_restarts_on_membership_change() {
+fn player_coalition_wins_together_and_restarts_on_membership_change() {
+    use versalis::coalitions::Action as Group;
     let (w, mut g) = campaign(LAZIO);
-    let allies = [0, 1, 3, 4, 5, 6, 7, 8, 9, 13, 15, 16, 17, 18, 19];
-    g.apply(&w, Reform(Form::Council, vec![Card::GoodNeighbors]))
-        .unwrap();
-    g.tick(&w, 80 * DAY);
-    for _ in 0..2 {
-        for b in allies {
-            g.apply(&w, ForeignPolicy(b, Visit)).unwrap();
-        }
-        g.tick(&w, DAY);
+    let allies = [0, 1, 3];
+    for r in [LAZIO, 0, 1, 3] {
+        g.seat(r, &format!("Member{r}"), r == LAZIO).unwrap();
     }
-    for (i, b) in allies.into_iter().enumerate() {
-        if i == allies.len() - 1 {
+    g.apply(&w, VictoryFocus(Some(Coalition))).unwrap();
+    for i in 0..g.provinces.len() {
+        if ![2, 3].contains(&g.provinces[i].owner) {
+            g.change_owner(i, [LAZIO, 0, 1][i % 3]);
+        }
+    }
+    g.apply(
+        &w,
+        CoalitionOrder(Group::Create {
+            name: "Central".into(),
+            charter: "Peace".into(),
+            open: false,
+        }),
+    )
+    .unwrap();
+    let id = g.membership(LAZIO).unwrap().id;
+    for b in allies {
+        if b == 3 {
             nights(&w, &mut g, 4);
             assert_eq!(streak(&g, LAZIO, Coalition), 4);
         }
-        g.apply(
-            &w,
-            Propose(Offer {
-                to: b,
-                give: vec![Term::Gold(500)],
-                pledges: vec![Pledge::Alliance],
-                ..Default::default()
-            }),
-        )
-        .unwrap();
-        assert!(g.diplomacy.allied(LAZIO, b), "{}", REGIONS[b]);
+        g.apply(&w, CoalitionOrder(Group::Invite(id, b))).unwrap();
+        g.region = b;
+        g.apply(&w, CoalitionOrder(Group::Respond(id, true)))
+            .unwrap();
+        g.region = LAZIO;
     }
     let mask = g.coalition(LAZIO);
     nights(&w, &mut g, 1);
@@ -317,12 +322,6 @@ fn coalition_wins_together_by_accepted_alliances_and_restarts_on_membership_chan
     );
     assert!(allies.iter().all(|&b| result.won(b)));
     assert!(!result.won(2));
-    assert!(
-        g.provinces
-            .iter()
-            .zip(&w.places)
-            .all(|(p, place)| p.owner == place.region)
-    );
 }
 
 #[test]

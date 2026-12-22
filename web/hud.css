@@ -4,7 +4,7 @@
 .manage-link{display:block;color:var(--accent);text-decoration:none;padding:12px;border:1px solid #396174;border-radius:10px;text-align:center;grid-column:1/-1}
 .relation-card{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:12px;background:linear-gradient(130deg,#162d43,#0d1d2e);border:1px solid #294760;border-radius:16px;padding:12px;margin:6px 0 16px}
 .dial{text-align:center;min-width:0}
-.dial small,.cashflow small{display:block;color:#a6bfd3;font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.dial small{display:block;color:#a6bfd3;font-weight:650;font-size:11px;text-transform:uppercase;letter-spacing:1px}
 .dial svg{display:block;width:100%;margin:7px auto 0;max-width:134px}
 .dial b{font-size:13px;font-variant-numeric:tabular-nums}
 .dial .neutral,.rating.neutral{color:#c0c8ce}
@@ -20,19 +20,7 @@
 .details .datum{padding-block:7px}
 .details h3{margin:16px 0 8px}
 #panel .details{overscroll-behavior:contain}
-.content .budget-alert,.reform-impact,.finance,.cashflow{border-radius:14px;border:1px solid #34516a;padding:14px;background:#102338;margin:12px 0}
-.cashflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:linear-gradient(115deg,#18364f,#102338);gap:10px}
-.cashflow b{display:block;font-size:clamp(18px,3vw,27px);margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.content .budget-note{font-size:13px;margin:0;color:#a4bbcf}
-.content .budget-alert{border-color:#378774;background:#133532}
-.content .budget-alert b{display:block;color:#94eed4}
-.content .budget-alert.warn{background:#342d20;border-color:#956a39}
-.content .budget-alert.warn b{color:#ffd598}
-.content .budget-alert.critical{background:#401c27;border-color:#8f3841}
-.content .budget-alert.critical b{color:#ffb5a3}
-.budget-columns section{border:1px solid #28465c;padding:12px 14px;border-radius:14px}
-.content .budget-columns h3{margin:0 0 6px;display:flex;justify-content:space-between}
-.finance summary{cursor:pointer;color:#d7e9f5;font-weight:bold}
+.reform-impact{border-radius:14px;border:1px solid #34516a;padding:14px;background:#102338;margin:12px 0}
 .slot-link{text-align:center;margin:10px 0;border-top:1px solid #31516a;padding:12px 0;color:var(--accent);background:linear-gradient(#142e42,transparent)}
 .polity small.benefit{color:#85e0bc}
 .polity small.tradeoff,.content .tradeoff{color:#efb99c}
@@ -156,4 +144,80 @@
  .panel-modes button[aria-pressed=true]{color:#94f9da;background:#173d49}
  #panel .details{touch-action:pan-y}
  #panel .details input[type=range]{touch-action:none}
+}
+
+/* Selection and map orders */
+#game[data-inspector=closed] #panel,#game:not([data-inspector=open]) #region-toggle,
+#game:not([data-inspector=open]) #panel-close {display:none}
+#game:not([data-inspector=open]) #stage {right:0}
+#game[data-inspector=units] #panel {
+ display:flex;position:fixed;inset:auto 16px 18px auto;width:min(334px,calc(100vw - 24px));
+ max-height:calc(100dvh - var(--head) - 25px);height:auto;padding:8px 14px;overflow:auto;
+ border:1px solid #47788c;border-radius:20px;box-shadow:0 12px 40px #020b19a6;
+ background:linear-gradient(145deg,#17374bfa,#091929fa);z-index:6
+}
+#game[data-inspector=units] #panel button,.plotstrip button{background:#1b3c53;border:1px solid #365a70;border-radius:9px;min-width:34px;min-height:34px;padding:4px 8px}
+.unit-step{display:grid;grid-template-columns:38px 1fr 36px 50px 36px;gap:4px;align-items:center;margin:3px 0}
+.unit-step .mini{width:38px;height:40px}
+.unit-step small,.stock-grid small,.operation-card small{display:block;color:#abc3d4;font-size:12px}
+.unit-step input{width:100%;height:34px;text-align:center;padding:2px;appearance:textfield;background:#081926;border:1px solid #31516b;border-radius:8px}
+.unit-step input::-webkit-inner-spin-button{appearance:none}
+#hold-progress{position:fixed;pointer-events:none;width:46px;height:46px;transform:translate(-50%,-50%) rotate(-90deg);z-index:16;filter:drop-shadow(0 1px 3px #031623)}
+#hold-progress[hidden]{display:none}
+#hold-progress circle{stroke:#74ffe4;stroke-width:4;stroke-dasharray:100;fill:#09223644}
+#radial button{font-size:12px;width:78px}
+#radial .attack:not([data-action^="march-now"]){background:#205070}
+#labels .junction text{font-weight:800;text-anchor:middle;pointer-events:none}
+#labels .junction{pointer-events:all;cursor:pointer}
+.oprow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 0}
+.oprow strong,.operation-card strong,.research-lead strong{color:#7eead7}
+.oprow>:first-child{flex:1}
+.stock-grid,.plotstrip,.research-grid,.operations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+.stock-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:0 9px}
+.stock-grid div{display:grid;align-content:space-between;text-align:center;background:#132d43;border-radius:6px;padding:4px 1px}
+.stock-grid small{font-size:10px}
+#panel>.oprow{padding:7px 16px 0}
+.plotstrip{grid-template-columns:repeat(6,1fr);gap:4px}
+.plotstrip button{display:grid;gap:2px}
+.plotstrip button[aria-pressed=true]{border-color:#82f4db;background:#17584e}
+.research-lead{display:grid;gap:5px;border-left:3px solid #5ae6d8;padding:10px 15px;background:#133048}
+.research-lead strong{font-size:23px}
+.operation-card{padding:14px;background:linear-gradient(125deg,#18334b,#102337);border:1px solid #32526b;border-radius:14px;margin:8px 0;overflow-wrap:anywhere}
+.operation-card h3{margin:8px 0;text-transform:capitalize;letter-spacing:0;font-size:17px}
+.operation-card p{color:#c3d6e1;margin:7px 0}
+.operation-card .status{color:#c5d8e5}
+.operation-card progress{display:block;width:100%;height:8px;accent-color:#64e3cd;margin:10px 0}
+.operation-card .tiny,.oprow .tiny,.details>.tiny{background:#205269;border:1px solid #457b91;border-radius:9px;min-height:36px;margin:4px 4px 4px 0;padding:7px 12px;color:#edffff}
+.operations{align-items:end}
+.operations label{display:grid;gap:4px;color:#b8d1df;font-size:12px;min-width:0}
+.operations input,.operations select{width:100%;min-width:0;border:1px solid #3b5f78;color:#f0f8ff;background:#0a1e2e;border-radius:9px;padding:9px 7px;height:40px;font-size:14px}
+.operations .primary{margin:0;min-height:40px}
+#new-coalition label:nth-of-type(2){grid-column:1/-1}
+#panel .details .workqueue{max-height:180px;overflow:auto}
+@media(min-width:951px) and (min-height:541px) {
+ #game[data-inspector=open] #panel-close{display:flex;position:fixed;top:calc(var(--head) + 10px);right:12px;z-index:9;width:40px;height:40px;font-size:21px;border-radius:50%}
+ #game[data-inspector=open] #panel .scene>div{right:60px}
+}
+@media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
+ #game[data-inspector=units] #panel{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));max-height:calc(100dvh - var(--head) - 82px)}
+ #game:not(.province-open) #panel-close{display:none}
+ .research-grid{grid-template-columns:1fr}
+ .unit-step input,.operations input,.operations select{font-size:16px}
+}
+@media(max-height:500px){
+ #game[data-inspector=units] #panel{bottom:8px;max-height:calc(100dvh - var(--head) - 12px)}
+}
+#panel .tabbody{padding:0}
+#panel .tabbody .plotstrip{grid-template-columns:repeat(6,minmax(0,1fr))}
+#panel .plotstrip button{padding:4px 1px;min-width:0}
+#panel .stock-grid small{overflow-wrap:anywhere}
+#game[data-inspector=units] .unit-step label{min-width:0;font-size:13px}
+#game[data-inspector=units] .unit-step{grid-template-columns:32px minmax(0,1fr) 36px 48px 36px}
+@media(max-height:540px){
+ #panel .scene{height:56px}
+ #panel .camptabs{min-height:36px}
+ #panel>.stock-grid{display:flex;overflow:auto;flex-shrink:0;margin:3px 0}
+ #panel>.stock-grid div{min-width:70px}
+ #panel>.oprow{padding-block:3px}
+ #panel .panel-modes button{min-height:32px}
 }

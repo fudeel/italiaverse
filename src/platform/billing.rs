@@ -8,53 +8,7 @@ use std::{
 };
 use versalis::game::MAX_FUNDS;
 
-#[derive(serde::Serialize)]
-pub(super) struct Pack {
-    code: &'static str,
-    coins: i64,
-    cents: i64,
-}
-pub(super) const PACKS: [Pack; 3] = [
-    Pack {
-        code: "pocket",
-        coins: 100,
-        cents: 199,
-    },
-    Pack {
-        code: "reserve",
-        coins: 300,
-        cents: 499,
-    },
-    Pack {
-        code: "vault",
-        coins: 700,
-        cents: 999,
-    },
-];
-#[derive(serde::Serialize)]
-pub(super) struct Boost {
-    code: &'static str,
-    label: &'static str,
-    cost: i64,
-    gold: i64,
-    power: i64,
-}
-pub(super) const BOOSTS: [Boost; 2] = [
-    Boost {
-        code: "gold",
-        label: "Treasury grant",
-        cost: 50,
-        gold: 500,
-        power: 0,
-    },
-    Boost {
-        code: "power",
-        label: "Diplomatic support",
-        cost: 30,
-        gold: 0,
-        power: 25,
-    },
-];
+use versalis::catalog::PRICES;
 fn unavailable() -> Error {
     Error(
         503,
@@ -115,7 +69,8 @@ pub(super) fn spend(
     if g.victory.finished() || !g.active_region(g.region) {
         return Err(Error::invalid("Select a region in an active campaign."));
     }
-    let boost = BOOSTS
+    let boost = PRICES
+        .boosts
         .iter()
         .find(|b| v["boost"] == b.code)
         .ok_or_else(|| Error::invalid("Unknown boost."))?;
@@ -128,14 +83,21 @@ pub(super) fn spend(
     }
     funds.gold += boost.gold;
     funds.power += boost.power;
+    g.network.regions[g.region].tokens += boost.tokens;
     g.record(
         "coins",
         format!(
             "{} received {} (+{} {})",
             REGIONS[g.region],
             boost.label,
-            boost.gold + boost.power,
-            if boost.gold != 0 { "gold" } else { "influence" }
+            boost.gold + boost.power + boost.tokens,
+            if boost.gold != 0 {
+                "gold"
+            } else if boost.tokens != 0 {
+                "tokens"
+            } else {
+                "influence"
+            }
         ),
         None,
     );
@@ -217,7 +179,8 @@ fn encode(s: &str) -> String {
 }
 pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -> Result<Value> {
     let key = request_id(u, cfg, v, "purchase")?;
-    let pack = PACKS
+    let pack = PRICES
+        .packs
         .iter()
         .find(|p| v["pack"] == p.code)
         .ok_or_else(|| Error::invalid("Unknown pack."))?;

@@ -104,9 +104,9 @@ pub enum Policy {
 impl Policy {
     pub fn cost(self) -> (i64, i64) {
         match self {
-            Self::Visit => (100, 8),
-            Self::Pact => (0, 15),
-            Self::Embargo => (0, 5),
+            Self::Visit => crate::catalog::item("visit").cost(),
+            Self::Pact => crate::catalog::item("pact").cost(),
+            Self::Embargo => crate::catalog::item("embargo").cost(),
             _ => (0, 0),
         }
     }
@@ -210,7 +210,6 @@ impl Game {
         d.bonds.retain(|x| x.a != r && x.b != r);
         d.proposals.retain(|p| p.from != r && p.offer.to != r);
         self.treasury.tributes.retain(|t| t.from != r && t.to != r);
-        self.treasury.loans[r] = 0;
         // An eliminated host still needs the clock, result and reset controls,
         // even when the last remaining government belongs to a guest.
         if !self.player(r).is_some_and(|s| s.host) {
@@ -308,7 +307,7 @@ impl Game {
         match k {
             Policy::Stance(v) => self.diplomacy.opinion[a][b] = v,
             Policy::Visit => {
-                self.regions[b].gold += 100;
+                self.regions[b].gold += k.cost().0;
                 self.diplomacy.visits[a][b] = self.now + 1440;
                 self.adjust_opinion(b, a, 20);
                 self.adjust_opinion(a, b, 10);

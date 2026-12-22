@@ -91,19 +91,12 @@ impl App {
             "Open trade"
         }
     }
-    /// The trade state, or the strongest treaty when one is in force.
-    pub fn tie_label(&self, b: usize) -> String {
-        match self.tie(b) {
-            7 => self.trade_state(b).into(),
-            t => super::hud::TIES[t].1.into(),
-        }
-    }
     pub fn relations(&self) -> String {
         let g = &self.g;
         let a = g.region;
         let b = self.peer;
         if b == a || !g.active_region(b) {
-            return self.diplomacy_view();
+            return self.coalition_screen(false);
         }
         let d = &g.diplomacy;
         let mut s = self.envoy(b);
@@ -165,12 +158,20 @@ impl App {
             Policy::Revoke,
             "Close your local areas to their troops and cargo",
         ));
+        let (gold, influence) = Policy::Visit.cost();
+        let visit = format!(
+            "Send {gold} gold and spend {influence} influence · computer opinion +20 · once per 24h"
+        );
+        let pact = format!(
+            "{} influence · no duties, +12 gold per day each",
+            Policy::Pact.cost().1
+        );
+        let embargo = format!(
+            "{} influence · stop future dispatches and end pacts",
+            Policy::Embargo.cost().1
+        );
         for (key, k, description) in [
-            (
-                "visit",
-                Policy::Visit,
-                "Send 100 gold and spend 8 influence · computer opinion +20 · once per 24h",
-            ),
+            ("visit", Policy::Visit, visit.as_str()),
             if d.pact(a, b) {
                 (
                     "leave",
@@ -178,20 +179,12 @@ impl App {
                     "Lose duty-free trade and 12 gold per day",
                 )
             } else {
-                (
-                    "pact",
-                    Policy::Pact,
-                    "15 influence · no duties, +12 gold per day each",
-                )
+                ("pact", Policy::Pact, pact.as_str())
             },
             if d.barred(a, b) {
                 ("lift", Policy::Lift, "Remove our restriction")
             } else {
-                (
-                    "ban",
-                    Policy::Embargo,
-                    "5 influence · stop future dispatches and end pacts",
-                )
+                ("ban", Policy::Embargo, embargo.as_str())
             },
         ]
         .into_iter()
@@ -203,7 +196,7 @@ impl App {
             let reason = g.policy_check(b, k).err();
             write!(s,"<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},k.title(),reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
         }
-        s += &button("open:diplomacy", "branch", "All governments", "secondary");
+        s += &button("open:diplomacy", "branch", "Active coalitions", "secondary");
         s
     }
     pub fn policy(&mut self, key: &str) {

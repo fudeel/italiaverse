@@ -151,7 +151,7 @@ impl App {
         (x * c + y * s, y * c - x * s)
     }
     pub fn orbit(&mut self, angle: f32, tilt: f32) {
-        if !self.inclined || self.local {
+        if !self.inclined {
             return;
         }
         let focus = self.unproject(self.center);
@@ -421,7 +421,7 @@ impl App {
             let city = p.city();
             let (x, y) = self.at(i);
             let province = &self.g.provinces[i];
-            let main = i == self.selected;
+            let main = self.show && i == self.selected;
             let hub = p.capital() || i == home;
             let highlight = main || i == home;
             let status = if self.layer == 0 {
@@ -486,8 +486,6 @@ impl App {
                     settlement(p)
                 } else if let Some(good) = self.goods {
                     ["farm", "forest", "quarry"][good]
-                } else if highlight || province.civic.market {
-                    "warehouse"
                 } else {
                     "bank"
                 };
@@ -514,6 +512,9 @@ impl App {
             names += "</g>";
         }
         self.districts(occupied);
+        if self.layer == 1 {
+            self.road_markers(&mut names)
+        }
         html("labels", &(markers + &names))
     }
     pub fn labels(&self) {
@@ -551,25 +552,6 @@ impl App {
             for siege in &self.g.sieges {
                 let (x, y) = self.spot(siege.area());
                 fits(x, y - 14. / z, 124. / z, 90. / z, true);
-            }
-        }
-        // Reserve the selected camp before laying out nearby labels and units.
-        let mut sites = vec![];
-        if self.layer == 3
-            && self.show
-            && z > 2.65
-            && self.group.is_none()
-            && crate::camp::count(self.force) == 0
-        {
-            let i = self.selected;
-            let (x, y) = self.at(i);
-            for (slot, place) in self.g.camps[i].plots.iter().enumerate() {
-                if let Some(b) = place {
-                    let dx = (slot as f32 % 3. - 1.) * 55.;
-                    let dy = if slot < 3 { -86. } else { 70. };
-                    fits(x + dx * k, y + (dy - 14.) * k, 52. * k, 60. * k, true);
-                    sites.push((slot, b, dx, dy));
-                }
             }
         }
         for (x, y, size) in [
@@ -761,29 +743,21 @@ impl App {
                 }
             }
         }
-        for (slot, b, dx, dy) in sites {
-            let i = self.selected;
-            let (x, y) = self.at(i);
-            let city = self.w.places[i].city();
-            let province = i;
-            let (click, i) = if self.g.owns(i) {
-                ("plot", slot)
-            } else {
-                ("pick", i)
-            };
-            write!(s,r##"<g class="town" data-drop="pick:{province}" data-action="{click}:{i}" transform="translate({x} {y}) scale({k}) translate({dx} {dy})"><title>{city} · {} · Lv {}</title><use href="#m{}" class="model" transform="scale(.48)"/><rect x="-15" y="0" width="30" height="13" rx="2" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">Lv {}</text></g>"##,b.kind.name(),b.level,b.kind.model(),b.level).unwrap()
-        }
         for b in &mut occupied {
             *b = (b.0 * z, b.1 * z, b.2 * z, b.3 * z)
         }
         self.districts(occupied);
+        if self.layer == 3 {
+            self.road_markers(&mut s)
+        }
         html("labels", &s)
     }
     pub fn movement(&self) {
         let mut s = String::new();
         let mut lines = String::new();
         if self.layer == 1 {
-            self.freight_map(&mut lines, &mut s)
+            self.freight_map(&mut lines, &mut s);
+            self.delivery_markers(&mut lines, &mut s)
         }
         if self.layer == 3 {
             for a in &self.g.parties {
@@ -799,7 +773,10 @@ impl App {
             if !matches!(self.layer, 0 | 3) || o.kind.armed() != (self.layer == 3) {
                 continue;
             }
-            let (x, y) = self.at(o.from);
+            let (x, y) = o
+                .trip
+                .as_ref()
+                .map_or_else(|| self.at(o.from), |t| self.spot(t.stops[0]));
             // Attacks end at the border of their target, where the siege begins.
             let (a, b) = match o.trip.as_ref().and_then(|t| t.stops.last()) {
                 Some(&k) => self.spot(k),
@@ -928,5 +905,102 @@ impl App {
         let model = MODELS[main_unit(siege.army)];
         let color = PALETTE[siege.region];
         write!(s,r##"<g class="town siege" data-battle="{}" data-action="open:active" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+    }
+}
+
+impl App {
+    fn road_markers(&self, s: &mut String) {
+        use crate::camp::count;
+        let z = self.scale;
+        for (a, area) in self.w.areas.iter().enumerate() {
+            if !self.w.junction(a) {
+                continue;
+            }
+            let n = self.g.network.nodes.get(&a);
+            let own = self.g.owns(area.province);
+            let selected = self.node == Some(a);
+            let city = self.show && self.selected == area.province;
+            let troops = n.map_or(0, |n| count(n.army));
+            let warehouse = n.is_some_and(|n| n.warehouse);
+            let occupied = warehouse
+                || troops > 0
+                || n.is_some_and(|n| n.job.is_some() || n.barricade || n.trap);
+            if !(occupied || selected || city || z >= 2.8 || own && z > 1.3) {
+                continue;
+            }
+            let (x, y) = self.spot(a);
+            let resource = self.w.deposit(a);
+            let label = resource.map_or("Road junction", |k| crate::catalog::GOODS[k]);
+            let hue = if selected {
+                "#ffffff"
+            } else if warehouse {
+                "#65f6c6"
+            } else if resource.is_some() {
+                "#ffcf77"
+            } else {
+                "#a7c7ed"
+            };
+            let radius = if occupied || selected {
+                10
+            } else if z > 3. || city {
+                7
+            } else {
+                5
+            };
+            let badge = if warehouse {
+                "W"
+            } else if n.is_some_and(|n| n.job.is_some()) {
+                "…"
+            } else if n.is_some_and(|n| n.barricade) {
+                "D"
+            } else if n.is_some_and(|n| n.trap) {
+                "T"
+            } else if z > 3. || city {
+                resource.map_or("+", |k| ["F", "W", "S", "O", "Fe", "Au", "E", "Si"][k])
+            } else {
+                ""
+            };
+            write!(s,r##"<g class="town junction" data-action="node:{a}" data-drop="node:{a}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,1./z,area.name).unwrap();
+            if warehouse && z >= 2.4 {
+                *s += r##"<use href="#mwarehouse" class="model" transform="translate(0 -10) scale(.32)"/>"##
+            }
+            if troops > 0 {
+                let cmd = if own { "station" } else { "node" };
+                write!(s,r##"<g data-action="{cmd}:{a}" transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
+            }
+            *s += "</g>"
+        }
+    }
+    fn delivery_markers(&self, lines: &mut String, s: &mut String) {
+        for load in &self.g.network.commerce.loads {
+            let t = &load.trip;
+            let mut d = String::new();
+            for (j, &stop) in t.stops.iter().enumerate() {
+                let (x, y) = self.spot(stop);
+                write!(d, "{}{x} {y}", if j == 0 { "M" } else { "L" }).unwrap()
+            }
+            let time = (self.g.now - load.start) as f32 / (load.end - load.start) as f32;
+            let (leg, f) = t.leg_at(time);
+            let (x, y) = self.spot(t.stops[leg]);
+            let (u, v) = self.spot(t.stops[leg + 1]);
+            let rig = if self.w.ferry(t.stops[leg], t.stops[leg + 1]) {
+                4
+            } else {
+                match load.terms.good {
+                    0 => 0,
+                    1 => 1,
+                    5 => 3,
+                    _ => 2,
+                }
+            };
+            let id = load.id;
+            let a = if load.sender == self.g.region {
+                load.from
+            } else {
+                load.terms.to
+            };
+            write!(lines,r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
+            write!(s,r##"<g class="town vehicle" data-action="node:{a}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##,self.g.speed>0,x+(u-x)*f,y+(v-y)*f,1./self.scale,((v-y)/self.pitch()).atan2(u-x)).unwrap()
+        }
     }
 }

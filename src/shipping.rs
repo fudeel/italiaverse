@@ -83,18 +83,27 @@ impl World {
     }
     /// Saved trips must follow existing roads between the two seats.
     pub fn valid_trip(&self, t: &Trip, from: usize, to: usize) -> bool {
-        self.valid_road(t, from, |a| a == self.depot(to))
+        self.valid_road(t, self.depot(from), |a| a == self.depot(to))
     }
     /// Attacks halt in a local area of their target.
     pub fn valid_attack(&self, t: &Trip, from: usize, to: usize) -> bool {
-        self.valid_road(t, from, |a| self.areas[a].province == to)
+        self.valid_road(t, self.depot(from), |a| self.areas[a].province == to)
+    }
+    pub fn valid_path(&self, t: &Trip, a: usize, b: usize) -> bool {
+        self.valid_road(t, a, |last| last == b)
+    }
+    pub fn valid_march(&self, t: &Trip, from: usize, to: usize) -> bool {
+        t.stops.first().is_some_and(|&a| {
+            self.areas.get(a).is_some_and(|x| x.province == from)
+                && self.valid_road(t, a, |b| self.areas[b].province == to)
+        })
     }
     fn valid_road(&self, t: &Trip, from: usize, end: impl Fn(usize) -> bool) -> bool {
         let mut km = 0;
         t.stops.len() >= 2
             && t.stops.len() == t.elapsed.len()
             && t.stops.iter().all(|&a| a < self.areas.len())
-            && t.stops[0] == self.depot(from)
+            && t.stops[0] == from
             && end(*t.stops.last().unwrap())
             && t.elapsed[0] == 0
             && t.stops.windows(2).zip(t.elapsed.windows(2)).all(|(a, e)| {

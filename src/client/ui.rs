@@ -44,11 +44,29 @@ impl App {
         let p = &g.provinces[i];
         let own = g.owns(i);
         let place = &self.w.places[i];
-        let building = if self.layer == 1 {
-            "warehouse"
-        } else {
-            map::settlement(place)
-        };
+        let compact = self.layer == 3 && !self.planning() && count(self.force) > 0 && own;
+        let visible = self.show || self.tracking.is_some() || compact;
+        attr(
+            "game",
+            "data-inspector",
+            if !visible {
+                "closed"
+            } else if compact {
+                "units"
+            } else {
+                "open"
+            },
+        );
+        if !visible {
+            return html("panel", "");
+        }
+        if compact {
+            return html("panel", &self.unit_card());
+        }
+        if let Some(a) = self.node {
+            return html("panel", &self.junction_panel(a));
+        }
+        let building = map::settlement(place);
         let mut s = if let Some((id, _)) = self.tracking {
             let id = id + 1;
             format!(
@@ -92,12 +110,12 @@ impl App {
                     s.visible(r) && [a, b].contains(&i)
                 })
                 .count();
-            s += "<nav class='ledger' aria-label='Economy'>";
-            for (j, key) in ["Goods", "Fleet", "Budget"].iter().enumerate() {
+            s += "<nav class='economy_tab' aria-label='Economy'>";
+            for (j, key) in ["Goods", "Fleet", "Budget", "Market"].iter().enumerate() {
                 write!(
                     s,
-                    "<button data-action='ledger:{j}' aria-pressed='{}'>{key}{}</button>",
-                    self.ledger == j,
+                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
+                    self.economy_tab == j,
                     if j == 1 {
                         format!("<b>{count}</b>")
                     } else {
@@ -151,6 +169,16 @@ impl App {
         }
         match self.layer {
             0 => {
+                body += &button(
+                    "open:coalitions",
+                    "branch",
+                    if g.membership(r).is_some() {
+                        "Manage coalition"
+                    } else {
+                        "Make a coalition"
+                    },
+                    "secondary",
+                );
                 body += &self.opinion_card();
                 if own {
                     body += &pair("Geographic region", REGIONS[place.region]);
@@ -188,22 +216,22 @@ impl App {
                     }
                 }
             }
-            1 if self.ledger == 0 => body += &self.inventory(),
-            1 if self.ledger == 1 => body += &self.fleet_panel(),
+            1 if self.economy_tab == 0 => {
+                if own {
+                    body += &button("economy_tab:3", "coins", "Buy & sell resources", "primary");
+                    body += &self.road_list();
+                }
+                body += &self.inventory()
+            }
+            1 if self.economy_tab == 3 => body += &self.marketplace(),
+            1 if self.economy_tab == 1 => body += &self.fleet_panel(),
             1 => {
                 body += "<h3>Daily accounts</h3>";
                 body += &pair(
                     "Tax revenue",
                     format!("{} gold", number(g.province_taxes(i))),
                 );
-                body += &pair(
-                    "Garrison upkeep",
-                    format!(
-                        "−{} gold · pay {}%",
-                        g.province_upkeep(i),
-                        g.treasury.maintenance[p.owner]
-                    ),
-                );
+                body += &pair("Garrison upkeep", format!("-{} gold", g.province_upkeep(i)));
                 body += &pair("Net income", format!("{:+} gold", g.province_income(i)));
                 body += &gauge("Employment", p.jobs);
                 body += &gauge("Wealth", p.wealth);
@@ -218,10 +246,7 @@ impl App {
                         "+12 jobs · +8 wealth · +5 happiness",
                         &format!("{} gold", g.invest_cost(r)),
                     );
-                    body += &self.civic(
-                        Project::Market,
-                        "12h · +18 jobs, +14 wealth and lower freight",
-                    )
+                    body += &self.civic(Project::Market, "+18 jobs, +14 wealth and lower freight")
                 } else {
                     body += &pair("Tax rate", format!("{}%", p.taxes));
                 }
@@ -248,7 +273,7 @@ impl App {
                 if own {
                     body += "<h3>Local services</h3>";
                     body += &self.civic(Project::Relief, "+8 happiness now · once per day");
-                    body += &self.civic(Project::Water, "8h · permanent +8 to target");
+                    body += &self.civic(Project::Water, "Permanent +8 to target");
                 }
             }
             _ => {
@@ -292,13 +317,12 @@ impl App {
             if self.layer == 3 {
                 self.tab
             } else {
-                self.ledger
+                self.economy_tab
             },
             self.tracking.map_or(0, |t| t.0 + 1)
         )
         .unwrap();
         html("panel", &s);
-        self.field()
     }
     pub fn tax_preview(&self, tax: u32) -> String {
         let i = self.selected;
@@ -333,16 +357,17 @@ impl App {
             ),
         };
         if let Some(t) = end {
-            if self.portal {
-                return pair(k.name(), format!("{} left", duration(t - g.now)));
-            }
-            return link(
-                &format!("jump:{}", t - g.now),
-                "clock",
-                k.name(),
-                "Skip to completion",
-                &duration(t - g.now),
+            let price = c.payments[k as usize].unwrap_or_else(|| crate::catalog::item(k.id()));
+            let mut s = pair(k.name(), format!("{} left", duration(t - g.now)));
+            s += &region::action(
+                Command::ChangeCivic(self.selected, k, t, true),
+                &format!("Finish · {} tokens", price.rush_tokens),
             );
+            s += &region::action(
+                Command::ChangeCivic(self.selected, k, t, false),
+                "Cancel · 50% materials back",
+            );
+            return s;
         }
         if done {
             return pair(
@@ -354,6 +379,15 @@ impl App {
                 },
             );
         }
+        let d = &g.network.regions[g.region];
+        let price = crate::catalog::item(k.id());
+        let mut detail = desc.to_string();
+        if k != Project::Relief {
+            write!(detail, " · {}", duration(d.minutes(price.minutes, true))).unwrap()
+        }
+        if let Err(why) = d.check(k.id()) {
+            return pair(k.name(), why);
+        }
         link(
             cmd,
             if k == Project::Market {
@@ -362,7 +396,7 @@ impl App {
                 "heart"
             },
             k.name(),
-            desc,
+            &detail,
             &format!("{} gold", k.price()),
         )
     }

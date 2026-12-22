@@ -17,7 +17,7 @@ impl App {
         let g = &self.g;
         let c = &g.camps[i];
         let mut s = String::from(
-            "<div class='line goods-head'><h3>Warehouse</h3><small>Stock · Daily balance</small></div><div class='commodities'>",
+            "<div class='line goods-head'><h3>City stock</h3><small>Stock · Daily balance</small></div><div class='commodities'>",
         );
         let incoming = g.trade.incoming(i);
         for (k, name) in SUPPLIES.iter().enumerate() {
@@ -33,7 +33,7 @@ impl App {
             "Dispatch",
             "primary",
         );
-        s += &button("ledger:1", "map", "Local routes", "secondary");
+        s += &button("economy_tab:1", "map", "Local routes", "secondary");
         s += "</div>";
         if let Some(k) = self.goods {
             let p = &g.provinces[i];
@@ -42,7 +42,7 @@ impl App {
             write!(s,"<div class='balance'><div class='line'>Production<b>{} / hour</b></div><div class='line'>Daily demand<b>{}</b></div><div class='line'>Inbound cargo<b>{}</b></div><div class='line'>Free capacity<b>{}</b></div><div class='line'>Trade by midnight<b>{change:+}</b></div><div class='line'>After midnight<b class='{}'>{}</b></div></div>",c.hourly(k,g.scale),p.needs(i,g.scale)[k],number(incoming[k]),number((MAX_STOCK*5-c.stores[k])/5-incoming[k]),if after<0 {"negative"}else{"positive"},if after<0 {format!("{} short",-after)}else{number(after)}).unwrap();
             write!(s,"<small class='footnote'>If {} runs out at midnight, {}. Forecast assumes current workers and scheduled deliveries.</small>",SUPPLIES[k].to_lowercase(),["happiness falls by 3","employment falls by 2","wealth falls by 2"][k]).unwrap();
         } else {
-            write!(s,"<button class='freight-row' data-action='ledger:1'>{}<span><b>Protected payments</b><small>{} gold on the way to you</small></span>{}</button>",fleet::vehicle(3),number(g.trade.shipments.iter().filter(|s|s.deal.seller()==g.region && s.deal.endpoints().0==i).map(|s|s.quote.proceeds(s.deal)).sum()),icon("right")).unwrap();
+            write!(s,"<button class='freight-row' data-action='economy_tab:1'>{}<span><b>Protected payments</b><small>{} gold on the way to you</small></span>{}</button>",fleet::vehicle(3),number(g.trade.shipments.iter().filter(|s|s.deal.seller()==g.region && s.deal.endpoints().0==i).map(|s|s.quote.proceeds(s.deal)).sum()),icon("right")).unwrap();
             let shortages: Vec<_> = (0..3)
                 .filter(|&k| g.forecast_stock(i, k) < 0)
                 .map(|k| SUPPLIES[k])
@@ -58,13 +58,13 @@ impl App {
         }
         if self.goods.is_none() {
             s += &self.manifest(true);
-            write!(s,"<h3>Local economy</h3><button class='policy' data-action='ledger:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.province_income(i),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
+            write!(s,"<h3>Local economy</h3><button class='policy' data-action='economy_tab:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.province_income(i),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
         }
         if g.owns(i)
             && let Some(k) = self.goods
         {
             let reason = g.supply_check(i, k).err();
-            write!(s,"<button class='policy' data-action='supply:{k}' {}><div><b>{}</b><small>Spend {} {} · +6 {} · once daily</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},crate::economy::PROGRAMS[k],crate::economy::SUPPLY_COST,SUPPLIES[k],["happiness","employment","wealth"][k],reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
+            write!(s,"<button class='policy' data-action='supply:{k}' {}><div><b>{}</b><small>Spend {} {} · +6 {} · once daily</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},crate::economy::PROGRAMS[k],crate::economy::supply_cost(k),SUPPLIES[k],["happiness","employment","wealth"][k],reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
         }
         if !g.owns(i) {
             let b = g.provinces[i].owner;

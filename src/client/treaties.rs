@@ -91,77 +91,6 @@ impl App {
         s
     }
     /// Every government, deals waiting and wars.
-    pub fn diplomacy_view(&self) -> String {
-        let g = &self.g;
-        let a = g.region;
-        let d = &g.diplomacy;
-        let mut s = format!(
-            "<div class='summary'><div><small>Pacts</small><b>{}</b><span>Trade partners</span></div><div><small>Wars</small><b>{}</b><span>Active conflicts</span></div><div><small>Allies</small><b>{}</b><span>Defensive agreements</span></div></div>",
-            (0..20).filter(|&b| d.pact(a, b)).count(),
-            d.enemies(a).count(),
-            d.allies(a).len()
-        );
-        let waiting = d.proposals.iter().filter(|p| p.offer.to == a).count();
-        let sent = d.proposals.iter().filter(|p| p.from == a).count();
-        if waiting + sent > 0 {
-            write!(
-                s,
-                "<button class='policy ask' data-action='open:proposals'><div><b>Proposals · {waiting} to answer</b><small>{sent} sent and waiting for an answer</small></div>{}</button>",
-                icon("right")
-            )
-            .unwrap()
-        }
-        let wars: Vec<_> = d
-            .wars
-            .iter()
-            .filter(|w| w.attacker == a || w.defender == a)
-            .collect();
-        if !wars.is_empty() {
-            s += "<h3>Wars</h3>";
-            for w in wars {
-                let b = if w.attacker == a {
-                    w.defender
-                } else {
-                    w.attacker
-                };
-                let score_now = w.score_for(a);
-                write!(
-                    s,
-                    "<div class='war'>{}<div><b>{}</b><small>{} · {} · since {}</small><div class='tug'><i style='left:{}%'></i></div></div><strong class='{}'>{score_now:+}</strong>{}</div>",
-                    crest(b),
-                    self.leader(b),
-                    w.cause.title(),
-                    if w.attacker == a { "you attacked" } else { "they attacked" },
-                    date(w.since),
-                    (score_now as i32 + 100) / 2,
-                    tone(score_now),
-                    button(&format!("peace:{b}"), "branch", "Offer peace", "tiny")
-                )
-                .unwrap()
-            }
-        }
-        s += "<h3>Governments</h3>";
-        let mut ids: Vec<usize> = (0..20).filter(|&b| b != a && g.active_region(b)).collect();
-        ids.sort_by_key(|&b| (!g.human(b), self.tie(b), -d.opinion[b][a]));
-        for b in ids {
-            let v = d.opinion[b][a];
-            write!(
-                s,
-                "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}{}</b><small>{} · {} · {}</small></span>{}{}</button>",
-                crest(b),
-                REGIONS[b],
-                seat(g.player(b)),
-                stance(v),
-                self.tie_label(b),
-                g.government(b).form.title(),
-                score(v),
-                icon("right")
-            )
-            .unwrap()
-        }
-        s
-    }
-    /// One proposal with the buttons its reader may press.
     fn proposal_card(&self, p: &Proposal) -> String {
         let g = &self.g;
         let a = g.region;
@@ -229,7 +158,7 @@ impl App {
         if s.is_empty() {
             s += "<p>No proposals. Open a government from the ribbon to make a deal.</p>"
         }
-        s += &button("open:diplomacy", "branch", "All governments", "secondary");
+        s += &button("open:diplomacy", "branch", "Active coalitions", "secondary");
         s
     }
     /// The deal screen: what each side gives, the treaties both sign and, for an AI

@@ -71,26 +71,28 @@ pub struct Stage {
     pub nights: u8,
 }
 
-pub const PROGRAM: [Stage; 3] = [
-    Stage {
-        name: "Research campus",
-        gold: 600,
-        influence: 20,
-        nights: 2,
-    },
-    Stage {
-        name: "Satellite prototype",
-        gold: 900,
-        influence: 30,
-        nights: 3,
-    },
-    Stage {
-        name: "Earth observation launch",
-        gold: 1500,
-        influence: 50,
-        nights: 4,
-    },
-];
+pub static PROGRAM: std::sync::LazyLock<[Stage; 3]> = std::sync::LazyLock::new(|| {
+    [
+        Stage {
+            name: "Research campus",
+            gold: crate::catalog::item("campus").gold,
+            influence: crate::catalog::item("campus").power,
+            nights: 2,
+        },
+        Stage {
+            name: "Satellite prototype",
+            gold: crate::catalog::item("satellite").gold,
+            influence: crate::catalog::item("satellite").power,
+            nights: 3,
+        },
+        Stage {
+            name: "Earth observation launch",
+            gold: crate::catalog::item("launch").gold,
+            influence: crate::catalog::item("launch").power,
+            nights: 4,
+        },
+    ]
+});
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Research {
@@ -265,10 +267,8 @@ impl Game {
     }
 
     pub fn coalition(&self, r: usize) -> u32 {
-        self.diplomacy
-            .allies(r)
-            .into_iter()
-            .fold(1 << r, |mask, b| mask | (1 << b))
+        self.membership(r)
+            .map_or(1 << r, |c| crate::game::bits(&c.members))
     }
 
     /// The two checks on research funding also apply to every night of work.
@@ -345,7 +345,6 @@ impl Game {
         let others = (0..20).filter(|&b| b != r && board.regions[b].land > 0);
         let happiness = (stats.happiness / stats.land.max(1)) as u64;
         let peace = condition("At peace", board.at_war & (1 << r) == 0);
-        let solvent = condition("No outstanding loans", self.treasury.loans[r] == 0);
         match path {
             Diplomacy => vec![
                 goal(
@@ -367,7 +366,6 @@ impl Game {
                     progress.partners.count_ones() as u64,
                     4,
                 ),
-                solvent,
                 peace,
             ],
             Culture => vec![
@@ -395,7 +393,6 @@ impl Game {
                     85,
                 ),
                 goal("Average happiness (%)", happiness, 85),
-                solvent,
                 peace,
             ],
             Coalition => {

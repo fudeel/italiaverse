@@ -8,9 +8,6 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-/// Influence to change the form of government, and to swap one card.
-pub const FORM_COST: i64 = 60;
-pub const CARD_COST: i64 = 10;
 /// Days before a region may change its form of government again.
 pub const FORM_DAYS: i64 = 3;
 
@@ -165,7 +162,7 @@ impl Card {
             TaxReform => "+10% tax revenue",
             FreePorts => "Half duty and −1 freight per lot",
             PublicWorks => "Fund local jobs for 150 gold",
-            CentralBank => "Half loan interest · +2 loans",
+            CentralBank => "+5% tax revenue and +1 daily influence",
             Welfare => "+5 happiness target · −5% tax",
             Conscription => "−50% garrison upkeep",
             Fortress => "+10% defense",
@@ -203,8 +200,6 @@ pub struct Modifiers {
     pub duty_half: bool,
     pub freight: i64,
     pub invest: i64,
-    pub loans: u32,
-    pub interest_half: bool,
     pub happiness: u32,
     pub support: u32,
     pub dividend: i64,
@@ -256,8 +251,8 @@ impl Game {
                 }
                 PublicWorks => m.invest += 50,
                 CentralBank => {
-                    m.interest_half = true;
-                    m.loans += 2
+                    m.tax += 5;
+                    m.influence += 1
                 }
                 Welfare => {
                     m.happiness += 5;
@@ -279,8 +274,12 @@ impl Game {
     pub fn reform_cost(&self, r: usize, form: Form, cards: &[Card]) -> i64 {
         let g = &self.governments[r];
         let changed = cards.iter().filter(|c| !g.cards.contains(c)).count() as i64;
-        let form_cost = if form != g.form { FORM_COST } else { 0 };
-        form_cost + changed * CARD_COST
+        let form_cost = if form != g.form {
+            crate::catalog::item("reform").power
+        } else {
+            0
+        };
+        form_cost + changed * crate::catalog::item("policy_card").power
     }
     pub fn reform_check(&self, form: Form, cards: &[Card]) -> Result<i64, String> {
         let r = self.region;

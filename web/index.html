@@ -12,10 +12,10 @@
 <div id="stage">
 <canvas id="world" aria-hidden="true"></canvas>
 <main id="map" aria-label="Campaign map of Italy"></main>
-<section id="field" aria-label="Province"></section>
+
 <output id="orientation" aria-hidden="true"></output>
 <button class="map-toggle" id="tools-toggle" aria-expanded="false" aria-controls="launch">☰ Menu</button>
-<button class="map-toggle" id="region-toggle" aria-expanded="false" aria-controls="panel">Province</button>
+<button class="map-toggle" id="region-toggle" aria-expanded="false" aria-controls="panel">Details</button>
 <button class="map-toggle" id="players-toggle" aria-expanded="false" aria-controls="ribbon">Players <span>⌄</span></button>
 <nav id="launch" aria-label="Government screens"></nav>
 <nav id="ribbon" aria-label="Governments"></nav>
@@ -42,7 +42,8 @@
 </div>
 <aside id="panel" aria-label="Selected province"></aside>
 <button id="panel-close" aria-label="Back to map">×</button>
-<div id="radial" role="group" aria-label="Troop orders" hidden></div>
+<svg id="hold-progress" viewBox="0 0 44 44" hidden aria-hidden="true"><circle cx="22" cy="22" r="18" pathLength="100"/></svg>
+<div id="radial" role="group" aria-label="Map orders" hidden></div>
 <div id="dragghost"></div><div id="box"></div>
 <div id="overlay"></div>
 <dialog id="campaign-menu" aria-labelledby="campaign-title">

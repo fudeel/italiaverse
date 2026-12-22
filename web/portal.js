@@ -92,11 +92,11 @@ function header(){
 }
 const goals=[
   ["Diplomacy","Keep eight mutual supporters and four trade pacts for five peaceful midnights."],
-  ["Trade leadership","Deliver 2,000 goods to foreign markets, trade with four partners and stay debt-free for three peaceful midnights."],
+  ["Trade leadership","Deliver 2,000 goods to foreign markets, trade with four partners and stay at peace for three midnights."],
   ["Cultural influence","Earn strong support from six governments, enact Cultural exchange and maintain 75% happiness for four peaceful midnights."],
-  ["Civic prosperity","Build markets and fountains everywhere. Keep average employment and happiness at 85% with no loans for five peaceful midnights."],
+  ["Civic prosperity","Build markets and fountains everywhere. Keep average employment and happiness at 85% for five peaceful midnights."],
   ["Scientific breakthrough","Complete the three satellite projects over nine peaceful midnights, with a market and fountains in one province."],
-  ["Coalition","Share victory with at least two defensive allies. Hold 126 territorial points together for five peaceful midnights."],
+  ["Coalition","Form a coalition of three to five players. Hold 126 territorial points together for five peaceful midnights."],
   ["Territorial dominance","Secure 106 territorial points for three midnights. Regional capitals count for six each."],
   ["Italian unification","Bring all 110 provinces under one government through negotiations, influence or military action."],
   ["World score","Lead the world rankings on 1 January 2027 if no other government wins first."]
@@ -278,7 +278,7 @@ async function credits(){
     ${note?`<p class="notice">${esc(note)}</p>`:""}
     <div class="packs">${session.packs.map((p,i)=>`<section class="panel pack"><div class="medals">${Array.from({length:i+1},()=>icon("coins")).join("")}</div>
       <h2>${p.coins} coins</h2><button class="${i===1?"gold":"outline"}" data-pack="${p.code}" ${mode==="disabled"?"disabled":""}>${local?"Simulate":mode==="test"?"Test":"Buy"} · ${money(p.cents)}</button></section>`).join("")}</div>
-    <p>Open the coin menu on the campaign map to spend coins. ${session.boosts.map(b=>b.cost+" coins add "+(b.gold?b.gold+" gold":b.power+" influence")+".").join(" ")} Boosts affect your current region and appear in campaign history.</p>
+    <p>Open the coin menu on the campaign map to spend coins. ${session.boosts.map(b=>b.cost+" coins add "+(b.tokens?b.tokens+" campaign tokens":b.gold?b.gold+" gold":b.power+" influence")+".").join(" ")} Boosts affect your current region and appear in campaign history.</p>
     ${wallet.pending.map(p=>`<div class="row">Pending checkout · ${p.coins} coins <button class="outline small" data-order="${p.id}">Check payment</button></div>`).join("")}
     <h3 class="section-title">Recent activity</h3>
     ${wallet.entries.map(e=>`<article class="row"><div class="row-title"><b>${esc(e.description)}${e.campaign?" · "+esc(e.campaign):""}</b><small>${date(e.created)}${e.cents?" · "+money(e.cents):""}</small></div><b class="${e.amount>0?"gain":""}">${e.amount>0?"+":""}${e.amount} coins</b></article>`).join("")||'<p class="empty">No transactions yet.</p>'}`,

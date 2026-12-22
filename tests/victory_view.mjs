@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {copyFileSync, mkdtempSync, rmdirSync, rmSync} from "node:fs";
+import {copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmdirSync, rmSync} from "node:fs";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -19,17 +19,17 @@ socket.close();
 await once(socket, "close");
 
 let server, wasm, submitted;
-const html = new Map();
+const html = new Map(), attrs = new Map();
 const decode = (ptr, len) => Buffer.from(wasm.memory.buffer, ptr, len).toString();
 const host = {
   html(p, n, q, m) { html.set(decode(p, n), decode(q, m)); },
   post(p, n) { submitted = JSON.parse(decode(p, n)); },
-  attr() {}, mesh() {}, alert() {}
+  attr(p,n,q,m,v,k){attrs.set(decode(p,n)+"."+decode(q,m),decode(v,k));}, mesh() {}, alert() {}
 };
-function send(event) {
+function send(event,width=1200,height=800) {
   const bytes = Buffer.from(event), ptr = wasm.allocate(bytes.length);
   new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
-  wasm.event(ptr, bytes.length, 1200, 800, 0);
+  wasm.event(ptr, bytes.length, width, height, 0);
 }
 function action(event) {
   submitted = null;
@@ -68,9 +68,20 @@ async function state(cmd) {
 const overlay = () => html.get("overlay");
 try {
   copyFileSync(join("target", "release", exe), hostPath);
+  mkdirSync(join(dir,"data"));
+  const prices = JSON.parse(readFileSync("data/prices.json","utf8"));
+  const tree = JSON.parse(readFileSync("data/research.json","utf8"));
+  tree.find(t=>t.id==="ballistics").name = "Custom Ballistics";
+  writeFileSync(join(dir,"data","research.json"), JSON.stringify(tree));
+  prices.starting_tokens = 57;
+  prices.items.warehouse.gold = 213;
+  writeFileSync(join(dir,"data","prices.json"), JSON.stringify(prices));
   await start();
+  const catalog = await (await fetch(url+"/catalog.json")).text();
+  assert.equal(JSON.parse(JSON.parse(catalog)[0]).starting_tokens,57);
   const binary = await (await fetch(url + "/game.wasm")).arrayBuffer();
   wasm = (await WebAssembly.instantiate(binary, {host})).instance.exports;
+  send("catalog:"+catalog);
   send("geo:" + await (await fetch(url + "/api/map")).text());
   send("resize");
   const lobby = await fetch(url + "/api/game", {headers});
@@ -80,6 +91,7 @@ try {
   assert.match(overlay(), /15 level 1 troops and 12 workers/);
   send("name:Marco");
   const opening = await state(action("join:11"));
+  assert.equal(opening.network.regions[11].tokens,57);
   assert.equal(opening.players[0].host, true);
   assert.equal(opening.players[0].name, "Marco");
   const guestHeaders = {...headers, "X-Player":"victory-test-guest"};
@@ -177,8 +189,54 @@ try {
   assert.equal(switched.regions[2].free, false);
   assert.equal(reset.victory.result, null);
   assert.equal(reset.victory.progress[11].research.completed, 0);
+  // Run real marketplace and coalition commands from the packaged interface.
+  send("marketplace");
+  const sell = action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}');
+  const listed = await state(sell);
+  assert.equal(listed.network.regions[1].reserve[3],reset.network.regions[1].reserve[3]-7);
+  const lot = listed.network.commerce.listings[0];
+  const buyer = reset.provinces.findIndex(p=>p.owner===2);
+  const purchase = {Trade:{Buy:{province:buyer,listing:lot.id,qty:5}}};
+  const bought = await (await guest(purchase)).json();
+  assert.equal(bought.network.regions[2].reserve[3],105);
+  assert.equal(bought.network.commerce.listings[0].qty,2);
+  assert.equal((await guest(purchase)).status,422);
+  const paid = await state();
+  assert.equal(paid.regions[1].gold,reset.regions[1].gold+30);
+  send("open:coalitions");
+  const group = await state(action('form:{"form":"create-group","name":"Alps","open":"0","charter":"Transit"}'));
+  const id = group.network.coalitions[0].id;
+  const invite = overlay().match(/data-action='(act:[^']+)'[^>]*>Invite</)[1];
+  await state(action(invite));
+  const pending = await (await fetch(url+"/api/game",{headers:guestHeaders})).json();
+  assert.deepEqual(pending.network.coalitions[0].invites,[2]);
+  assert.equal((await guest({CoalitionOrder:{Respond:[id,true]}})).status,200);
+  const team = await state();
+  assert.deepEqual(team.network.coalitions[0].members,[1,2]);
+  send("open:diplomacy");
+  assert.match(overlay(),/Alps/);
+  assert.doesNotMatch(overlay(),/Remove|Leave coalition|Invite<|Apply to join/);
+  send("mode:3");send("pick:"+aosta);
+  const site = html.get("panel").match(/data-action='(node:\d+)'/)[1];
+  send(site);
+  const build = html.get("panel").match(/data-action='(act:[^']+warehouse[^']+)'/)[1];
+  const built = await state(action(build));
+  assert.equal(built.regions[1].gold,team.regions[1].gold-213);
+  const rush = html.get("panel").match(/data-action='(act:[^']+Rush[^']+)'/)[1];
+  const ready = await state(action(rush));
+  assert.equal(ready.network.nodes[site.slice(5)].warehouse,true);
+  assert.match(html.get("panel"),/Find \/ Apply for Cooperation/);
+  assert.match(html.get("panel"),/Publish request/);
+  send("open:research");
+  const project = overlay().match(/data-action='(act:[^']+ballistics[^']+)'/)[1];
+  await state(action(project));
+  const later = await state({Advance:2880});
+  assert.deepEqual(later.network.regions[1].completed,["ballistics"]);
+  assert.equal(later.network.commerce.listings.length,0);
+  assert.ok(later.network.regions[1].reserve[3] >= reset.network.regions[1].reserve[3]-5);
   // Run the same WASM client as a campaign owner. No clock path should submit anything.
   wasm = (await WebAssembly.instantiate(binary,{host})).instance.exports;
+  send("catalog:"+catalog);
   send("geo:"+await (await fetch(url+"/api/map")).text());
   send("portal");send("resize");send("state:"+JSON.stringify({...reset,speed:1}));
   assert.match(html.get("bar"),/Live/);
@@ -193,19 +251,59 @@ try {
   assert.match(html.get("panel"),/peer:11/);
   assert.match(html.get("panel"),/deal:11/);
   assert.doesNotMatch(html.get("panel"),/Neighbors|Local areas/);
-  send("open:ledger");assert.match(overlay(),/Projected gold/);
+  assert.equal(action("order:ad").Send.to,foreign);
+  assert.equal(action("order:talk").Send.kind,"Diplomacy");
+  assert.equal(action("order:aid").Send.kind,"Aid");
+  assert.equal(overlay(),"");
+  assert.doesNotMatch(html.get("launch"),/open:ledger|open:army|Forces/);
+  send("open:diplomacy");assert.match(overlay(),/No active coalitions/);
+  send("open:coalitions");assert.match(overlay(),/Make a coalition/);
+  send("open:research");assert.match(overlay(),/48h per project/);
+  assert.match(overlay(),/Custom Ballistics/);
   send("open:government");assert.match(overlay(),/Fill your slots/);
-  send("open:");send("mode:3");send("soldiers:"+aosta);send("radial:"+foreign);
-  assert.match(html.get("radial"),/class='move'[^>]*disabled/);
-  assert.match(html.get("radial"),/class='attack' data-action='pick:\d+' >Attack/);
-  send("radial:"+aosta);
-  assert.match(html.get("radial"),/class='attack'[^>]*disabled/);
-  console.log("Passed simulator victory, live clock restrictions, regional panels, reform, ledger and troop menus.");
+  send("open:");send("mode:3");
+  for (const [width,height] of [[1200,800],[390,844]]){
+    send("resize",width,height);
+    send("deselect");
+    assert.equal(html.get("panel"),"");
+    assert.equal(attrs.get("game.data-inspector"),"closed");
+    send("pick:"+aosta);
+    assert.match(html.get("panel"),/Building on plot/);
+    const node=html.get("panel").match(/data-action='(node:\d+)'/)[1];
+    const camera=attrs.get("atlas.viewBox");
+    send("tab:2");assert.match(html.get("panel"),/Hire worker/);
+    send("tab:0");assert.match(html.get("panel"),/Train \+1/);
+    send("tab:3");assert.match(html.get("panel"),/Infantry/);
+    assert.equal(attrs.get("atlas.viewBox"),camera);
+    send("soldiers:"+aosta);
+    assert.equal(attrs.get("game.data-inspector"),"units");
+    assert.match(html.get("panel"),/unit-step/);
+    assert.doesNotMatch(html.get("panel"),/Building on plot/);
+    send("choose:0:2");
+    send("radial:"+foreign);
+    assert.match(html.get("radial"),/class='move'[^>]*disabled/);
+    const attack=html.get("radial").match(/class='attack' data-action='(march-now:\d+)'/)[1];
+    assert.deepEqual(action(attack).March.army,[2,5,5]);
+    assert.equal(overlay(),"");
+    send("radial:"+node);
+    const move=html.get("radial").match(/class='move' data-action='(march-now:\d+)'/)[1];
+    assert.equal(action(move).Junction.March.to,Number(node.slice(5)));
+    send("deselect");send(node);
+    assert.match(html.get("panel"),/Warehouse/);
+    assert.match(html.get("panel"),/213 gold/);
+    send("marketplace");assert.match(html.get("panel"),/Buy pool/);
+    assert.deepEqual(action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}').Trade.Sell,{province:aosta,good:3,qty:7,unit:6});
+    send("mode:3");
+  }
+  console.log("Passed multiplayer market, invitations, warehouse price override, research, simulator victory, live clock, desktop and narrow viewport controls and direct orders.");
 } finally {
   await stop();
   for (const file of ["admin.json", "players.json", "admin.json.tmp", "italia.sqlite3", "italia.sqlite3-shm", "italia.sqlite3-wal"]) {
     rmSync(join(dir, "saves", file), {force:true});
   }
+  rmSync(join(dir,"data","prices.json"),{force:true});
+  rmSync(join(dir,"data","research.json"),{force:true});
+  rmdirSync(join(dir,"data"));
   rmSync(hostPath, {force:true});
   try { rmdirSync(join(dir, "saves")); } catch (e) { if (e.code !== "ENOENT") throw e; }
   rmdirSync(dir);

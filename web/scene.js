@@ -93,20 +93,19 @@ function program(gl,vert,frag) {
 }
 
 function viewState(stage) {
-  const local=stage.dataset.local==="true";
   const {x,y,width}=el("atlas").viewBox.baseVal;
   const w=stage.clientWidth,h=stage.clientHeight;
-  const zoom=local?1:w/width;
-  const pitch=local ? .56 : Number(stage.dataset.pitch);
-  const yaw=local?0:Number(stage.dataset.bearing)*rad;
+  const zoom=w/width;
+  const pitch=Number(stage.dataset.pitch);
+  const yaw=Number(stage.dataset.bearing)*rad;
   const palette=new Float32Array(112*3);
   for(const use of el("provinces").children){
     const id=Number(use.dataset.action.split(":")[1])+2;
     const hex=parseInt(use.getAttribute("fill").slice(1),16);
     palette.set([(hex>>16)/255,(hex>>8&255)/255,(hex&255)/255],id*3);
   }
-  return {local,w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,
-    left:local?0:x,top:local?0:y,night:el("weather").dataset.night==="true",
+  return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,
+    left:x,top:y,night:el("weather").dataset.night==="true",
     fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
     natural:stage.dataset.natural==="true"};
 }
@@ -114,10 +113,10 @@ function viewState(stage) {
 // Read the Rust layout only when it changes. Invisible SVG instances keep
 // their original pointer targets, titles and keyboard/drag semantics.
 function anchors(view, meshes) {
-  const {local,w,h,yaw,fx,follow}=view;
+  const {w,h,yaw,fx,follow}=view;
   const items=[];
   const root=el("stage").getBoundingClientRect();
-  const selector=local?"#ground .mini use":"#labels use, #movement use, #scenery use";
+  const selector="#labels use, #movement use, #scenery use";
   for(const use of document.querySelectorAll(selector)) {
     if(use.closest("#scenery")&&!fx)continue;
     if(use.closest('[data-drag^="hands:"]'))continue;
@@ -139,7 +138,7 @@ function anchors(view, meshes) {
     const battle=use.closest("[data-battle]");
     const unit=use.closest(".squad,.posted,[data-drag^='soldiers:']");
     items.push({key,x,y,size,angle,vehicle,battle,unit,element:use,
-      animated:vehicle?.dataset.running==="true"||local,
+      animated:vehicle?.dataset.running==="true",
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
       muted:follow&&!!use.closest("#labels")});
   }
@@ -186,17 +185,7 @@ function makeModels(gl,meshes) {
 }
 
 function addTerrainDetails(objects,view,scatter) {
-  const {w,h,local,left,top,zoom,pitch,c,s,yaw}=view;
-  if(local){
-    // Leave the interactive work sites clear. Frame the camp with trees.
-    for(let i=0;i<145;i++) {
-      const t=i*.61803398875%1, d=3+16*(i*.3827%1);
-      const x=i%4<2?t*w:(i%4===2?d:w-d);
-      const y=i%4>=2?t*h:(i%4===0?d:h-d);
-      objects.add("grove",x,0,y/pitch,2.1+(i%7)*.49,i);
-    }
-    return;
-  }
+  const {w,h,left,top,zoom,pitch,c,s,yaw}=view;
   if(zoom<1.25)return;
   objects.add("roads",0,0,0,1,0);
   for(const a of scatter) {
@@ -252,7 +241,7 @@ function dust(points,item,t,pitch) {
 // particles at several heights there, behind labels and in front of slopes.
 function fogBanks(view) {
   const level=Number(el("weather").dataset.fog);
-  if(view.local||!view.fx||!level)return [];
+  if(!view.fx||!level)return [];
   const root=el("stage").getBoundingClientRect();
   const alpha=level*(view.zoom>3.2 ? .017 : .038);
   const banks=[];
@@ -294,8 +283,8 @@ function markings(gl) {
   };
   let previous="";
   return (view,ratio)=>{
-    const {w,h,local,left,top,zoom,c,s,pitch,follow}=view;
-    const stamp=[w,h,local,left,top,zoom,c,s,pitch,follow,ratio,el("selection")._html,el("commerce")._html];
+    const {w,h,left,top,zoom,c,s,pitch,follow}=view;
+    const stamp=[w,h,left,top,zoom,c,s,pitch,follow,ratio,el("selection")._html,el("commerce")._html];
     if(previous!==stamp.join()||el("borders")._html!==layer.borders){
       layer.width=gl.canvas.width;
       layer.height=gl.canvas.height;
@@ -308,16 +297,7 @@ function markings(gl) {
         ctx.lineWidth=width;
         ctx.stroke(path);
       };
-      if(local){
-        const rect=el("ground").getBoundingClientRect();
-        const stage=el("stage").getBoundingClientRect();
-        const m=new DOMMatrix([rect.width/100,0,0,rect.height/100,rect.left-stage.left,rect.top-stage.top]);
-        const path=document.querySelector("#ground .paths path");
-        const size=Math.max(4,Math.min(w,h)*.014);
-        stroke(path,m,"#665d41aa",size+3);
-        stroke(path,m,"#ccb788",size);
-        stroke(path,m,"#e3ce9e",size*.55);
-      }else{
+      {
         const m=new DOMMatrix([zoom*c,zoom*s*pitch,-zoom*s,zoom*c*pitch,-left*zoom,-top*zoom]);
         for(const node of el("provinces").children){
           stroke(el(node.getAttribute("href").slice(1)),m,"#112d3d66",.65);
@@ -389,7 +369,7 @@ function renderer(gl,meshes,image) {
       banks=fogBanks(view);
       if(items.some(a=>a.animated))interpolateUntil=now+580;
     }
-    const {w,h,local,left,top,pitch,zoom,c,s,fx,night}=view;
+    const {w,h,left,top,pitch,zoom,c,s,fx,night}=view;
     const animated=fx&&!reduced.matches;
     const t=animated?now*.001:0;
     const ratio=Math.min(devicePixelRatio,1.75,Math.sqrt(2300000/(w*h)));
@@ -407,7 +387,7 @@ function renderer(gl,meshes,image) {
       if(shader.frame)gl.uniform3f(shader.frame,left,top,zoom);
       if(shader.time)gl.uniform1f(shader.time,t);
       if(shader.night)gl.uniform1f(shader.night,night&&fx?1:0);
-      if(shader.local)gl.uniform1i(shader.local,local);
+
     };
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(.027,.16,.265,1);
@@ -470,12 +450,6 @@ function renderer(gl,meshes,image) {
         points.push(x,18+10*Math.sin(phase+t*.16),z,64+29*Math.cos(phase),.91,.96,1.,bank.alpha);
       }
     }
-    if(fx && local) {
-      for(let i=0;i<95;i++){
-        const f=(t*.075+i*.619)%1;
-        points.push((i*179+t*9)%w,f*70,(i*137%h)/pitch,4,1,.93,.52,.9*Math.sin(f*Math.PI));
-      }
-    }
     if(points.length){
       activate(particle);
       gl.enable(gl.BLEND);
@@ -512,7 +486,7 @@ export async function startScene(meshes) {
     function frame(now) {
       queued=false;
       if(gl.isContextLost()||document.hidden)return;
-      if(stage.dataset.tilt!=="true"&&stage.dataset.local!=="true"){
+      if(stage.dataset.tilt!=="true"){
         fallback();
         return;
       }
@@ -530,8 +504,8 @@ export async function startScene(meshes) {
       }
     }
     const observer=new MutationObserver(refresh);
-    for(const id of ["map","field"])observer.observe(el(id),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-night","data-fog"]});
-    observer.observe(stage,{attributes:true,attributeFilter:["data-local","data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
+    for(const id of ["map"])observer.observe(el(id),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-night","data-fog"]});
+    observer.observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
     document.addEventListener("visibilitychange",refresh);

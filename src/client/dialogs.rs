@@ -62,7 +62,7 @@ impl App {
                 "Admin controls".into()
             }
             "governments" | "diplomacy" => {
-                s += &self.diplomacy_view();
+                s += &self.coalition_screen(false);
                 "Diplomacy".into()
             }
             "relations" => {
@@ -89,9 +89,17 @@ impl App {
                 s += &self.government_view();
                 "Government".into()
             }
-            "ledger" => {
-                s += &self.ledger_view();
-                "Ledger".into()
+            "research" => {
+                s += &self.research_screen();
+                "Research".into()
+            }
+            "coalitions" => {
+                s += &self.coalition_screen(true);
+                "Coalitions".into()
+            }
+            "cooperation" => {
+                s += &self.cooperation_screen();
+                "Warehouse cooperation".into()
             }
             "rankings" => {
                 s += &btn("open:victory", "trophy", "Victory paths (V)");
@@ -387,6 +395,58 @@ impl App {
                             ))
                         }
                     }
+                    if (all || self.layer == 3)
+                        && let Some((id, end)) = &g.network.regions[r].project
+                    {
+                        let left = *end - g.now;
+                        let name = crate::catalog::TREE
+                            .iter()
+                            .find(|t| t.id == *id)
+                            .map_or(id.as_str(), |t| &t.name);
+                        rows.push((
+                            left,
+                            item("open:research", "clock", "Research", name, &duration(left)),
+                        ));
+                    }
+                    if all || matches!(self.layer, 1 | 3) {
+                        for (&a, n) in &g.network.nodes {
+                            if let Some(job) = &n.job
+                                && g.owns(n.province)
+                            {
+                                let left = job.end - g.now;
+                                rows.push((
+                                    left,
+                                    item(
+                                        &format!("inspect-node:{a}"),
+                                        "clock",
+                                        &format!("Build {}", job.id),
+                                        &self.w.areas[a].name,
+                                        &duration(left),
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                    if all || self.layer == 1 {
+                        for load in &g.network.commerce.loads {
+                            let left = load.end - g.now;
+                            let o = &load.terms;
+                            let a = if r == load.sender { load.from } else { o.to };
+                            rows.push((
+                                left,
+                                item(
+                                    &format!("inspect-node:{a}"),
+                                    "truck",
+                                    &format!("{} {}", o.qty, crate::catalog::GOODS[o.good]),
+                                    &format!(
+                                        "{} to {}",
+                                        self.w.areas[load.from].name, self.w.areas[o.to].name
+                                    ),
+                                    &duration(left),
+                                ),
+                            ));
+                        }
+                    }
                     for o in &g.orders {
                         if !all
                             && (!matches!(self.layer, 0 | 3)
@@ -528,7 +588,7 @@ impl App {
                         "Political missions",
                         "Economic projects",
                         "Local services",
-                        "Army orders",
+                        "Region orders",
                     ][self.layer]
                 }
                 .into()
@@ -557,37 +617,10 @@ impl App {
                 "Move workers".into()
             }
             "send" => {
-                let k = self.mission;
-                if k.armed() {
-                    s += &self.dispatch();
-                    return self.show_dialog(self.plan_title(), s);
-                }
-                let ids = self.origins();
-                if ids.is_empty() {
-                    s += "<p class='missing'>You need another province to send from</p>";
-                    s += &btn("open:", "map", "Back to map")
-                } else {
-                    let origin = self.source;
-
-                    let mut fields = String::from("<label>Origin<select data-change='origin'>");
-                    for i in ids {
-                        write!(
-                            fields,
-                            "<option value='{i}' {}>{}</option>",
-                            if i == origin { "selected" } else { "" },
-                            self.w.places[i].city()
-                        )
-                        .unwrap()
-                    }
-                    fields += "</select></label>";
-                    let cost = k.cost(0);
-                    let gain = g.mission_gain(id, r, k);
-                    write!(s,"<div class='brief'><div class='line'><b>Support {}% → {}%</b><span>{threshold}% wins</span></div><small>{} · {} gold · {} influence · {} opinion {:+}</small></div>",p.support(r).min(100),(p.support(r)+gain).min(100),duration(g.rules.travel(k, &self.w, origin, id)),cost.0,cost.1,REGIONS[p.owner],k.goodwill()).unwrap();
-                    s += &form("send", fields, "Send mission");
-                }
-                k.title().into()
+                s += &self.dispatch();
+                return self.show_dialog(self.plan_title(), s);
             }
-            "wellbeing" | "nation" | "army" | "economy" | "peace" | "find" => {
+            "wellbeing" | "nation" | "economy" | "peace" | "find" => {
                 let mode = self.dialog.as_str();
                 let all = mode == "find";
                 if all {
@@ -617,7 +650,6 @@ impl App {
                         )
                         .unwrap()
                     }
-                    "army" => s += &btn("open:active", "scroll", "Army orders"),
                     "economy" => {
                         s += &self.accounts();
                         s += "<h3>Daily net · taxes − upkeep</h3>";
@@ -635,7 +667,6 @@ impl App {
                     let t = &g.provinces[i];
                     let label = match mode {
                         "wellbeing" => format!("{}%", t.happiness),
-                        "army" => format!("{} troops", number(t.troops as i64)),
                         "peace" => format!("{}%", t.support(r).min(100)),
                         "nation" => council::score(g.approval(i, r)),
                         "economy" => format!("{:+} gold", g.province_income(i)),
@@ -645,26 +676,12 @@ impl App {
                         &format!("go:{i}"),
                         if g.owns(i) { "shield" } else { "flag" },
                         &self.w.places[i].name,
-                        &if mode == "army" {
-                            let c = &g.camps[i];
-                            let mut info = roster(c.army, g.levels[t.owner]);
-                            if info.is_empty() {
-                                info = "Empty garrison".into()
-                            }
-                            write!(info, "<br>{} workers · {} idle", c.workers, c.idle()).unwrap();
-                            if !c.queue.is_empty() {
-                                write!(info, "<br>{} orders in camp", c.queue.len()).unwrap()
-                            }
-                            info
-                        } else {
-                            REGIONS[t.owner].into()
-                        },
+                        REGIONS[t.owner],
                         &label,
                     )
                 }
                 match mode {
                     "wellbeing" => "Happiness",
-                    "army" => "Forces",
                     "peace" => "Diplomacy",
                     "economy" => "Economy",
                     "find" => "Province directory",
@@ -680,7 +697,7 @@ impl App {
                 for (k, what) in [
                     ("Space", "Play or pause"),
                     ("N", "Skip to next event"),
-                    ("1–4", "Political, Economy, Happiness, Army"),
+                    ("1–4", "Political, Economy, Happiness, Region"),
                     ("A", "Select all troops here"),
                     ("Esc", "Cancel or go back"),
                     ("Enter", "Confirm an attack"),
@@ -693,8 +710,8 @@ impl App {
                     ("T", "Natural terrain colors"),
                     ("L", "Event log"),
                     ("G", "Government"),
+                    ("B", "Research"),
                     ("D", "Diplomacy"),
-                    ("B", "Ledger"),
                     ("W", "World rankings"),
                     ("V", "Victory paths and science program"),
                     ("?", "This sheet"),
@@ -706,10 +723,10 @@ impl App {
                 }
                 s += "</div><h3>";
                 s += [
-                    "Political</h3><p>Green welcomes you, red opposes you. Missions raise support; at the threshold the province joins you.</p>",
-                    "Economy</h3><p>Pick a good to see daily surplus. Dispatch trades it; Fleet follows the trucks.</p>",
+                    "Political</h3><p>Choose a foreign province to send a mission directly. Use Coalitions to apply or invite players.</p>",
+                    "Economy</h3><p>Open Market to sell and buy resources. Select an intersection to build a warehouse and arrange deliveries with partners.</p>",
                     "Happiness</h3><p>Happiness moves one point a day toward its target. Relief helps today, fountains for good.</p>",
-                    "Army</h3><p>Click one of your armies to select it, then click any province to move or attack with exactly those troops. Hover to preview the road, or drag the army there. Red legs cross land without passage: marching there angers its owner, so the game asks you to confirm.</p>",
+                    "Region</h3><p>Choose a city for construction, workers and training. Choose an intersection to place defenses or a warehouse. Select troops, adjust the numbers and hold a destination. Move and Attack issue the order immediately.</p>",
                 ][self.layer];
                 s += "<p class='tip'>Drag to pan, pinch or scroll to zoom. Select troops and hold a destination to open orders. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
                 "Controls".into()
@@ -737,7 +754,8 @@ impl App {
                         | "governments"
                         | "relations"
                         | "deal"
-                        | "ledger"
+                        | "coalitions"
+                        | "research"
                         | "rankings"
                         | "victory"
                         | "result"

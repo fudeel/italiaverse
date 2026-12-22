@@ -1,0 +1,587 @@
+//! Selection-specific controls shared by the map, the inspector and touch menu.
+use super::{ui::button, *};
+use crate::{
+    catalog::{GOODS, PRICES, TREE, item},
+    coalitions::Action as Group,
+    logistics::{Action as Trade, Currency, Frequency},
+    network::RoadOrder,
+};
+use std::fmt::Write;
+
+pub(super) fn action(cmd: Command, label: &str) -> String {
+    let json = serde_json::to_string(&cmd)
+        .unwrap()
+        .replace('&', "&amp;")
+        .replace('\'', "&#39;")
+        .replace('<', "&lt;");
+    format!("<button type='button' class='tiny' data-action='act:{json}'>{label}</button>")
+}
+fn hidden(k: &str, v: impl std::fmt::Display) -> String {
+    format!("<input type='hidden' name='{k}' value='{v}'>")
+}
+fn field(label: &str, k: &str, n: i64, max: i64) -> String {
+    format!(
+        "<label>{label}<input required type='number' name='{k}' min='1' max='{max}' value='{n}'></label>"
+    )
+}
+fn resources(selected: usize) -> String {
+    let mut s = String::from("<label>Resource<select name='good'>");
+    for (k, name) in GOODS.iter().enumerate() {
+        write!(
+            s,
+            "<option value='{k}' {}>{name}</option>",
+            if k == selected { "selected" } else { "" }
+        )
+        .unwrap()
+    }
+    s + "</select></label>"
+}
+fn form(id: &str, key: &str, fields: String, submit: &str) -> String {
+    format!(
+        "<form class='operations' id='{id}'>{}{fields}<button class='primary'>{submit}</button></form>",
+        hidden("form", key)
+    )
+}
+fn payment(p: Currency) -> &'static str {
+    match p {
+        Currency::Money => "treasury gold",
+        Currency::Bullion => "bullion",
+        Currency::Tokens => "tokens",
+    }
+}
+impl App {
+    pub fn operation(&self, f: &BTreeMap<String, String>) -> Option<Command> {
+        let value = |k: &str| {
+            f.get(k)
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or_default()
+        };
+        let i = self.selected;
+        let a = self.node.unwrap_or(usize::MAX);
+        let qty = value("qty") as i64;
+        let good = value("good");
+        let id = value("id") as u32;
+        Some(Command::Trade(match f.get("form")?.as_str() {
+            "create-group" => {
+                return Some(Command::CoalitionOrder(Group::Create {
+                    name: f.get("name")?.clone(),
+                    charter: f.get("charter")?.clone(),
+                    open: value("open") == 1,
+                }));
+            }
+            "sell" => Trade::Sell {
+                province: i,
+                good,
+                qty,
+                unit: value("unit") as i64,
+            },
+            "buy" => Trade::Buy {
+                province: i,
+                listing: id,
+                qty,
+            },
+            "store" => Trade::Store {
+                area: a,
+                good,
+                qty,
+                withdraw: value("withdraw") == 1,
+            },
+            "request" => Trade::Request {
+                to: a,
+                good,
+                qty,
+                pay: match value("pay") {
+                    1 => Currency::Bullion,
+                    2 => Currency::Tokens,
+                    _ => Currency::Money,
+                },
+                reward: value("reward") as i64,
+            },
+            "ship" => Trade::Ship {
+                from: a,
+                offer: id,
+                frequency: match value("frequency") {
+                    1 => Frequency::Daily,
+                    2 => Frequency::Weekly,
+                    _ => Frequency::Once,
+                },
+            },
+            _ => return None,
+        }))
+    }
+    pub fn research_screen(&self) -> String {
+        let g = &self.g;
+        let d = &g.network.regions[g.region];
+        let mut s = format!(
+            "<div class='research-lead'><strong>Level {}</strong><span>{} projects complete · 48h per project</span><small>Build time −{}% · Training time −{}%</small></div><div class='research-grid'>",
+            d.completed.len() + 1,
+            d.completed.len(),
+            d.bonus(true),
+            d.bonus(false)
+        );
+        for t in TREE.iter() {
+            let p = item(&t.id);
+            let mut effects = t
+                .unlocks
+                .iter()
+                .map(|u| u.replace('_', " "))
+                .collect::<Vec<_>>();
+            if t.build_pct > 0 {
+                effects.push(format!("Build time −{}%", t.build_pct))
+            }
+            if t.train_pct > 0 {
+                effects.push(format!("Training time −{}%", t.train_pct))
+            }
+            let status = if let Some((id, end)) = &d.project
+                && id == &t.id
+            {
+                format!(
+                    "<strong>{} remaining</strong><progress value='{}' max='2880'></progress>",
+                    duration(end - g.now),
+                    2880 - (end - g.now)
+                )
+            } else if let Err(why) = g.study_check(t) {
+                format!("<span class='status'>{why}</span>")
+            } else {
+                action(Command::Study(t.id.clone()), "Start research")
+            };
+            let needs = if t.requires.is_empty() {
+                String::new()
+            } else {
+                format!(" · After {}", t.requires.join(", "))
+            };
+            write!(s,"<article class='operation-card'><small>LEVEL {}{needs}</small><h3>{}</h3><b>{}</b><p>{} gold · {} influence</p>{status}</article>",t.level,t.name,effects.join(" · "),p.gold,p.power).unwrap()
+        }
+        s + "</div>"
+    }
+    pub fn coalition_screen(&self, manage: bool) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let mut s = String::new();
+        if manage && g.membership(r).is_none() {
+            s+=&form("new-coalition","create-group","<label>Name<input name='name' required maxlength='32' placeholder='Coalition name'></label><label>Charter<input name='charter' maxlength='140' placeholder='Shared goals'></label><label>Recruitment<select name='open'><option value='1'>Accept applications</option><option value='0'>Invite only</option></select></label>".into(),"Make a coalition")
+        }
+        if g.network.coalitions.is_empty() {
+            s += "<p class='tip'>No active coalitions. Create one from Political.</p>"
+        }
+        for c in &g.network.coalitions {
+            let id = c.id;
+            let leader = c.members[0];
+            let member = c.members.contains(&r);
+            write!(s,"<article class='operation-card'><div class='line'><h3>{}</h3><b>{} / 5</b></div><small>{} · Led by {}</small><p>{}</p>",c.name,c.members.len(),if c.open{"Applications open"}else{"Invite only"},REGIONS[leader],c.charter).unwrap();
+            let row = |b: usize, ops: String| {
+                format!(
+                    "<div class='oprow'><span>{} · {}</span>{ops}</div>",
+                    REGIONS[b],
+                    g.player(b).map_or("", |p| &p.name)
+                )
+            };
+            let do_it = |a, label: &str| action(Command::CoalitionOrder(a), label);
+            for &b in &c.members {
+                s += &row(
+                    b,
+                    if manage && r == leader && b != r {
+                        do_it(Group::Remove(id, b), "Remove")
+                    } else {
+                        String::new()
+                    },
+                )
+            }
+            if !manage {
+                s += "</article>";
+                continue;
+            }
+            if r == leader && c.members.len() < 5 {
+                for &b in &c.applications {
+                    s += &row(
+                        b,
+                        do_it(Group::Review(id, b, true), "Approve")
+                            + &do_it(Group::Review(id, b, false), "Decline"),
+                    )
+                }
+                for p in &g.players {
+                    let b = p.region;
+                    if g.membership(b).is_none()
+                        && g.active_region(b)
+                        && !c.applications.contains(&b)
+                    {
+                        s += &row(
+                            b,
+                            if c.invites.contains(&b) {
+                                "Invited".into()
+                            } else {
+                                do_it(Group::Invite(id, b), "Invite")
+                            },
+                        )
+                    }
+                }
+            }
+            if member {
+                s += &do_it(
+                    Group::Leave(id),
+                    if c.members.len() == 1 {
+                        "Disband"
+                    } else {
+                        "Leave coalition"
+                    },
+                )
+            } else if g.membership(r).is_none() && c.members.len() < 5 {
+                if c.invites.contains(&r) {
+                    s += &do_it(Group::Respond(id, true), "Accept invitation");
+                    s += &do_it(Group::Respond(id, false), "Decline")
+                } else if c.applications.contains(&r) {
+                    s += &do_it(Group::Withdraw(id), "Withdraw application")
+                } else if c.open {
+                    s += &do_it(Group::Apply(id), "Apply to join")
+                }
+            }
+            s += "</article>";
+        }
+        s
+    }
+    pub fn stock_grid(&self, values: crate::catalog::Stock) -> String {
+        let mut s = String::from("<div class='stock-grid'>");
+        for (k, v) in values.iter().enumerate() {
+            write!(
+                s,
+                "<div><small>{}</small><b>{}</b></div>",
+                GOODS[k],
+                number(*v)
+            )
+            .unwrap()
+        }
+        s + "</div>"
+    }
+    pub fn balances(&self) -> String {
+        let r = self.g.region;
+        let stock = std::array::from_fn(|k| self.g.available_stock(r, self.selected, k));
+        format!(
+            "<div class='oprow'><b>{} gold</b><strong>{} tokens</strong></div>{}",
+            number(self.g.regions[r].gold),
+            self.g.network.regions[r].tokens,
+            self.stock_grid(stock)
+        )
+    }
+    pub fn marketplace(&self) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let i = self.selected;
+        if !g.owns(i) {
+            return button("home", "focus", "Trade from home", "secondary");
+        }
+        let k = self.market_good;
+        let mut s = self.balances();
+        for (j, name) in GOODS.iter().enumerate().take(3) {
+            let n = g.network.regions[r].reserve[j];
+            if n > 0 {
+                s += &action(
+                    Command::Trade(Trade::Claim(i, j)),
+                    &format!("Claim {n} {name} from reserve"),
+                )
+            }
+        }
+        s += "<h3>Sell resources</h3><small>Stock is reserved for 48h. Unsold goods return automatically.</small>";
+        s += &form(
+            &format!("sell-{i}"),
+            "sell",
+            resources(k)
+                + &field("Quantity", "qty", 1, 9999)
+                + &field("Unit price · gold", "unit", 1, 100000),
+            "Sell",
+        );
+        let filter = resources(k).replace("name='good'", "data-change='pool'");
+        write!(s,"<h3>Buy pool</h3><div class='operations'>{filter}</div><small>Lowest unit price first · Immediate delivery</small>").unwrap();
+        let listings = &g.network.commerce.listings;
+        if !listings.iter().any(|l| l.good == k) {
+            s += "<p>No offers for this resource.</p>"
+        }
+        for l in listings.iter().filter(|l| l.good == k) {
+            write!(s,"<article class='operation-card'><div class='oprow'><b>{} · {} units</b><strong>{} gold / unit</strong></div><small>{} left</small>",REGIONS[l.seller],l.qty,l.unit,duration(l.until-g.now)).unwrap();
+            if l.seller == r {
+                s += "<b>Your listing</b>"
+            } else {
+                s += &form(
+                    &format!("listing-{}", l.id),
+                    "buy",
+                    hidden("id", l.id) + &field("Quantity", "qty", 1, l.qty),
+                    "Buy",
+                )
+            }
+            s += "</article>"
+        }
+        s += "<h3>My sales</h3>";
+        for l in listings.iter().filter(|l| l.seller == r) {
+            write!(
+                s,
+                "<div class='oprow'><b>{} {} × {}</b><small>{} left</small></div>",
+                l.qty,
+                GOODS[l.good],
+                l.unit,
+                duration(l.until - g.now)
+            )
+            .unwrap()
+        }
+        s
+    }
+    pub fn road_list(&self) -> String {
+        let mut s = String::from("<h3>Road intersections</h3>");
+        for (a, x) in self
+            .w
+            .areas
+            .iter()
+            .enumerate()
+            .filter(|(a, x)| x.province == self.selected && self.w.junction(*a))
+        {
+            let n = self.g.network.nodes.get(&a);
+            let kind = if n.is_some_and(|n| n.warehouse) {
+                "Warehouse"
+            } else if n.is_some_and(|n| n.job.is_some()) {
+                "Building"
+            } else {
+                "Open"
+            };
+            let label = self.w.deposit(a).map_or("Junction", |k| GOODS[k]);
+            write!(s,"<button class='row' data-action='node:{a}'><div><b>{}</b><small>{kind} · {label}</small></div><strong>#{a}</strong></button>",x.name).unwrap()
+        }
+        s
+    }
+    pub fn junction_panel(&self, a: usize) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let node = g.network.nodes.get(&a);
+        let area = &self.w.areas[a];
+        let mut s = format!(
+            "<div class='scene'><div><div><small>{} · Intersection #{a}</small><h1>{}</h1></div></div></div><section class='details' data-scroll id='junction-{a}'>",
+            self.w.places[area.province].city(),
+            area.name
+        );
+        if let Some(k) = self.w.deposit(a) {
+            write!(
+                s,
+                "<div class='oprow'><b>{} deposit</b><strong>+{} / day</strong></div>",
+                GOODS[k], PRICES.deposit_per_day
+            )
+            .unwrap()
+        }
+        let army = g.at_node(&self.w, a);
+        if count(army) > 0 && g.owns(area.province) {
+            s += &button(
+                &format!("station:{a}"),
+                "shield",
+                &format!("Select {} stationed troops", count(army)),
+                "secondary",
+            )
+        }
+        if !g.owns(area.province) {
+            return s + "</section>";
+        }
+        if node.is_some_and(|n| n.warehouse) {
+            s += &self.warehouse(a)
+        }
+        s += "<h3>Construction</h3>";
+        s += &self.balances();
+        if let Some(job) = node.and_then(|n| n.job.as_ref()) {
+            write!(s,"<div class='operation-card'><b>{} · {} left</b><progress value='{}' max='{}'></progress>",job.id,duration(job.end-g.now),g.now-job.start,job.end-job.start).unwrap();
+            s += &action(
+                Command::Junction(RoadOrder::Rush(a, job.key)),
+                &format!("Finish · {} tokens", job.paid.rush_tokens),
+            );
+            s += &action(
+                Command::Junction(RoadOrder::Cancel(a, job.key)),
+                "Cancel · recover 50% materials",
+            );
+            s += "</div>";
+        }
+        for (id, name, desc) in [
+            ("warehouse", "Warehouse", "Store goods and send shipments"),
+            ("barricade", "Barricade", "+15 defense at this crossing"),
+            ("trap", "Trap", "Stops one attacking unit, then expires"),
+        ] {
+            let p = item(id);
+            let cost = p
+                .materials()
+                .iter()
+                .zip(GOODS)
+                .filter(|(v, _)| **v != 0)
+                .map(|(v, name)| format!("{v} {name}"))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            write!(
+                s,
+                "<article class='operation-card'><b>{name}</b><small>{desc}</small>"
+            )
+            .unwrap();
+            let check = g.node_plan(&self.w, a, id);
+            if check.as_ref().is_err_and(|e| e == "Already built") {
+                s += "<strong>Built</strong>"
+            } else {
+                write!(
+                    s,
+                    "<p>{} gold · {cost} · {}</p>",
+                    p.gold,
+                    duration(g.network.regions[r].minutes(p.minutes, true))
+                )
+                .unwrap();
+                s += &match check {
+                    Ok(_) => action(Command::Junction(RoadOrder::Build(a, id.into())), "Build"),
+                    Err(e) => format!("<small>{e}</small>"),
+                }
+            }
+            s += "</article>"
+        }
+        s += &button(
+            &format!("pick:{}", area.province),
+            "map",
+            "Back to city",
+            "secondary",
+        );
+        s + "</section>"
+    }
+    fn warehouse(&self, a: usize) -> String {
+        let g = &self.g;
+        let c = &g.network.commerce;
+        let r = g.region;
+        let mut s = format!(
+            "<h3>Warehouse</h3><small>{} / {} spaces free · {} inbound</small>",
+            g.storage_room(a),
+            PRICES.warehouse_capacity,
+            c.reserved(a)
+        );
+        s += &self.stock_grid(g.network.nodes[&a].stock);
+        s += &form(
+            &format!("store-{a}"),
+            "store",
+            resources(0)
+                + &field("Quantity", "qty", 1, 9999)
+                + "<label>Direction<select name='withdraw'><option value='0'>Deposit</option><option value='1'>Withdraw</option></select></label>",
+            "Transfer",
+        );
+        s += "<h3>Send resources</h3>";
+        let mut found = false;
+        for o in c.offers.iter().filter(|o| g.cooperating(r, o.receiver)) {
+            found = true;
+            write!(s,"<article class='operation-card'><b>{} · {} #{}</b><small>{} requests {} {} · Pays {} {} on delivery</small>",REGIONS[o.receiver],self.w.areas[o.to].name,o.to,self.w.places[o.province].city(),o.qty,GOODS[o.good],o.reward,payment(o.pay)).unwrap();
+            let (trip, blocked) = self.w.path(
+                a,
+                o.to,
+                &g.open_areas(
+                    &self.w,
+                    crate::passage::Travel::Cargo {
+                        region: r,
+                        partner: o.receiver,
+                    },
+                ),
+            );
+            if !blocked.is_empty() {
+                s += &self.offers(&blocked);
+                s += "</article>";
+                continue;
+            }
+            write!(
+                s,
+                "<small>Travel time {}. In stock here {}</small>",
+                duration(trip.duration(g.rules.travel_pct)),
+                g.network.nodes[&a].stock[o.good]
+            )
+            .unwrap();
+            if g.network.nodes[&a].stock[o.good] < o.qty {
+                s += "<small>Deposit the requested goods before sending.</small></article>";
+                continue;
+            }
+            s += &form(
+                &format!("ship-{a}-{}", o.id),
+                "ship",
+                hidden("id", o.id)
+                    + "<label>Frequency<select name='frequency'><option value='0'>Once</option><option value='1'>Daily</option><option value='2'>Weekly</option></select></label>",
+                "Accept & send",
+            );
+            s += "</article>"
+        }
+        if !found {
+            s += "<p class='tip'>No open requests from partners.</p>"
+        }
+        for route in c.routes.iter().filter(|s| s.from == a) {
+            write!(
+                s,
+                "<div class='oprow'><span>{:?} · next in {}</span>{}</div>",
+                route.frequency,
+                duration(route.next - g.now),
+                action(Command::Trade(Trade::Stop(route.id)), "Stop")
+            )
+            .unwrap()
+        }
+        for l in c.loads.iter().filter(|l| l.from == a || l.terms.to == a) {
+            write!(
+                s,
+                "<div class='oprow'><b>#{} · {} {}</b><span>ETA {}</span></div>",
+                l.id,
+                l.terms.qty,
+                GOODS[l.terms.good],
+                duration(l.end - g.now)
+            )
+            .unwrap()
+        }
+        s += &button(
+            "open:cooperation",
+            "branch",
+            "Find / Apply for Cooperation",
+            "secondary",
+        );
+        s += "<h3>Receive resources</h3><small>Set a reward per delivery. Funds are reserved at departure.</small>";
+        s += &form(
+            &format!("request-{a}"),
+            "request",
+            resources(0)
+                + &field("Quantity", "qty", 1, 9999)
+                + "<label>Payment<select name='pay'><option value='0'>Treasury gold</option><option value='1'>Gold bullion</option><option value='2'>Tokens</option></select></label><label>Reward<input name='reward' type='number' min='0' max='1000000' value='10' required></label>",
+            "Publish request",
+        );
+        for o in c.offers.iter().filter(|o| o.to == a) {
+            write!(
+                s,
+                "<div class='oprow'><b>{} {} · {} {}</b>{}</div>",
+                o.qty,
+                GOODS[o.good],
+                o.reward,
+                payment(o.pay),
+                action(Command::Trade(Trade::Close(o.id)), "Close")
+            )
+            .unwrap()
+        }
+        s
+    }
+    pub fn cooperation_screen(&self) -> String {
+        let g = &self.g;
+        let c = &g.network.commerce;
+        let r = g.region;
+        let mut s = String::from(
+            "<p>Partners can accept each other’s warehouse requests. Coalition members cooperate automatically.</p>",
+        );
+        for p in g
+            .players
+            .iter()
+            .filter(|p| p.region != r && g.active_region(p.region))
+        {
+            let b = p.region;
+            write!(s, "<div class='oprow'><b>{} · {}</b>", REGIONS[b], p.name).unwrap();
+            let op = |cmd, label: &str| action(Command::Trade(cmd), label);
+            if g.partners(r, b) {
+                s += "Coalition member"
+            } else if c.linked(r, b) {
+                s += &op(Trade::End(b), "End cooperation")
+            } else if c.pending.contains(&[b, r]) {
+                s += &op(Trade::Reply(b, true), "Approve");
+                s += &op(Trade::Reply(b, false), "Decline")
+            } else if c.pending.contains(&[r, b]) {
+                s += &op(Trade::End(b), "Withdraw")
+            } else {
+                s += &op(Trade::Apply(b), "Apply")
+            }
+            s += "</div>"
+        }
+        if g.players.len() < 2 {
+            s += "<p>No other players have joined yet. Storage is available immediately.</p>"
+        }
+        s
+    }
+}
