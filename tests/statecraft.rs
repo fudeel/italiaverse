@@ -3,7 +3,7 @@ use versalis::{
     diplomacy::{CLOSED, ENEMY, FRIEND, Policy::*},
     economy::Deal,
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
-    geo::{REGIONS, World},
+    geo::World,
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
@@ -29,23 +29,18 @@ fn execute(w: &World, g: &mut Game, d: Deal, weekly: bool) -> i64 {
     net
 }
 #[test]
-fn every_seat_sees_local_approval_and_a_distinct_foreign_network() {
+fn every_foreign_government_starts_neutral() {
     let (w, mut g, d) = start();
-    let original = g.approval(d.other, LAZIO);
-    assert!(original > 30);
-    assert!(g.approval(d.other, ABRUZZO) < original);
-    for (a, name) in REGIONS.iter().enumerate() {
-        g.apply(&w, Switch(a)).unwrap();
-        let ties = g.diplomacy.opinion[a];
-        assert!((0..20).any(|b| a != b && ties[b] >= FRIEND), "{}", name);
-        assert!(ties.iter().any(|&v| v <= ENEMY));
-        let ratings: Vec<_> = (0..g.provinces.len())
-            .map(|i| g.approval(i, g.region))
-            .collect();
-        assert!(ratings.iter().any(|&v| v <= -10) && ratings.iter().any(|&v| v >= 10));
+    for a in 0..20 {
+        for b in 0..20 {
+            assert_eq!(g.diplomacy.opinion[a][b], if a == b { 100 } else { 0 });
+        }
+        for (i, p) in g.provinces.iter().enumerate() {
+            if p.owner != a {
+                assert_eq!(g.approval(i, a), 0);
+            }
+        }
     }
-    g.apply(&w, Switch(LAZIO)).unwrap();
-    assert_eq!(original, g.approval(d.other, g.region));
     let before = g.approval(d.home, g.region);
     g.apply(&w, Tax(d.home, 99)).unwrap();
     assert!(g.approval(d.home, g.region) < before)
@@ -53,6 +48,10 @@ fn every_seat_sees_local_approval_and_a_distinct_foreign_network() {
 #[test]
 fn even_a_failed_attack_costs_friends_pacts_and_routes_on_dispatch() {
     let (w, mut g, d) = start();
+    g.diplomacy.opinion[TOSCANA][UMBRIA] = 42;
+    g.diplomacy.opinion[ABRUZZO][UMBRIA] = ENEMY;
+    g.diplomacy.opinion[LAZIO][TOSCANA] = FRIEND;
+    g.diplomacy.opinion[TOSCANA][LAZIO] = FRIEND;
     g.apply(&w, ForeignPolicy(TOSCANA, Pact)).unwrap();
     let friend = Deal {
         other: w.id("FI"),
@@ -90,6 +89,7 @@ fn even_a_failed_attack_costs_friends_pacts_and_routes_on_dispatch() {
 fn missions_use_the_original_sender_and_the_actual_government_at_arrival() {
     let (w, mut g, d) = start();
     let to = w.id("PG");
+    g.diplomacy.opinion[UMBRIA][LAZIO] = 42;
     let gain = g.mission_gain(to, LAZIO, Diplomacy);
     g.apply(
         &w,
@@ -114,6 +114,8 @@ fn missions_use_the_original_sender_and_the_actual_government_at_arrival() {
 #[test]
 fn pact_visit_and_embargo_change_both_treasuries_and_access() {
     let (w, mut g, d) = start();
+    g.diplomacy.opinion[UMBRIA][LAZIO] = FRIEND;
+    g.diplomacy.opinion[LAZIO][UMBRIA] = FRIEND;
     let income = g.income(LAZIO);
     let duty = g.quote(&w, d).unwrap().duty;
     assert!(duty > 0);
@@ -170,8 +172,8 @@ fn both_sides_pay_real_gold_and_transfer_real_goods_without_round_trip_profit() 
         old.tick(&w, g.now - old.now);
         assert_eq!(g.camps, old.camps);
     }
-    assert_eq!(g.diplomacy.opinion[LAZIO][UMBRIA], 45);
-    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 45);
+    assert_eq!(g.diplomacy.opinion[LAZIO][UMBRIA], 3);
+    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 3);
     assert_eq!(g.trade.today[LAZIO], g.regions[LAZIO].gold - 2450);
     g.tick(&w, 1440 - g.now);
     assert!(g.goodwill_available(d));
@@ -474,4 +476,21 @@ fn new_freight_quotes_charge_for_actual_route_and_ferry_legs() {
     g.provinces[d.home].civic.market = true;
     assert_eq!(g.trade.routes[0].quote, quote);
     assert_eq!(g.quote(&w, d).unwrap().freight, quote.freight - 2);
+}
+
+#[test]
+fn players_choose_their_own_stance_and_consent_to_trade() {
+    let (w, mut g, d) = start();
+    g.seat(LAZIO, "One", true).unwrap();
+    g.seat(UMBRIA, "Two", false).unwrap();
+    assert!(g.quote(&w, d).is_err());
+    assert!(g.apply(&w, ForeignPolicy(UMBRIA, Visit)).is_err());
+    assert!(g.apply(&w, ForeignPolicy(UMBRIA, Stance(100))).is_err());
+    g.apply(&w, ForeignPolicy(UMBRIA, Stance(60))).unwrap();
+    g.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
+    assert_eq!(g.diplomacy.opinion[LAZIO][UMBRIA], 60);
+    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 0);
+    g.apply(&w, Declare(UMBRIA)).unwrap();
+    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 0);
+    assert!(g.diplomacy.block(LAZIO, UMBRIA).is_some());
 }

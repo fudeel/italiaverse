@@ -7,6 +7,7 @@ let drag=null,moved=false;
 let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
 const portal = location.pathname === "/game/play";
+document.body.classList.toggle("live-game",portal);
 const campaign = new URLSearchParams(location.search).get("id");
 const menu = el("campaign-menu");
 let wallet, balance = 0;
@@ -134,6 +135,7 @@ const host = {
     const active=document.activeElement;
     const field=node.contains(active) && active.dataset.live;
     const action=node.contains(active) && active.dataset.action;
+    const disclosure = Array.from(node.querySelectorAll("details.finance"),e=>e.open);
     const offsets = Array.from(node.querySelectorAll("[data-scroll]"), e=>[e.id,e.scrollTop,e.scrollLeft]);
     const old=node.id==="field"&&node.querySelector("[data-town]")&&Array.from(node.querySelectorAll(".resource,.posted"));
     // Ease between the server's last two positions. Pausing and changing the camera snap to the map.
@@ -144,6 +146,7 @@ const host = {
       ? new Map(Array.from(node.querySelectorAll(moving),e=>[identity(e),e.getAttribute("transform")])) : null;
     if(camera)node._camera=camera;
     node.innerHTML=markup;
+    node.querySelectorAll("details.finance").forEach((item,i)=>{if(i<disclosure.length)item.open=disclosure[i]});
     if(rigs?.size) for(const unit of node.querySelectorAll(moving)){
       const from=rigs.get(identity(unit)),to=unit.getAttribute("transform");
       if(unit.dataset.running!=="true"||!from||from===to)continue;
@@ -216,7 +219,26 @@ try {
     }
   });
   document.addEventListener("change",e=>{if(e.target.dataset.change) send(e.target.dataset.change+":"+e.target.value);});
+  const narrow=matchMedia("(max-width: 950px), (pointer:coarse) and (max-width: 1366px), (max-height: 540px)");
+  const wheel=el("radial"),body=document.body;
+  const toggles={tools:"tools-toggle",players:"players-toggle",province:"region-toggle"};
+  function drawer(next=""){
+    for(const [key,control] of Object.entries(toggles)){
+      const open=key===next;
+      el(control).setAttribute("aria-expanded",String(open));
+      body.classList.toggle(key+"-open",open);
+    }
+    wheel.hidden=true;
+  }
+  for(const [key,control] of Object.entries(toggles)){
+    el(control).onclick=()=>drawer(body.classList.contains(key+"-open")?"":key);
+  }
+  el("panel-close").onclick=()=>drawer();
+  narrow.addEventListener("change",()=>drawer());
   document.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&(!wheel.hidden||body.matches(".tools-open,.players-open,.province-open")&&!el("overlay").firstChild)){
+      e.preventDefault();drawer();return;
+    }
     if(menu.open)return;
     if(e.target.matches("input,select,textarea,summary") && e.key!=="Escape")return;
     if(e.key===" "&&e.target.closest("button")&&e.target.matches(":focus-visible"))return;
@@ -247,6 +269,18 @@ try {
   };
   const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
   const touches=new Map();
+  let hold;
+  const cancelHold=()=>clearTimeout(hold);
+  function orders(target,x,y){
+    if(!target||!body.dataset.armed||!target.startsWith("pick:"))return;
+    drawer();
+    send("radial:"+target.slice(5));
+    if(!wheel.firstChild)return;
+    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
+    wheel.style.left=clamp(x,120,innerWidth-120)+"px";
+    wheel.style.top=clamp(y,116,innerHeight-172)+"px";
+    wheel.hidden=false;
+  }
   function pinch(){
     const [a,b]=touches.values(),rect=map.getBoundingClientRect();
     return {x:(a.x+b.x)*.5-rect.left,y:(a.y+b.y)*.5-rect.top,
@@ -268,9 +302,14 @@ try {
     document.querySelectorAll(".landing").forEach(n=>n.classList.remove("landing"));
   }
   document.addEventListener("pointerdown",e=>{
+    cancelHold();
+    if(!wheel.hidden&&!wheel.contains(e.target))wheel.hidden=true;
+    if(!e.target.closest("#launch,#ribbon,.map-toggle")&&body.matches(".players-open,.tools-open"))drawer();
+
     if(e.pointerType==="touch"&&map.contains(e.target)){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(touches.size===2&&drag?.type==="pan"){
+      if(touches.size===2){
+        release();
         drag={type:"pinch",...pinch()};
         moved=true;
         return;
@@ -287,6 +326,19 @@ try {
     if(orbit){e.preventDefault();stage.dataset.orbit="true"}
     const type=orbit?"orbit":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":ground&&e.target===ground?"box":null;
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
+    if(type&&map.contains(e.target)&&body.dataset.mode==="3"&&touches.size<2){
+      const target=e.target.closest("[data-drop]")?.dataset.drop;
+      const army=token?.dataset.drag;
+      const armed=body.dataset.armed;
+      if(target&&(armed||army?.startsWith("soldiers:"))){
+        hold=setTimeout(()=>{
+          if(!drag||moved||armed!==body.dataset.armed)return;
+          moved=true;release();
+          if(!armed)send(army);
+          orders(target,e.clientX,e.clientY);
+        },480);
+      }
+    }
   });
   const bounds=e=>({x:Math.min(drag.startX,e.clientX),y:Math.min(drag.startY,e.clientY),w:Math.abs(drag.startX-e.clientX),h:Math.abs(drag.startY-e.clientY)});
   // A selected army previews the road to the province under the pointer.
@@ -309,7 +361,7 @@ try {
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!moved&&Math.hypot(dx,dy)<5)return;
-    moved=true;drag.x=e.clientX;drag.y=e.clientY;
+    cancelHold();moved=true;drag.x=e.clientX;drag.y=e.clientY;
     if(drag.type==="orbit"){
       turn+=dx*.48;tilt+=dy*.28;
       if(!scheduled)scheduled=requestAnimationFrame(orbitFrame);
@@ -333,7 +385,7 @@ try {
     }
   });
   window.addEventListener("pointerup",e=>{
-    touches.delete(e.pointerId);
+    cancelHold();touches.delete(e.pointerId);
     if(drag?.type==="pinch"){
       if(touches.size<2)release();
       else Object.assign(drag,pinch());
@@ -354,16 +406,18 @@ try {
     }
     release();
   });
-  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{touches.clear();release();moved=false});
+  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{cancelHold();touches.clear();release();moved=false;wheel.hidden=true});
   map.addEventListener("wheel",e=>{
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
   },{passive:false});
   stage.addEventListener("contextmenu",e=>{
     if(document.body.dataset.mode!=="3")return;
+    if(e.pointerType==="touch"){e.preventDefault();return;}
     e.preventDefault();
     const dest=landing(e);
-    if(dest)send(dest.dataset.drop,...point(e));
+    if(dest&&body.dataset.armed)orders(dest.dataset.drop,e.clientX,e.clientY);
+    else if(dest)send(dest.dataset.drop,...point(e));
   });
   document.addEventListener("click",e=>{
     if (portal && e.target.closest("[data-portal]")) {
@@ -374,7 +428,19 @@ try {
     }
     if(moved&&e.detail){moved=false;return}
     const action=e.target.closest("[data-action]");
-    if(action&&!action.disabled)send(action.dataset.action,...point(e));
+    if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}
+    if(action&&!action.disabled){
+      const key=action.dataset.action;
+      const fromPanel=el("panel").contains(action);
+      if(fromPanel && key.startsWith("mode:") && key.slice(5)===body.dataset.mode)return;
+
+      if(!fromPanel)drawer();
+      send(key,...point(e));
+      if(narrow.matches){
+        if(el("overlay").firstChild||key==="view:1"||key==="home"||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
+        else if(/^(pick:|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
+      }
+    }
     else if(e.target===el("overlay"))send("key:Escape");
   });
 } catch(e) {el("load").textContent="Unable to load the campaign. Restart the Rust server and reload.";console.error(e);}

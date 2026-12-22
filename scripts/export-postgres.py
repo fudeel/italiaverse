@@ -10,6 +10,8 @@ TABLES = {
     "accounts": "id,email,name,password_hash,recovery_hash,created",
     "campaigns": "id,owner_id,title,invite,state,game_minute,tick_ms,finished,archived,updated",
     "seats": "campaign_id,account_id,region,seen_ms",
+    "suspended_accounts": "account_id",
+    "hidden_games": "campaign_id,account_id",
     "purchases": "id,account_id,mode,coins,cents,checkout,created",
     "ledger": "id,account_id,mode,amount,purchase_id,campaign_id,description,created",
 }
@@ -36,7 +38,7 @@ def export(source, output):
                 for row in db.execute(f"SELECT {columns} FROM {table}"):
                     out.write("\t".join(map(copy_value, row)) + "\n")
                 out.write("\\.\n")
-            out.write("UPDATE campaigns SET tick_ms=0;\nCOMMIT;\n")
+            out.write("COMMIT;\n")
     finally:
         db.close()
 

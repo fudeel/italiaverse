@@ -49,7 +49,8 @@ const NOTES: usize = 12;
 impl App {
     /// Whether this seat controls the clock and the admin tools.
     pub fn host(&self) -> bool {
-        self.g.players.is_empty() || self.g.player(self.g.region).is_some_and(|s| s.host)
+        !self.portal
+            && (self.g.players.is_empty() || self.g.player(self.g.region).is_some_and(|s| s.host))
     }
     /// The tie between the player and government `b`, an index into TIES.
     pub fn tie(&self, b: usize) -> usize {
@@ -134,7 +135,6 @@ impl App {
             .map(|p| p.troops as i64)
             .sum();
         let influence = g.rules.influence_daily + g.mods(r).influence;
-        let trust = g.diplomacy.trust[r];
         let who = g
             .player(r)
             .map_or(String::new(), |s| format!("<small>{}</small>", s.name));
@@ -173,17 +173,6 @@ impl App {
                 format!("Influence · {influence:+} a day"),
                 number(g.regions[r].power),
                 Some(influence),
-            ),
-            (
-                "open:diplomacy",
-                "scales",
-                if trust >= 50 { "trust" } else { "trust low" },
-                format!(
-                    "Reputation · {} · surprise wars and broken treaties lower it",
-                    if trust >= 50 { "Trusted" } else { "Distrusted" }
-                ),
-                trust.to_string(),
-                None,
             ),
             (
                 "open:nation",
@@ -234,7 +223,10 @@ impl App {
             )
             .unwrap()
         }
-        write!(
+        if self.portal {
+            write!(s,"<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>",date(g.now),time(g.now),if g.victory.finished(){"Final"}else{"Live"}).unwrap();
+        } else {
+            write!(
             s,
             "<button class='calendar' data-action='open:time' title='Clock'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>",
             date(g.now),
@@ -246,6 +238,7 @@ impl App {
             }
         )
         .unwrap();
+        }
         s += &button("open:log", "scroll", "History (L)", "only history");
         s += &button("open:help", "keys", "Controls (?)", "only");
         if self.portal {
@@ -337,6 +330,9 @@ impl App {
             .count();
         let freight = g.trade.shipments.iter().filter(|s| s.visible(r)).count();
         let mut s = String::new();
+        if !self.portal {
+            s += "<a class='manage-link' href='/admin/manage'>Manage campaigns</a>";
+        }
         for (action, k, label, badge) in [
             ("open:government", "crown", "Government", 0),
             ("open:diplomacy", "branch", "Diplomacy", incoming),
@@ -348,6 +344,8 @@ impl App {
             ("open:orders", "clock", "Active orders", self.pending()),
             ("open:find", "search", "Find province", 0),
             ("home", "focus", "Home (H)", 0),
+            ("open:log", "scroll", "History", 0),
+            ("open:help", "keys", "Controls", 0),
         ] {
             let open = action.strip_prefix("open:") == Some(self.dialog.as_str());
             write!(
@@ -365,19 +363,11 @@ impl App {
         }
         s
     }
-    /// Rival governments, most pressing first: players, enemies, allies, then neighbors.
+    /// Rival governments, most pressing first: players, enemies, allies, then other regions.
     fn ribbon(&self) -> String {
         let g = &self.g;
         let a = g.region;
         let d = &g.diplomacy;
-        let mut near = [false; 20];
-        for (i, p) in self.w.places.iter().enumerate() {
-            if g.owns(i) {
-                for &j in &p.neighbors {
-                    near[g.provinces[j].owner] = true
-                }
-            }
-        }
         let mut ids: Vec<usize> = (0..20).filter(|&b| b != a && g.active_region(b)).collect();
         ids.sort_by_key(|&b| {
             let rank = if d.at_war(a, b) {
@@ -386,20 +376,17 @@ impl App {
                 1
             } else if matches!(self.tie(b), 2..=4) {
                 2
-            } else if near[b] {
-                3
             } else {
                 4
             };
             (rank, -d.opinion[b][a].abs())
         });
-        // The list runs right to left, so the narrowest screens keep the most pressing crests.
         let mut s = format!(
             "<button class='leader more' data-action='open:diplomacy' title='All governments · {}' aria-label='All governments'>{}<span class='tag'>All</span></button>",
             ids.len(),
             icon("globe")
         );
-        for &b in ids.iter().take(12) {
+        for &b in &ids {
             let (key, label, _) = TIES[self.tie(b)];
             let v = d.opinion[b][a];
             let asks = d.pending(b, a).is_some();
@@ -423,7 +410,7 @@ impl App {
                 } else {
                     super::council::tone(v)
                 },
-                player.map_or(format!("{v:+}"), |p| p.name.clone()),
+                player.map_or_else(||REGIONS[b].to_string(), |p| p.name.clone()),
                 if asks {
                     "<i class='asks' aria-hidden='true'></i>"
                 } else {
@@ -524,6 +511,8 @@ impl App {
                 "Answer proposal".to_owned(),
                 format!("{incoming} waiting"),
             )
+        } else if self.portal {
+            return String::new();
         } else if !self.host() {
             (
                 "watch",
@@ -664,6 +653,7 @@ impl App {
             .unwrap()
         }
         s += "</div><p class='tip'>Your region stays reserved when you leave. Return in this browser to resume.</p>";
+        s += "<a class='secondary manage-link' href='/admin/manage'>Manage accounts and campaigns</a>";
         if lobby.admin {
             s += "<p class='tip'>As host, you control the clock and the admin tools.</p>"
         }

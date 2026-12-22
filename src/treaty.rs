@@ -20,15 +20,10 @@ pub const ACCORD_DAYS: i64 = 10;
 pub const TRUCE_DAYS: i64 = 5;
 /// A player has a day to answer a proposal.
 pub const PROPOSAL_MINUTES: i64 = 1440;
-pub const TRUST: i16 = 50;
 pub const MAX_TERMS: usize = 8;
 /// War score for a won battle and for a captured province.
 pub const BATTLE_SCORE: i16 = 10;
 pub const CAPTURE_SCORE: i16 = 25;
-
-pub fn trust() -> [i16; 20] {
-    [TRUST; 20]
-}
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Casus {
@@ -50,18 +45,11 @@ impl Casus {
     }
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Surprise => "No casus belli · −15 reputation and their friends turn hostile",
+            Self::Surprise => "No casus belli · their computer allies may turn hostile",
             Self::Reconquest => "They hold provinces of your region",
             Self::Defense => "They are at war with your ally",
             Self::Embargo => "They imposed an embargo on you",
             Self::Rivalry => "Both opinions at −50 or worse",
-        }
-    }
-    pub fn trust(self) -> i16 {
-        match self {
-            Self::Surprise => -15,
-            Self::Embargo | Self::Rivalry => -5,
-            _ => 0,
         }
     }
 }
@@ -269,9 +257,6 @@ impl Diplomacy {
             .find(|t| t.a == a && t.b == b)
             .map(|t| t.until)
     }
-    pub fn shift_trust(&mut self, r: usize, delta: i16) {
-        self.trust[r] = (self.trust[r] + delta).clamp(0, 100);
-    }
     pub fn pending(&self, from: usize, to: usize) -> Option<&Proposal> {
         self.proposals
             .iter()
@@ -368,7 +353,6 @@ impl Game {
             since: self.now,
             score: 0,
         });
-        d.shift_trust(a, cause.trust());
         d.bonds
             .retain(|x| !(pair(x.a, x.b) == pair(a, b) && x.kind == Accord::Access));
         d.proposals.retain(|p| {
@@ -654,10 +638,7 @@ impl Game {
     pub fn consider(&self, w: &World, from: usize, o: &Offer) -> Vec<(&'static str, i16)> {
         let d = &self.diplomacy;
         let to = o.to;
-        let mut f = vec![
-            ("Opinion of you", d.opinion[to][from] / 2),
-            ("Your reputation", (d.trust[from] - TRUST) / 2),
-        ];
+        let mut f = vec![("Opinion of you", d.opinion[to][from] / 2)];
         let goodwill = self.mods(from).goodwill;
         if goodwill != 0 {
             f.push(("Good neighbors", goodwill))
@@ -743,8 +724,8 @@ impl Game {
                 Pledge::Peace => self.make_peace(w, from, to),
                 Pledge::Pact => {
                     self.diplomacy.pacts.push((a, b));
-                    self.diplomacy.adjust(from, to, 5);
-                    self.diplomacy.adjust(to, from, 5);
+                    self.adjust_opinion(from, to, 5);
+                    self.adjust_opinion(to, from, 5);
                 }
                 _ => {
                     let kind = p.accord().unwrap();
@@ -755,8 +736,8 @@ impl Game {
                     };
                     self.diplomacy.bonds.push(Bond { a, b, kind, until });
                     let warmth = if kind == Accord::Alliance { 10 } else { 3 };
-                    self.diplomacy.adjust(from, to, warmth);
-                    self.diplomacy.adjust(to, from, warmth);
+                    self.adjust_opinion(from, to, warmth);
+                    self.adjust_opinion(to, from, warmth);
                 }
             }
         }
@@ -797,7 +778,7 @@ impl Game {
             }
         }
         if o.gift() {
-            self.diplomacy.adjust(to, from, 5);
+            self.adjust_opinion(to, from, 5);
         }
         self.review_ties();
     }
@@ -920,7 +901,7 @@ impl Game {
             }
         }
     }
-    /// Midnight: treaties and truces lapse, and reputation drifts back toward 50.
+    /// Midnight: treaties and truces lapse.
     pub(crate) fn review_bonds(&mut self) {
         let now = self.now;
         self.diplomacy.truces.retain(|t| t.until > now);
@@ -941,9 +922,6 @@ impl Game {
                 )
             }
         }
-        for v in &mut self.diplomacy.trust {
-            *v += (TRUST - *v).signum();
-        }
     }
     /// Leave an alliance or close the borders before the treaty lapses.
     pub(crate) fn break_bond(&mut self, b: usize, kind: Accord) {
@@ -952,12 +930,11 @@ impl Game {
         self.diplomacy
             .bonds
             .retain(|x| !(x.a == lo && x.b == hi && x.kind == kind));
-        let (opinion, trust) = match kind {
-            Accord::Alliance => (-25, -10),
-            _ => (-5, 0),
+        let opinion = match kind {
+            Accord::Alliance => -25,
+            _ => -5,
         };
-        self.diplomacy.adjust(b, a, opinion);
-        self.diplomacy.shift_trust(a, trust);
+        self.adjust_opinion(b, a, opinion);
         self.record_to(
             "branch",
             format!(
@@ -987,7 +964,6 @@ impl Game {
                         .iter()
                         .any(|y| (y.a, y.b, y.kind) == (x.a, x.b, x.kind))
             })
-            || d.trust.iter().any(|v| !(0..=100).contains(v))
             || d.proposals.iter().any(|p| {
                 bad_pair(p.from, p.offer.to)
                     || p.id >= d.next_proposal

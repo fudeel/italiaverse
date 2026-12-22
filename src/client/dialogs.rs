@@ -141,11 +141,11 @@ impl App {
                 "Goods exchange".into()
             }
             "routes" => {
-                s += &self.manifest();
-                s += &self.routes(false);
+                s += &self.manifest(false);
+                s += &self.routes(false, false);
                 if s.is_empty() {
                     s += "<p class='tip'>No contracts yet · pick 7 deliveries in an exchange</p>"
-                } else {
+                } else if self.host() {
                     s += &btn(
                         &format!("jump:{}", 1440 - g.now % 1440),
                         "fast",
@@ -172,6 +172,7 @@ impl App {
                 "Choose your region".into()
             }
             "admin" => {
+                s += "<a class='secondary manage-link' href='/admin/manage'>Manage accounts and campaigns</a>";
                 s += &item(
                     "open:time",
                     "clock",
@@ -498,20 +499,22 @@ impl App {
                                 ),
                             ))
                         }
-                        let routes = self.routes(all);
+                        let routes = self.routes(all, false);
                         if !routes.is_empty() {
                             rows.push((1440 - g.now % 1440, routes))
                         }
                     }
                     rows.sort_by_key(|row| row.0);
-                    if let Some((dt, _)) = rows.first() {
+                    if self.host()
+                        && let Some((dt, _)) = rows.first()
+                    {
                         s += &button(
                             &format!("jump:{dt}"),
                             "fast",
                             "Skip to next event",
                             "primary",
                         )
-                    } else {
+                    } else if rows.is_empty() {
                         s += "<p class='tip'>Nothing under way here</p>"
                     }
                     for (_, row) in rows {
@@ -670,6 +673,9 @@ impl App {
                 .into()
             }
             "help" => {
+                if self.portal {
+                    s += "<p>Time runs from creation, even offline. One game minute lasts one real second.</p>";
+                }
                 s += "<div class='keys'>";
                 for (k, what) in [
                     ("Space", "Play or pause"),
@@ -693,6 +699,9 @@ impl App {
                     ("V", "Victory paths and science program"),
                     ("?", "This sheet"),
                 ] {
+                    if self.portal && matches!(k, "Space" | "N") {
+                        continue;
+                    }
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
                 }
                 s += "</div><h3>";
@@ -702,7 +711,7 @@ impl App {
                     "Happiness</h3><p>Happiness moves one point a day toward its target. Relief helps today, fountains for good.</p>",
                     "Army</h3><p>Click one of your armies to select it, then click any province to move or attack with exactly those troops. Hover to preview the road, or drag the army there. Red legs cross land without passage: marching there angers its owner, so the game asks you to confirm.</p>",
                 ][self.layer];
-                s += "<p class='tip'>Drag to pan, scroll to zoom. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
+                s += "<p class='tip'>Drag to pan, pinch or scroll to zoom. Select troops and hold a destination to open orders. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
                 "Controls".into()
             }
             _ => {

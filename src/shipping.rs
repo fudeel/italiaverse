@@ -282,7 +282,7 @@ impl Game {
             {
                 for (a, b) in [(d.region, d.partner), (d.partner, d.region)] {
                     self.trade.partners[a] |= 1 << b;
-                    self.diplomacy.adjust(a, b, GOODWILL);
+                    self.adjust_opinion(a, b, GOODWILL);
                 }
                 note += " · goodwill +3";
             }

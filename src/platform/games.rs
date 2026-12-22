@@ -1,37 +1,39 @@
 use super::*;
 use auth::User;
 
-pub(super) fn list(db: &Connection, u: &User) -> Result<Value> {
-    let mut query=db.prepare("SELECT c.id,c.title,c.owner_id=s.account_id,c.invite,c.game_minute,c.updated,c.archived,c.finished,s.region,
-        (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id) FROM campaigns c JOIN seats s ON s.campaign_id=c.id
-        WHERE s.account_id=?1 ORDER BY c.archived,s.seen_ms DESC,c.updated DESC,c.id")?;
+pub(super) fn list(db: &mut Connection, w: &World, u: &User) -> Result<Value> {
+    refresh(db, w, Some(&u.id))?;
+    let mut query=db.prepare("SELECT c.id,c.title,c.owner_id=s.account_id,c.invite,c.game_minute,c.updated,(c.archived=1 OR h.account_id IS NOT NULL),c.finished,s.region,
+        (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),c.archived FROM campaigns c JOIN seats s ON s.campaign_id=c.id
+        LEFT JOIN hidden_games h ON h.campaign_id=c.id AND h.account_id=s.account_id
+        WHERE s.account_id=?1 ORDER BY 7,s.seen_ms DESC,c.updated DESC,c.id")?;
     let rows=query.query_map([&u.id],|r|{
         let owner=r.get::<_,bool>(2)?;
         Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"owner":owner,
             "invite":if owner {r.get::<_,Option<String>>(3)?}else{None},
             "minute":r.get::<_,i64>(4)?,"updated":r.get::<_,i64>(5)?,"archived":r.get::<_,bool>(6)?,
-            "finished":r.get::<_,bool>(7)?,"region":r.get::<_,usize>(8)?,"players":r.get::<_,usize>(9)?}))
+            "finished":r.get::<_,bool>(7)?,"region":r.get::<_,usize>(8)?,"players":r.get::<_,usize>(9)?,"closed":r.get::<_,bool>(10)?}))
     })?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(json!(rows))
 }
-fn region(v: &Value) -> Result<usize> {
+pub(super) fn region(v: &Value) -> Result<usize> {
     v["region"]
         .as_u64()
         .filter(|&r| r < 20)
         .map(|r| r as usize)
         .ok_or_else(|| Error::invalid("Choose a region."))
 }
-fn state(g: &Game) -> Result<String> {
+pub(super) fn state(g: &Game) -> Result<String> {
     serde_json::to_string(g).map_err(|_| Error::internal())
 }
-fn decode(s: &str, w: &World) -> Result<Game> {
+pub(super) fn decode(s: &str, w: &World) -> Result<Game> {
     let mut g: Game = serde_json::from_str(s).map_err(|_| Error::internal())?;
     if g.version != versalis::game::SAVE_VERSION {
         g.migrate(w).map_err(|_| Error::internal())?;
     }
     Ok(g)
 }
-fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {
+pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {
     db.execute(
         "INSERT INTO seats (campaign_id,account_id,region,seen_ms) VALUES (?1,?2,?3,?4)",
         params![id, u.id, r, now_ms()],
@@ -49,10 +51,11 @@ pub(super) fn create(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     let id = crypto::random();
     let invite = (v["shared"] == true).then(|| crypto::random()[..20].to_owned());
     let mut g = Game::new(w, r);
+    g.speed = 1;
     g.seat(r, &u.name, true).map_err(Error::invalid)?;
     let tx = transaction(db)?;
-    tx.execute("INSERT INTO campaigns(id,owner_id,title,invite,state,game_minute,updated) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![id,u.id,title,invite,state(&g)?,g.now,now()])?;
+    tx.execute("INSERT INTO campaigns(id,owner_id,title,invite,state,game_minute,updated,tick_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![id,u.id,title,invite,state(&g)?,g.now,now(),now_ms()])?;
     seat(&tx, &id, u, r)?;
     tx.commit()?;
     Ok(json!({"id":id}))
@@ -66,11 +69,11 @@ pub(super) fn join(
 ) -> Result<Value> {
     let invite = field(v, "invite")?.trim().to_lowercase();
     let tx = transaction(db)?;
-    let (id, title, s): (String, String, String) = tx
+    let (id, title, s,mut clock): (String, String, String,i64) = tx
         .query_row(
-            "SELECT id,title,state FROM campaigns WHERE invite=?1 AND archived=0 AND finished=0",
+            "SELECT id,title,state,tick_ms FROM campaigns WHERE invite=?1 AND archived=0 AND finished=0",
             [invite],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?,r.get(3)?)),
         )
         .optional()?
         .ok_or_else(|| Error(404, "Invite invalid or campaign closed.".into()))?;
@@ -85,10 +88,17 @@ pub(super) fn join(
         ));
     }
     let mut g = decode(&s, w)?;
+    advance(&mut g, w, &mut clock, now_ms());
+    save(&tx, &id, &g, clock)?;
+    if g.victory.finished() {
+        tx.commit()?;
+        return Err(Error::invalid("Campaign ended."));
+    }
     let free: Vec<_> = (0..20)
         .filter(|&r| !g.human(r) && g.active_region(r))
         .collect();
     if !claim {
+        tx.commit()?;
         return Ok(json!({"title":title,"free":free}));
     }
     let r = region(v)?;
@@ -111,46 +121,59 @@ pub(super) fn archive(db: &Connection, u: &User, v: &Value) -> Result<Value> {
     let archived = v["archived"]
         .as_bool()
         .ok_or_else(|| Error::invalid("Missing archive choice."))?;
-    if db.execute(
-        "UPDATE campaigns SET archived=?1,tick_ms=0,updated=?2 WHERE id=?3 AND owner_id=?4",
-        params![archived, now(), field(v, "id")?, u.id],
-    )? != 1
-    {
+
+    let id = field(v, "id")?;
+    if !exists(
+        db,
+        "SELECT 1 FROM seats WHERE campaign_id=?1 AND account_id=?2",
+        params![id, u.id],
+    )? {
         return Err(Error::denied());
     }
+    db.execute(
+        if archived {
+            "INSERT INTO hidden_games(campaign_id,account_id) VALUES (?1,?2) ON CONFLICT DO NOTHING"
+        } else {
+            "DELETE FROM hidden_games WHERE campaign_id=?1 AND account_id=?2"
+        },
+        params![id, u.id],
+    )?;
     Ok(json!({}))
 }
 
-fn allowed(cmd: &Command, owner: bool) -> bool {
-    match cmd {
-        Command::Switch(_)
-        | Command::Reset(_)
-        | Command::Join { .. }
-        | Command::Funds { .. }
-        | Command::Edit { .. }
-        | Command::Configure(_) => false,
-        _ => owner || !crate::admin_only(cmd),
+// One simulated minute per real second. Retain the fraction across polls,
+// server restarts and offline periods. Each simulation processes all events.
+pub(super) fn advance(g: &mut Game, w: &World, clock: &mut i64, time: i64) {
+    if *clock == 0 {
+        *clock = time;
     }
-}
-
-/// A running clock advances while at least one player is polling. Fractional
-/// game minutes stay in the timestamp. A server restart or idle game pauses it.
-fn advance(g: &mut Game, w: &World, clock: &mut i64, time: i64) {
-    if g.speed == 0 {
-        *clock = 0;
-        return;
-    }
-    let elapsed = time - *clock;
-    if *clock == 0 || !(0..=6000).contains(&elapsed) {
-        g.speed = 0;
-        *clock = 0;
-        return;
-    }
-    let dt = elapsed * i64::from(g.speed) / 100;
-    if dt > 0 {
+    let dt = time.saturating_sub(*clock) / 1000;
+    if dt > 0 && !g.victory.finished() {
         g.tick(w, dt);
-        *clock += dt * 100 / i64::from(g.speed.max(1));
+        *clock += dt * 1000;
     }
+    g.speed = u32::from(!g.victory.finished());
+}
+pub(super) fn save(db: &Connection, id: &str, g: &Game, clock: i64) -> Result<()> {
+    db.execute("UPDATE campaigns SET state=?1,game_minute=?2,tick_ms=?3,updated=?4,finished=?5 WHERE id=?6",
+        params![state(g)?,g.now,clock,now(),g.victory.finished(),id])?;
+    Ok(())
+}
+pub(super) fn refresh(db: &mut Connection, w: &World, user: Option<&str>) -> Result<()> {
+    let tx = transaction(db)?;
+    {
+        let mut q=tx.prepare("SELECT id,state,tick_ms FROM campaigns WHERE archived=0 AND finished=0 AND tick_ms<=?1 AND (?2 IS NULL OR id IN (SELECT campaign_id FROM seats WHERE account_id=?2))")?;
+        let time = now_ms();
+        let mut rows = q.query(params![time - 1000, user])?;
+        while let Some(row) = rows.next()? {
+            let mut g = decode(&row.get::<_, String>(1)?, w)?;
+            let mut clock = row.get(2)?;
+            advance(&mut g, w, &mut clock, time);
+            save(&tx, &row.get::<_, String>(0)?, &g, clock)?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 pub(super) fn play(
@@ -163,24 +186,29 @@ pub(super) fn play(
 ) -> Result<Value> {
     let id = field(v, "id")?;
     let tx = transaction(db)?;
-    let (r,owner,s,mut clock):(usize,bool,String,i64)=tx.query_row(
-        "SELECT s.region,c.owner_id=s.account_id,c.state,c.tick_ms FROM campaigns c JOIN seats s ON c.id=s.campaign_id
-        WHERE c.id=?1 AND s.account_id=?2 AND c.archived=0",params![id,u.id],
-        |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).optional()?.ok_or_else(Error::missing)?;
+    let (r, s, mut clock): (usize, String, i64) = tx
+        .query_row(
+            "SELECT s.region,c.state,c.tick_ms FROM campaigns c JOIN seats s ON c.id=s.campaign_id
+        WHERE c.id=?1 AND s.account_id=?2 AND c.archived=0",
+            params![id, u.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(Error::missing)?;
     let mut g = decode(&s, w)?;
     let time = now_ms();
     let before = (g.now, g.speed);
     advance(&mut g, w, &mut clock, time);
     let home = g.region;
     g.region = r;
+    if path != "/api/state" && (!g.active_region(r) || g.victory.finished()) {
+        return Err(Error::invalid("This region can no longer issue orders."));
+    }
     if path == "/api/order" {
         let cmd: Command = serde_json::from_value(v["command"].clone())
             .map_err(|_| Error::invalid("Invalid command."))?;
-        if !allowed(&cmd, owner) {
+        if crate::admin_only(&cmd) || matches!(cmd, Command::Switch(_) | Command::Join { .. }) {
             return Err(Error::denied());
-        }
-        if matches!(cmd, Command::Speed(_)) {
-            clock = time;
         }
         g.apply(w, cmd).map_err(Error::invalid)?;
     } else if path == "/api/spend" {
@@ -188,8 +216,7 @@ pub(super) fn play(
     }
     g.region = home;
     if before != (g.now, g.speed) || path != "/api/state" {
-        tx.execute("UPDATE campaigns SET state=?1, game_minute=?2, tick_ms=?3, updated=?4,finished=?5 WHERE id=?6",
-            params![state(&g)?,g.now,if g.speed==0{0}else{clock},now(),g.victory.finished(),id])?;
+        save(&tx, id, &g, clock)?;
     }
     tx.execute(
         "UPDATE seats SET seen_ms=?1 WHERE account_id=?2 AND campaign_id=?3 AND seen_ms<=?4",

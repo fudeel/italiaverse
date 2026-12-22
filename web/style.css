@@ -684,8 +684,6 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 .yield>.gain{color:#6af2b8}.yield>.loss{color:#ff9797}
 .yield.gold .ico{color:#ffd36b}
 .yield.influence .ico{color:#c7a6ff}
-.yield.trust .ico{color:#82d8ff}
-.yield.trust.low :is(.ico,b){color:#ff9f8f}
 .yield.land .ico{color:#8ee6a4}
 .yield.troops .ico{color:#a9c8ff}
 .yield.form{border-left:1px solid var(--rim);border-radius:0 10px 10px 0;margin-left:4px}

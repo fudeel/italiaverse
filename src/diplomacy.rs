@@ -33,75 +33,11 @@ pub struct Diplomacy {
     pub proposals: Vec<crate::treaty::Proposal>,
     #[serde(default)]
     pub next_proposal: u32,
-    /// Reputation, 0 to 100. Surprise wars, broken alliances and bankruptcy lower it.
-    #[serde(default = "crate::treaty::trust")]
-    pub trust: [i16; 20],
 }
 impl Default for Diplomacy {
     fn default() -> Self {
-        // Fictional starting ties. Every government has friends and rivals, regardless of seat.
-        let mut opinion = std::array::from_fn(|a| {
-            std::array::from_fn(|b| {
-                if a == b {
-                    100
-                } else {
-                    (((a + b) * 13 + a * b * 3) % 39) as i16 - 19
-                }
-            })
-        });
-        for (score, ties) in [
-            (
-                42,
-                &[
-                    (0, 1),
-                    (0, 6),
-                    (2, 3),
-                    (2, 7),
-                    (3, 4),
-                    (4, 5),
-                    (6, 19),
-                    (7, 8),
-                    (8, 9),
-                    (9, 10),
-                    (9, 11),
-                    (11, 19),
-                    (10, 12),
-                    (12, 13),
-                    (13, 15),
-                    (14, 16),
-                    (14, 18),
-                    (15, 16),
-                    (16, 17),
-                    (17, 18),
-                    (18, 19),
-                    (8, 11),
-                ][..],
-            ),
-            (
-                -42,
-                &[
-                    (0, 2),
-                    (1, 3),
-                    (2, 4),
-                    (5, 7),
-                    (6, 8),
-                    (7, 10),
-                    (9, 12),
-                    (10, 11),
-                    (11, 12),
-                    (11, 14),
-                    (13, 14),
-                    (15, 17),
-                    (16, 18),
-                    (17, 19),
-                ][..],
-            ),
-        ] {
-            for &(a, b) in ties {
-                opinion[a][b] = score;
-                opinion[b][a] = score;
-            }
-        }
+        let opinion =
+            std::array::from_fn(|a| std::array::from_fn(|b| if a == b { 100 } else { 0 }));
         Self {
             opinion,
             pacts: vec![],
@@ -114,7 +50,6 @@ impl Default for Diplomacy {
             bonds: vec![],
             proposals: vec![],
             next_proposal: 0,
-            trust: crate::treaty::trust(),
         }
     }
 }
@@ -156,6 +91,7 @@ pub fn stance(v: i16) -> &'static str {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub enum Policy {
+    Stance(i16),
     Visit,
     Pact,
     Withdraw,
@@ -176,6 +112,7 @@ impl Policy {
     }
     pub fn title(self) -> &'static str {
         match self {
+            Self::Stance(_) => "Set stance",
             Self::Visit => "State visit",
             Self::Pact => "Sign trade pact",
             Self::Withdraw => "Leave trade pact",
@@ -200,7 +137,9 @@ impl Diplomacy {
         self.opinion[a][b].min(self.opinion[b][a])
     }
     pub fn block(&self, a: usize, b: usize) -> Option<&'static str> {
-        if self.barred(a, b) {
+        if self.at_war(a, b) {
+            Some("Trade stops during war")
+        } else if self.barred(a, b) {
             Some("You imposed an embargo")
         } else if self.barred(b, a) {
             Some("Your partner imposed an embargo")
@@ -217,6 +156,12 @@ impl Diplomacy {
 }
 
 impl Game {
+    // Only computer governments react automatically to events.
+    pub(crate) fn adjust_opinion(&mut self, observer: usize, subject: usize, delta: i16) {
+        if !self.human(observer) {
+            self.diplomacy.adjust(observer, subject, delta);
+        }
+    }
     pub fn active_region(&self, r: usize) -> bool {
         self.provinces.iter().any(|p| p.owner == r)
     }
@@ -282,10 +227,7 @@ impl Game {
                     - p.taxes as i16,
             )
         } else {
-            (
-                self.diplomacy.opinion[p.owner][player],
-                (p.support(player).min(100) as i16 * 2 - 50).clamp(-25, 65),
-            )
+            (self.diplomacy.opinion[p.owner][player], 0)
         }
     }
     pub fn approval(&self, id: usize, player: usize) -> i16 {
@@ -301,7 +243,7 @@ impl Game {
         (k.gain(p) as i16 + bonus).max(1) as u32 + self.mods(player).support
     }
     pub(crate) fn mission_relations(&mut self, r: usize, other: usize, k: Mission) {
-        self.diplomacy.adjust(other, r, k.goodwill());
+        self.adjust_opinion(other, r, k.goodwill());
         self.review_ties();
     }
     pub fn policy_check(&self, b: usize, k: Policy) -> Result<(), String> {
@@ -311,6 +253,12 @@ impl Game {
             return Err("Choose another active government".into());
         }
         match k {
+            Policy::Stance(v) if !self.human(a) || !matches!(v, -30 | 0 | 60) => {
+                return Err("Choose a valid player stance".into());
+            }
+            Policy::Visit if self.human(b) => {
+                return Err("Players choose their own stance. Send a deal instead.".into());
+            }
             Policy::Visit if d.visits[a][b] > self.now => {
                 return Err(format!(
                     "Available in {}h",
@@ -355,35 +303,38 @@ impl Game {
         self.policy_check(b, k)?;
         let a = self.region;
         self.pay(k.cost())?;
-        let d = &mut self.diplomacy;
+
         let pair = (a.min(b), a.max(b));
         match k {
+            Policy::Stance(v) => self.diplomacy.opinion[a][b] = v,
             Policy::Visit => {
                 self.regions[b].gold += 100;
-                d.visits[a][b] = self.now + 1440;
-                d.adjust(b, a, 20);
-                d.adjust(a, b, 10);
+                self.diplomacy.visits[a][b] = self.now + 1440;
+                self.adjust_opinion(b, a, 20);
+                self.adjust_opinion(a, b, 10);
             }
             Policy::Pact => {
-                d.pacts.push(pair);
-                d.adjust(b, a, 5);
-                d.adjust(a, b, 5);
+                self.diplomacy.pacts.push(pair);
+                self.adjust_opinion(b, a, 5);
+                self.adjust_opinion(a, b, 5);
             }
             Policy::Withdraw => {
-                d.pacts.retain(|&p| p != pair);
-                d.adjust(b, a, -15);
+                self.diplomacy.pacts.retain(|&p| p != pair);
+                self.adjust_opinion(b, a, -15);
             }
             Policy::Embargo => {
-                d.embargoes.push((a, b));
-                d.adjust(b, a, -20);
+                self.diplomacy.embargoes.push((a, b));
+                self.adjust_opinion(b, a, -20);
             }
             Policy::Lift => {
-                d.embargoes.retain(|&p| p != (a, b));
-                d.adjust(b, a, 5);
+                self.diplomacy.embargoes.retain(|&p| p != (a, b));
+                self.adjust_opinion(b, a, 5);
             }
             Policy::Revoke => {
-                d.passage.retain(|p| p.owner != a || p.guest != b);
-                d.adjust(b, a, -10);
+                self.diplomacy
+                    .passage
+                    .retain(|p| p.owner != a || p.guest != b);
+                self.adjust_opinion(b, a, -10);
             }
             Policy::Break(kind) => {
                 self.break_bond(b, kind);
@@ -391,18 +342,23 @@ impl Game {
             }
         }
         self.review_ties();
-        self.record_to(
-            "branch",
-            format!(
+        let message = match k {
+            Policy::Stance(v) => format!(
+                "{} set its stance toward {} to {}",
+                REGIONS[a],
+                REGIONS[b],
+                stance(v)
+            ),
+            _ if self.human(b) => format!("{} · {} and {}", k.title(), REGIONS[a], REGIONS[b]),
+            _ => format!(
                 "{} · {} and {} · their opinion {:+}",
                 k.title(),
                 REGIONS[a],
                 REGIONS[b],
                 self.diplomacy.opinion[b][a]
             ),
-            None,
-            &[b],
-        );
+        };
+        self.record_to("branch", message, None, &[b]);
         Ok(())
     }
     pub(crate) fn review_ties(&mut self) {
@@ -533,6 +489,7 @@ impl Game {
                 None => out.push((owner, v, Cause::Trespassed)),
             }
         }
+        out.retain(|(observer, _, _)| !self.human(*observer));
         out
     }
     pub(crate) fn aggression(
@@ -557,7 +514,7 @@ impl Game {
             Some(b) => {
                 notified.push(b);
                 if new_war.is_some() {
-                    self.diplomacy.adjust(a, b, -25);
+                    self.adjust_opinion(a, b, -25);
                 }
                 format!("{} attacked {}", REGIONS[a], REGIONS[b])
             }

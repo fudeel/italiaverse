@@ -1,5 +1,5 @@
 use versalis::{
-    diplomacy::Policy::{Pact, Visit},
+    diplomacy::Policy::{Pact, Stance, Visit},
     economy::Deal,
     field::Project::{Market, Relief, Water},
     game::{Command::*, Game, Mission, SAVE_VERSION},
@@ -58,13 +58,12 @@ fn diplomacy_from_starting_borders_stops_fast_forward_and_persists_for_every_sea
     let (w, mut g) = campaign(LAZIO);
     g.seat(LAZIO, "Host", true).unwrap();
     g.seat(2, "Guest", false).unwrap();
-    for day in 0..3 {
-        for b in [7, 18, 1, 6, 17] {
-            if day < 2 || b == 17 {
-                g.apply(&w, ForeignPolicy(b, Visit)).unwrap();
-            }
+    for b in [7, 18, 1, 6, 17, 8, 9, 19] {
+        g.apply(&w, ForeignPolicy(b, Stance(60))).unwrap();
+        for _ in 0..2 {
+            g.apply(&w, ForeignPolicy(b, Visit)).unwrap();
+            g.tick(&w, DAY);
         }
-        g.tick(&w, DAY);
     }
     nights(&w, &mut g, 4);
     for b in [8, 9, 19, 7] {
@@ -105,11 +104,10 @@ fn cultural_exchange_and_devoted_neighbors_without_annexations() {
     let (w, mut g) = campaign(LAZIO);
     g.apply(&w, Reform(Form::Council, vec![Card::Exchange]))
         .unwrap();
-    for day in 0..3 {
-        for b in [8, 9, 19, 7, 18, 1] {
-            if day == 0 || ![8, 9, 19].contains(&b) {
-                g.apply(&w, ForeignPolicy(b, Visit)).unwrap();
-            }
+    for day in 0..6 {
+        let start = day % 2 * 3;
+        for &b in &[8, 9, 19, 7, 18, 1][start..start + 3] {
+            g.apply(&w, ForeignPolicy(b, Visit)).unwrap();
         }
         g.tick(&w, DAY);
     }

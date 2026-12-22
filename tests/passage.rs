@@ -21,6 +21,7 @@ fn exclave() -> (World, Game, usize, usize) {
     let mut g = Game::new(&w, LAZIO);
     let (rome, pisa) = (w.id("RM"), w.id("PI"));
     g.change_owner(pisa, LAZIO);
+    g.diplomacy.opinion[TOSCANA][LAZIO] = 42;
     (w, g, rome, pisa)
 }
 /// Ask every government on the suggested corridor and return the areas requested.
@@ -135,6 +136,7 @@ fn passage_lapses_at_midnight_and_closes_with_hostility_capture_or_revocation() 
 
     // Toscana is a friend of Umbria and turns hostile at dispatch.
     let mut war = g.clone();
+    war.diplomacy.opinion[TOSCANA][UMBRIA] = 42;
     war.apply(
         &w,
         Send {

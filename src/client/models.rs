@@ -992,11 +992,17 @@ pub fn definitions() -> String {
     add("rome", 0.48, |m| m.city(true));
     add("town", 0.68, |m| m.city(false));
     add("suburb", 0.28, |m| {
+        // Terracotta village around a narrow lane with two cypresses.
+        for (x, z) in [(-34., 9.), (34., -9.)] {
+            m.block([x, 0., z], [3., 9., 3.], 0x754626);
+            m.block([x, 7., z], [8., 14., 8.], 0x387454);
+            m.block([x, 21., z], [5., 7., 5.], 0x55925b);
+        }
         for (x, z, h) in [
-            (-24., -16., 31.),
-            (8., -20., 48.),
-            (27., 9., 24.),
-            (-8., 12., 18.),
+            (-20., -14., 18.),
+            (11., -16., 26.),
+            (20., 13., 15.),
+            (-12., 14., 12.),
         ] {
             m.block([x, 0., z], [25., h, 21.], 0xf1d6ac);
             for row in 0..(h / 8.) as usize {

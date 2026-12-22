@@ -77,7 +77,7 @@ impl App {
             },
             number(g.regions[r].power)
         );
-        s += "<h3>Form of government</h3><div class='polities'>";
+        s += "<p class='council-intro'>Your government determines which policies you can use across your region. The regional council has one economic, one military and one diplomatic slot. It has no automatic bonus.</p><h3>1 · Choose a government</h3><div class='polities'>";
         for (k, f) in FORMS.iter().enumerate() {
             let mut slots = String::new();
             for (kind, n) in SLOTS.iter().zip(f.slots()) {
@@ -92,9 +92,24 @@ impl App {
                 }
             }
             let locked = land < f.provinces();
+            let limit = match f {
+                Form::Council => "No flexible slot",
+                Form::Republic => "Military cards need the wildcard",
+                Form::Federation => "No flexible slot",
+                Form::Junta => "Diplomatic cards need the wildcard",
+                Form::Technocracy => "No automatic bonus",
+            };
+            let capacity = SLOTS
+                .iter()
+                .zip(f.slots())
+                .filter(|(_, n)| *n > 0)
+                .map(|(slot, n)| format!("{n} {}", slot.title()))
+                .collect::<Vec<_>>()
+                .join(" · ");
+
             write!(
                 s,
-                "<button class='polity' data-action='regime:{k}' aria-pressed='{}' {}><b>{}</b><span class='pips'>{slots}</span><small>{}</small>{}</button>",
+                "<button class='polity' data-action='regime:{k}' aria-pressed='{}' {}><b>{}</b><span class='pips'>{slots}</span><small class='benefit'>{}</small><small>{capacity}</small><small class='tradeoff'>{limit}</small>{}</button>",
                 *f == form,
                 if locked { "disabled" } else { "" },
                 f.title(),
@@ -109,7 +124,7 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><h3>Policy slots</h3><div class='slots'>";
+        write!(s,"</div><div class='slot-link'>{} ↓ {} slots</div><h3>2 · Fill your slots</h3><p class='tip'>Select a card to fill its matching slot. Wildcards accept any field. Tap a filled slot to free it.</p><div class='slots'>",form.title(),form.slots().iter().sum::<usize>()).unwrap();
         for (kind, card) in layout(form, &cards) {
             match card {
                 Some(c) => write!(
@@ -154,6 +169,80 @@ impl App {
             }
             s += "</div>";
         }
+        s += "<h3>3 · Review regional effects</h3><section class='reform-impact'>";
+        let a = g.mods(r);
+        let b = Game::modifiers(form, &cards);
+        let mut changed = false;
+        for (label, before, after, unit, lower) in [
+            ("Tax revenue", a.tax, b.tax, "%", false),
+            ("Garrison cost", a.upkeep, b.upkeep, "%", true),
+            ("Influence per day", a.influence, b.influence, "", false),
+            ("Defense", a.defense, b.defense, "%", false),
+            ("Attack", a.attack, b.attack, "%", false),
+            ("March time", a.march, b.march, "%", true),
+            (
+                "Happiness target",
+                a.happiness as i64,
+                b.happiness as i64,
+                "",
+                false,
+            ),
+            (
+                "Mission support",
+                a.support as i64,
+                b.support as i64,
+                "",
+                false,
+            ),
+            ("Pact income", a.dividend, b.dividend, "", false),
+            (
+                "Computer negotiations",
+                a.goodwill as i64,
+                b.goodwill as i64,
+                "",
+                false,
+            ),
+            ("Extra loans", a.loans as i64, b.loans as i64, "", false),
+            ("Job funding discount", a.invest, b.invest, "", false),
+            ("Freight discount", a.freight, b.freight, "", false),
+            (
+                "Duty discount",
+                50 * a.duty_half as i64,
+                50 * b.duty_half as i64,
+                "%",
+                false,
+            ),
+            (
+                "Interest discount",
+                50 * a.interest_half as i64,
+                50 * b.interest_half as i64,
+                "%",
+                false,
+            ),
+        ] {
+            if before != after {
+                changed = true;
+                let tone = if (after < before) == lower {
+                    "positive"
+                } else {
+                    "negative"
+                };
+                write!(s,"<div class='line'><span>{label}</span><b class='{tone}'>{before:+}{unit} → {after:+}{unit}</b></div>").unwrap();
+            }
+        }
+        if !changed {
+            s += "<small>No change to current bonuses.</small>";
+        }
+        for c in gov.cards.iter().filter(|c| !cards.contains(c)) {
+            write!(
+                s,
+                "<p class='tradeoff'>Removed · {} · {}</p>",
+                c.title(),
+                c.effect()
+            )
+            .unwrap();
+        }
+        s += "</section>";
         write!(s, "<div id='reform'>{}</div>", self.reform_verdict()).unwrap();
         s
     }
@@ -229,38 +318,47 @@ impl App {
         let routes = g.route_net(r);
         let net = l.total() + routes;
         let gold = g.regions[r].gold;
+        let loans = g.treasury.loans[r];
+        let limit = g.loan_limit(r);
+        let left = limit.saturating_sub(loans);
+        let balance = gold + l.total();
+        let short = (-balance).max(0);
+        let needed = (short + LOAN - 1) / LOAN;
+        let income = l.income() + routes.max(0);
+        let expenses = l.expenses() - routes.min(0);
         let mut s = format!(
-            "<div class='summary'><div><small>Treasury</small><b>{}</b><span>Trade today {:+} · yesterday {:+}</span></div><div><small>At midnight</small><b class='{}'>{net:+}</b><span>Taxes, upkeep, pacts, tribute, interest and contracts</span></div><div><small>Loans</small><b>{} / {}</b><span>{LOAN} gold each</span></div></div><div class='columns'><section><h3>Income</h3>",
+            "<section class='cashflow'><div><small>Gold now</small><b>{}</b></div><div><small>Next change</small><b class='{}'>{net:+}</b></div><div><small>Projected gold</small><b>{}</b></div></section><p class='budget-note'>Midnight in {} · Forecast before new loans, including scheduled contracts.</p>",
             number(gold),
-            g.trade.today[r],
-            g.trade.yesterday[r],
             if net < 0 { "negative" } else { "positive" },
-            g.treasury.loans[r],
-            g.loan_limit(r)
+            number(gold + net),
+            duration(1440 - g.now % 1440)
         );
+        if needed > left as i64 {
+            write!(s,"<p class='budget-alert critical'><b>Bankruptcy risk</b> You are short {short} gold before contracts. Available credit covers {}. Bankruptcy clears debts but costs every province 10 happiness and 5 wealth.</p>",left as i64*LOAN).unwrap();
+        } else if needed > 0 {
+            write!(s,"<p class='budget-alert warn'><b>Emergency borrowing</b> A shortfall of {short} gold before contracts triggers {needed} automatic loan(s) of {LOAN} gold. Reduce upkeep or raise taxes below.</p>").unwrap();
+        } else if net < 0 {
+            write!(s,"<p class='budget-alert warn'><b>Projected deficit · {} gold</b> Your reserves cover the regular bills. Contracts settle afterward and can fail if either side lacks funds.</p>",-net).unwrap();
+        } else {
+            s += "<p class='budget-alert'><b>Bills covered</b> No emergency borrowing expected at the current rates.</p>";
+        }
+        write!(s,"<div class='columns budget-columns'><section><h3>Income <b class='positive'>+{income}</b></h3>").unwrap();
         s += &line("Taxes", l.taxes);
         s += &line("Trade pacts", l.pacts);
         s += &line("Tribute received", l.tribute_in);
         s += &line("Contracts by midnight", routes.max(0));
-        s += "</section><section><h3>Expenses</h3>";
+        write!(
+            s,
+            "</section><section><h3>Expenses <b class='negative'>−{expenses}</b></h3>"
+        )
+        .unwrap();
         s += &line("Garrison upkeep", -l.upkeep);
         s += &line("Tribute paid", -l.tribute_out);
         s += &line("Loan interest", -l.interest);
         s += &line("Contracts by midnight", routes.min(0));
         s += "</section></div>";
-        if net < 0 {
-            let left = g.loan_limit(r).saturating_sub(g.treasury.loans[r]);
-            if gold + net < 0 && left == 0 {
-                s += "<p class='shortage'>Bankruptcy at midnight · debts are written off, every province loses happiness and wealth, and reputation falls by 20</p>"
-            } else {
-                write!(
-                    s,
-                    "<p class='shortage'>Deficit of {} gold a day · a shortfall takes a loan at midnight, {left} left before bankruptcy</p>",
-                    -net
-                )
-                .unwrap()
-            }
-        }
+        write!(s,"<div class='line'><span>Trade already settled</span><b>Today {:+} · Yesterday {:+}</b></div>",g.trade.today[r],g.trade.yesterday[r]).unwrap();
+        s += "<details class='finance' open><summary>Debt and army spending</summary>";
         let rate = g.interest(r) / (g.treasury.loans[r] as i64).max(1);
         let rate = if g.treasury.loans[r] == 0 {
             if g.mods(r).interest_half {
@@ -273,7 +371,7 @@ impl App {
         };
         write!(
             s,
-            "<h3>Loans</h3><p class='tip'>Each loan brings {LOAN} gold and costs {rate} gold a day until repaid.</p><div class='duo'>{}{}</div>",
+            "<h3>Loans · {loans} / {limit}</h3><p class='tip'>Each loan brings {LOAN} gold and costs {rate} gold a day until repaid.</p><div class='duo'>{}{}</div>",
             if g.treasury.loans[r] < g.loan_limit(r) {
                 button("borrow", "bank", "Borrow", "secondary")
             } else {
@@ -282,7 +380,7 @@ impl App {
             if g.treasury.loans[r] > 0 && gold >= LOAN {
                 button("repay", "coins", "Repay a loan", "secondary")
             } else {
-                "<button class='secondary' disabled>Nothing to repay</button>".into()
+                format!("<button class='secondary' disabled>{}</button>",if loans==0{"No debt"}else{"Need 500 gold"})
             }
         )
         .unwrap();
@@ -293,6 +391,7 @@ impl App {
             self.pay_preview(pay)
         )
         .unwrap();
+        s += "</details>";
         let tributes: Vec<_> = g
             .treasury
             .tributes
@@ -339,7 +438,7 @@ impl App {
         }
         s += &button("open:routes", "map", "Manage routes", "secondary");
         s += &self.shortages();
-        s += "<h3>Provinces · taxes less upkeep</h3>";
+        s += "<details class='finance'><summary>Province income and tax rates</summary><p class='tip'>Select a province to change its tax rate. Totals exclude regional contracts and loans.</p>";
         let mut ids: Vec<usize> = (0..g.provinces.len()).filter(|&i| g.owns(i)).collect();
         ids.sort_by_key(|&i| -g.province_income(i));
         for i in ids {
@@ -356,6 +455,7 @@ impl App {
             )
             .unwrap()
         }
+        s += "</details>";
         s
     }
     /// Upkeep and fighting strength at another army pay.

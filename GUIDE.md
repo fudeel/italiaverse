@@ -92,18 +92,18 @@ A successful peaceful transfer raises happiness by up to 12 points. All campaign
 
 ### Public opinion and government relations
 
-The Political map always looks toward the region you command. A green province welcomes your rule, a red one opposes it and a gold one is undecided. The bright border traces your territory. Switch sides with the shield to see a different perspective. **Army** still colors provinces by controller.
+The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Army colors provinces by controller.
 
-At home, opinion combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, start with the owner's opinion of you. Add twice the local accession support percentage minus 50, limited to −25 through +65. The final score stays between −100 and +100. The separate support percentage determines peaceful accession.
+At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Local support determines peaceful accession independently.
 
-Governments have their own views of each other. In **Political → Relations**, pick a region to see both opinions, governments that favor or oppose it, and the consequences of an attack. Each full ten points of the owner's opinion of you adds or subtracts one point from the base mission gain above. On arrival, diplomacy adds 4 to their opinion, aid adds 10 and propaganda costs 15.
+Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **Neutral** (0) or **Support** (+60). Computer governments react to missions, trade and military action. People set their own stances. Every ten points of the owner's stance changes the base mission gain by one point.
 
 | Action | Consequence |
 | --- | --- |
-| State visit | Transfer 100 gold and spend 8 influence. Their opinion rises 20 and yours rises 10. Each pair can host a visit from the same sender once every 24 game hours. |
-| Sign a trade pact | Requires open markets and at least +30 both ways. Spend 15 influence. Both sides gain 5 opinion, pay no duties on new contracts and receive 12 gold each midnight. Negative opinion on either side ends the pact. Voluntary withdrawal costs 15 opinion. |
-| Embargo | Spend 5 influence, lose 20 opinion and close all bilateral trade and pacts. Lifting your own embargo restores 5 opinion. Both governments must lift their restrictions. |
-| Attack | An attack on a government you are not at war with declares war first. Without a casus belli this is a surprise war: the target's opinion drops to −70 or worse and yours falls 25, governments friendly to the target (+30 or more), including pact partners, turn hostile toward you, and rivals at −30 or below can gain 8 opinion if the target was above −50. With a casus belli the target falls 35, to −50 at best, its pact partners and allies lose 20 opinion of you and its friends 10. Attacks during a war cause no new reactions. |
+| State visit | Send 100 gold and spend 8 influence to improve a computer government's opinion by 20. Available once per day per recipient. |
+| Sign a trade pact | Make a deal with another player before exchanging goods. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts remove duties and pay both sides 12 gold daily. Negative opinion ends a pact. |
+| Embargo | Spend 5 influence and close bilateral trade and pacts. Both governments must lift their own restrictions. |
+| Attack | An attack declares war unless already at war. Computer governments can react to an attack on a friend or rival. Players retain control of their stance. |
 
 ### Local areas, roads and passage
 
@@ -113,9 +113,9 @@ Crossing closed areas without passage is trespass. At dispatch each owner's opin
 
 When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** lists the local areas of the selected province, who may cross them and a passage request. **Relations** shows passage in both directions and offers **Revoke passage** when you have granted any.
 
-As Lazio in a new game, open **Army → Italy** and drag Roma's soldiers onto **Napoli**. Two Caserta areas held by Campania block the road. Campania's opinion of Lazio is −42, so the request is expected to fail, and a refusal stops further requests for a day. Drag onto **Firenze** instead. Three Toscana areas block that road, but Toscana is friendly and the request scores +33. Once Toscana agrees, the plan routes through the granted areas. Without asking, **Attack…** crosses them as trespass and the confirmation lists Toscana's drop. Attacking Firenze still turns Toscana hostile at dispatch, which closes its roads to Lazio again. Troops already marching keep their route.
+A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
-Try **Army → Rieti → Attack Terni** as Lazio in a new game. Review the forecast. Toscana starts friendly to both Lazio and Umbria. Dispatching the attack turns Toscana against Lazio and closes its markets, even if the troops lose. This happens once at dispatch. If the destination changes hands before combat, the new defender also reacts on arrival. The campaign history records the reactions.
+Select troops in Rieti and hold Terni to see the attack option. Inspect the war forecast. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
 
 ### Exchange goods and manage shortages
 
@@ -144,8 +144,8 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 1. Press **G** or the crown button for **Government**. The left card shows your form of government and its bonus. Pick **Merchant republic**: its slots become two economic, one diplomatic and one wildcard. Click **Tax reform** in the library to place it, then click it in its slot to take it out again. The verdict at the bottom lists the influence cost and the reason a choice is not allowed. **Enact** applies it. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
 2. Press **B** for the **Ledger**. Tonight's income and expenses add up to the net shown in the top bar. **Borrow** adds 500 gold and a loan, and the interest line grows by 10. **Repay** returns it. Drag the army pay slider to 60%: the preview shows lower upkeep and combat strength at 80%. Release the slider to apply it, then check the attack plan of any army, whose forecast now uses the lower strength.
-3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth and reputation falls by 20.
-4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, troops and reputation.
+3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth.
+4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, and troops.
 
 | Card | Slot | Effect |
 | --- | --- | --- |
@@ -165,13 +165,13 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 ### Deals, wars and peace
 
-1. As Lazio in a new game, press **D**. Choose **Toscana** in the list, then **Make a deal**. Offer 300 gold and add **Trade pact**. Toscana's verdict lists its reasons with their weights: its opinion of you, your reputation, what you offer and the pact. A positive total means yes. Press **Send**. Toscana accepts at once, the gold moves and Toscana's crest in the ribbon turns to a pact.
-2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war · reputation −15**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
+1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. A human recipient can accept, decline or counter.
+2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
 3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a regional capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
-5. A non-aggression pact or an alliance also rules out war. **Relations** offers **Leave alliance** and **Close borders**. Leaving an alliance costs 25 of their opinion and 10 reputation.
+5. A non-aggression pact or an alliance also rules out war. **Relations** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
 
-Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves. Reputation starts at 50, moves back toward 50 by one point each midnight and adds half its distance from 50 to every deal you offer.
+Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves.
 
 ### Weather and celebrations
 
@@ -228,7 +228,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, the government screen and the ledger |
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
-| `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, reputation, deals and proposals, and their screens |
+| `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, launch buttons, leader ribbon, lenses, action button, notifications and the lobby |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals, ceded provinces, loans and bankruptcy, and migration |
@@ -257,7 +257,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 
 **Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Requests from this computer may use the clock and admin commands, and other computers get status 403 for them. The browser polls while visible.
 
-**Save compatibility** - Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals, reputation and player seats. Older saves start with a regional council everywhere, full army pay, no loans and reputation 50. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with scenario relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
+**Save compatibility** - Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals and player seats. Older saves start with a regional council everywhere, full army pay and no loans. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with neutral relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
 ## 7. Verification and next milestones
 

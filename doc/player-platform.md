@@ -4,6 +4,8 @@
 
 Double-click **ItaliaVersalis.exe** and leave the console running. The host opens [the landing page](http://127.0.0.1:8080/) and creates its SQLite database beside the executable. No cloud account, separate database service, Node installation or payment keys are needed. Keep the executable in a folder you can write to.
 
+The launcher prefers port 8080. If another program is using it, the local launcher opens a free port and prints the address in the console. Use that address in place of port 8080 in the links below. Launching the same local copy again reopens its browser page. Public hosts, LAN servers and explicit `--port` settings keep their configured port.
+
 | Address | What you can do |
 | --- | --- |
 | [Home](http://127.0.0.1:8080/) | Choose a region from the animated map, read how to play and explore nine victory paths. |
@@ -11,7 +13,8 @@ Double-click **ItaliaVersalis.exe** and leave the console running. The host open
 | [New game](http://127.0.0.1:8080/game/new) | Choose a name, region and solo or invitation access. |
 | [Account](http://127.0.0.1:8080/game/account) | Edit the name and email, change the password, set up recovery and revoke sessions. |
 | [Credits](http://127.0.0.1:8080/game/credits) | Check the wallet, buy coins and review the last 100 entries. |
-| [Simulator](http://127.0.0.1:8080/admin) | Use the original local game with the existing save, clock, editor and reset tools. |
+| [Simulator](http://127.0.0.1:8080/admin) | Test scenarios with the local save, clock, editor and reset tools. |
+| [Administration](http://127.0.0.1:8080/admin/manage) | Create accounts and campaigns, edit profiles, suspend sign-ins, end sessions, issue one-use recovery codes and manage every campaign roster. |
 
 Use the same address you used before for the simulator. The browser keeps its simulator seat under the original local storage key. Changing between localhost and 127.0.0.1 changes that storage. The simulator is restricted to direct loopback access. A configured public host disables it entirely. Run a separate local copy for testing.
 
@@ -19,9 +22,19 @@ Use the same address you used before for the simulator. The browser keeps its si
 
 1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Generate code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
 2. Select **New game**. Each new region starts with the existing 15 troops and 12 workers. Select **Invite friends** to allow other players. The campaign owner can copy its invite code from the dashboard. Friends sign in on the same host, select **Join game** and enter the code.
-3. Press **Space** to start the clock, or **V** to choose an objective first. The campaign owner controls the clock and objectives. Every player keeps their seat across browsers. Archived games pause for everyone until their owner restores them.
+3. The clock starts on creation at 08:00. One simulated minute takes one real second. A full day takes 24 minutes. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
 4. Open the coin button in the top bar. Pick a boost, check its cost and confirm. Coins belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
-5. The host commits accepted orders and advances time while players are polling the map. A gap longer than six seconds without a poll or a server restart pauses that game. The local simulator keeps its original clock behavior.
+5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
+
+### Managing a campaign
+
+Open **Menu → Manage campaigns** in the simulator. The console uses the same direct local access as the simulator. Anyone who can access that local address can administer the database. Keep it on a trusted machine. The console is disabled when a public URL is configured.
+
+Select an owner and region when creating a game. **Assign** adds a player or moves them to a free region. Resources stay with the region. Transfer ownership before removing an owner. Closing a campaign freezes it for everyone until an administrator reopens it. Suspending an account revokes its sessions and leaves its regions reserved.
+
+### Touch controls
+
+Drag to pan and pinch to zoom. Tap a province to open its full-screen controls. Use the four tabs to change lens without changing province. The × returns to the map. In **Army**, tap troops, then hold a destination for about half a second. Choose **Move**, **Attack**, **Inspect** or **Deselect**. A move or attack opens the normal order review.
 
 ### Data and backup
 
@@ -76,7 +89,7 @@ SQLite is the runtime database in this version. The host does not connect to Sup
 
 1. Stop the host and back up the database. Test on a new, empty PostgreSQL database or Supabase project first.
 2. Run `python scripts/export-postgres.py saves/italia.sqlite3 saves/private-import.sql`. The exporter opens a read-only snapshot, checks integrity and emits a transaction for psql. It refuses to overwrite an existing export. Protect the file as carefully as the database.
-3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `italiaversalis` schema. Active sessions are omitted and clocks are paused. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
+3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `italiaversalis` schema. The exporter omits active sessions and preserves campaign timestamps, dashboard archive choices and suspended accounts. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
 4. Compare row counts, balances per account and mode, and a sample of game snapshots before a cutover. Implement a PostgreSQL connection adapter for the SQL in `src/platform`, changing SQLite placeholders and pragmas. Use row locks on campaigns and accounts for claims and spending, preserving uniqueness and atomicity. Run the same service tests against that adapter. Moving to Supabase Auth would be a separate identity migration.
 
 ## Verification

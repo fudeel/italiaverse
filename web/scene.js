@@ -131,7 +131,7 @@ function anchors(view, meshes) {
     const size=.925*Math.hypot(matrix.a,matrix.b);
     if(!size)continue;
     let angle=use.hasAttribute("data-azimuth")?Number(use.dataset.azimuth):mesh.angle+yaw;
-    if(key==="mtown"){
+    if(key==="mtown"||key==="msuburb"){
       const id=use.closest("[data-action]")?.dataset.action.split(":")[1];
       angle+=(Number(id)%5-2)*.22;
     }

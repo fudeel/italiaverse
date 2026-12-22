@@ -43,7 +43,7 @@ fn seat(s: Option<&Seat>) -> String {
 }
 
 impl App {
-    /// A government's card: crest, player, form of government, reputation and stance.
+    /// A government's card: crest, player, form of government and stance.
     pub fn envoy(&self, b: usize) -> String {
         let g = &self.g;
         let a = g.region;
@@ -55,12 +55,11 @@ impl App {
             .map_or(0, |n| n + 1);
         let ties = self.ties(b);
         format!(
-            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · reputation {} · rank {rank}</small></div><div class='stance'><small>{} toward you</small>{}</div></div><div class='chips'>{}</div>",
+            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · rank {rank}</small></div><div class='stance'><small>{} toward you</small>{}</div></div><div class='chips'>{}</div>",
             crest(b),
             REGIONS[b],
             seat(g.player(b)),
             g.government(b).form.title(),
-            g.diplomacy.trust[b],
             stance(v),
             score(v),
             if ties.is_empty() {
@@ -96,15 +95,9 @@ impl App {
         let g = &self.g;
         let a = g.region;
         let d = &g.diplomacy;
-        let trust = d.trust[a];
         let mut s = format!(
-            "<div class='summary'><div><small>Reputation</small><b class='{}'>{trust}</b><span>{}</span></div><div><small>Wars</small><b>{}</b><span>War score from battles and captures</span></div><div><small>Allies</small><b>{}</b><span>Join your defensive wars</span></div></div>",
-            if trust >= 50 { "positive" } else { "negative" },
-            if trust >= 50 {
-                "Trusted. AI governments accept deals more easily"
-            } else {
-                "Distrusted. Surprise wars and broken treaties cost reputation"
-            },
+            "<div class='summary'><div><small>Pacts</small><b>{}</b><span>Trade partners</span></div><div><small>Wars</small><b>{}</b><span>Active conflicts</span></div><div><small>Allies</small><b>{}</b><span>Defensive agreements</span></div></div>",
+            (0..20).filter(|&b| d.pact(a, b)).count(),
             d.enemies(a).count(),
             d.allies(a).len()
         );
@@ -499,7 +492,7 @@ impl App {
         send(Command::Answer(id, false))
     }
     /// The last look before a declaration of war: its justification, its price in
-    /// reputation and opinion, and who joins the other side.
+    /// opinion, and who joins the other side.
     pub fn war_view(&self) -> String {
         let g = &self.g;
         let a = g.region;
@@ -522,11 +515,9 @@ impl App {
         let cause = g.casus_belli(&self.w, a, b);
         write!(
             s,
-            "<div class='casus'><small>Casus belli</small><b>{}</b><span>{}</span><strong class='{}'>Reputation {:+}</strong></div>",
+            "<div class='casus'><small>Casus belli</small><b>{}</b><span>{}</span></div>",
             cause.title(),
             cause.detail(),
-            tone(cause.trust() * 2),
-            cause.trust()
         )
         .unwrap();
         let allies = g.war_allies(a, b);
@@ -578,9 +569,8 @@ impl App {
             let c = g.casus_belli(&self.w, a, b);
             let allies = g.war_allies(a, b);
             format!(
-                "<p class='shortage'>An attack declares war · {} · reputation {:+}{}</p>",
+                "<p class='shortage'>An attack declares war · {}{}</p>",
                 c.title(),
-                c.trust(),
                 if allies.is_empty() {
                     String::new()
                 } else {
@@ -605,7 +595,7 @@ impl App {
             Scale::Legacy => "1 per 20,000 people, 1 per 200 troops",
         };
         let mut s = format!(
-            "<p class='tip'>Score · 100 per province, {points}, 1 per 50 gold, plus reputation</p><div class='ranks'>"
+            "<p class='tip'>Score · 100 per province, {points}, 1 per 50 gold</p><div class='ranks'>"
         );
         for (n, r) in g.ranking().into_iter().enumerate() {
             let land = g.provinces.iter().filter(|p| p.owner == r).count();
@@ -617,7 +607,7 @@ impl App {
                 .sum();
             write!(
                 s,
-                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} provinces · {} troops · {} gold · reputation {}</small></div><strong>{}</strong></button>",
+                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} provinces · {} troops · {} gold</small></div><strong>{}</strong></button>",
                 if r == a { " own" } else { "" },
                 if r == a {
                     "open:government".into()
@@ -632,7 +622,6 @@ impl App {
                 land,
                 super::ui::compact(troops),
                 super::ui::compact(g.regions[r].gold),
-                g.diplomacy.trust[r],
                 number(g.score(r))
             )
             .unwrap()

@@ -3,6 +3,7 @@ mod platform;
 use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
+    net::TcpListener,
     path::Path,
     process::Command as Process,
     sync::Arc,
@@ -250,7 +251,11 @@ fn handle(
         .iter()
         .all(|h| header(&req, h).is_empty());
     let path = req.url().split('?').next().unwrap();
-    if matches!(path, "/admin" | "/admin/" | "/api/game" | "/api/command") && !admin {
+    if (path.starts_with("/admin")
+        || path.starts_with("/api/admin")
+        || matches!(path, "/api/game" | "/api/command"))
+        && !admin
+    {
         return reply(
             req,
             403,
@@ -319,6 +324,12 @@ fn handle(
             "text/html; charset=utf-8",
             include_bytes!("../web/portal.html"),
         ),
+        "/admin/manage" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../web/manage.html"),
+        ),
+        "/admin/manage.js" => ("text/javascript", include_bytes!("../web/manage.js")),
+        "/hud.css" => ("text/css", include_bytes!("../web/hud.css")),
         "/portal.js" => ("text/javascript", include_bytes!("../web/portal.js")),
         "/portal.css" => ("text/css", include_bytes!("../web/portal.css")),
         "/atlas.js" => ("text/javascript", include_bytes!("../web/atlas.js")),
@@ -378,18 +389,123 @@ fn client() -> Vec<u8> {
     std::env::set_current_dir(exe.parent().unwrap()).unwrap();
     include_bytes!("../target/wasm32-unknown-unknown/release/versalis.wasm").to_vec()
 }
+fn open_browser(base: &str) {
+    let launch =
+        cfg!(all(feature = "portable", windows)) || std::env::args().any(|a| a == "--open");
+    if !launch || std::env::args().any(|a| a == "--no-open") {
+        return;
+    }
+    if let Err(e) = Process::new(if cfg!(windows) {
+        "explorer.exe"
+    } else {
+        "xdg-open"
+    })
+    .env_remove("STRIPE_SECRET_KEY")
+    .env_remove("STRIPE_WEBHOOK_SECRET")
+    .arg(format!("{base}/"))
+    .spawn()
+    {
+        eprintln!("Could not open the browser ({e}). Open {base}/ manually.");
+    }
+}
+
+// Keep the lock for the lifetime of a default local host. The OS releases it
+// even on a forced exit. Windows disallows reading a locked file, so publish
+// the selected port separately, only once the database and simulator are ready.
+const READY_PORT: &str = "saves/local-host.port";
+fn local_instance() -> io::Result<Option<fs::File>> {
+    fs::create_dir_all("saves")?;
+    let lock = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open("saves/local-host.lock")?;
+    for _ in 0..100 {
+        match lock.try_lock() {
+            Ok(()) => {
+                fs::write(READY_PORT, "")?;
+                return Ok(Some(lock));
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                std::thread::sleep(Duration::from_millis(50));
+                if let Ok(value) = fs::read_to_string(READY_PORT)
+                    && let Ok(port) = value.trim().parse::<u16>()
+                    && port != 0
+                {
+                    let base = format!("http://127.0.0.1:{port}");
+                    println!("ItaliaVersalis is already running at {base}/");
+                    open_browser(&base);
+                    return Ok(None);
+                }
+            }
+            Err(fs::TryLockError::Error(e)) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "Another ItaliaVersalis instance is still starting.",
+    ))
+}
+
+fn listen(bind: &str, port: u16, auto: bool) -> io::Result<TcpListener> {
+    // Keep the successful socket bound all the way into the HTTP server.
+    // Explicit ports, public URLs and LAN hosts must keep their configured address.
+    if !auto {
+        return TcpListener::bind((bind, port));
+    }
+    for candidate in PORT..=PORT + 10 {
+        match TcpListener::bind((bind, candidate)) {
+            Ok(listener) => return Ok(listener),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    TcpListener::bind((bind, 0))
+}
+
 fn main() {
-    let port = std::env::args()
+    let requested = std::env::args()
         .skip_while(|a| a != "--port")
         .nth(1)
-        .map(|p| p.parse::<u16>().expect("Invalid port"))
-        .unwrap_or(PORT);
+        .map(|p| p.parse::<u16>().expect("Invalid port"));
+    let port = requested.unwrap_or(PORT);
     let online = std::env::args().any(|a| a == "--online");
     let wasm = client();
-    let w = Arc::new(World::new(MAP));
-    let config = platform::Config::load(port, online);
+    let mut config = platform::Config::load(port, online);
+    let auto = requested.is_none() && !online && config.public.is_none();
+    let _instance = if auto {
+        let Some(lock) = local_instance().expect("Cannot access the local game folder") else {
+            return;
+        };
+        Some(lock)
+    } else {
+        None
+    };
     let bind = if online { "0.0.0.0" } else { "127.0.0.1" };
-    let server = Server::http((bind, port)).expect("Port busy. Stop the previous copy first.");
+    let listener = listen(bind, port, auto).unwrap_or_else(|e| {
+        eprintln!("Cannot listen on {bind}:{port} ({e}). Try another --port.");
+        std::process::exit(1)
+    });
+    let port = listener
+        .local_addr()
+        .expect("Could not read the server address")
+        .port();
+    if config.public.is_none() {
+        config.base = format!("http://127.0.0.1:{port}");
+    }
+    if auto && port != PORT {
+        println!("Port {PORT} is unavailable. Using port {port}.");
+    }
+    let server = Server::from_listener(listener, None).expect("Could not start HTTP server");
+    let w = Arc::new(World::new(MAP));
     let portal = platform::Portal::start(config, w.clone());
     let mut g = if portal.config.public.is_none() {
         load(&w)
@@ -414,19 +530,10 @@ fn main() {
             .unwrap_or_else(|_| "this-computer".into());
         println!("Online • other players join at http://{lan}:{port} and pick a free region");
     }
-    if (cfg!(all(feature = "portable", windows)) || std::env::args().any(|a| a == "--open"))
-        && !std::env::args().any(|a| a == "--no-open")
-    {
-        let _ = Process::new(if cfg!(windows) {
-            "explorer.exe"
-        } else {
-            "xdg-open"
-        })
-        .env_remove("STRIPE_SECRET_KEY")
-        .env_remove("STRIPE_WEBHOOK_SECRET")
-        .arg(format!("{}/", portal.config.base))
-        .spawn();
+    if auto {
+        fs::write(READY_PORT, port.to_string()).expect("Cannot publish the game address");
     }
+    open_browser(&portal.config.base);
     let mut last = Instant::now();
     let mut saved = last;
     let mut fraction = 0.;

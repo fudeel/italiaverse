@@ -26,12 +26,30 @@ fn hue(v: u32) -> &'static str {
         _ => "#119477",
     }
 }
+// Settlement scale depends on rank and population. Selection affects the label only.
+pub(super) fn settlement(p: &crate::geo::Place) -> &'static str {
+    match p.code.as_str() {
+        "RM" => "rome",
+        "MI" | "TO" | "NA" | "PA" | "GE" | "BO" | "FI" | "BA" | "VE" => "town",
+        _ => "suburb",
+    }
+}
+fn city_scale(p: &crate::geo::Place, population: u32, z: f32) -> f32 {
+    let mass = (population as f32 / 10.).min(1.).sqrt();
+    let base = match p.code.as_str() {
+        "RM" => 0.53,
+        "MI" | "TO" | "NA" => 0.46,
+        _ if p.capital() => 0.36,
+        _ => 0.20,
+    };
+    (base + 0.09 * mass) * (0.78 + z * 0.08).min(1.09)
+}
 fn opinion_color(v: i16) -> &'static str {
     match v {
         ..=-50 => "#b52f4a",
         -49..=-30 => "#ec5b60",
         -29..=-10 => "#fa937e",
-        -9..=9 => "#b0bfd0",
+        -9..=9 => "#92999e",
         10..=29 => "#78d8ac",
         30..=59 => "#26c090",
         _ => "#099577",
@@ -253,7 +271,11 @@ impl App {
                     write!(
                         title,
                         " · {} toward {} ({v:+})",
-                        super::council::mood(v),
+                        if self.g.owns(i) {
+                            super::council::mood(v)
+                        } else {
+                            crate::diplomacy::stance(v)
+                        },
                         REGIONS[self.g.region]
                     )
                     .unwrap();
@@ -432,17 +454,10 @@ impl App {
                 && (highlight
                     || (hub && z > 1.05)
                     || (z > 2.65 || (self.layer == 1 && province.civic.market && z > 1.5)));
-            let height = if model {
-                if highlight {
-                    (88. + z * 10.).min(150.)
-                } else {
-                    80.
-                }
-            } else {
-                34.
-            };
+            let size = city_scale(p, province.population, z);
+            let height = if model { 32. + 80. * size } else { 34. };
             let cy = ty + if model { 26. - height * 0.5 } else { 16. };
-            let show_score = z > 1.05 || highlight;
+            let show_score = (z > 1.05 || highlight) && (self.layer != 0 || status != 0);
             let width = city.chars().count() as f32 * if highlight { 8. } else { 7. }
                 + if show_score { 58. } else { 18. };
             let crowded = occupied.iter().any(|&(a, b, w, h)| {
@@ -468,24 +483,13 @@ impl App {
             names += &group;
             if model {
                 let key = if self.layer == 0 {
-                    if p.code == "RM" {
-                        "rome"
-                    } else if !hub && !main {
-                        "suburb"
-                    } else {
-                        "town"
-                    }
+                    settlement(p)
                 } else if let Some(good) = self.goods {
                     ["farm", "forest", "quarry"][good]
                 } else if highlight || province.civic.market {
                     "warehouse"
                 } else {
                     "bank"
-                };
-                let size = if highlight {
-                    (0.84 + z * 0.13).min(1.65)
-                } else {
-                    (0.55 + z * 0.045).min(0.85)
                 };
                 write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model"/>"##,46.*size,15.*size).unwrap();
             } else {
@@ -603,20 +607,13 @@ impl App {
             let state = &self.g.provinces[i];
             let capital = p.capital();
             let main = i == self.selected && self.show;
-            let rome = p.code == "RM";
             let city = p.city();
             let tw = (city.chars().count() as f32 * 7.5 + 12.).max(if self.layer == 2 {
                 66.
             } else {
                 44.
             });
-            let scale = if i == home {
-                0.83
-            } else if capital {
-                0.56
-            } else {
-                0.40
-            };
+            let scale = city_scale(p, state.population, z);
             let town = (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
@@ -647,7 +644,7 @@ impl App {
             }
             write!(s,r#"<g class="town" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
             if draw && town {
-                let model = if rome { "rome" } else { "town" };
+                let model = settlement(p);
                 write!(s,r##"<ellipse rx="{}" ry="{}" fill="#39240b" opacity=".42"/><use href="#m{model}" transform="scale({scale})" class="model"/>"##,scale*55.,scale*17.).unwrap();
             } else {
                 write!(
@@ -701,7 +698,7 @@ impl App {
                 } else {
                     -1.
                 };
-                let off = if rome {
+                let off = if p.code == "RM" {
                     66.
                 } else {
                     tw * 0.5 + if main { 42. } else { 26. }

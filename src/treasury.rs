@@ -1,7 +1,7 @@
 //! The daily budget, after the Europa Universalis ledger. Every midnight a region collects
 //! taxes, pays garrison upkeep and loan interest, receives pact dividends and settles
 //! tribute. A deficit takes loans automatically. With no loans left the region goes
-//! bankrupt: its debt is written off at the cost of happiness, wealth and reputation.
+//! bankrupt: its debt is written off at the cost of happiness and wealth.
 use crate::{
     game::{Game, MAX_FUNDS, Scale},
     geo::REGIONS,
@@ -177,7 +177,7 @@ impl Game {
         );
         Ok(())
     }
-    /// Debt is written off. Every province suffers and the world trusts the region less.
+    /// Debt is written off. Every province loses happiness and wealth.
     fn bankruptcy(&mut self, r: usize) {
         self.treasury.loans[r] = 0;
         self.treasury.tributes.retain(|t| t.from != r);
@@ -185,7 +185,6 @@ impl Game {
             p.happiness = p.happiness.saturating_sub(10);
             p.wealth = p.wealth.saturating_sub(5);
         }
-        self.diplomacy.shift_trust(r, -20);
         self.record_to(
             "alert",
             format!("{} declared bankruptcy", REGIONS[r]),

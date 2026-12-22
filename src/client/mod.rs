@@ -241,6 +241,7 @@ impl App {
         let orders =
             g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
         let changes = switching
+            || g.players != self.g.players
             || g.diplomacy != self.g.diplomacy
             || g.trade != self.g.trade
             || g.now / 1440 != self.g.now / 1440
@@ -273,7 +274,7 @@ impl App {
             self.center = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5 - 16. / self.scale);
             self.local = false;
             self.view();
-            notice(if g.speed == 0 {
+            notice(if !self.portal && g.speed == 0 {
                 "On the way · Space to play"
             } else {
                 "On the way"
@@ -391,7 +392,7 @@ impl App {
             }
         } else if matches!(
             self.dialog.as_str(),
-            "orders" | "active" | "transfer" | "relations" | "routes"
+            "orders" | "active" | "transfer" | "relations" | "routes" | "ledger"
         ) || matches!(
             self.dialog.as_str(),
             "log"
@@ -402,7 +403,6 @@ impl App {
                 | "diplomacy"
                 | "proposals"
                 | "government"
-                | "ledger"
                 | "rankings"
                 | "victory"
                 | "result"
@@ -523,6 +523,27 @@ impl App {
         }
         let (cmd, data) = s.split_once(':').unwrap_or((s, ""));
         let id = data.parse::<usize>().unwrap_or_default();
+        if self.portal
+            && (matches!(
+                cmd,
+                "play"
+                    | "next"
+                    | "speed"
+                    | "jump"
+                    | "arrive"
+                    | "finish"
+                    | "free-play"
+                    | "switch"
+                    | "join"
+            ) || (cmd == "key" && matches!(data, " " | "n"))
+                || (cmd == "open"
+                    && matches!(
+                        data,
+                        "time" | "regions" | "admin" | "objectives" | "edit" | "confirm"
+                    )))
+        {
+            return;
+        }
         // Before the host seats this browser only the join screen and the camera respond.
         if !self.initialized
             && !matches!(
@@ -665,6 +686,7 @@ impl App {
                 self.atmosphere()
             }
             "pick" if self.planning() => self.retarget(id),
+            "radial" => html("radial", &self.radial_menu(id)),
             "pick" => self.destination(id),
             "aim" => {
                 // The bridge reports the dragged token and the province under the pointer.

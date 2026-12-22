@@ -91,7 +91,7 @@ function header(){
     `<a href="${authLink("login")}">Sign in</a><a class="outline small" href="${authLink("register")}">Create account</a>`}</div>`;
 }
 const goals=[
-  ["Diplomacy","Keep eight mutual friends, four trade pacts and 50 reputation for five peaceful midnights."],
+  ["Diplomacy","Keep eight mutual supporters and four trade pacts for five peaceful midnights."],
   ["Trade leadership","Deliver 2,000 goods to foreign markets, trade with four partners and stay debt-free for three peaceful midnights."],
   ["Cultural influence","Earn strong support from six governments, enact Cultural exchange and maintain 75% happiness for four peaceful midnights."],
   ["Civic prosperity","Build markets and fountains everywhere. Keep average employment and happiness at 85% with no loans for five peaceful midnights."],
@@ -119,10 +119,10 @@ function home(){
     <h2>Your first day in office</h2><div class="steps">${[
       ["flag","Choose a region","Start alone or invite friends. Every region begins with 15 troops and 12 workers, spread across its provinces."],
       ["bank","Build an economy","Put workers to work, set taxes and dispatch convoys. Spend the proceeds on local services to keep people happy."],
-      ["shield","Shape your borders","Make allies, request passage or send troops along the roads. Press Space to start the clock and V to track victory."]
+      ["shield","Shape your borders","Make allies, request passage or send troops along the roads. Time starts at creation. Use V to track victory."]
     ].map(([k,t,d])=>`<article>${icon(k)}<h3>${t}</h3><p>${d}</p></article>`).join("")}</div>
   </section>
-  <section id="victory" class="chapter split"><div><div class="eyebrow">02 &nbsp; / &nbsp; Victory paths</div><h2>Nine ways to win</h2><p>Race for the first victory or pick a single objective before the clock starts. You can win without taking a single province.</p>
+  <section id="victory" class="chapter split"><div><div class="eyebrow">02 &nbsp; / &nbsp; Victory paths</div><h2>Nine ways to win</h2><p>Every path is open from the start. You can win without taking a single province.</p>
     <a class="gold" href="/game/new">Start a campaign ${icon("arrow")}</a></div>
     <div>${goals.map(([t,d],i)=>`<details ${i?"":"open"} name="goal"><summary>0${i+1} &nbsp; ${t} ${icon("add")}</summary><p>${d}</p></details>`).join("")}</div>
   </section><footer>${logo}<span>Map data © ISTAT 2026 · CC BY 4.0</span><a href="#overview">Back to top ↑</a></footer>`;
@@ -167,7 +167,7 @@ async function dashboard(){
     <div class="row-title"><h3>${esc(g.title)}</h3><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)} · ${g.players} ${g.players===1?"player":"players"}${g.finished?" · Finished":""}</small></div>
     <div class="line">
     ${g.invite&&!g.archived&&!g.finished?`<button class="plain" data-copy="${g.invite}">${icon("copy")} Invite</button>`:""}
-    ${g.owner?`<button class="plain" data-archive="${g.id}">${g.archived?"Restore":"Archive"}</button>`:""}
+    ${!g.closed?`<button class="plain" data-archive="${g.id}">${g.archived?"Restore":"Archive"}</button>`:""}
     ${g.archived?"":`<a class="outline small" href="${play(g.id)}">${g.finished?"Results":"Open"} ${icon("arrow")}</a>`}</div>
   </article>`;
   page("My campaigns","Command center",
@@ -183,7 +183,7 @@ async function dashboard(){
   drawAtlas($("#chart"),session.regions).catch(()=>{});
   actions("[data-archive]",async({archive:id})=>{
     const game=games.find(g=>g.id===id);
-    if(!game.archived&&!await ask("Archive this game?","All players will lose access until you restore it. Progress will be saved.","Archive"))return;
+    if(!game.archived&&!await ask("Archive this game?","Hide it on your dashboard. The clock keeps running for everyone.","Archive"))return;
     await api("archive",{id,archived:!game.archived});
     await dashboard();
   });
@@ -205,7 +205,7 @@ function newGame(invite="",preview=null){
       <label>Region<select name="region" id="region" required>${session.regions.map((name,i)=>`<option value="${i}" ${free.includes(i)?"":"disabled"} ${i===selected?"selected":""}>${esc(name)}${free.includes(i)?"":" · Unavailable"}</option>`).join("")}</select></label>
       <div class="brief"><b id="region-info"></b><small>${joined?"You inherit this region’s existing territory and forces.":"15 level 1 troops · 12 workers · 2,450 gold"}</small></div>
       ${joined?"":`<fieldset><legend>Access</legend><label><input type="radio" name="access" value="solo" checked> Solo</label><label><input type="radio" name="access" value="invite"> Invite friends</label></fieldset>
-      <small id="access-info">Play against computer-controlled governments. The clock starts paused.</small>`}
+      <small id="access-info">Play against computer-controlled governments. Time starts immediately and runs while you are away. One game day takes 24 minutes.</small>`}
       ${free.length?button(joined?"Join campaign":"Start campaign"):"<p>No open seats remain.</p>"}
     </form></div></div>`,'<a class="subtle" href="/game">Back to dashboard</a>');
   const select=$("#region");
@@ -219,7 +219,7 @@ function newGame(invite="",preview=null){
   change(selected);
   drawAtlas($("#chart"),session.regions,change,free,selected).then(data=>{counts=data;change(+select.value);}).catch(()=>message("Choose your region from the list."));
   if(!joined)document.querySelectorAll("[name=access]").forEach(r=>r.onchange=()=>{
-    $("#access-info").textContent=r.value==="invite"?"Get your invite code from the dashboard. As host you control the shared clock.":"Play against computer-controlled governments. The clock starts paused.";
+    $("#access-info").textContent=r.value==="invite"?"Get your invite code from the dashboard. Time starts immediately and keeps running. One game day takes 24 minutes.":"Play against computer-controlled governments. Time starts immediately and runs while you are away. One game day takes 24 minutes.";
   });
   submit("#create",async data=>{
     const result=await api(joined?"join":"create",{invite,region:+data.region,title:data.title,shared:data.access==="invite"});

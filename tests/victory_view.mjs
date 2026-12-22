@@ -177,7 +177,30 @@ try {
   assert.equal(switched.regions[2].free, false);
   assert.equal(reset.victory.result, null);
   assert.equal(reset.victory.progress[11].research.completed, 0);
-  console.log("Passed packaged victory screen, funding, end screen, restart, free play and reset.");
+  // Run the same WASM client as a campaign owner. No clock path should submit anything.
+  wasm = (await WebAssembly.instantiate(binary,{host})).instance.exports;
+  send("geo:"+await (await fetch(url+"/api/map")).text());
+  send("portal");send("resize");send("state:"+JSON.stringify({...reset,speed:1}));
+  assert.match(html.get("bar"),/Live/);
+  assert.doesNotMatch(html.get("bar"),/open:time|open:admin|[Rr]eputation/);
+  assert.equal(html.get("action"),"");
+  submitted=null;
+  for(const key of ["key: ","key:n","play","next","jump:200","speed:50","finish","arrive:1","open:time"])send(key);
+  assert.equal(submitted,null);
+  const foreign=reset.provinces.findIndex(p=>p.owner===11);
+  send("mode:0");send("pick:"+foreign);
+  assert.match(html.get("panel"),/relation-card/);
+  assert.match(html.get("panel"),/peer:11/);
+  assert.match(html.get("panel"),/deal:11/);
+  assert.doesNotMatch(html.get("panel"),/Neighbors|Local areas/);
+  send("open:ledger");assert.match(overlay(),/Projected gold/);
+  send("open:government");assert.match(overlay(),/Fill your slots/);
+  send("open:");send("mode:3");send("soldiers:"+aosta);send("radial:"+foreign);
+  assert.match(html.get("radial"),/class='move'[^>]*disabled/);
+  assert.match(html.get("radial"),/class='attack' data-action='pick:\d+' >Attack/);
+  send("radial:"+aosta);
+  assert.match(html.get("radial"),/class='attack'[^>]*disabled/);
+  console.log("Passed simulator victory, live clock restrictions, regional panels, reform, ledger and troop menus.");
 } finally {
   await stop();
   for (const file of ["admin.json", "players.json", "admin.json.tmp", "italia.sqlite3", "italia.sqlite3-shm", "italia.sqlite3-wal"]) {

@@ -33,7 +33,7 @@ impl App {
             "Dispatch",
             "primary",
         );
-        s += &button("open:routes", "map", "Routes", "secondary");
+        s += &button("ledger:1", "map", "Local routes", "secondary");
         s += "</div>";
         if let Some(k) = self.goods {
             let p = &g.provinces[i];
@@ -42,7 +42,7 @@ impl App {
             write!(s,"<div class='balance'><div class='line'>Production<b>{} / hour</b></div><div class='line'>Daily demand<b>{}</b></div><div class='line'>Inbound cargo<b>{}</b></div><div class='line'>Free capacity<b>{}</b></div><div class='line'>Trade by midnight<b>{change:+}</b></div><div class='line'>After midnight<b class='{}'>{}</b></div></div>",c.hourly(k,g.scale),p.needs(i,g.scale)[k],number(incoming[k]),number((MAX_STOCK*5-c.stores[k])/5-incoming[k]),if after<0 {"negative"}else{"positive"},if after<0 {format!("{} short",-after)}else{number(after)}).unwrap();
             write!(s,"<small class='footnote'>If {} runs out at midnight, {}. Forecast assumes current workers and scheduled deliveries.</small>",SUPPLIES[k].to_lowercase(),["happiness falls by 3","employment falls by 2","wealth falls by 2"][k]).unwrap();
         } else {
-            write!(s,"<button class='freight-row' data-action='ledger:1'>{}<span><b>Protected payments</b><small>{} gold on the way to you</small></span>{}</button>",fleet::vehicle(3),number(g.trade.receivable(g.region)),icon("right")).unwrap();
+            write!(s,"<button class='freight-row' data-action='ledger:1'>{}<span><b>Protected payments</b><small>{} gold on the way to you</small></span>{}</button>",fleet::vehicle(3),number(g.trade.shipments.iter().filter(|s|s.deal.seller()==g.region && s.deal.endpoints().0==i).map(|s|s.quote.proceeds(s.deal)).sum()),icon("right")).unwrap();
             let shortages: Vec<_> = (0..3)
                 .filter(|&k| g.forecast_stock(i, k) < 0)
                 .map(|k| SUPPLIES[k])
@@ -57,7 +57,7 @@ impl App {
             }
         }
         if self.goods.is_none() {
-            s += &self.manifest();
+            s += &self.manifest(true);
             write!(s,"<h3>Local economy</h3><button class='policy' data-action='ledger:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.province_income(i),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
         }
         if g.owns(i)
@@ -73,6 +73,8 @@ impl App {
                 .block(g.region, b)
                 .unwrap_or(if g.diplomacy.pact(g.region, b) {
                     "Duty-free trade"
+                } else if g.human(b) {
+                    "Trade pact required"
                 } else {
                     "Trade open"
                 });
@@ -128,6 +130,12 @@ impl App {
         let i = self.selected;
         if !g.active_region(r) {
             notice("Your region needs a province first.");
+            return;
+        }
+        let other = g.provinces[i].owner;
+        if r != other && g.human(other) && !g.diplomacy.pact(r, other) {
+            self.peer = other;
+            self.open("relations");
             return;
         }
         let home = if g.owns(i) { i } else { g.home(&self.w) };
@@ -385,16 +393,19 @@ impl App {
                 write!(s,"<div class='balance'><div class='line'>Goods value<b>{} gold</b></div><div class='line'>Freight / duty<b>{} / {} gold</b></div><div class='line'>{}<b>{} → {}</b></div></div>",q.value,q.freight,q.duty,if net>0{"On arrival"}else{"At dispatch"},number(g.regions[d.region].gold),number(g.regions[d.region].gold+net)).unwrap();
                 if !d.domestic() {
                     write!(s,"<small class='footnote'>Armored payment · Seller receives {} gold at arrival.</small>",q.proceeds(d)).unwrap();
-                    let desc = if (g.now + eta) / 1440 > g.now / 1440 || g.goodwill_available(d) {
-                        "Eligible for +3 mutual opinion on delivery"
-                    } else {
-                        "Today's goodwill already earned"
-                    };
-                    write!(
-                        s,
-                        "<small class='footnote'>{desc} · once per region pair per day</small>"
-                    )
-                    .unwrap()
+                    if !g.human(d.partner) {
+                        let desc = if (g.now + eta) / 1440 > g.now / 1440 || g.goodwill_available(d)
+                        {
+                            "Computer opinion +3 on delivery"
+                        } else {
+                            "Today's goodwill already earned"
+                        };
+                        write!(
+                            s,
+                            "<small class='footnote'>{desc} · once per region pair per day</small>"
+                        )
+                        .unwrap()
+                    }
                 }
                 if self.weekly {
                     write!(
@@ -445,7 +456,7 @@ impl App {
         }
         s
     }
-    pub fn routes(&self, all: bool) -> String {
+    pub fn routes(&self, all: bool, local: bool) -> String {
         let g = &self.g;
         let mut s = String::new();
         for r in &g.trade.routes {
@@ -455,6 +466,9 @@ impl App {
                 continue;
             }
             let (src, dst) = d.endpoints();
+            if local && ![src, dst].contains(&self.selected) {
+                continue;
+            }
             let net = if d.partner == g.region && !d.domestic() {
                 if d.import {
                     r.quote.value

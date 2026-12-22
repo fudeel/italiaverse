@@ -46,10 +46,8 @@ impl App {
         let place = &self.w.places[i];
         let building = if self.layer == 1 {
             "warehouse"
-        } else if place.capital() {
-            "rome"
         } else {
-            "town"
+            map::settlement(place)
         };
         let mut s = if let Some((id, _)) = self.tracking {
             let id = id + 1;
@@ -74,8 +72,26 @@ impl App {
                 button(&format!("go:{i}"), "focus", "Center on province", "only")
             )
         };
+        s += "<nav class='panel-modes' aria-label='Province options'>";
+        for (j, (_, label)) in hud::LENSES.iter().enumerate() {
+            write!(
+                s,
+                "<button data-action='mode:{j}' aria-pressed='{}'>{label}</button>",
+                self.layer == j
+            )
+            .unwrap();
+        }
+        s += "</nav>";
         if self.layer == 1 {
-            let count = g.trade.shipments.iter().filter(|s| s.visible(r)).count();
+            let count = g
+                .trade
+                .shipments
+                .iter()
+                .filter(|s| {
+                    let (a, b) = s.deal.endpoints();
+                    s.visible(r) && [a, b].contains(&i)
+                })
+                .count();
             s += "<nav class='ledger' aria-label='Economy'>";
             for (j, key) in ["Goods", "Fleet", "Budget"].iter().enumerate() {
                 write!(
@@ -146,29 +162,13 @@ impl App {
                             number(p.population as i64)
                         },
                     );
-                    body += "<h3>Neighbors</h3>";
-                    let mut ids = place.neighbors.clone();
-                    ids.sort_by_key(|&j| (g.owns(j), -g.approval(j, r)));
-                    for j in ids {
-                        let q = &g.provinces[j];
-                        body += &link(
-                            &format!("go:{j}"),
-                            if g.owns(j) { "flag" } else { "branch" },
-                            self.w.places[j].city(),
-                            REGIONS[q.owner],
-                            &council::score(g.approval(j, r)),
-                        )
-                    }
-                    body += &self.area_rights(i);
                 } else {
                     body += "<h3>Win peacefully</h3>";
-                    body += &gauge("Support", p.support(r).min(100));
-                    write!(
-                        body,
-                        "<p class='tip'>{}% when a mission arrives wins it</p>",
-                        g.rules.threshold
-                    )
-                    .unwrap();
+                    body += &pair(
+                        "Support for joining you",
+                        format!("{}% / {}%", p.support(r).min(100), g.rules.threshold),
+                    );
+                    body += "<p class='tip'>Reach the target when a mission arrives to gain this province.</p>";
                     for (key, k) in [
                         ("talk", Mission::Diplomacy),
                         ("ad", Mission::Propaganda),
@@ -183,9 +183,9 @@ impl App {
                             &format!("+{} pts", g.mission_gain(i, r, k)),
                         )
                     }
-                    body += &button("trade:0", "coins", "Exchange goods", "secondary");
-                    body += &self.fallout(p.owner);
-                    body += &self.area_rights(i);
+                    if !g.human(p.owner) || g.diplomacy.pact(r, p.owner) {
+                        body += &button("trade:0", "coins", "Exchange goods", "secondary");
+                    }
                 }
             }
             1 if self.ledger == 0 => body += &self.inventory(),
@@ -216,7 +216,7 @@ impl App {
                         "jobs",
                         "Fund local jobs",
                         "+12 jobs · +8 wealth · +5 happiness",
-                        "200 gold",
+                        &format!("{} gold", g.invest_cost(r)),
                     );
                     body += &self.civic(
                         Project::Market,
@@ -249,7 +249,6 @@ impl App {
                     body += "<h3>Local services</h3>";
                     body += &self.civic(Project::Relief, "+8 happiness now · once per day");
                     body += &self.civic(Project::Water, "8h · permanent +8 to target");
-                    body += &button("open:wellbeing", "heart", "Lowest happiness", "secondary")
                 }
             }
             _ => {
@@ -283,7 +282,6 @@ impl App {
                         }
                         body += "<p class='tip'>Or click any army of yours, then this province</p>"
                     }
-                    body += &button("open:army", "shield", "All your armies", "secondary")
                 }
             }
         }
@@ -335,6 +333,9 @@ impl App {
             ),
         };
         if let Some(t) = end {
+            if self.portal {
+                return pair(k.name(), format!("{} left", duration(t - g.now)));
+            }
             return link(
                 &format!("jump:{}", t - g.now),
                 "clock",

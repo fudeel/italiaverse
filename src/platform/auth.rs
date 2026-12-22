@@ -7,7 +7,7 @@ pub(super) struct User {
     pub created: i64,
     pub recovery: bool,
 }
-fn email(v: &Value) -> Result<String> {
+pub(super) fn email(v: &Value) -> Result<String> {
     let value = field(v, "email")?.trim().to_ascii_lowercase();
     let (a, b) = value.split_once('@').unwrap_or_default();
     if value.len() > 254
@@ -23,7 +23,7 @@ fn email(v: &Value) -> Result<String> {
     }
     Ok(value)
 }
-fn name(v: &Value) -> Result<&str> {
+pub(super) fn name(v: &Value) -> Result<&str> {
     let s = field(v, "name")?.trim();
     if !versalis::lobby::valid_name(s) {
         return Err(Error::invalid(
@@ -58,7 +58,7 @@ pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
     Ok(db
         .query_row(
             "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL FROM accounts a
-        JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND s.expires>?2",
+        JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND s.expires>?2 AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
             params![session, now()],
             |r| {
                 Ok(User {
@@ -113,6 +113,13 @@ pub(super) fn sign_in(
         record.ok_or_else(wrong)?
     };
     let tx = transaction(db)?;
+    if exists(
+        &tx,
+        "SELECT 1 FROM suspended_accounts WHERE account_id=?1",
+        [&id],
+    )? {
+        return Err(wrong());
+    }
     if registering {
         if tx.execute("INSERT INTO accounts (id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING",
             params![id,email,name(v)?,new_hash,now()])?==0 {

@@ -69,14 +69,17 @@ impl App {
         .clamp(self.min_scale(), 7.);
         self.center = ((l + r) * 0.5, (t + b) * 0.5 - 6. / self.scale);
     }
-    pub fn manifest(&self) -> String {
+    pub fn manifest(&self, local: bool) -> String {
         let mut rows = String::new();
         let mut list = self
             .g
             .trade
             .shipments
             .iter()
-            .filter(|s| s.visible(self.g.region))
+            .filter(|s| {
+                let (a, b) = s.deal.endpoints();
+                s.visible(self.g.region) && (!local || [a, b].contains(&self.selected))
+            })
             .collect::<Vec<_>>();
         list.sort_by_key(|s| s.end);
         for s in list {
@@ -105,19 +108,21 @@ impl App {
             let left = s.end - g.now;
             write!(out,"<div class='freight-card {}'><div class='vehicle-title'><div><small>{}</small><h2>{}</h2><b>{}</b></div>{}</div><div class='journey'><span><small>A · Departure</small><b>{}</b></span>{}<span><small>B · Arrival</small><b>{}</b></span></div><div class='track'><i style='width:{progress:.2}%'></i></div><div class='line'><span>{} km · {progress:.0}%</span><strong>{} left</strong></div></div>",if gold{"armored"}else{""},if g.speed==0 {"Paused"}else if at_sea {"At sea"}else{"On the road"},RIGS[kind],load(s,gold),vehicle(kind),name(a),icon("right"),name(b),s.trip.km,duration(left)).unwrap();
             write!(out,"<div class='datum'><span>{} to {}</span><b>{} of {}</b></div><div class='datum'><span>Arrival</span><b>{} · {}</b></div>",if at_sea{"Ferry"}else{"Road"},area(stops[leg+usize::from(!gold)]),if gold{stops.len()-1-leg}else{leg+1},stops.len()-1,date(s.end),time(s.end)).unwrap();
-            out += "<div class='duo'>";
-            out += &if g.speed == 0 {
-                button("play", "play", "Resume", "primary")
-            } else {
-                button("play", "pause", "Pause", "primary")
-            };
-            out += &button(
-                &format!("arrive:{id}"),
-                "fast",
-                "Skip to arrival",
-                "secondary",
-            );
-            out += "</div>";
+            if self.host() {
+                out += "<div class='duo'>";
+                out += &if g.speed == 0 {
+                    button("play", "play", "Resume", "primary")
+                } else {
+                    button("play", "pause", "Pause", "primary")
+                };
+                out += &button(
+                    &format!("arrive:{id}"),
+                    "fast",
+                    "Skip to arrival",
+                    "secondary",
+                );
+                out += "</div>";
+            }
             if !s.deal.domestic() {
                 write!(out,"<h3>{}</h3><button class='freight-row' data-action='{}:{id}'>{}<span><b>{}</b><small>{} → {}</small></span>{}</button>",if gold{"Goods vehicle"}else{"Protected payment"},if gold{"track"}else{"guard"},vehicle(if gold{s.deal.good}else{3}), load(s,!gold),name(b),name(a),icon("right")).unwrap()
             }
@@ -127,10 +132,10 @@ impl App {
                 "Fit entire route",
                 "secondary",
             );
-            out += &button("deselect", "layers", "All shipments", "secondary");
+            out += &button("deselect", "layers", "Local shipments", "secondary");
             return out;
         }
-        let mut out = self.manifest();
+        let mut out = self.manifest(true);
         if out.is_empty() {
             write!(out,"<div class='empty-fleet'>{}<h2>No shipments in transit</h2><p>Dispatch a truck to track its journey. Foreign trades include an armored truck carrying payment back to the seller.</p></div>",vehicle(1)).unwrap()
         }
@@ -140,11 +145,14 @@ impl App {
             "New shipment",
             "primary",
         );
-        out += &self.routes(false);
+        out += &self.routes(false, true);
         let mut receipts = g
             .log
             .iter()
-            .filter(|e| e.receipt.is_some_and(|pair| pair.contains(&g.region)))
+            .filter(|e| {
+                e.place == Some(self.selected)
+                    && e.receipt.is_some_and(|pair| pair.contains(&g.region))
+            })
             .take(5)
             .peekable();
         if receipts.peek().is_some() {

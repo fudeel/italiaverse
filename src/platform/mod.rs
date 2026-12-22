@@ -1,4 +1,5 @@
 //! Account-backed campaigns. Browser tokens from the simulator are never credentials here.
+mod admin;
 mod auth;
 mod billing;
 mod config;
@@ -95,8 +96,11 @@ impl Portal {
             .expect("Schema migration failed");
         tx.execute("DELETE FROM sessions WHERE expires<=?1", [now()])
             .unwrap();
-        tx.execute("UPDATE campaigns SET tick_ms=0 WHERE tick_ms<>0", [])
-            .unwrap();
+        tx.execute(
+            "UPDATE campaigns SET tick_ms=?1 WHERE tick_ms=0 AND archived=0 AND finished=0",
+            [now_ms()],
+        )
+        .unwrap();
         tx.commit().unwrap();
         println!(
             "SQLite at {} | Payments: {}",
@@ -252,6 +256,9 @@ fn api(
             "regions":REGIONS,"packs":billing::PACKS,"boosts":billing::BOOSTS}),
         );
     }
+    if path == "/api/admin" {
+        return admin::manage(db, w, cfg, &v);
+    }
     let u = user.ok_or_else(Error::login)?;
     if matches!(
         path.as_str(),
@@ -266,7 +273,7 @@ fn api(
         "/api/profile" | "/api/password" | "/api/recovery-code" | "/api/signout-others" => {
             auth::change(db, &u, &session, &path, &v)
         }
-        "/api/games" => games::list(db, &u),
+        "/api/games" => games::list(db, w, &u),
         "/api/create" => games::create(db, w, &u, &v),
         "/api/invite" | "/api/join" => games::join(db, w, &u, &v, path == "/api/join"),
         "/api/archive" => games::archive(db, &u, &v),

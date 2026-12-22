@@ -85,7 +85,7 @@ impl Form {
     }
     pub fn bonus(self) -> &'static str {
         match self {
-            Self::Council => "Balanced. No bonus",
+            Self::Council => "One slot per field · no passive bonus",
             Self::Republic => "+5% tax revenue",
             Self::Federation => "+2 influence a day",
             Self::Junta => "+5% defense",
@@ -156,7 +156,7 @@ impl Card {
             Exchange => "Cultural exchange",
             Envoys => "Envoy corps",
             TradeLeague => "Trade league",
-            GoodNeighbors => "Good neighbors",
+            GoodNeighbors => "Foreign service",
         }
     }
     pub fn effect(self) -> &'static str {
@@ -236,14 +236,17 @@ impl Game {
     }
     pub fn mods(&self, r: usize) -> Modifiers {
         let g = &self.governments[r];
+        Self::modifiers(g.form, &g.cards)
+    }
+    pub fn modifiers(form: Form, cards: &[Card]) -> Modifiers {
         let mut m = Modifiers::default();
-        match g.form {
+        match form {
             Form::Republic => m.tax += 5,
             Form::Federation => m.influence += 2,
             Form::Junta => m.defense += 5,
             _ => {}
         }
-        for &c in &g.cards {
+        for &c in cards {
             use Card::*;
             match c {
                 TaxReform => m.tax += 10,
@@ -327,7 +330,7 @@ impl Game {
         }
         Ok(())
     }
-    /// World ranking score: land, people, treasury, army and reputation.
+    /// World ranking score: land, people, treasury and army.
     pub fn score(&self, r: usize) -> i64 {
         let (mut land, mut people, mut troops) = (0, 0, 0);
         for p in self.provinces.iter().filter(|p| p.owner == r) {
@@ -342,7 +345,7 @@ impl Game {
             crate::game::Scale::Units => people * 5 + troops * 2,
             crate::game::Scale::Legacy => people / 20_000 + troops / 200,
         };
-        land * 100 + contribution + self.regions[r].gold / 50 + self.diplomacy.trust[r] as i64
+        land * 100 + contribution + self.regions[r].gold / 50
     }
     pub fn ranking(&self) -> Vec<usize> {
         let mut ids: Vec<usize> = (0..20).filter(|&r| self.active_region(r)).collect();

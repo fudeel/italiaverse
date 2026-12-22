@@ -60,3 +60,13 @@ CREATE TABLE IF NOT EXISTS ledger (
         OR (amount < 0 AND purchase_id IS NULL AND campaign_id IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS account_ledger ON ledger(account_id,mode,created);
+
+CREATE TABLE IF NOT EXISTS suspended_accounts (
+    account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS hidden_games (
+    campaign_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    PRIMARY KEY (campaign_id,account_id),
+    FOREIGN KEY (campaign_id,account_id) REFERENCES seats(campaign_id,account_id) ON DELETE CASCADE
+);

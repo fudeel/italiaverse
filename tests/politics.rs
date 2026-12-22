@@ -86,13 +86,12 @@ fn doctrines_and_army_pay_change_battle_strength_and_march_time() {
 }
 
 #[test]
-fn a_surprise_war_costs_reputation_and_a_reconquest_does_not() {
+fn a_surprise_war_and_reconquest_have_bilateral_consequences() {
     let (w, mut g) = campaign();
     assert_eq!(g.casus_belli(&w, LAZIO, UMBRIA), Casus::Surprise);
     let predicted = g.reactions(LAZIO, UMBRIA);
     g.apply(&w, Declare(UMBRIA)).unwrap();
     assert!(g.diplomacy.at_war(LAZIO, UMBRIA));
-    assert_eq!(g.diplomacy.trust[LAZIO], 35);
     for (who, v) in predicted {
         assert_eq!(g.diplomacy.opinion[who][LAZIO], v)
     }
@@ -125,13 +124,7 @@ fn a_surprise_war_costs_reputation_and_a_reconquest_does_not() {
     g.change_owner(w.id("RI"), ABRUZZO);
     assert_eq!(g.casus_belli(&w, LAZIO, ABRUZZO), Casus::Reconquest);
     g.apply(&w, Declare(ABRUZZO)).unwrap();
-    assert_eq!(g.diplomacy.trust[LAZIO], 50);
     assert!(g.diplomacy.opinion[ABRUZZO][LAZIO] <= -50);
-    // Reputation drifts back one point a day.
-    let (w, mut g) = campaign();
-    g.apply(&w, Declare(UMBRIA)).unwrap();
-    midnight(&w, &mut g);
-    assert_eq!(g.diplomacy.trust[LAZIO], 36);
 }
 
 #[test]
@@ -140,7 +133,8 @@ fn allies_join_the_defender_and_peace_brings_a_truce() {
     g.apply(&w, Switch(UMBRIA)).unwrap();
     let mut alliance = offer(TOSCANA);
     alliance.pledges = vec![Pledge::Alliance];
-    assert!(g.diplomacy.opinion[TOSCANA][UMBRIA] >= FRIEND);
+    g.diplomacy.opinion[TOSCANA][UMBRIA] = FRIEND + 12;
+    g.diplomacy.opinion[UMBRIA][TOSCANA] = FRIEND + 12;
     let score = g.acceptance(&w, UMBRIA, &alliance);
     assert!(score < 0, "{score}");
     g.apply(&w, Propose(alliance.clone())).unwrap();
@@ -336,7 +330,6 @@ fn loans_cover_deficits_until_bankruptcy_writes_them_off() {
     assert_eq!(g.treasury.loans[LAZIO], 0);
     assert_eq!(g.regions[LAZIO].gold, 0);
     assert!(g.treasury.tributes.is_empty());
-    assert!(g.diplomacy.trust[LAZIO] <= 31);
     assert!(g.provinces[rome].happiness < happy);
 }
 
@@ -368,14 +361,7 @@ fn legacy_attacks_join_a_war_and_new_state_survives_reload() {
         save.as_object_mut().unwrap().remove(key);
     }
     let d = save["diplomacy"].as_object_mut().unwrap();
-    for key in [
-        "wars",
-        "truces",
-        "bonds",
-        "proposals",
-        "next_proposal",
-        "trust",
-    ] {
+    for key in ["wars", "truces", "bonds", "proposals", "next_proposal"] {
         d.remove(key);
     }
     let mut legacy: Game = serde_json::from_value(save).unwrap();
@@ -383,7 +369,6 @@ fn legacy_attacks_join_a_war_and_new_state_survives_reload() {
     assert_eq!(legacy.version, SAVE_VERSION);
     assert!(legacy.diplomacy.at_war(LAZIO, UMBRIA));
     assert_eq!(legacy.treasury.maintenance, [100; 20]);
-    assert_eq!(legacy.diplomacy.trust[TOSCANA], 50);
 
     let mut corrupt = g.clone();
     corrupt.governments[LAZIO].cards = vec![Card::Shock, Card::Blitz, Card::Fortress];

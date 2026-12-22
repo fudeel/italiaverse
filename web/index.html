@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>ItaliaVersalis · Modern Italy</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/hud.css">
 <link rel="preload" href="/dm.ttf" as="font" type="font/ttf" crossorigin>
 </head><body id='game'>
 <div id="art"></div>
@@ -13,6 +14,9 @@
 <main id="map" aria-label="Campaign map of Italy"></main>
 <section id="field" aria-label="Province"></section>
 <output id="orientation" aria-hidden="true"></output>
+<button class="map-toggle" id="tools-toggle" aria-expanded="false" aria-controls="launch">☰ Menu</button>
+<button class="map-toggle" id="region-toggle" aria-expanded="false" aria-controls="panel">Province</button>
+<button class="map-toggle" id="players-toggle" aria-expanded="false" aria-controls="ribbon">Players <span>⌄</span></button>
 <nav id="launch" aria-label="Government screens"></nav>
 <nav id="ribbon" aria-label="Governments"></nav>
 <div id="minimap">
@@ -37,6 +41,8 @@
 <div id="action"></div>
 </div>
 <aside id="panel" aria-label="Selected province"></aside>
+<button id="panel-close" aria-label="Back to map">×</button>
+<div id="radial" role="group" aria-label="Troop orders" hidden></div>
 <div id="dragghost"></div><div id="box"></div>
 <div id="overlay"></div>
 <dialog id="campaign-menu" aria-labelledby="campaign-title">

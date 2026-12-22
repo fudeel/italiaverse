@@ -51,7 +51,7 @@ impl App {
                 s += "<p class='tip'>The clock has stopped. Continue on this map with the result preserved, or start a new campaign.</p>";
                 s += &button("free-play", "play", "Continue in free play", "primary");
             } else {
-                s += "<p class='tip'>The host can continue in free play or start a new campaign.</p>";
+                s += "<p class='tip'>This campaign has ended. The results are saved.</p>";
             }
             s += &button("open:rankings", "podium", "World rankings", "secondary");
             if self.portal {
@@ -175,7 +175,7 @@ impl App {
         let (symbol, hint) = match path {
             Diplomacy => (
                 "branch",
-                "Use state visits to build friendships, then sign trade pacts.",
+                "Set Support in Diplomacy. Win support from players or visit computer governments. Negotiate four trade pacts.",
             ),
             Commerce => (
                 "truck",
@@ -207,7 +207,7 @@ impl App {
             ),
             Score => (
                 "podium",
-                "Lead the rankings at the deadline. Land, population, gold, garrisons and reputation contribute. Ties share the win.",
+                "Lead the rankings at the deadline. Land, population, gold and garrisons contribute. Ties share the win.",
             ),
         };
         let mut s = format!(

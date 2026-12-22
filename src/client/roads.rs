@@ -328,52 +328,6 @@ impl App {
             icon("right")
         )
     }
-    /// Local areas of a province with the passage each one gives the commanding region.
-    pub fn area_rights(&self, i: usize) -> String {
-        let g = &self.g;
-        let r = g.region;
-        let place = &self.w.places[i];
-        let owner = g.provinces[i].owner;
-        let mut s = format!("<h3>Local areas · {}</h3>", place.areas.len());
-        for &a in &place.areas {
-            let (status, class) = if owner == r {
-                let guests: Vec<_> = g
-                    .diplomacy
-                    .passage
-                    .iter()
-                    .filter(|p| p.area == a && g.passage_valid(&self.w, p))
-                    .map(|p| REGIONS[p.guest])
-                    .collect();
-                if guests.is_empty() {
-                    ("Yours".into(), "")
-                } else {
-                    (format!("Open to {}", guests.join(", ")), "positive")
-                }
-            } else if let Some(t) = g.passage_until(&self.w, a, r) {
-                (format!("Open until {}", date(t)), "positive")
-            } else {
-                ("Closed".into(), "negative")
-            };
-            write!(
-                s,
-                "<div class='datum'><span>{}</span><b class='{class}'>{status}</b></div>",
-                self.w.areas[a].name
-            )
-            .unwrap()
-        }
-        if owner != r {
-            let closed: Vec<usize> = place
-                .areas
-                .iter()
-                .copied()
-                .filter(|&a| g.passage_until(&self.w, a, r).is_none())
-                .collect();
-            if !closed.is_empty() {
-                s += &self.passage_offer(owner, &closed)
-            }
-        }
-        s
-    }
     /// Passage between the commanding region and another government, both ways.
     pub fn passage_ties(&self, b: usize) -> String {
         let g = &self.g;

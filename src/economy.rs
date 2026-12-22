@@ -223,6 +223,12 @@ impl Game {
         if d.amount < LOT || d.amount > LOT * MAX_LOTS || d.amount % LOT != 0 {
             return Err("Trade 50 to 500 units in lots of 50".into());
         }
+        if d.partner != d.region
+            && self.human(d.partner)
+            && !self.diplomacy.pact(d.region, d.partner)
+        {
+            return Err("Negotiate a trade pact with this player before exchanging goods.".into());
+        }
         if let Some(reason) = self.diplomacy.block(d.region, d.partner) {
             return Err(reason.into());
         }

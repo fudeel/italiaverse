@@ -358,7 +358,6 @@ impl Game {
                     others.filter(|&b| d.pact(r, b)).count() as u64,
                     4,
                 ),
-                goal("Reputation", d.trust[r] as u64, 50),
                 peace,
             ],
             Commerce => vec![

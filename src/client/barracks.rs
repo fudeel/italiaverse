@@ -169,7 +169,7 @@ impl App {
             }
         }
         if !c.queue.is_empty() {
-            write!(s,"<div class='queuehead'><b>Queue · {}</b>{}</div><div class='workqueue' data-scroll id='jobs-{id}'>",c.queue.len(),action("finish","Skip to completion","tiny",false)).unwrap();
+            write!(s,"<div class='queuehead'><b>Queue · {}</b>{}</div><div class='workqueue' data-scroll id='jobs-{id}'>",c.queue.len(),if self.portal{String::new()}else{action("finish","Skip to completion","tiny",false)}).unwrap();
             for (i, j) in c.queue.iter().enumerate() {
                 let active = !c.queue[..i].iter().any(|a| a.task.lane() == j.task.lane());
                 write!(s,r#"<div class="job"><div><b>{}</b><small>{} · {}</small><div class="track"><i style="width:{}%"></i></div></div>{}</div>"#,j.task.label(c,g.scale),if active{"Working"}else{"Queued"},duration(c.eta(i)),100-j.left*100/j.total,button(&format!("cancel:{}",j.id),"close",&format!("Cancel {} and refund",j.task.label(c,g.scale)),"only")).unwrap()
@@ -232,8 +232,7 @@ impl App {
         } else {
             s += &button("view:1", "focus", "Post troops in province", "secondary")
         }
-        s += "<h3>Neighbors</h3>";
-        s += &self.march_list();
+        s += "<p class='tip'>Select troops, then tap a destination. Hold the destination for orders.</p>";
         s
     }
     fn workers(&self) -> String {
@@ -493,15 +492,6 @@ impl App {
         }
         s
     }
-    fn march_list(&self) -> String {
-        let mut s = String::new();
-        for &i in &self.w.places[self.selected].neighbors {
-            let own = self.g.owns(i);
-            let action = if own { "Reinforce" } else { "Attack" };
-            write!(s,r#"<button class="row" data-action="target:{i}">{}<div><b>{action} {}</b><small>{}</small></div><strong>{} {}</strong>{}</button>"#,icon(if own{"shield"}else{"swords"}),self.w.places[i].city(),REGIONS[self.g.provinces[i].owner],number(if own{self.g.provinces[i].troops}else{self.g.defense_at(i,[0;3])}as i64),if own{"troops"}else{"defense"},icon("right")).unwrap()
-        }
-        s
-    }
     /// The march being planned and the areas it would cross without passage. An attack
     /// halts in the first local area of its target.
     pub fn march_route(&self) -> (Trip, Vec<usize>) {
@@ -521,6 +511,46 @@ impl App {
             army: self.force,
             trespass: !closed.is_empty(),
         })
+    }
+    /// Validate against the same rules as dispatch, without modifying the campaign.
+    pub fn radial_menu(&self, to: usize) -> String {
+        let g = &self.g;
+        if to >= g.provinces.len()
+            || !g.owns(self.selected)
+            || count(self.force) == 0
+            || self.layer != 3
+            || !self.dialog.is_empty()
+            || self.local
+        {
+            return String::new();
+        }
+        let own = g.owns(to);
+        let kind = if own {
+            Mission::Transfer
+        } else {
+            Mission::Attack
+        };
+        let blocked = if g.victory.finished() {
+            Some("Campaign ended".to_string())
+        } else {
+            g.clone()
+                .march(&self.w, self.selected, to, kind, self.force, true)
+                .err()
+        };
+        let enabled = |valid: bool| {
+            if valid && blocked.is_none() {
+                ""
+            } else {
+                "disabled"
+            }
+        };
+        format!(
+            "<button class='move' data-action='pick:{to}' {}>Move</button><button class='attack' data-action='pick:{to}' {}>Attack</button><button class='inspect' data-action='go:{to}'>Inspect</button><button class='clear' data-action='clear'>Deselect</button><button class='cancel' data-close-wheel aria-label='Close orders'>×</button><span><b>{}</b> · {}</span>",
+            enabled(own),
+            enabled(!own),
+            self.w.places[to].city(),
+            blocked.unwrap_or_else(|| format!("{} troops", count(self.force)))
+        )
     }
     pub fn plan_title(&self) -> String {
         let city = self.w.places[self.selected].city();
