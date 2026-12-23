@@ -374,7 +374,7 @@ impl App {
                 continue;
             }
             let (x, y) = self.spot(i);
-            let (tx, ty) = (x * z, y * z + 10.);
+            let (tx, ty) = (x * z, y * z + 16.);
             let width = area.name.chars().count() as f32 * 5.9;
             if boxes.iter().any(|&(a, b, w, h)| {
                 (a - tx).abs() < (w + width) * 0.5 + 4. && (b - ty).abs() < h * 0.5 + 9.
@@ -384,7 +384,7 @@ impl App {
             boxes.push((tx, ty, width, 15.));
             write!(
                 names,
-                r#"<text transform="translate({x} {y}) scale({})" y="13">{}</text>"#,
+                r#"<text transform="translate({x} {y}) scale({})" y="20">{}</text>"#,
                 1. / z,
                 area.name
             )
@@ -1019,9 +1019,14 @@ impl App {
             };
             let deposit = resource
                 .filter(|_| !placing && sites.is_empty() && (z > 3. || city))
-                .map_or(String::new(), |k| art::icon(art::GOOD_ICONS[k]));
+                .map_or(String::new(), |k| {
+                    format!(
+                        r##"<use class="good" href="#i-{}" x="-6.5" y="-6.5" width="13" height="13"/>"##,
+                        art::GOOD_ICONS[k]
+                    )
+                });
             let radius = if deposit.is_empty() { radius } else { 10 };
-            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><g transform="translate(-6.5 -6.5)">{deposit}</g><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
+            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage)
                 && let Some(site) = sites.first()
