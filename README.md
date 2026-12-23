@@ -67,32 +67,34 @@ Press **V** or select the gold trophy for the nine victory paths. Each shows you
 
 The first victory stops the clock. The simulator host can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
 
-### The four modes
+### The four map views
 
-Each mode keeps your province selected and changes the map, the information and the actions on offer. Press 1 to 4 to switch.
+The game opens on **Map**, where you play. The other three views color the same map by one subject and change what a province offers. Press 1 to 4 to switch. Your selection stays.
 
-| Mode | What it is for | A first order to try |
+| View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Political | Opinion of your rule, relations and treaties between governments, peaceful accession | Send a diplomatic mission from Roma to Terni. It can win the province without a fight. |
-| 2 · Economy | Wealth, taxes, goods, trade and shipments | Select Roma and choose Food. Check tonight's demand, then import goods or move supplies between your provinces. |
-| 3 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
-| 4 · Region | Workers, buildings, training and intersections | Choose Workers, select three farmers, press minus once, then choose the fishing pond. Switch to Build and pick a plot for a radar post. |
+| 1 · Map | Armies, buildings, workers and intersections | Click a troop marker, then click a city or an intersection. |
+| 2 · Relations | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
+| 3 · Economy | Wealth, taxes, goods and shipments | Select Roma, choose Food and check tonight's demand. |
+| 4 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
 
 ### Armies and conquest
 
-In **Region**, click a city to open **Build**. Choose a building in the sidebar. Its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on mobile. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately. Troops sent to a junction stop there. A siege requires a separate order targeting the city. Deselect troops and hold a completed building for its actions, including training at military production sites.
+Click a troop marker, then click where it should go. Your own land and open roads need no confirmation: the troops leave at once. An attack, or a road through closed land, opens a small card with the odds, the price and who will object. One button confirms it. A right click on the destination or dragging the marker there does the same.
 
-Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The march plan estimates when the province will fall using [conquest.json](data/conquest.json).
+A marching column stays yours to command. Click it to **Change target**, **Stop** or **Call back**. Stop holds the troops at the next intersection on their road. During the first 30 game minutes the button reads **Undo** and brings back the troops and the gold. Click a siege to **Withdraw**. Envoys and workers on the road can be called back too. **More → Under way** lists everything that is moving.
 
-Select an intersection to station troops, build a warehouse or place defenses. In **Political**, choose a foreign province and **Send spy** to gather intelligence or disrupt its defenses. The [Region guide](doc/region.md) covers spy missions, the market, construction and investment-based research.
+**Army** in a province has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
+
+Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The attack card estimates when the province will fall using [conquest.json](data/conquest.json).
+
+Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops, build a warehouse or place defenses. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
 
 ### The screen
 
-![The campaign screen as Lazio: yields along the top, launch buttons and leader ribbon below them, the lens panel and Play button at the bottom and Roma in the province panel](docs/HUD.png)
+![The campaign screen as Lazio: balances along the top, five main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar shows the regional balances, land, garrisoned units and date. The upper-left menu includes **Government**, **Diplomacy**, **Research**, **Trade and shipments**, **Resource market**, **Victory paths**, **Rankings** and **Active orders**. Select a crest in **Players** to negotiate.
-
-Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Select troops, then hold a destination for 0.48 seconds until the ring fills to see their orders. Hovering previews a route when troops are selected.
+The top bar shows your balances and the date. The five buttons on the left open **Government**, **Diplomacy**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. Governments you are at war with, have a treaty with or owe an answer appear as crests under the date. Small chips point at what needs you, such as idle workers or a hungry province. Click one to go there.
 
 ### Government
 
@@ -110,13 +112,13 @@ The cards change taxes, upkeep, freight, happiness, mission support, attack, def
 
 ### Diplomacy and war
 
-Open **Diplomacy** (D) to see active coalitions. In **Political**, create a coalition, review applications and invite up to four other players. Select a government crest for relations and **Make a deal** to negotiate tribute, transfers or treaties.
+Open **Diplomacy** (D) to see every government and the active coalitions. Create a coalition there, review applications and invite up to four other players. Select a government for relations and **Make a deal** to negotiate tribute, transfers or treaties.
 
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. For trade between players, use **Economy** and open **Market** or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Relations** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
@@ -144,25 +146,30 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 
 | Control | Effect |
 | --- | --- |
+| Click a troop marker | Select the army. Click a place to send it, right-click a place or drag the marker there. |
+| Click a marching column | Change its target, stop it or call it back. Right-click a place to redirect it, or drag the column there. |
+| Click a siege | See how it goes, or withdraw. |
+| S | Stop or undo the selected column, or withdraw from the selected siege. |
+| Enter | Confirm the card, like its red button. |
+| Escape | Drop the order, then the selection. Also closes dialogs. |
+| A | Select every troop in the selected province. |
+| Click a province | Show it in the current view. |
+| Hold a place or right-click it with nothing selected | Open the order wheel where there are orders to give. |
+| 1–4 | Map, Relations, Economy and Happiness. |
+| G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
+| More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
-| Menu | Government, diplomacy, research, routes, market, victory paths, rankings, active orders for this mode, find a province by name or code, or return home. |
-| Players | Open a government's relations. The first button lists active coalitions. |
-| G, D, B, V and W | Open Government, Diplomacy, Research, Victory paths or Rankings. |
-| Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Region. |
-| Click an army | Select it in Region. Click a city or intersection, drag troops there or hold the destination to choose an order. Escape deselects. |
-| 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
-| A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
-| Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |
-| Cloud button | Turn weather and effects on or off. |
+| Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
+| Eye button | Show the map buttons: 2D or 3D, weather and effects, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically. Middle-button drag works too. |
 | Q, E and R | Turn left, turn right or restore north and the default elevation. |
-| T or mountain button | Toggle natural terrain colors in 3D. |
+| T | Toggle natural terrain colors in 3D. |
 | Pinch | Zoom around the midpoint of two fingers on the campaign map. |
 | Simulator Play or Space | Run or pause. At 1× one game hour lasts six real seconds. |
-| Simulator date or speed | Choose 1×, 5×, 20×, 100×, a custom rate up to 10,000×, or advance time at once. |
+| Simulator speed buttons | 1×, 5×, 20× or 100×. Click the date for a custom rate up to 10,000× or to advance time at once. |
 | Simulator double-chevron or N | Jump to the next arrival, battle, completed order or scheduled dispatch. With nothing pending it opens the time controls. |
 | Admin | Edit a province, change regional funds, set campaign rules, switch sides, read events or reset the campaign. |
-| L and ? | Open the event log or the controls sheet. |
+| L and ? | Open History or Help. |
 
 ## Saves
 

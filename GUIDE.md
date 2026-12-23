@@ -25,7 +25,7 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Choose **Army** and select an owned province. Switch between **Italy** for strategic orders and **Province** for local work. Army keeps your workers and troops separate inside the same inspector. The following practice steps are independent of the capture example below.
+Stay on **Map** and select a province you own. Its panel has **Build**, **Army**, **Workers** and **City**. The following practice steps are independent of the capture example below.
 
 1. Choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
@@ -58,9 +58,9 @@ In **Province**, choose a soldier type or drag a box around multiple troop marke
 
 ### Capture a province near Roma
 
-1. Select **Roma → Army → Troops → Reinforce Rieti**. Send **all 3** units. Roma temporarily has no garrison.
-2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron at the top or **Admin → Active orders → Skip to next event**.
-3. Rieti now has **6** troops. Select **Rieti → Army → Troops → Attack L'Aquila**. Send **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind.
+1. Click the troop marker of Roma, then click **Rieti**. All 3 units leave at once. Roma temporarily has no garrison. The card offers **Undo** for the first 30 game minutes.
+2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron beside Play.
+3. Rieti now has **6** troops. Click their marker, then click **L'Aquila**. On the card set **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind, and press **Attack**.
 4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat takes 12 hours to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
 5. For a losing case, reset and send just 2 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
@@ -74,8 +74,8 @@ Troops march by road between local areas. Each province splits into three to six
 
 ## 3. Win a province without fighting
 
-1. Start with fresh Lazio. Choose **Political → Missions** from an owned province. The directory ranks targets by support for your rule. Choose **Terni**, or click it north of Roma.
-2. Under **Peaceful accession**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
+1. Start with fresh Lazio. Choose **Relations** (2) and click **Terni**, north of Roma.
+2. Under **Win it over**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
 3. Send the envoy. Skip to arrival. Terni joins Lazio with all 7 defenders preserved. No battle occurred.
 4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
 5. To see the opposite outcome, start over and edit Terni. Set employment, prosperity and happiness to 100 and tax to 0. With zero campaign points the same diplomat now reaches just 24%. The province stays in Umbria.
@@ -92,7 +92,7 @@ A successful peaceful transfer raises happiness by up to 12 points. All campaign
 
 ### Public opinion and government relations
 
-The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Army colors provinces by controller.
+The Relations map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Map colors provinces by controller.
 
 At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Local support determines peaceful accession independently.
 
@@ -107,15 +107,17 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **N
 
 ### Local areas, roads and passage
 
-Zoom in to see local area outlines and roads. Zoom further to read area names. In **Army → Italy**, click one of your armies to select it. A ring marks it and your armies stay on the map at every zoom. Hover any province and the map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Click, right-click or drag the army onto the province to open the march plan. Only the selected army marches: the plan never picks troops from another province. It docks beside the map at every screen width, so the whole road stays in view. Your areas are green, foreign open areas violet, the target orange and closed areas red. Click another province to change the target, or click another army to march with it instead. **Esc** closes the plan and keeps the army selected. A foreign province's panel also lists your nearest armies under **Attack with**. **Attack…** and **March without passage…** open a confirmation with the odds, the closed areas crossed and every opinion that changes at dispatch. Press **Enter** to send or **Esc** to go back.
+Zoom in to see local area outlines and roads. Zoom further to read area names. Click one of your armies to select it. A ring marks it and your armies stay on the map at every zoom. Hover any place and the map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Click, right-click or drag the army there to send it. On open roads it leaves at once. An attack or a road through closed land opens the order card with the odds, the closed areas crossed and every opinion that changes at dispatch. Only the selected army marches. Click another place to change the target. A foreign province's panel also lists your nearest armies as **Attack from**. Press **Enter** to confirm or **Esc** to drop the order and keep the army selected.
+
+Click a marching column to change its target, stop it or call it back. Stop holds it at the next intersection on its road, and it takes the time left to get there. Within 30 game minutes of dispatch the order can be undone in full, gold included. War declared by an attack stays declared. A siege can be lifted at any time, and the survivors march to your nearest province.
 
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
-When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** lists the local areas of the selected province, who may cross them and a passage request. **Relations** shows passage in both directions and offers **Revoke passage** when you have granted any.
+When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Relations** (2) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
 
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
-Select troops in Rieti and hold Terni to see the attack option. Inspect the war forecast. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
+Select the troops in Rieti and click Terni to see the attack card and who would object. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
 
 ### Exchange goods and manage shortages
 
@@ -232,7 +234,9 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
-| `src/client/hud.rs` | Top bar, launch buttons, leader ribbon, lenses, action button, notifications and the lobby |
+| `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
+| `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
+| `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
