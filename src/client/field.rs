@@ -8,6 +8,7 @@ impl App {
         self.column = None;
         self.steering = false;
         self.siege = None;
+        self.building = None;
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;

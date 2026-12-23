@@ -1,0 +1,98 @@
+//! What the pointer rests on. Troops show the road to where they are going, buildings what
+//! they make. The bridge sends the key of a marker and places the note beside the pointer.
+use super::{command::caption, works::Building, *};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Peek {
+    Column(u32),
+    /// The besieged province.
+    Siege(usize),
+    /// Workers on their way between two towns.
+    Crew(usize, usize),
+    /// Troops at rest in a local area.
+    Army(usize),
+    Building(Building),
+}
+impl App {
+    pub fn peek_at(&mut self, key: &str) {
+        let (kind, data) = key.split_once(':').unwrap_or_default();
+        let id = data.parse::<usize>();
+        let peek = match (kind, id) {
+            ("column", Ok(id)) => Some(Peek::Column(id as u32)),
+            ("siege", Ok(i)) => Some(Peek::Siege(i)),
+            // Selected troops show their own road to that place instead.
+            ("army", Ok(a)) if a < self.w.areas.len() && self.source().is_none() => {
+                Some(Peek::Army(a))
+            }
+            ("crew", _) => data
+                .split_once(':')
+                .and_then(|(a, b)| Some(Peek::Crew(a.parse().ok()?, b.parse().ok()?))),
+            _ => self.building(key).map(Peek::Building),
+        };
+        if peek != self.peek {
+            self.peek = peek;
+            self.peek_view();
+            self.route_view()
+        }
+    }
+    pub fn peek_view(&self) {
+        let note = self.peek.and_then(|p| self.peek_note(p));
+        html("peek", &note.unwrap_or_default())
+    }
+    pub fn crew(&self, from: usize, to: usize) -> Option<&Party> {
+        self.g.parties.iter().find(|a| (a.from, a.to) == (from, to))
+    }
+    fn peek_note(&self, peek: Peek) -> Option<String> {
+        let g = &self.g;
+        let whose = |r: usize| {
+            if r == g.region {
+                String::new()
+            } else {
+                format!("{} · ", REGIONS[r])
+            }
+        };
+        Some(match peek {
+            Peek::Column(id) => {
+                let o = g.order(id)?;
+                let detail = format!("{}{} left", whose(o.region), duration(o.end - g.now));
+                let mut s = caption(o.kind.icon(), &self.errand(o), &detail, "");
+                if o.kind.armed() {
+                    s += &self.roll(o.army, o.region)
+                }
+                s
+            }
+            Peek::Siege(i) => {
+                let siege = g.sieges.iter().find(|s| s.province == i)?;
+                let (k, title, detail) = self.siege_head(siege);
+                caption(k, &title, &detail, "") + &self.roll(siege.army, siege.region)
+            }
+            Peek::Crew(from, to) => {
+                let a = self.crew(from, to)?;
+                let title = format!("Going to {}", self.w.places[to].city());
+                let left = duration(a.end - g.now);
+                let men = crate::passage::plural(a.amount as usize, "worker");
+                caption("people", &title, &format!("{men} · {left} left"), "")
+            }
+            Peek::Army(a) => {
+                let i = self.w.areas[a].province;
+                let owner = g.military_owner(&self.w, a);
+                let city = !self.w.junction(a);
+                let hidden = city && g.camps[i].masked_defense.is_some();
+                let army = g.at_node(&self.w, a);
+                let men = if city {
+                    g.provinces[i].troops
+                } else {
+                    count(army)
+                };
+                let title = format!("Waiting in {}", self.place(a));
+                let detail = format!("{}{} troops", whose(owner), number(men as i64));
+                let mut s = caption("shield", &title, &detail, "");
+                if !hidden {
+                    s += &self.roll(army, owner)
+                }
+                s
+            }
+            Peek::Building(b) => return self.building_note(b),
+        })
+    }
+}

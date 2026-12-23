@@ -1,9 +1,17 @@
 //! Planned routes, passage rights and negotiation. Previews use the same rules as the host.
-use super::{art::crest, *};
+use super::{art::crest, peek::Peek, *};
 use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, plural, request_cost};
 use crate::shipping::Trip;
 use std::fmt::Write;
 
+/// An open line through some points of the map.
+fn way(points: &[Point]) -> String {
+    let mut d = String::new();
+    for (j, (x, y)) in points.iter().enumerate() {
+        write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
+    }
+    d
+}
 impl App {
     pub(super) fn order_route(&self, o: &crate::game::Order) -> String {
         let from = o
@@ -94,9 +102,60 @@ impl App {
                 p.trip.stops[0], p.to
             )
             .unwrap()
+        } else {
+            self.peek_route(&mut line);
         }
         html("route", &line);
         html("closures", &closures);
+    }
+    /// The way ahead of the troops under the pointer, with its end, its name and the time left.
+    fn peek_route(&self, line: &mut String) -> Option<()> {
+        let left = |end: i64| duration(end - self.g.now);
+        let (d, end, hue, label) = match self.peek? {
+            Peek::Column(id) => {
+                let o = self.g.order(id)?;
+                let (d, _, end, _) = self.course(o);
+                let to = self.place(o.target(&self.w));
+                let label = format!("{to} · {}", left(o.end));
+                // An attack goes on from the border to the seat.
+                let entry = o.trip.as_ref().and_then(|t| t.stops.last().copied());
+                if let Some(a) = entry
+                    && o.kind == Mission::Attack
+                    && !self.w.junction(o.target(&self.w))
+                    && self.w.areas[a].province == o.to
+                {
+                    self.draw_conquest(line, &self.w.invasion(a), true)
+                }
+                (d, end, self.march_hue(o), label)
+            }
+            Peek::Siege(i) => {
+                let siege = self.g.sieges.iter().find(|s| s.province == i)?;
+                let rest: Vec<Point> = siege.path[siege.taken..]
+                    .iter()
+                    .map(|&a| self.spot(a))
+                    .collect();
+                if rest.len() < 2 {
+                    return None;
+                }
+                let city = self.w.places[i].city().to_owned();
+                (way(&rest), *rest.last()?, "#ffd38a", city)
+            }
+            Peek::Crew(from, to) => {
+                let a = self.crew(from, to)?;
+                let label = format!("{} · {}", self.w.places[to].city(), left(a.end));
+                let ends = [self.at(from), self.at(to)];
+                (way(&ends), ends[1], "#a9f9b9", label)
+            }
+            _ => return None,
+        };
+        write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{d}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
+        self.draw_flag(line, end, hue, (&label, hue));
+        Some(())
+    }
+    /// The end of a route and what waits there.
+    fn draw_flag(&self, line: &mut String, (x, y): Point, hue: &str, (label, tone): (&str, &str)) {
+        let half = label.chars().count() as i32 * 4 + 10;
+        write!(line,r##"<g class="endpoint" transform="translate({x} {y}) scale({})"><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,1./self.scale,half*2).unwrap();
     }
     fn draw_road(
         &self,
@@ -131,20 +190,21 @@ impl App {
             write!(line,r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
         }
         let (sx, sy) = points[0];
-        let (x, y) = *points.last().unwrap();
         let end = hue(*trip.stops.last().unwrap());
-        let half = label.chars().count() as i32 * 4 + 10;
-        write!(line,r##"<circle cx="{sx}" cy="{sy}" r="{}" fill="{end}"/><g class="endpoint" transform="translate({x} {y}) scale({z})"><circle r="7" fill="{end}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,5.*z,half*2).unwrap();
+        write!(
+            line,
+            r##"<circle cx="{sx}" cy="{sy}" r="{}" fill="{end}"/>"##,
+            5. * z
+        )
+        .unwrap();
+        self.draw_flag(line, *points.last().unwrap(), end, (&label, tone))
     }
     /// After the border an attack occupies its way to the seat.
     fn draw_conquest(&self, line: &mut String, road: &[usize], wins: bool) {
         let z = 1. / self.scale;
-        let mut d = String::new();
-        for (j, &a) in road.iter().enumerate() {
-            let (x, y) = self.spot(a);
-            write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
-        }
-        let (x, y) = self.spot(*road.last().unwrap());
+        let points: Vec<Point> = road.iter().map(|&a| self.spot(a)).collect();
+        let d = way(&points);
+        let (x, y) = *points.last().unwrap();
         let tone = if wins { "#ffd38a" } else { "#ff8f8f" };
         write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##).unwrap()
     }

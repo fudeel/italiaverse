@@ -628,10 +628,10 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 body[data-mode="3"] #stage[data-scene] #districts{stroke-opacity:.3}
 #stage[data-scene] .sea{font-size:8px;opacity:.5}
 #stage[data-scene] #borders{opacity:.79}
-#stage[data-scene] #labels .town rect{rx:6;fill:#0c2437ee;stroke:#b0d7e58c}
-#stage[data-scene] #labels .town rect[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
-#stage[data-scene] #labels .town:hover rect{stroke:white}
-#stage[data-scene] #labels .town.chosen rect{stroke:#a8ffdf;fill:#004b55}
+#stage[data-scene] #labels .town rect:not(.hit){rx:6;fill:#0c2437ee;stroke:#b0d7e58c}
+#stage[data-scene] #labels .town rect:not(.hit)[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
+#stage[data-scene] #labels .town:hover rect:not(.hit){stroke:white}
+#stage[data-scene] #labels .town.chosen rect:not(.hit){stroke:#a8ffdf;fill:#004b55}
 #stage[data-scene] .node b{border-radius:8px;color:#edfffc;background:#0a2436f5;border:1px solid #acdbcd9c}
 #stage[data-scene] .node:is([aria-pressed=true],.landing) b{color:#002b33;background:#8bf9dc}
 #stage #hint{bottom:calc(var(--edge) + 50px);left:50%;right:auto;transform:translateX(-50%);max-width:70%}

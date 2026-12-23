@@ -3,6 +3,8 @@
 import {hash,smooth,value} from "./camera.js";
 
 const TAU=Math.PI*2;
+// Scenery with a key is a building of the game: it can be pointed at and clicked.
+const FARM=/^(farmstead|vines|crops|hay|sheep|trulli)$/;
 
 // Distance from any point to the nearest road or river bank, in map units.
 function clearance(roads,streams) {
@@ -47,7 +49,7 @@ export function plant(map,roads,streams,places) {
     trees.push({type:"volcano",x:u,y:map.height(u,v)*.3,z:v,size,angle:1,smoke:true});
     taken.push([u,v,7*size]);
   }
-  for(const [x,z,kind] of places.sites) {
+  for(const [x,z,kind,area] of places.sites) {
     let best=null;
     for(let k=0;k<16;k++) {
       const a=k*TAU/16,u=x+4.1*Math.cos(a),v=z+4.1*Math.sin(a);
@@ -55,7 +57,8 @@ export function plant(map,roads,streams,places) {
       if(!best||room>best[2])best=[u,v,room,a];
     }
     const [u,v,,a]=best;
-    trees.push({type:"site"+kind,x:u,y:map.height(u,v)*.6,z:v,size:1,angle:a+Math.PI,seed:next(),lift:1.05});
+    trees.push({type:"site"+kind,x:u,y:map.height(u,v)*.6,z:v,size:1,angle:a+Math.PI,seed:next(),lift:1.05,
+      key:"deposit:"+area,room:2.2});
     taken.push([u,v,2.2]);
   }
   const STEP=4.3;
@@ -69,7 +72,8 @@ export function plant(map,roads,streams,places) {
     const wood=value(x/36+5,z/36)*.62+value(x/12,z/12+9)*.38;
     const dense=smooth(.40,.60,wood+smooth(1,5,y)*.22-south*.08);
     const add=(type,size=1,lift=.8,sink=.1)=>{
-      if(free(x,z,1))trees.push({type,x,y:y-sink,z,size:size*(.82+next()*.42),angle:next()*TAU,seed:next(),lift});
+      if(free(x,z,1))trees.push({type,x,y:y-sink,z,size:size*(.82+next()*.42),angle:next()*TAU,seed:next(),lift,
+        ...FARM.test(type)&&{key:"farms",room:1.6}});
     };
     if(id===1&&roll>.42)continue;
     if(roll<dense*.86) {
@@ -113,7 +117,7 @@ export function settle(places,built,map,clear) {
         taken.push([x,z,r]);
         // Fronts face the nearest street, give or take.
         const turn=Math.atan2(town.z-z,town.x-x);
-        out.push({type,x,y:0,z,size:1,angle:turn+(next()-.5)*.5,seed:next(),lift:0,...more});
+        out.push({type,x,y:0,z,size:1,angle:turn+(next()-.5)*.5,seed:next(),lift:0,key:"town:"+i,room:r*1.25,...more});
         return true;
       }
       return false;

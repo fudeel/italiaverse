@@ -388,6 +388,45 @@ try {
     const column=marching.orders.at(-1).id;
     send("mode:3");
     assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
+    // The pointer shows where the column is going.
+    assert.ok(html.get("movement").includes('data-peek="column:'+column+'"'));
+    send("peek:column:"+column);
+    assert.match(html.get("peek"),/<b>Marching to .+<small>.+ left/);
+    assert.match(html.get("route"),/tracked-path.+endpoint/);
+    // The same goes for the columns of others, under the name of their region, and for crews.
+    const own=marching.orders.at(-1), other=(own.region+1)%20;
+    send("state:"+JSON.stringify({...marching,
+      orders:[...marching.orders.slice(0,-1),{...own,region:other}],
+      parties:[{from:aosta,to:own.to,region:marching.region,amount:2,start:marching.now,end:marching.now+90}]}));
+    assert.match(html.get("peek"),/<small>[^<]+ · .+ left/);
+    assert.match(html.get("route"),/tracked-path.+endpoint/);
+    const crewKey=html.get("movement").match(/data-peek="(crew:[^"]+)"/)[1];
+    send("peek:"+crewKey);
+    assert.match(html.get("peek"),/Going to .+2 workers · 1h 30m left/);
+    assert.match(html.get("route"),/tracked-path.+endpoint/);
+    send("state:"+JSON.stringify(marching));
+    send("peek:");
+    assert.equal(html.get("peek"),"");
+    assert.equal(html.get("route"),"");
+    // Buildings say what they make, on both maps and with the numbers of the simulation.
+    const crew=marching.camps[aosta], well=JSON.parse(attrs.get("world.data-places")).sites[0][3];
+    const food=((36+12*(crew.assigned[0]+2*crew.fishing))*24).toLocaleString("en-US");
+    for(const mode of ["mode:0","mode:1"]) {
+      send(mode);
+      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["deposit:"+well,"+24"],["site:"+site.slice(5)+":0","spaces free"]]) {
+        send("peek:"+key);
+        assert.ok(html.get("peek").includes(made),key);
+        send("building:"+key);
+        assert.equal(attrs.get("game.data-inspector"),"units");
+        assert.ok(html.get("panel").includes(made),key);
+      }
+      send("pick:"+aosta);
+      send("economy_tab:0");
+      assert.ok(html.get("panel").includes("+"+food));
+    }
+    send("peek:nothing:1");
+    assert.equal(html.get("peek"),"");
+    send("mode:3");
     send("column:"+column);
     assert.equal(attrs.get("game.data-inspector"),"units");
     assert.equal(attrs.get("game.data-armed"),"column:"+column);

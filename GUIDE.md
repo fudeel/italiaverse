@@ -109,7 +109,7 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **N
 
 Zoom in to see local area outlines and roads. Zoom further to read area names. Click one of your armies to select it. A ring marks it and your armies stay on the map at every zoom. Hover any place and the map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Click, right-click or drag the army there to send it. On open roads it leaves at once. An attack or a road through closed land opens the order card with the odds, the closed areas crossed and every opinion that changes at dispatch. Only the selected army marches. Click another place to change the target. A foreign province's panel also lists your nearest armies as **Attack from**. Press **Enter** to confirm or **Esc** to drop the order and keep the army selected.
 
-Click a marching column to change its target, stop it or call it back. Stop holds it at the next intersection on its road, and it takes the time left to get there. Within 30 game minutes of dispatch the order can be undone in full, gold included. War declared by an attack stays declared. A siege can be lifted at any time, and the survivors march to your nearest province.
+Click a marching column to change its target, stop it or call it back. Stop holds it at the next intersection on its road, and it takes the time left to get there. Within 30 game minutes of dispatch the order can be undone in full, gold included. Hover any column, siege or crew of workers to light up its road and read its destination and the time left. Troops at rest say where they wait. War declared by an attack stays declared. A siege can be lifted at any time, and the survivors march to your nearest province.
 
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
@@ -137,6 +137,8 @@ Use **Fleet** to review moving cargoes. Select any listed shipment or click a ve
 Households and workshops consume local goods after arrivals and scheduled departures. Unmet food demand costs 3 happiness, a timber shortage costs 2 employment and a stone shortage costs 2 wealth. Daily demand varies with local specialization, population, troops, employment and wealth. Assign workers in **Army** to increase supply. Alternatively, spend 300 units once per good per day on community kitchens (+6 happiness), workshop grants (+6 employment) or road repairs (+6 wealth). This also makes space for imports in a full warehouse.
 
 ### Economy and Happiness
+
+In **Relations** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
 
 **Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. Choose **Budget** and use the tax slider for a preview, then apply the rate. A market hall costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
 
@@ -236,6 +238,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
+| `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |

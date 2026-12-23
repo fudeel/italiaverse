@@ -17,11 +17,13 @@ use field::PEOPLE;
 mod hud;
 mod map;
 mod models;
+mod peek;
 mod props;
 mod roads;
 mod treaties;
 mod ui;
 mod victory;
+mod works;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -111,6 +113,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 target: None,
                 column: None,
                 siege: None,
+                building: None,
+                peek: None,
                 steering: false,
                 launched: false,
                 tab: 0,
@@ -166,9 +170,13 @@ struct App {
     column: Option<u32>,
     /// The besieged province on the card.
     siege: Option<usize>,
-    /// An order was given. The column it creates becomes the selection.
+    /// The building on the card.
+    building: Option<works::Building>,
+    /// What the pointer rests on.
+    peek: Option<peek::Peek>,
     /// The selected column goes to the next place clicked.
     steering: bool,
+    /// An order was given. The column it creates becomes the selection.
     launched: bool,
     tab: usize,
     plot: usize,
@@ -370,7 +378,11 @@ impl App {
             self.reset_selection()
         }
         {
-            if self.column.is_none() && self.siege.is_none() && !self.controls_source() {
+            if self.column.is_none()
+                && self.siege.is_none()
+                && self.building.is_none()
+                && !self.controls_source()
+            {
                 self.reset_selection()
             }
             if let Some(r) = self.group {
@@ -688,6 +700,12 @@ impl App {
                 }
             }
             "siege" => self.select_siege(id),
+            "building" => {
+                if let Some(b) = self.building(data) {
+                    self.select_building(b)
+                }
+            }
+            "peek" => self.peek_at(data),
             "gather" if id < self.w.places.len() => send(Command::Gather(self.w.depot(id))),
             "muster" => send(Command::Gather(id)),
             "site" => {

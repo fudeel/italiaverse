@@ -1,4 +1,4 @@
-use super::{App, art, attr, html, models};
+use super::{App, art, attr, html, models, works::Building};
 use crate::camp::{MODELS, main_unit};
 use crate::{game::*, geo::*};
 use std::fmt::Write;
@@ -77,7 +77,7 @@ fn backdrop(w: &World) {
     let sites: Vec<_> = (0..w.areas.len())
         .filter_map(|a| {
             let (x, z) = w.areas[a].center;
-            w.deposit(a).map(|k| (round(x), round(z), k))
+            w.deposit(a).map(|k| (round(x), round(z), k, a))
         })
         .collect();
     let volcanoes = [project(14.43, 40.82), project(15., 37.75)];
@@ -509,9 +509,13 @@ impl App {
             };
             let k = 1. / z;
             let own = if self.g.owns(i) { "#9effef" } else { "#fff" };
+            let class = if self.building == Some(Building::Town(i)) {
+                " chosen"
+            } else {
+                ""
+            };
             let group = format!(
-                r#"<g class="town" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})"><title>{city} · {} · {status:+}</title>"#,
-                REGIONS[province.owner]
+                r#"<g class="town{class}" data-action="pick:{i}" data-drop="pick:{i}" data-peek="town:{i}" transform="translate({x} {y}) scale({k})">"#
             );
             let tx = x * z;
             let ty = y * z;
@@ -556,7 +560,7 @@ impl App {
                 } else {
                     "bank"
                 };
-                write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model"/>"##,46.*size,15.*size).unwrap();
+                write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="building:town:{i}"/>"##,46.*size,15.*size).unwrap();
             } else {
                 write!(
                     names,
@@ -792,19 +796,12 @@ impl App {
                     let color = PALETTE[state.owner];
                     let masked = self.g.camps[i].masked_defense.is_some();
                     let force = if masked { String::new() } else { squad(army) };
-                    let (model, lv, title) = if masked {
-                        (
-                            "rival",
-                            "?".to_string(),
-                            format!("{} troops. Scout to reveal unit types.", state.troops),
-                        )
+                    let (model, lv) = if masked {
+                        ("rival", "?".to_string())
                     } else {
-                        (
-                            model,
-                            self.g.levels[state.owner][u].to_string(),
-                            crate::camp::roster(army, self.g.levels[state.owner]),
-                        )
+                        (model, self.g.levels[state.owner][u].to_string())
                     };
+                    let depot = self.w.depot(i);
                     let action = if self.g.owns(i) { "soldiers" } else { "pick" };
                     let drag = if self.g.owns(i) {
                         format!("data-drag='soldiers:{i}'")
@@ -818,7 +815,7 @@ impl App {
                     } else {
                         ("", "")
                     };
-                    write!(s,r##"<g class="town{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title>{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
+                    write!(s,r##"<g class="town{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({a} {b}) scale({k})">{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
                 }
             }
         }
@@ -856,6 +853,7 @@ impl App {
         }
         html("commerce", &lines);
         html("movement", &s);
+        self.peek_view();
         self.route_view()
     }
     fn party_marker(&self, s: &mut String, a: &crate::field::Party) {
@@ -864,26 +862,28 @@ impl App {
         let (x, y) = self.at(a.from);
         let (u, v) = self.at(a.to);
         let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-        write!(s,r##"<path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,a.to,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+        write!(s,r##"<path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-peek="crew:{}:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,a.to,a.from,a.to,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
     }
-    /// A marching column or envoys. Click to select, drag to send elsewhere.
-    fn column_marker(&self, s: &mut String, o: &Order) {
-        let own = o.region == self.g.region;
-        // The way ahead is drawn for the player's troops and for whoever marches on the player.
-        let threat = !own && o.kind == Mission::Attack && o.defender == Some(self.g.region);
-        let t = o.progress(self.g.now);
-        let q = 1. / self.scale;
-        let color = if threat {
+    /// Whose march it is: a threat, an attack, the player's own or somebody else's.
+    pub fn march_hue(&self, o: &Order) -> &'static str {
+        if self.threatens(o) {
             "#ff6b6b"
         } else if o.kind == Mission::Attack {
             "#ff9b78"
-        } else if own {
+        } else if o.region == self.g.region {
             "#9ff6fc"
         } else {
             "#cfd8e0"
-        };
-        // Armies follow their road itinerary. Envoys and older marches arc directly.
-        let (line, (x, y), (a, b), angle) = if let Some(trip) = &o.trip {
+        }
+    }
+    fn threatens(&self, o: &Order) -> bool {
+        o.region != self.g.region && o.kind == Mission::Attack && o.defender == Some(self.g.region)
+    }
+    /// The way ahead of an order: its line, both ends and the heading. Armies follow their road
+    /// itinerary. Envoys and older marches arc directly.
+    pub fn course(&self, o: &Order) -> (String, Point, Point, f32) {
+        let t = o.progress(self.g.now);
+        if let Some(trip) = &o.trip {
             let (leg, f) = trip.leg_at(t);
             let (p, r) = self.spot(trip.stops[leg]);
             let (u, v) = self.spot(trip.stops[leg + 1]);
@@ -909,7 +909,17 @@ impl App {
                 (a, b),
                 ((b - y - 2. * mid * (1. - 2. * t)) / self.pitch()).atan2(a - x),
             )
-        };
+        }
+    }
+    /// A marching column or envoys. Click to select, drag to send elsewhere.
+    fn column_marker(&self, s: &mut String, o: &Order) {
+        let own = o.region == self.g.region;
+        // The way ahead is drawn for the player's troops and for whoever marches on the player.
+        // The pointer shows it for everybody else.
+        let threat = self.threatens(o);
+        let q = 1. / self.scale;
+        let color = self.march_hue(o);
+        let (line, (x, y), (a, b), angle) = self.course(o);
         let chosen = self.column == Some(o.id);
         if own || threat || chosen {
             let width = if chosen { 3.6 } else { 2.4 };
@@ -954,7 +964,7 @@ impl App {
         } else {
             String::new()
         };
-        write!(s,r##"<g class="town column{class}" data-action="column:{}"{drag} data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})"><title>{} · {}</title><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,o.id,REGIONS[o.region],self.order_route(o),-width/2).unwrap()
+        write!(s,r##"<g class="town column{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,o.id,o.id,REGIONS[o.region],self.order_route(o),-width/2).unwrap()
     }
     /// What a siege is doing, and who fights whom.
     pub fn siege_text(&self, siege: &crate::siege::Siege) -> (String, String) {
@@ -1004,12 +1014,13 @@ impl App {
         let model = MODELS[main_unit(siege.army)];
         let force = squad(siege.army);
         let color = PALETTE[siege.region];
-        let class = if self.siege == Some(siege.province) {
+        let province = siege.province;
+        let class = if self.siege == Some(province) {
             " chosen"
         } else {
             ""
         };
-        write!(s,r##"<g class="town siege{class}" data-battle="{}" data-foe="{}" data-action="siege:{}" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,PALETTE[siege.defender],siege.province,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+        write!(s,r##"<g class="town siege{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,PALETTE[siege.defender],-width/2,-width/2+2,width-4,-width/2+2).unwrap()
     }
 }
 
@@ -1107,7 +1118,30 @@ impl App {
                     )
                 });
             let radius = if deposit.is_empty() { radius } else { 10 };
-            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
+            // The economy map is about what a place makes, the others about who holds it.
+            let trade = self.layer == 1 && !placing;
+            let peek = if trade && resource.is_some() {
+                format!("data-peek='deposit:{a}'")
+            } else if troops > 0 && !placing {
+                format!("data-peek='army:{a}'")
+            } else {
+                String::new()
+            };
+            let title = if peek.is_empty() {
+                format!("<title>{} · {label} · #{a}</title>", area.name)
+            } else {
+                String::new()
+            };
+            let action = if trade && resource.is_some() && !occupied {
+                "building:deposit"
+            } else {
+                "node"
+            };
+            let class = match self.building {
+                Some(Building::Deposit(b) | Building::Site(b, _)) if a == b => " chosen",
+                _ => "",
+            };
+            write!(s,r##"<g class="town junction{class}" data-site="{valid}" data-action="{action}:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" {peek} transform="translate({x} {y}) scale({})">{title}<circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage)
                 && let Some(site) = sites.first()
@@ -1115,7 +1149,19 @@ impl App {
                 let model = site.model();
                 let hint = if manage { " · Hold for orders" } else { "" };
                 let offset = if troops > 0 { -18 } else { 0 };
-                write!(s,r##"<g transform="translate({offset} -10)"><title>{}{hint}</title><rect x="-14" y="-24" width="28" height="31" fill="transparent"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##,site.name()).unwrap()
+                let (open, title) = if trade {
+                    let key = format!("site:{a}:0");
+                    (
+                        format!("data-action='building:{key}' data-peek='{key}'"),
+                        String::new(),
+                    )
+                } else {
+                    (
+                        String::new(),
+                        format!("<title>{}{hint}</title>", site.name()),
+                    )
+                };
+                write!(s,r##"<g {open} transform="translate({offset} -10)">{title}<rect class="hit" x="-14" y="-24" width="28" height="31"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##).unwrap()
             }
             if n.is_some_and(|n| n.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##

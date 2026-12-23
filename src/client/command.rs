@@ -283,6 +283,9 @@ impl App {
         if let Some(i) = self.siege {
             return self.siege_card(i);
         }
+        if let Some(b) = self.building {
+            return self.building_card(b);
+        }
         (self.layer == 3 && count(self.force) > 0 && self.controls_source())
             .then(|| self.army_card())
     }
@@ -464,21 +467,24 @@ impl App {
         }
         s + "</div>"
     }
+    /// What a column or envoys are up to, and where.
+    pub fn errand(&self, o: &Order) -> String {
+        let to = self.place(o.target(&self.w));
+        match o.kind {
+            Mission::Attack => format!("Attacking {to}"),
+            _ if o.region == self.g.region && self.halted(o) => format!("Halting at {to}"),
+            Mission::Transfer => format!("Marching to {to}"),
+            k => format!("{} · {to}", k.title()),
+        }
+    }
     fn column_card(&self, o: &Order) -> String {
         let g = &self.g;
         let own = o.region == g.region;
-        let to = self.place(o.target(&self.w)).to_owned();
         let left = duration(o.end - g.now);
         let halted = own && self.halted(o);
-        let title = match o.kind {
-            Mission::Attack => format!("Attacking {to}"),
-            _ if halted => format!("Halting at {to}"),
-            Mission::Transfer => format!("Marching to {to}"),
-            k => format!("{} · {to}", k.title()),
-        };
         let mut s = head(
             o.kind.icon(),
-            &title,
+            &self.errand(o),
             &if own {
                 format!("{} {left} left", icon("clock"))
             } else {
@@ -517,25 +523,26 @@ impl App {
         let row = if self.steering { "oprow" } else { "duo" };
         s + &format!("<div class='{row}'>{actions}</div>")
     }
+    /// The icon, the title and the sides of a siege.
+    pub fn siege_head(&self, s: &crate::siege::Siege) -> (&'static str, String, String) {
+        let city = self.w.places[s.province].city();
+        let (k, title) = if s.fighting {
+            ("swords", format!("Battle for {city}"))
+        } else {
+            let stage = format!("{} of {}", s.taken + 1, s.path.len());
+            ("flag", format!("Taking {city} · {stage}"))
+        };
+        let left = duration(s.until - self.g.now);
+        let sides = format!("{} against {}", REGIONS[s.region], REGIONS[s.defender]);
+        (k, title, format!("{sides} · {left} left"))
+    }
     fn siege_card(&self, i: usize) -> Option<String> {
         let g = &self.g;
         let s = g
             .siege(i, g.region)
             .or_else(|| g.sieges.iter().find(|s| s.province == i))?;
-        let city = self.w.places[i].city();
-        let left = duration(s.until - g.now);
-        let mut out = head(
-            if s.fighting { "swords" } else { "flag" },
-            &if s.fighting {
-                format!("Battle for {city}")
-            } else {
-                format!("Taking {city} · {} of {}", s.taken + 1, s.path.len())
-            },
-            &format!(
-                "{} against {} · {left} left",
-                REGIONS[s.region], REGIONS[s.defender]
-            ),
-        );
+        let (k, title, detail) = self.siege_head(s);
+        let mut out = head(k, &title, &detail);
         out += &bar(s.progress(g.now));
         out += &self.roll(s.army, s.region);
         if s.region == g.region {
@@ -547,7 +554,7 @@ impl App {
         Some(out)
     }
     /// The branches of an army with their numbers.
-    fn roll(&self, army: Army, region: usize) -> String {
+    pub fn roll(&self, army: Army, region: usize) -> String {
         let mut s = String::from("<div class='roll'>");
         for (u, &n) in army.iter().enumerate().filter(|(_, n)| **n > 0) {
             write!(
@@ -563,11 +570,14 @@ impl App {
         s + "</div>"
     }
 }
-fn head(k: &str, title: &str, detail: &str) -> String {
+pub(super) fn head(k: &str, title: &str, detail: &str) -> String {
+    let close = button("deselect", "close", "Deselect (Esc)", "only");
+    caption(k, title, detail, &close)
+}
+pub(super) fn caption(k: &str, title: &str, detail: &str, tail: &str) -> String {
     format!(
-        "<header>{}<div><b>{title}</b><small>{detail}</small></div>{}</header>",
-        icon(k),
-        button("deselect", "close", "Deselect (Esc)", "only")
+        "<header>{}<div><b>{title}</b><small>{detail}</small></div>{tail}</header>",
+        icon(k)
     )
 }
 fn bar(progress: f32) -> String {

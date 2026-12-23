@@ -198,7 +198,8 @@ try {
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
   send("catalog:"+catalog);send("geo:"+geo); if(portal)send("portal"); resize();
   await request();
-  startScene(meshes);
+  let scene;
+  startScene(meshes).then(live=>{scene=live});
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
   setInterval(()=>{if(!document.hidden && !drag && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
@@ -396,6 +397,7 @@ try {
   }
   document.addEventListener("pointerdown",e=>{
     cancelHold();
+    peek();
     if(!wheel.hidden&&!wheel.contains(e.target))wheel.hidden=true;
     pointer=e.pointerType;
     if(!e.target.closest("#rail,#dock,.map-toggle")&&body.matches(".tools-open,.view-open"))drawer();
@@ -425,10 +427,45 @@ try {
       if(body.dataset.armed || (!token && target?.dataset.infrastructure==="true"))startHold(e,target?.dataset.drop);
     }
   });
+  // The note beside the pointer says where troops are going and what a building makes.
+  const note=el("peek");
+  let peeked="",hushed=null;
+  // A building of the 3D scene. It has no marker, so the scene finds it by its place.
+  function building(e){
+    if(!/^[01]$/.test(body.dataset.mode)||placing()||!map.contains(e.target)||e.target.closest(".town"))return null;
+    const box=stage.getBoundingClientRect();
+    const found=scene?.locate(e.clientX-box.left,e.clientY-box.top,pointer==="touch"?18:9);
+    if(!found||found.key.includes(":"))return found;
+    // Fields and factories belong to the province they stand in.
+    const land=e.target.closest("#provinces [data-action]");
+    return land&&{...found,key:found.key+":"+land.dataset.action.slice(5)};
+  }
+  function peek(e){
+    const marker=e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null;
+    const found=e&&!marker?building(e):null,key=marker?.dataset.peek||found?.key||"";
+    if(key!==peeked){
+      peeked=key;
+      scene?.mark(found);
+      send("peek:"+key);
+      // The browser's own tooltip of the land would cover the note.
+      if(hushed)hushed.textContent=hushed._text;
+      hushed=found&&e.target.querySelector("title");
+      if(hushed){hushed._text=hushed.textContent;hushed.textContent=""}
+    }
+    if(!key)return;
+    // Keep the note off the road it talks about.
+    const {clientX:x,clientY:y}=e,w=note.offsetWidth,h=note.offsetHeight;
+    const goal=el("route").querySelector(".endpoint")?.getBoundingClientRect();
+    const left=goal?goal.x+goal.width/2>x&&x-w>22:x+w>innerWidth-26;
+    const above=goal?goal.y+goal.height/2>y&&y-h>80:y+h>innerHeight-28;
+    note.style.transform="translate("+(left?x-w-16:x+18)+"px,"+(above?y-h-16:y+20)+"px)";
+  }
+  map.addEventListener("pointerleave",()=>peek());
   // Moving an unpressed pointer can only preview a route or building.
   let aimed="";
   const hover=e=>{
-    if(!wheel.hidden)return;
+    if(!wheel.hidden)return peek();
+    peek(e);
     if(placing()){
       if(map.contains(e.target))showSite(e);
       return;
@@ -523,6 +560,9 @@ try {
     let action=e.target.closest("[data-action]");
     if(map.contains(e.target)){
       if(placing())return;
+      const found=building(e);
+      scene?.mark(found,true);
+      if(found){drawer();send("building:"+found.key);return}
       if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
     }
     if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}

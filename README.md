@@ -148,12 +148,14 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | --- | --- |
 | Click a troop marker | Select the army. Click a place to send it, right-click a place or drag the marker there. |
 | Click a marching column | Change its target, stop it or call it back. Right-click a place to redirect it, or drag the column there. |
+| Hover troops | Their road lights up to where they are going, with the time left. |
 | Click a siege | See how it goes, or withdraw. |
 | S | Stop or undo the selected column, or withdraw from the selected siege. |
 | Enter | Confirm the card, like its red button. |
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
 | Click a province | Show it in the current view. |
+| Click a building in Relations or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place or right-click it with nothing selected | Open the order wheel where there are orders to give. |
 | 1–4 | Map, Relations, Economy and Happiness. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |

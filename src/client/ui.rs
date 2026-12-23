@@ -47,6 +47,11 @@ impl App {
         let card = self.card();
         let visible = self.show || self.tracking.is_some() || card.is_some();
         attr(
+            "stage",
+            "data-building",
+            &self.building.is_some().to_string(),
+        );
+        attr(
             "game",
             "data-inspector",
             if !visible {
@@ -117,6 +122,10 @@ impl App {
             s += "</nav>"
         }
         let mut body = String::new();
+        if self.layer == 0 || self.layer == 1 && self.economy_tab == 0 {
+            body += "<div class='line goods-head'><h3>Makes every day</h3></div>";
+            body += &self.town_output(i)
+        }
         // Everything on its way here that the player can look at or stop.
         for o in g.orders.iter().filter(|o| {
             matches!(self.layer, 0 | 3)

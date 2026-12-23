@@ -20,6 +20,12 @@ The HUD and the map controls were rebuilt in December 2026 around one rule: clic
 
 `src/client/hud.rs` draws five main screens, and the rest under **More**. Crests appear only for governments that matter now. `web/bridge.js` sends right clicks and drags as `command:` and keeps `<details>` open across redraws. `tests/orders.rs` covers the commands. `tests/map_gestures.mjs` and `tests/victory_view.mjs` cover the gestures and the card.
 
+### Routes and buildings under the pointer
+
+`data-peek` on a marker names what the pointer rests on: `column:id`, `siege:province`, `crew:from:to`, `army:area` or a building. `web/bridge.js` sends the key once when it changes and keeps the note beside the pointer, off the road it talks about. `App::peek_note` in `src/client/peek.rs` writes the note and `peek_route` in `src/client/roads.rs` draws the road into `#route`, where the preview of an order goes first.
+
+`Building` in `src/client/works.rs` names what can be clicked on the Relations and Economy maps: `town`, `farms`, `works`, `deposit` and `site`. The numbers come from the functions the host uses at midnight. The houses, fields and mines of the 3D scene have no SVG marker. `web/scatter.js` gives them a `key`, and `locate` in `web/scene.js` finds the one drawn nearest to the pointer. Without WebGL the labels and the markers of the Economy map open the same cards.
+
 ### Low-poly map
 
 The 3D view was rebuilt in December 2026 as a low-poly world. The simulation, the save version and the SVG layer that carries labels, clicks and drags are unchanged. The flat map and the software-rendered icons remain the fallback.
@@ -34,7 +40,7 @@ Meshes come from Rust: `src/client/models.rs` for units, vehicles and army build
 
 The scene lowers shadow size, resolution and frame rate in steps when frames run long. The opening view draws about 620,000 triangles per frame, shadows included, against 1,760,000 before the `-far` meshes.
 
-On 23 December 2026 all 110 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In an isolated campaign in headless Chrome, checked the four modes, natural colors, rotation, the flat map, a browser without WebGL, day and night, marches from Frosinone, Rieti and Roma to L'Aquila, the battle and the occupation after it. That browser renders in software, so the frame rate on a real graphics card is still to be measured.
+On 23 December 2026 all 118 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In an isolated campaign in headless Chrome, checked the four modes, natural colors, rotation, the flat map, a browser without WebGL, day and night, marches from Frosinone, Rieti and Roma to L'Aquila, the battle and the occupation after it. The road and the note under the pointer were read for own columns, sieges and troops at rest, and buildings were clicked in Relations and Economy, also on the flat map without WebGL and in a phone-sized window. That browser renders in software, so the frame rate on a real graphics card is still to be measured.
 
 Run `node tests/map_view.mjs` after building the release WebAssembly library. It checks the exported triangles, province and ferry counts, camera anchor, projections and mode switching without opening a campaign. The game itself has no Node dependency. Use a separate working directory and port when testing the portable binary. The flat map and interactive SVG fallback remain available without a GPU.
 

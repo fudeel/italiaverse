@@ -12,7 +12,7 @@ function el(id) {
     contains(target) { return target===this || target?.onMap && (id==="map" || id==="stage") },
     setAttribute(key) { this[key]=true }, removeAttribute(key) { this[key]=false },
     matches: () => false, closest: () => null, getAnimations: () => [],
-    querySelector: () => ({animate(){},textContent:"Junction"}),
+    querySelector: () => ({animate(){},textContent:"Junction",getBoundingClientRect:()=>({x:0,y:0,width:20,height:20})}),
     querySelectorAll: () => [],
     getBoundingClientRect: () => ({left:0,top:0,width:400,height:400}),
   });
@@ -32,9 +32,12 @@ const marker = (id,x,valid) => ({
 });
 labels.querySelectorAll=()=>[marker(1,111,false),marker(2,100,true)];
 labels.getScreenCTM=()=>({dx:100,dy:110});
+// A stand-in for the 3D scene. It finds one well and some fields.
+let spot=null;
+const marks=[], scene={ locate:()=>spot, mark:(found,pin)=>marks.push([found?.key,!!pin]) };
 const code=readFileSync(new URL("../web/bridge.js",import.meta.url),"utf8");
 runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexOf('} catch(e) {el("load")')),{
-  el, body, window, document, wheel, portal:false, menu:{}, narrow:{matches:false},
+  el, body, window, document, wheel, scene, portal:false, menu:{}, narrow:{matches:false},
   innerWidth:400, innerHeight:400, drag:null, moved:false, drawer(){},
   setTimeout(fn,delay){ timers.set(fn,delay); return fn },
   clearTimeout(fn){ timers.delete(fn) },
@@ -144,4 +147,30 @@ pointer("pointermove",197);
 assert.equal(sent.pop(),"aim:column:9|node:2");
 pointer("pointerup",197);
 assert.ok(sent.includes("drop:column:9|node:2"));
-console.log("Hold, pan cancellation, placement, troop snapping, right click and column drag passed.");
+// Troops under the pointer say where they are going, once for each marker.
+body.dataset.armed="";
+const column={dataset:{peek:"column:9"}};
+land.closest=k=>k==="[data-peek]"?column:["[data-action]","[data-drop]"].includes(k)?land:null;
+sent.length=0;
+pointer("pointermove",150);
+pointer("pointermove",152);
+assert.deepEqual(sent,["peek:column:9"]);
+el("map").listeners.pointerleave();
+assert.equal(sent.pop(),"peek:");
+// Buildings of the scene answer in the political and economic views only.
+land.closest=k=>["[data-action]","[data-drop]","#provinces [data-action]"].includes(k)?land:null;
+land.querySelector=()=>null;
+const click=()=>{pointer("pointerdown",150);pointer("pointerup",150);pointer("click",150)};
+for (const [mode,key,reply] of [["0","deposit:3","deposit:3"],["1","farms","farms:7"],["3","deposit:3",null]]) {
+  body.dataset.mode=mode;
+  spot={key};
+  sent.length=marks.length=0;
+  pointer("pointermove",150);
+  click();
+  if(reply) {
+    assert.ok(sent.includes("peek:"+reply));
+    assert.equal(sent.pop(),"building:"+reply);
+    assert.deepEqual(marks.at(-1),[reply,true]);
+  } else assert.equal(sent.pop(),"pick:7");
+}
+console.log("Hold, pan cancellation, placement, troop snapping, right click, column drag and buildings passed.");

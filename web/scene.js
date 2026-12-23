@@ -291,7 +291,7 @@ function makeModels(gl,meshes) {
       }
     };
   };
-  return {batch,fixed};
+  return {batch,fixed,tall:name=>models.get(name).tall};
 }
 
 // The sun crosses the sky with the campaign clock, and its light warms near the horizon.
@@ -355,6 +355,9 @@ function renderer(gl,meshes,image,quality) {
   let hearths=[],lamps=[];
   const life=wildlife(map,roads,polylines(document.querySelector("#roads path:last-child").getAttribute("d")),trees.filter(a=>a.smoke),()=>hearths);
   let towns,built,borders,chosen,cargo,marches;
+  // Buildings of the game among the scenery, the one under the pointer and the one on the card.
+  const yards=trees.filter(a=>a.key);
+  let homes=[],over=null,pinned=null;
 
   // Frontiers, the selected province and cargo routes change with the game, not the camera.
   function outlines(view) {
@@ -391,10 +394,35 @@ function renderer(gl,meshes,image,quality) {
   }
 
   let view,items,air,clock,last=0;
-  return {resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
+  // The building drawn nearest to a point of the stage. Rust knows what it makes.
+  function locate(px,py,slack) {
+    const {left,top,pitch,zoom,c,s}=view,lean=Math.sqrt(1-pitch*pitch);
+    let best=null,limit=1;
+    // Distance to the line from the foot of a building to its roof.
+    const nearer=(x,y,tall,room)=>{
+      const d=Math.hypot(x-px,Math.max(0,py-y,y-tall*lean-py))/Math.max(slack,room);
+      return d<limit&&(limit=d,true);
+    };
+    for(const list of [yards,homes])for(const a of list)
+      if((a.lift||0)<=zoom&&nearer((a.x*c-a.z*s-left)*zoom,((a.x*s+a.z*c)*pitch-top-a.y*lean)*zoom,models.tall(a.type)*zoom*.8,a.room*zoom))best=a;
+    for(const a of items)
+      if(a.key==="mworks"&&nearer(a.x,a.y,72*a.size,44*a.size))best={key:"works"};
+    // A house stands for its whole town.
+    const town=best&&/^town:/.test(best.key)&&places.towns[best.key.slice(5)];
+    return town?{key:best.key,x:town.x,z:town.z,room:town.r}:best;
+  }
+  return {locate,
+  mark(spot,pin){if(pin)pinned=spot;else over=spot},
+  resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
     const stage=el("stage"),canvas=gl.canvas;
     if(dirty) {
       view=viewState(stage);
+      // Ground height in pixels under a point of the view.
+      view.rise=(x,z)=>{
+        const {c,s,left,top,pitch,zoom}=view;
+        const u=x/zoom+left,v=z/zoom+top/pitch;
+        return height(u*c+v*s,v*c-u*s)*zoom;
+      };
       items=anchors(view,meshes);
       air=mist(view,el);
       claims.update();
@@ -410,6 +438,7 @@ function renderer(gl,meshes,image,quality) {
           return {x:h.x,z:h.z,seed:h.seed,fx:.46*c+.32*s,fz:.46*s-.32*c};
         });
         lamps=streets.filter(h=>h.lift===0);
+        homes=streets.filter(h=>h.key);
       }
     }
     const {w,h,left,top,pitch,zoom,c,s,fx}=view;
@@ -478,6 +507,12 @@ function renderer(gl,meshes,image,quality) {
         if(zoom>1.3)for(const house of lamps)lamp(house,.6,.9*zoom,(1.5+1.3*house.seed)*zoom,.85);
       }
     }
+    if(stage.dataset.building!=="true")pinned=null;
+    for(const [spot,ink] of [[over,.6],[pinned,1]]) {
+      if(!spot?.room||ink<.9&&spot.key===pinned?.key)continue;
+      const x=(spot.x*c-spot.z*s-left)*zoom,z=(spot.x*s+spot.z*c-top/pitch)*zoom;
+      ring(points,x,z,Math.max(20,spot.room*1.35*zoom),t,view,ink);
+    }
     pieces.upload();
     flock.upload();
 
@@ -516,7 +551,7 @@ function renderer(gl,meshes,image,quality) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo","crews","moves","sieges","attacks"]);
+    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -607,12 +642,15 @@ function muster(pieces,points,a,t,view,animated) {
     if(key==="mfoundry")smoke(pieces,[x+(24*c+18*s)*size,64*size,z+(24*s-18*c)*size],t,{count:5,rise:70*size,size:9*size,drift:30*size,spread:2*size});
     if(key==="mballoons"&&animated)fireworks(pieces,[x+50*size,z],t,size*1.7,seed);
   }
-  if(chosen) {
-    const ring=(a.troop?66:75)*size;
-    for(let i=0;i<48;i++) {
-      const theta=i*Math.PI/24+t*.5,pulse=1+.05*Math.sin(t*3);
-      points.push(x+Math.cos(theta)*ring*pulse,2,z+Math.sin(theta)*ring*pulse,i%4?4:7,1,.93,.62,.95);
-    }
+  if(chosen)ring(points,x,z,(a.troop?66:75)*size,t,view,1);
+}
+// Lights that circle whatever is selected.
+function ring(points,x,z,r,t,view,alpha) {
+  const n=Math.round(Math.min(30,Math.max(12,r*.2)))*4;
+  for(let i=0;i<n;i++) {
+    const theta=i*Math.PI*2/n+t*.5,pulse=1+.05*Math.sin(t*3);
+    const u=x+Math.cos(theta)*r*pulse,v=z+Math.sin(theta)*r*pulse;
+    points.push(u,view.rise(u,v)+4,v,i%4?8:14,1,.97,.80,alpha);
   }
 }
 
@@ -668,7 +706,7 @@ export async function startScene(meshes) {
       }
     }
     new MutationObserver(refresh).observe(el("map"),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-clock","data-fog"]});
-    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
+    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building"]});
     new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
@@ -679,6 +717,11 @@ export async function startScene(meshes) {
       refresh();
     });
     schedule();
+    return {
+      // Only what the player can see answers the pointer.
+      locate:(x,y,slack)=>stage.dataset.scene==="live"?scene.locate(x,y,slack):null,
+      mark(spot,pin){scene.mark(spot,pin);schedule()}
+    };
   } catch(error) {
     fallback();
     console.warn("Using the atlas renderer",error);
