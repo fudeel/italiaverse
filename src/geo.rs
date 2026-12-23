@@ -115,6 +115,59 @@ struct Props {
     prov_acr: String,
     reg_istat_code_num: usize,
 }
+/// A river or a lake for the map: the water line and its half width at every point.
+/// Scenery only. Roads bridge it and no rule reads it.
+pub struct River {
+    pub points: Vec<Point>,
+    pub width: Vec<f32>,
+}
+#[derive(Deserialize)]
+struct Stream {
+    #[serde(default)]
+    lake: bool,
+    width: [f32; 2],
+    path: Vec<[f32; 2]>,
+}
+/// Rivers from data/rivers.json as smooth curves through their recorded bends.
+pub fn rivers() -> Vec<River> {
+    const STEPS: usize = 7;
+    serde_json::from_str::<Vec<Stream>>(include_str!("../data/rivers.json"))
+        .unwrap()
+        .into_iter()
+        .map(|s| {
+            let p: Vec<Point> = s.path.iter().map(|&[a, b]| project(a, b)).collect();
+            let at = |i: isize| p[i.clamp(0, p.len() as isize - 1) as usize];
+            let n = (p.len() - 1) * STEPS;
+            let mut river = River {
+                points: vec![],
+                width: vec![],
+            };
+            for k in 0..=n {
+                let i = (k / STEPS).min(p.len() - 2) as isize;
+                let t = k as f32 / STEPS as f32 - i as f32;
+                let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+                let curve = |a: f32, b: f32, c: f32, d: f32| {
+                    b + 0.5
+                        * t
+                        * (c - a + t * (2. * a - 5. * b + 4. * c - d + t * (3. * (b - c) + d - a)))
+                };
+                river
+                    .points
+                    .push((curve(a.0, b.0, c.0, d.0), curve(a.1, b.1, c.1, d.1)));
+                let u = k as f32 / n as f32;
+                let round = if s.lake {
+                    (4. * u * (1. - u)).max(0.).sqrt()
+                } else {
+                    1.
+                };
+                river
+                    .width
+                    .push((s.width[0] + (s.width[1] - s.width[0]) * u) * round)
+            }
+            river
+        })
+        .collect()
+}
 pub fn index(n: i32) -> usize {
     (if n >= 0 { n } else { !n }) as usize
 }

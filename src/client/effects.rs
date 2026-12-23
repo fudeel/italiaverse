@@ -134,6 +134,11 @@ impl App {
     pub fn weather_clock(&self) {
         let hour = self.g.now % 1440 / 60;
         attr("weather", "data-fog", &self.fog_level().to_string());
+        attr("weather", "data-clock", &(self.g.now % 1440).to_string());
+        // Snow lies from December to March. A campaign starts on 1 January.
+        let day = (self.g.now / 1440).rem_euclid(365) as f32;
+        let winter = (1. - (day.min(365. - day) - 45.) / 50.).clamp(0., 1.);
+        attr("weather", "data-winter", &format!("{winter:.2}"));
         attr(
             "weather",
             "data-night",

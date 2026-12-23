@@ -1,149 +1,283 @@
-// The camera looks along -Z. World X/Z are the game's east/south axes.
-// All clipping uses CSS pixels so the SVG hit paths share this projection.
-export const camera = `
-uniform vec2 viewport;
-uniform vec2 slope;      // sin and cos of elevation
-uniform vec2 turn;       // cos and sin of bearing
-uniform vec3 frame;      // projected top left and zoom
+// The low-poly ground and the sea. Rust bakes elevation, province index and distance
+// to the shore into landscape.png. The mesh is cut from it once, facet by facet.
+import {SEA,camera,light,noise,program,layout,hash,smooth,value} from "./camera.js";
 
-uniform float time;
-uniform float night;
-vec2 rotateXZ(vec2 p, vec2 t) {
-    return mat2(t.x,t.y,-t.y,t.x)*p;
-}
-vec4 project(vec3 p) {
-    vec2 px = vec2(p.x, p.z*slope.x - p.y*slope.y);
-    float depth = dot(p.zy, slope.yx);
-    return vec4((px / viewport - .5)*vec2(2.,-2.), -depth/16384., 1.);
-}
-vec3 world(vec3 p) {
-    vec2 d = rotateXZ(p.xz, turn) - frame.xy/vec2(1., slope.x);
-    return vec3(d.x, p.y, d.y)*frame.z;
-}`;
+const WIDTH=2000,HEIGHT=1700,PEAK=16;
+const CHUNK=28; // cells per side of one culling block
 
-const surface = `
-uniform highp sampler2D atlas;
-vec3 sampleMap(vec2 p) {
-    if (any(greaterThanEqual(abs(p),vec2(999.,849.)))) return vec3(0.,0.,1.);
-    return texelFetch(atlas, ivec2(floor(p+.5))+ivec2(1000,850), 0).rgb;
-}
-float random2d(vec2 p) {
-    vec3 a = fract(p.xyx*vec3(.1031,.1030,.0973));
-    a += dot(a,a.yzx+33.33);
-    return fract((a.x+a.y)*a.z);
-}
-float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f*f*(3.-2.*f);
-    return mix(mix(random2d(i),random2d(i+vec2(1,0)),f.x),
-               mix(random2d(i+vec2(0,1)),random2d(i+1.),f.x),f.y);
-}`;
-
-export const groundVertex = `#version 300 es
-precision highp float;
-${camera}
-${surface}
-uniform vec3 grid; // first corner and spacing of a camera-sized patch
-uniform int columns;
-out vec3 pos;
-void main(){
-    vec2 p = grid.xy + grid.z*vec2(gl_VertexID%columns,gl_VertexID/columns);
-    vec3 land = sampleMap(p);
-    float h = land.r*18.;
-    if (land.g==0.) h = -min(3.2,land.b*220.);
-
-    pos = vec3(p.x,h,p.y);
-    gl_Position = project(world(pos));
-}`;
-
-export const groundFragment = `#version 300 es
-precision highp float;
-${camera}
-${surface}
-uniform vec3 palette[112];
-uniform bool natural;
-in vec3 pos;
-out vec4 color;
-
-vec3 sea(vec2 p,float d) {
-    // Layered wind ripples, inshore breakers and a narrow sun reflection.
-    vec2 uv = rotateXZ(p,turn)*vec2(.11,.54);
-    float swell = noise(uv*.38 + vec2(-time*.22,time*.16));
-    float wave = noise(uv+vec2(time*.31,swell*2.+time*.35));
-    float shimmer = noise(uv*2.35-vec2(time*.52,time*.29));
-    vec3 deep = vec3(.042,.195,.305);
-    vec3 shoal = vec3(.065,.52,.57);
-    vec3 water = mix(deep,shoal,exp(-d*5.));
-    water += (swell-.5)*vec3(.025,.065,.09);
-    water += (wave-.5)*vec3(.015,.038,.045);
-    float glint = smoothstep(.76,.97,.56*wave+.44*shimmer);
-    float foam = 1.-smoothstep(.0,.055,abs(d+.02*wave-.035-.012*sin(time*1.6+swell*6.)));
-    return water+vec3(.71,.95,1.)*(glint*.34+foam*.135);
-}
-void main() {
-    vec3 normal = normalize(cross(dFdx(pos),dFdy(pos)));
-    if(normal.y < 0.) normal *= -1.;
-    vec2 p = pos.xz;
-    vec3 data = sampleMap(p);
-    float grain = random2d(floor(p*2.))-.5;
-    float diffuse = max(0.,dot(normal,vec3(-.58,.72,-.38)));
-    vec3 rgb;
-    if(data.g == 0.) {
-        // Interpolate the sea floor separately from the discrete province IDs.
-        float depth = texture(atlas,(p+vec2(1000.5,850.5))/vec2(2000.,1700.)).b;
-        rgb = sea(p, data.b < .04 ? data.b : depth);
-    } else {
-        int id = int(data.g*255.+.5);
-        vec3 base = palette[clamp(id,0,111)];
-        float ridge = smoothstep(2.,11.,pos.y);
-        float mottling = noise(p*.075);
-        vec3 soil = mix(vec3(.40,.58,.32),vec3(.98,.82,.47),mottling);
-        if(natural) {
-            float forest = smoothstep(.12,.85,noise(p*.023)+pos.y*.028);
-            base = mix(vec3(.78,.76,.44),vec3(.18,.44,.28),forest);
-            base += (mottling-.5)*vec3(.15,.16,.054);
-            if(id==1) base*=.69;
-        }
-        else if(id==1) base = vec3(.23,.35,.36);
-        else base = mix(base, soil, .12 + .14*mottling);
-        base = mix(base,vec3(.38,.47,.48),.17);
-        base = mix(base,vec3(.83,.82,.69),ridge*(natural ? .94 : .45));
-        base = mix(base,vec3(.96,.99,1.),smoothstep(8.5,13.,pos.y));
-        float clouds = smoothstep(.44,.9,noise(p*.011+vec2(.023,.011)*time));
-        float shade = .62+.50*diffuse+grain*.055+(data.b-.5)*.18-.078*clouds;
-        rgb = base*shade + vec3(.01,.025,.052)*(1.-diffuse);
-        if (pos.y < -.2) rgb *= .76;
+export function landscape(image) {
+  const canvas=document.createElement("canvas");
+  canvas.width=WIDTH;
+  canvas.height=HEIGHT;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(image,0,0);
+  const data=ctx.getImageData(0,0,WIDTH,HEIGHT).data;
+  const texel=(x,z,c)=>data[4*(Math.max(0,Math.min(HEIGHT-1,z))*WIDTH+Math.max(0,Math.min(WIDTH-1,x)))+c];
+  const sample=(x,z,c)=>{
+    x+=1000;z+=850;
+    const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j;
+    return (texel(i,j,c)*(1-u)+texel(i+1,j,c)*u)*(1-v)+(texel(i,j+1,c)*(1-u)+texel(i+1,j+1,c)*u)*v;
+  };
+  return {
+    height:(x,z)=>sample(x,z,0)*PEAK/255,
+    id:(x,z)=>texel(Math.round(x)+1000,Math.round(z)+850,1),
+    // Signed map units to the coast, positive on land. Reverses encode_shore in Rust.
+    shore(x,z) {
+      const m=sample(x,z,2)-128,d=Math.abs(m);
+      return Math.sign(m)*(d<64?d/16:4-40*Math.log(Math.max(.002,1-(d-64)/63)));
     }
-    float haze = smoothstep(.60,1.,gl_FragCoord.y/viewport.y);
-    rgb = mix(rgb, vec3(.40,.68,.78), .045*haze);
-    color = vec4(rgb * mix(vec3(1.), vec3(.54,.65,.82), night),1.);
-}`;
+  };
+}
 
-// The grid is anchored to world coordinates. Panning only changes the
-// uniforms, and triangles retain exactly the same shape between frames.
-export function patch(gl, shader) {
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);
-  let columns=0,rows=0;
-  return view => {
-    const {w,h,zoom,pitch,c,s,left,top} = view;
-    const dx=w/zoom, dy=h/(zoom*pitch), cx=left+dx/2, cy=top/pitch+dy/2;
-    const width=Math.abs(dx*c)+Math.abs(dy*s)+80;
-    const height=Math.abs(dx*s)+Math.abs(dy*c)+80;
-    const spacing=Math.max(1,Math.ceil(Math.sqrt(width*height/120000)));
-    const nx=Math.ceil(width/spacing)+3, ny=Math.ceil(height/spacing)+3;
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const FIELDS=[[228,199,98],[151,182,82],[193,150,98],[238,212,120],[118,158,72],[176,196,96]];
+
+// The color of one facet from its middle, height, steepness and climate.
+function soil(map,x,z,y,up,id,shore,seed) {
+  const south=smooth(-60,520,z), patch=value(x/46+9,z/46), fine=value(x/11,z/11+40);
+  let c=mix([126,172,72],[92,146,66],patch);
+  c=mix(c,mix([190,186,86],[214,190,108],fine),south*.62+.22*smooth(.55,.95,value(x/70,z/70+7)));
+  if(id>1 && y<.9) {
+    // Strips of farmland lie across the plains in quilts of a few fields.
+    const farm=smooth(.42,.62,value(x/38+3,z/38+70))*smooth(3,7,shore);
+    const angle=hash(Math.floor(x/38),Math.floor(z/38))*1.6;
+    const u=x*Math.cos(angle)-z*Math.sin(angle),v=x*Math.sin(angle)+z*Math.cos(angle);
+    const field=hash(Math.floor(u/8.5),Math.floor(v/5.5));
+    if(farm*.9>hash(Math.floor(u/8.5)+31,Math.floor(v/5.5)))c=mix(c,FIELDS[Math.floor(field*6)],.72);
+  }
+  c=mix(c,mix([104,142,66],[134,146,74],south),smooth(.8,4,y));
+  const pale=smooth(-360,-430,z)*smooth(-160,-60,x);
+  const rock=mix(mix([146,133,116],[122,116,112],fine),[206,186,168],pale*.8);
+  c=mix(c,rock,Math.max(smooth(5,9,y),smooth(.80,.62,up)*smooth(1.5,4,y))*(id===1?.72:1));
+  c=mix(c,[222,196,132],smooth(2.6,1.2,shore)*(id===1?.7:1));
+  if(id===1) {
+    if(z>560)c=mix(c,[222,192,132],smooth(560,640,z));
+    c=mix(c,[142,152,138],.42);
+  }
+  const shade=.955+.09*seed;
+  return c.map(v=>Math.max(0,Math.min(255,v*shade)));
+}
+
+function mesh(map,step) {
+  const nx=Math.ceil(WIDTH/step),nz=Math.ceil(HEIGHT/step);
+  const points=new Float32Array((nx+1)*(nz+1)*4);
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++) {
+    let x=(i+(hash(i,j)-.5)*.62)*step-1000,z=(j+(hash(j+977,i)-.5)*.62)*step-850;
+    let d=map.shore(x,z);
+    // Pull nearby corners onto the water line for a clean coast.
+    if(Math.abs(d)<step*.72) {
+      const u=map.shore(x+1,z)-map.shore(x-1,z),v=map.shore(x,z+1)-map.shore(x,z-1);
+      const slope=Math.hypot(u,v);
+      if(slope>.4){x-=u*d/slope;z-=v*d/slope;d=0}
+    }
+    const y=d>0?map.height(x,z)*smooth(0,step*2,d)+.02:d===0?SEA-.12:SEA-2;
+    points.set([x,y,z,d],4*(j*(nx+1)+i));
+  }
+  const chunks=[],faces=[];
+  for(let cz=0;cz<nz;cz+=CHUNK)for(let cx=0;cx<nx;cx+=CHUNK) {
+    const first=faces.length;
+    let top=0;
+    for(let j=cz;j<Math.min(nz,cz+CHUNK);j++)for(let i=cx;i<Math.min(nx,cx+CHUNK);i++) {
+      const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;
+      for(const face of hash(i+5,j+3)<.5?[[a,c,b],[b,c,d]]:[[a,c,d],[a,d,b]]) {
+        if(face.every(k=>points[4*k+3]<=0))continue;
+        faces.push(face);
+        for(const k of face)top=Math.max(top,points[4*k+1]);
+      }
+    }
+    if(faces.length>first)chunks.push({first:first*3,count:3*(faces.length-first),top,
+      x:(cx+CHUNK/2)*step-1000,z:(cz+CHUNK/2)*step-850,r:(CHUNK/2+1)*step});
+  }
+  const bytes=new ArrayBuffer(faces.length*48),place=new Int16Array(bytes),color=new Uint8Array(bytes),turn=new Int8Array(bytes);
+  faces.forEach((face,f)=>{
+    const [a,b,c]=face.map(k=>points.subarray(4*k,4*k+4));
+    const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const size=Math.hypot(...n)||1;
+    n=n.map(q=>q/size);
+    const x=(a[0]+b[0]+c[0])/3,y=(a[1]+b[1]+c[1])/3,z=(a[2]+b[2]+c[2])/3,id=map.id(x,z);
+    const paint=soil(map,x,z,y,n[1],id,Math.max(0,map.shore(x,z)),hash(f,7));
+    // Snow settles lower in the north. The shader compares this with the season.
+    const cold=Math.max(0,Math.min(255,12*(y+smooth(420,-460,z)*5.5+(n[1]-.7)*3)));
+    [a,b,c].forEach((p,k)=>{
+      const at=f*48+k*16;
+      for(let q=0;q<3;q++)place[at/2+q]=Math.round(p[q]*32);
+      color.set([...paint,cold],at+8);
+      turn.set(n.map(q=>Math.round(q*127)),at+12);
+      color[at+15]=id===1?255:0;
+    });
+  });
+  return {bytes,chunks};
+}
+
+// The corners of the screen on the ground, for culling in world space.
+export function visible(view,{x,z,r,top=0}) {
+  const {w,h,zoom,pitch,c,s,left,top:above}=view;
+  const px=(x*c-z*s-left)*zoom,py=((x*s+z*c)*pitch-above)*zoom,q=r*1.42*zoom;
+  return px>-q && px<w+q && py>-q && py<h+q+top*zoom;
+}
+
+export function ground(gl,map) {
+  const shader=program(gl,`${camera}${light}
+    layout(location=0) in vec3 place;
+    layout(location=1) in vec4 color;
+    layout(location=2) in vec4 facing;
+    uniform bool shadow;
+    out vec3 at;
+    out vec2 spot;
+    flat out vec4 paint;
+    flat out vec3 normal;
+    flat out float foreign;
+    void main() {
+      vec3 p = place/32.;
+      spot = p.xz;
+      at = world(p);
+      paint = color;
+      normal = vec3(rotateXZ(facing.xz,turn),facing.y).xzy;
+      foreign = facing.w < 0. ? 1. : 0.;
+      gl_Position = shadow ? umbra(at) : project(at);
+    }`,`${camera}${light}${noise}
+    in vec3 at;
+    in vec2 spot;
+    flat in vec4 paint;
+    flat in vec3 normal;
+    flat in float foreign;
+    uniform bool shadow;
+    uniform sampler2D tint;     // who holds the land
+    uniform sampler2D frontier; // a glow that fades inland from each border
+    uniform vec4 tintFrame;
+    uniform float politics;
+    uniform float calm;         // lets neutral colors rest in the views that compare values
+    uniform float winter;
+    out vec4 color;
+    void main() {
+      if(shadow) return;
+      vec3 base = paint.rgb*(.965+.07*noise(spot*1.7));
+      vec2 uv = (spot-tintFrame.xy)/tintFrame.zw;
+      vec3 claim = texture(tint,uv).rgb;
+      float vivid = max(claim.r,max(claim.g,claim.b))-min(claim.r,min(claim.g,claim.b));
+      float hold = min(1.,.41+.80*texture(frontier,uv).r)*politics*(1.-foreign);
+      hold *= mix(1.,mix(.22,1.,smoothstep(.20,.42,vivid)),calm);
+      // Keep the light and dark of the land under the color of its owner.
+      float grey = dot(base,vec3(.35,.5,.15));
+      base = mix(base,claim*(.36+.98*grey),hold);
+      float line = mix(150.,108.,winter)+22.*(noise(spot*.05)-.5);
+      base = mix(base,vec3(.93,.955,1.)*mix(1.,.80,foreign),step(line,paint.a*255.)*(1.-.35*hold));
+      float clouds = smoothstep(.50,.72,noise(spot*.013+vec2(.021,.012)*time)*.7+.3*noise(spot*.04+vec2(.03,.01)*time));
+      // Ranges abroad keep softer facets: they are the backdrop.
+      vec3 facet = normalize(mix(normal,vec3(0.,1.,0.),.5*foreign));
+      float open = sunlit(at,facet)*(1.-.42*clouds);
+      vec3 rgb = illuminate(base,facet,open);
+      // Land beyond the borders rests under a blue haze, so Italy stands out.
+      rgb = mix(rgb,vec3(.40,.55,.62)*mix(1.,.42,night),foreign*.46);
+      color = vec4(rgb,1.);
+    }`);
+  const levels=[3.4,8.5].map(step=>{
+    const {bytes,chunks}=mesh(map,step);
+    const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
-    if (nx>columns || ny>rows || nx*ny<columns*rows/2) {
-      columns=nx+12;
-      rows=ny+12;
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,bytes,gl.STATIC_DRAW);
+    layout(gl,16,0,0,[[0,3,gl.SHORT]]);
+    layout(gl,16,8,0,[[1,4,gl.UNSIGNED_BYTE,true],[2,4,gl.BYTE,true]]);
+    gl.bindVertexArray(null);
+    return {vao,chunks};
+  });
+  return {shader,draw(view,shadow=false) {
+    const {vao,chunks}=levels[view.zoom<1.05?1:0];
+    gl.bindVertexArray(vao);
+    gl.uniform1i(shader.shadow,shadow);
+    let from=0,count=0;
+    for(const chunk of chunks) {
+      if(!visible(view,chunk))continue;
+      if(from+count!==chunk.first) {
+        if(count)gl.drawArrays(gl.TRIANGLES,from,count);
+        from=chunk.first;
+        count=0;
+      }
+      count+=chunk.count;
+    }
+    if(count)gl.drawArrays(gl.TRIANGLES,from,count);
+  }};
+}
+
+// Broad facets roll over the sea. Bands of color follow the depth and rings of foam
+// travel to the shore. The grid is anchored to the world, so panning never moves it.
+export function water(gl) {
+  const shader=program(gl,`${camera}${noise}
+    uniform vec3 grid; // first corner and spacing of a camera-sized patch
+    uniform int columns;
+    out vec3 at;
+    out vec2 spot;
+    void main() {
+      vec2 cell = floor(grid.xy/grid.z+.5)+vec2(gl_VertexID%columns,gl_VertexID/columns);
+      vec2 p = (cell+(vec2(random2d(cell),random2d(cell+71.))-.5)*.7)*grid.z;
+      float swell = sin(dot(p,vec2(.13,.09))+time*.9)+sin(dot(p,vec2(-.07,.16))+time*1.3)
+        +1.4*sin(random2d(cell+9.)*6.28+time*1.1);
+      spot = p;
+      at = world(vec3(p.x,SEA-.22+.10*swell,p.y));
+      gl_Position = project(at);
+    }`,`${camera}${light}${noise}
+    in vec3 at;
+    in vec2 spot;
+    uniform sampler2D atlas;
+    out vec4 color;
+    float shore(vec2 p) {
+      float m = texture(atlas,(p+vec2(1000.5,850.5))/vec2(2000.,1700.)).b*255.-128., d = abs(m);
+      return sign(m)*(d<64. ? d/16. : 4.-40.*log(max(.002,1.-(d-64.)/63.)));
+    }
+    void main() {
+      vec3 n = normalize(cross(dFdx(at),dFdy(at)));
+      if(n.y<0.) n = -n;
+      bool open = any(greaterThan(abs(spot),vec2(998.,848.)));
+      float deep = open ? 90. : -shore(spot), d = max(0.,deep);
+      float ripple = noise(spot*.42+vec2(time*.16,-time*.11));
+      float edge = d+(ripple-.5)*1.7;
+      vec3 rgb = vec3(.43,.86,.80);
+      rgb = mix(rgb,vec3(.22,.72,.75),smoothstep(1.4,2.1,edge));
+      rgb = mix(rgb,vec3(.115,.54,.62),smoothstep(4.6,6.2,edge));
+      rgb = mix(rgb,vec3(.08,.42,.52),smoothstep(11.,17.,edge));
+      rgb = mix(rgb,vec3(.06,.31,.42),smoothstep(26.,58.,edge));
+      vec3 bright = mix(n,vec3(0.,1.,0.),.35);
+      float facet = clamp(dot(normalize(bright),sun)-sun.y,-.09,.12);
+      rgb *= 1.+facet*1.25;
+      // Foam: a steady line at the beach, then rings that thin out on their way in.
+      float beach = 1.-smoothstep(.34,.52,edge+.22*sin(time*.9+noise(spot*.12)*9.));
+      float run = fract(edge*.30+time*.13+noise(spot*.09)*1.3);
+      float ring = smoothstep(.80,.86,run)*(1.-smoothstep(.93,.97,run))
+        *step(edge,7.5)*smoothstep(.30,.42,noise(spot*.33+vec2(4.,time*.10)));
+      float open_sun = mix(1.,sunlit(at,vec3(0.,1.,0.)),.62);
+      vec3 half_way = normalize(sun+vec3(0.,slope));
+      float glint = pow(max(0.,dot(n,half_way)),190.)*1.5;
+      // Islets too small for the mesh lie here as sand with a green crown.
+      float islet = smoothstep(-.05,-.22,deep);
+      rgb = mix(rgb,mix(vec3(.87,.77,.52),vec3(.50,.62,.30),smoothstep(-.9,-1.2,deep+(ripple-.5)*.8)),islet);
+      rgb = illuminate(rgb,vec3(0.,1.,0.),open_sun);
+      vec3 white = illuminate(vec3(.97,1.,1.),vec3(0.,1.,0.),open_sun);
+      rgb = mix(rgb,white,(1.-islet)*max(beach*.92,ring*mix(.62,.12,smoothstep(1.,7.5,edge))));
+      rgb += glint*sunlight*open_sun*.34*(1.-islet);
+      color = vec4(rgb,1.);
+    }`);
+  const vao=gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  let columns=0,rows=0;
+  return {shader,draw(view) {
+    const {w,h,zoom,pitch,c,s,left,top}=view;
+    const dx=w/zoom,dy=h/(zoom*pitch),cx=left+dx/2,cy=top/pitch+dy/2;
+    const spacing=zoom<.8?22:zoom<1.6?13:zoom<3.4?8.5:6;
+    const nx=Math.ceil((Math.abs(dx*c)+Math.abs(dy*s))/spacing)+5;
+    const ny=Math.ceil((Math.abs(dx*s)+Math.abs(dy*c))/spacing)+5;
+    gl.bindVertexArray(vao);
+    if(nx>columns || ny>rows || nx*ny<columns*rows/2) {
+      columns=nx+8;
+      rows=ny+8;
       const indices=new Uint32Array(6*(columns-1)*(rows-1));
       let n=0;
-      for(let y=0;y<rows-1;y++) for(let x=0;x<columns-1;x++){
+      for(let y=0;y<rows-1;y++)for(let x=0;x<columns-1;x++) {
         const a=y*columns+x,b=a+columns;
-        indices[n++]=a; indices[n++]=b; indices[n++]=a+1;
-        indices[n++]=b; indices[n++]=b+1; indices[n++]=a+1;
+        indices.set((x+y)%2?[a,b,a+1,b,b+1,a+1]:[a,b,b+1,a,b+1,a+1],n);
+        n+=6;
       }
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     }
@@ -152,29 +286,76 @@ export function patch(gl, shader) {
       Math.floor((cx*c+cy*s)/spacing-columns/2)*spacing,
       Math.floor((cy*c-cx*s)/spacing-rows/2)*spacing,spacing);
     gl.drawElements(gl.TRIANGLES,6*(columns-1)*(rows-1),gl.UNSIGNED_INT,0);
-  };
+  }};
 }
 
-// A fixed scatter keeps trees, vineyards and rooflines anchored when the
-// player changes mode. Respect road clearances encoded in the elevation map.
-export function scenery(image) {
-  const canvas=document.createElement("canvas");
-  canvas.width=image.width;
-  canvas.height=image.height;
-  const ctx=canvas.getContext("2d");
-  ctx.drawImage(image,0,0);
-  const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-  const result=[];
-  let seed=18713;
-  const next=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  for(let i=0;i<22200;i++){
-    const x=Math.floor(next()*1040)-520,z=Math.floor(next()*1220)-560;
-    const at=4*((z+850)*canvas.width+x+1000);
-    const h=data[at]*18/255;
-    if(data[at+1]<2||h<.34||h>8.5)continue;
-    const rural=h<1.55 && next()<.28;
-    const type=rural?(next()<.55?"hamlet":"crops"):"grove";
-    result.push({type,x,z,h,angle:next()*1.7-.85,size:.56+next()*.54});
-  }
-  return result;
+// The color of every province and a glow along the frontiers, drawn from above.
+// It only changes with ownership, the mode or the lens, never with the camera.
+export function territory(gl,el) {
+  const box=[-460,-520,930,1190],scale=2;
+  const make=unit=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=box[2]*scale;
+    canvas.height=box[3]*scale;
+    gl.activeTexture(unit);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    return canvas.getContext("2d");
+  };
+  const map=make(gl.TEXTURE2),glow=make(gl.TEXTURE5);
+  const send=(unit,{canvas},format)=>{
+    gl.activeTexture(unit);
+    gl.texImage2D(gl.TEXTURE_2D,0,...format,gl.UNSIGNED_BYTE,canvas);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  const paths=new Map();
+  const path=id=>{
+    if(!paths.has(id))paths.set(id,new Path2D(el(id).getAttribute("d")));
+    return paths.get(id);
+  };
+  let fills,lines;
+  return {box,update() {
+    const land=el("provinces"),borders=el("borders");
+    const paint=Array.from(land.children,use=>use.getAttribute("fill")).join();
+    if(paint===fills && borders._html===lines)return;
+    if(borders._html!==lines) {
+      // Overlapping strokes fade the glow inland from each frontier.
+      glow.setTransform(1,0,0,1,0,0);
+      glow.fillStyle="#000";
+      glow.globalCompositeOperation="source-over";
+      glow.globalAlpha=1;
+      glow.fillRect(0,0,glow.canvas.width,glow.canvas.height);
+      glow.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
+      glow.globalCompositeOperation="lighter";
+      glow.lineJoin=glow.lineCap="round";
+      glow.strokeStyle="#fff";
+      for(const node of borders.children) {
+        if(!node.dataset.rank)continue;
+        const own=node.dataset.rank==="2",edge=new Path2D(node.getAttribute("d"));
+        for(const width of own?[15,11,7.5,4.5,2]:[8,5,2.4]) {
+          glow.globalAlpha=own?.18:.17;
+          glow.lineWidth=width;
+          glow.stroke(edge);
+        }
+      }
+      send(gl.TEXTURE5,glow,[gl.R8,gl.RED]);
+      lines=borders._html;
+    }
+    if(paint===fills)return;
+    map.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
+    map.globalCompositeOperation="source-over";
+    map.fillStyle="#8a8f7c";
+    map.fillRect(...box);
+    map.lineWidth=1.2;
+    for(const use of land.children) {
+      const shape=path(use.getAttribute("href").slice(1));
+      map.fillStyle=map.strokeStyle=use.getAttribute("fill");
+      map.fill(shape,"evenodd");
+    }
+    send(gl.TEXTURE2,map,[gl.RGB,gl.RGB]);
+    fills=paint;
+  }};
 }

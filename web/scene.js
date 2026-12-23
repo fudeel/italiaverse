@@ -1,96 +1,126 @@
-// GPU presentation only. The client supplies geometry, projected anchors,
+// GPU presentation only. The client supplies geometry, projected anchors, towns,
 // labels, hit regions, route legs, effects and camera state from Rust.
-import {camera,groundVertex,groundFragment,patch,scenery} from "./terrain.js";
+import {camera,light,noise,program,layout,hash,smooth} from "./camera.js";
+import {landscape,ground,water,territory,visible} from "./terrain.js";
+import {ribbons,polylines,STYLE} from "./ribbons.js";
+import {plant,settle} from "./scatter.js";
+import {particles,smoke,fire,shells,fireworks,wake,trail,wildlife,mist} from "./life.js";
 
 const el=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const rad=Math.PI/180;
+const STRIDE=13; // floats per instance: place, size, turn, step, gait, hue, seed, lift
 
-const objectVertex=`#version 300 es
-precision highp float;
-${camera}
+// Moving parts are marked in Rust: each vertex names its joint and the joint's pivot.
+const objectVertex=`${camera}${light}
 layout(location=0) in vec4 vertex;  // XYZ, packed 24-bit RGB
-layout(location=1) in vec4 origin;  // XYZ in view space, scale
-layout(location=2) in vec2 heading;
-uniform bool roads;
+layout(location=1) in vec4 rig;     // joint, pivot
+layout(location=2) in vec4 origin;  // place and size, in the world or on the screen
+layout(location=3) in vec4 pose;    // cos and sin of heading, step, gait
+layout(location=4) in vec4 hue;     // cloth color, seed
+layout(location=5) in float lift;
+uniform bool placed;
 uniform bool shadow;
-out vec3 position;
-flat out vec3 paint;
-void main(){
-    int bits = int(vertex.w);
-    paint = vec3(bits>>16,(bits>>8)&255,bits&255)/255.;
-    vec3 v = vertex.xyz;
-    v.xz = rotateXZ(v.xz,heading);
-    v *= origin.w;
-    if(shadow) {
-        v.xz += v.y*vec2(.55,.36);
-        v.y = 0.;
+out vec3 at;
+out float height;
+flat out vec4 paint;
+flat out float seed;
+flat out float cold;
+vec2 spin(vec2 p, float a) { float c=cos(a), s=sin(a); return mat2(c,s,-s,c)*p; }
+void main() {
+    int bits = int(vertex.w), joint = int(rig.x+.5);
+    paint = vec4(vec3(bits>>16,(bits>>8)&255,bits&255)/255.,0.);
+    vec3 v = vertex.xyz, hub = rig.yzw;
+    float walk = pose.w<1.5 ? min(pose.w,1.) : 0., act = pose.w>1.5 ? 1. : 0.;
+    float t = time+hue.w*20.;
+    if(joint==1||joint==2) {          // legs
+        float side = joint==1 ? 1. : -1.;
+        v.xy = hub.xy+spin(v.xy-hub.xy,side*walk*.62*sin(pose.z));
+    } else if(joint==3||joint==4) {   // arms, the right one works
+        float side = joint==3 ? -1. : 1.;
+        float swing = side*walk*.5*sin(pose.z);
+        if(joint==4 && act>0.) swing = -.55+1.15*pow(abs(sin(t*2.6)),2.);
+        v.xy = hub.xy+spin(v.xy-hub.xy,swing);
+    } else if(joint==5) {             // turning slowly on a mast
+        v.xz = hub.xz+spin(v.xz-hub.xz,t*.8);
+    } else if(joint==6) {             // sails and fans facing +x
+        v.yz = hub.yz+spin(v.yz-hub.yz,t*.9);
+    } else if(joint==7) {             // barrels recoil when they fire
+        float kick = act*exp(-7.*fract(t*.55));
+        v.x -= kick*9.;
+    } else if(joint==8) {             // leaves in the wind
+        float bend = v.y*.028;
+        v.x += bend*sin(time*1.4+origin.x*.31+origin.z*.17);
+        v.z += bend*.6*sin(time*1.1+origin.z*.27);
+    } else if(joint==9||joint==16) {  // cloth in the wind, dyed with the hue
+        float free = length(v.xz-hub.xz);
+        v.z += free*.17*sin(free*.16-t*4.6);
+        v.y += free*.05*sin(free*.12-t*3.3);
+        if(joint==9) paint.rgb = hue.rgb;
+    } else if(joint==10) {            // windows light up at night
+        paint.a = step(fract(hue.w*7.3+hub.x*.37+hub.y*.21),.72)*smoothstep(.35,.75,night);
+    } else if(joint==11) {            // nodding beam
+        v.xy = hub.xy+spin(v.xy-hub.xy,.24*sin(t*1.5));
+    } else if(joint==12||joint==19) { // dyed with the hue
+        paint.rgb = hue.rgb;
+    } else if(joint==13) {            // wheels
+        v.xy = hub.xy+spin(v.xy-hub.xy,-pose.z*walk*1.4);
+    } else if(joint==14) {            // flames and lamps
+        paint.a = 1.;
+    } else if(joint==17) {            // sparks take the hue and glow
+        paint = vec4(hue.rgb,1.);
+    } else if(joint==18) {            // wings beat, then glide
+        float beat = sin(time*9.+hue.w*40.)*smoothstep(-.35,.25,sin(time*.8+hue.w*30.));
+        v.yz = hub.yz+spin(v.yz-hub.yz,sign(hub.z)*(.12+.62*beat));
     }
-    position = roads ? world(v) : origin.xyz+v;
-    gl_Position = project(position);
+    if(joint>0 && joint<5 || joint==15 || joint==19) v.y += abs(sin(pose.z))*walk*2.2;
+    height = v.y;
+    seed = hue.w;
+    cold = origin.y+5.5*smoothstep(420.,-460.,origin.z);
+    vec3 p;
+    if(placed) {
+        v.xz = rotateXZ(v.xz,pose.xy);
+        // Trees rise from the ground as the camera comes closer.
+        float grow = lift>0. ? smoothstep(lift,lift*1.45,frame.z) : 1.;
+        p = world(origin.xyz+v*origin.w*grow);
+    } else {
+        v.xz = rotateXZ(v.xz,pose.xy);
+        p = origin.xyz+v*origin.w;
+    }
+    at = p;
+    gl_Position = shadow ? umbra(p) : project(p);
 }`;
 
-const objectFragment=`#version 300 es
-precision highp float;
-${camera}
-in vec3 position;
-flat in vec3 paint;
+const objectFragment=`${camera}${light}
+in vec3 at;
+in float height;
+flat in vec4 paint;
+flat in float seed;
+flat in float cold;
 uniform bool shadow;
+uniform bool hidden;
+uniform float winter;
+uniform float leafy;
+uniform float tall;
 out vec4 color;
 void main() {
-    if(shadow){ color=vec4(.025,.069,.105,.38); return; }
-    vec3 n=normalize(cross(dFdx(position),dFdy(position)));
-    if(dot(n.yz,slope)<0.) n=-n;
-    float sun=max(0.,dot(n,normalize(vec3(-.65,.88,-.36))));
-    float sky=.5+.5*n.y;
-    float rim=max(0.,dot(n,vec3(.69,.33,.64)));
-    vec3 lit=paint*(vec3(.39,.46,.54)+.185*sky+vec3(.54,.50,.40)*sun)+.095*rim;
-    lit*=mix(vec3(1.),vec3(.62,.74,.91),night);
-    if(paint.r>.93 && paint.g>.65 && paint.b<.64) lit+=night*.53*vec3(1.,.75,.28);
-    color=vec4(lit,1.);
+    if(shadow) return;
+    if(hidden) { color=vec4(mix(paint.rgb,vec3(.72,.95,1.),.6),.42); return; }
+    vec3 n = normalize(cross(dFdx(at),dFdy(at)));
+    if(dot(n.yz,slope)<0.) n = -n;
+    vec3 base = paint.rgb*(.94+.12*seed);
+    // Leaves turn towards autumn, and upward facets hold snow in winter.
+    if(leafy>0.) {
+        base = mix(base,base*vec3(1.12,1.,.76),seed*.5*leafy);
+        base = mix(base,vec3(.90,.94,.98),step(.45,n.y)*leafy*step(10.2-winter*3.6+seed*2.4,cold));
+    }
+    base *= mix(.80,1.,smoothstep(0.,tall,height));
+    vec3 rgb = illuminate(base,n,sunlit(at,n));
+    float rim = pow(max(0.,1.-dot(n,vec3(0.,slope))),3.);
+    rgb += rim*.10*skylight;
+    rgb = mix(rgb,vec3(1.,.80,.42)*(paint.a>.99?max(paint.rgb*1.15,vec3(.2)):vec3(1.)),paint.a);
+    color = vec4(rgb,1.);
 }`;
-
-const particleVertex=`#version 300 es
-precision highp float;
-${camera}
-layout(location=0) in vec4 source;
-layout(location=1) in vec4 tint;
-uniform float ratio;
-out vec4 rgba;
-void main(){
-    gl_Position=project(source.xyz);
-    gl_PointSize=source.w*ratio;
-    rgba=tint;
-}`;
-const particleFragment=`#version 300 es
-precision highp float;
-in vec4 rgba;
-out vec4 color;
-void main(){
-    float r=length(gl_PointCoord-.5)*2.;
-    float a=1.-smoothstep(.04,1.,r);
-    color=vec4(rgba.rgb,rgba.a*a);
-}`;
-
-function program(gl,vert,frag) {
-  const id=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
-    const shader=gl.createShader(type);
-    gl.shaderSource(shader,source);
-    gl.compileShader(shader);
-    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(id,shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(id);
-  if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id));
-  const result={id};
-  for(let i=0;i<gl.getProgramParameter(id,gl.ACTIVE_UNIFORMS);i++){
-    const name=gl.getActiveUniform(id,i).name;
-    result[name.split("[")[0]]=gl.getUniformLocation(id,name);
-  }
-  return result;
-}
 
 function viewState(stage) {
   const {x,y,width}=el("atlas").viewBox.baseVal;
@@ -98,386 +128,490 @@ function viewState(stage) {
   const zoom=w/width;
   const pitch=Number(stage.dataset.pitch);
   const yaw=Number(stage.dataset.bearing)*rad;
-  const palette=new Float32Array(112*3);
-  for(const use of el("provinces").children){
-    const id=Number(use.dataset.action.split(":")[1])+2;
-    const hex=parseInt(use.getAttribute("fill").slice(1),16);
-    palette.set([(hex>>16)/255,(hex>>8&255)/255,(hex&255)/255],id*3);
-  }
-  return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,
-    left:x,top:y,night:el("weather").dataset.night==="true",
+  return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),left:x,top:y,
     fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
-    natural:stage.dataset.natural==="true"};
+    natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode};
 }
 
 // Read the Rust layout only when it changes. Invisible SVG instances keep
 // their original pointer targets, titles and keyboard/drag semantics.
-function anchors(view, meshes) {
-  const {w,h,yaw,fx,follow}=view;
+function anchors(view,meshes) {
+  const {w,h,yaw,fx,follow,zoom}=view;
   const items=[];
   const root=el("stage").getBoundingClientRect();
-  const selector="#labels use, #movement use, #scenery use";
-  for(const use of document.querySelectorAll(selector)) {
+  // Pieces keep a readable size far out and grow gently as the camera comes closer.
+  const closer=.62+.26*smooth(.6,1.6,zoom)+.11*Math.min(5,Math.max(0,zoom-1.6));
+  for(const use of document.querySelectorAll("#labels use, #movement use:not(.aide), #scenery use")) {
     if(use.closest("#scenery")&&!fx)continue;
     if(use.closest('[data-drag^="hands:"]'))continue;
-    let key=use.getAttribute("href").slice(1).split("-")[0];
+    const key=use.getAttribute("href").slice(1).split("-")[0];
+    // Towns stand on the ground at their own size. Their label models are the flat map's.
+    if(/^m(rome|town|suburb)$/.test(key))continue;
     const mesh=meshes.get(key);
     if(!mesh)continue;
     const matrix=use.getScreenCTM();
     if(!matrix)continue;
     const x=matrix.e-root.left,y=matrix.f-root.top;
     if(x < -140 || x > w+140 || y < -140 || y > h+140)continue;
-    const size=.925*Math.hypot(matrix.a,matrix.b);
+    const size=.925*Math.hypot(matrix.a,matrix.b)*closer;
     if(!size)continue;
-    let angle=use.hasAttribute("data-azimuth")?Number(use.dataset.azimuth):mesh.angle+yaw;
-    if(key==="mtown"||key==="msuburb"){
-      const id=use.closest("[data-action]")?.dataset.action.split(":")[1];
-      angle+=(Number(id)%5-2)*.22;
-    }
+    const heading=use.hasAttribute("data-azimuth");
     const vehicle=use.closest("[data-vehicle],[data-travel]");
     const battle=use.closest("[data-battle]");
-    const unit=use.closest(".squad,.posted,[data-drag^='soldiers:']");
-    items.push({key,x,y,size,angle,vehicle,battle,unit,element:use,
+    items.push({key,x,y,size,vehicle,battle,element:use,
+      angle:heading?Number(use.dataset.azimuth):mesh.angle+yaw,
+      hue:color(use.dataset.hue),
+      army:use.dataset.army?.split(" ").map(Number),
+      troop:/^m(soldier|rival|cavalry|cannon)$/.test(key),
+      seed:tag(use),
       animated:vehicle?.dataset.running==="true",
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
       muted:follow&&!!use.closest("#labels")});
   }
   return items;
 }
-
-function bufferAttribute(gl,location,count,stride,offset,divisor=0) {
-  gl.enableVertexAttribArray(location);
-  gl.vertexAttribPointer(location,count,gl.FLOAT,false,stride*4,offset*4);
-  gl.vertexAttribDivisor(location,divisor);
+// A steady number for each marker, so figures keep their pose between updates.
+function tag(use) {
+  const name=use.closest("[data-vehicle],[data-travel],[data-drop],[data-action]")?.outerHTML.slice(0,90)||"";
+  let h=7;
+  for(let i=0;i<name.length;i++)h=Math.imul(h,31)+name.charCodeAt(i)|0;
+  return hash(h,5);
+}
+function color(hex) {
+  const v=parseInt((hex||"#d9e4ea").slice(1),16);
+  return [(v>>16)/255,(v>>8&255)/255,(v&255)/255];
 }
 
+// One mesh, many copies. Fixed scenery stays on the GPU, sorted into blocks for culling.
 function makeModels(gl,meshes) {
-  const buffers=new Map();
+  const models=new Map();
   for(const [name,mesh] of meshes) {
+    const vertices=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,vertices);
+    gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW);
+    let tall=0;
+    for(let i=1;i<mesh.vertices.length;i+=8)tall=Math.max(tall,mesh.vertices[i]);
+    models.set(name,{vertices,tall,count:mesh.vertices.length/8});
+  }
+  const bind=(model,instances)=>{
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW);
-    bufferAttribute(gl,0,4,4,0);
-    const instances=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,model.vertices);
+    layout(gl,32,0,0,[[0,4],[1,4]]);
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
-    bufferAttribute(gl,1,4,6,0,1);
-    bufferAttribute(gl,2,2,6,4,1);
-    buffers.set(name,{vao,instances,count:mesh.vertices.length/4,batch:[]});
-  }
-  return {
-    add(name,x,y,z,size,angle) {
-      buffers.get(name).batch.push(x,y,z,size,Math.cos(angle),Math.sin(angle));
-    },
-    draw(shader,shadow=false) {
-      gl.uniform1i(shader.shadow,shadow);
-      for(const [key,{vao,instances,count,batch}] of buffers){
-        if(!batch.length)continue;
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER,instances);
-        gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(batch),gl.DYNAMIC_DRAW);
-        gl.uniform1i(shader.roads,key==="roads");
-        gl.drawArraysInstanced(gl.TRIANGLES,0,count,batch.length/6);
-        if(!shadow)batch.length=0;
-      }
-    }
-  };
-}
-
-function addTerrainDetails(objects,view,scatter) {
-  const {w,h,left,top,zoom,pitch,c,s,yaw}=view;
-  if(zoom<1.25)return;
-  objects.add("roads",0,0,0,1,0);
-  for(const a of scatter) {
-    const x=(a.x*c-a.z*s-left)*zoom;
-    const y=((a.x*s+a.z*c)*pitch-top)*zoom;
-    if(x < -50 || x>w+50 || y < -50 || y>h+110)continue;
-    objects.add(a.type,x,a.h*zoom,y/pitch,a.size*zoom,a.angle+yaw);
-  }
-}
-
-function dust(points,item,t,pitch) {
-  const {key,x,y,size:k,battle,angle,vehicle}=item;
-  const dot=(dx,dy,dz,r,red,green,blue,alpha)=>{
-    points.push(x+dx*k,dy*k,y/pitch+dz*k,Math.max(1.5,r*k),red,green,blue,alpha);
-  };
-  if(key==="mworks" || battle) {
-    const fire=battle?.dataset.battle==="true";
-    const chimney=key==="mworks";
-    for(let i=0;i<28;i++){
-      const u=(t*.26+i*.618)%1,spread=3+u*18;
-      const dx=chimney?13:Math.sin(i*37)*39;
-      const height=chimney?61:15;
-      dot(dx+Math.sin(i*14)*spread+u*32,height+u*108,Math.cos(i)*spread,12+u*35,
-        .25+u*.36,.28+u*.33,.32+u*.3,(1-u)*.74);
-      if(fire) {
-        const f=(t*.83+i*.67)%1;
-        dot(dx+9*f,6+f*62,Math.cos(i)*19,4+10*(1-f),1,.75-f*.48,.13,1-f);
-      }
-    }
-  }
-  if(key==="mballoons") {
-    for(let j=0;j<3;j++) {
-      const u=(t*.33+j/3+x*.03)%1;
-      const tint=[[1,.74,.24],[1,.25,.43],[.38,.95,1]][j];
-      for(let i=0;i<30;i++) {
-        const a=i*2.4,r=Math.sqrt(u)*95;
-        dot(110+j*57+r*Math.cos(a),154+r*Math.sin(a)-79*u*u,Math.cos(i*17)*r*.4,10,...tint,1-u);
-      }
-    }
-  }
-  const boat=["mship","myacht","mcruiser","rig4"].includes(key);
-  if(boat||vehicle?.dataset.running==="true") {
-    for(let i=0;i<26;i++){
-      const u=(t*.67+i*.618)%1, back=-48-u*67;
-      const side=(i%2?1:-1)*(12+u*29);
-      dot(back*Math.cos(angle)-side*Math.sin(angle),boat?1:u*25,back*Math.sin(angle)+side*Math.cos(angle),
-        boat?7+u*13:12+u*26,1,boat?1:.84,boat?1:.62,(1-u)*(boat ? .69 : .52));
-    }
-  }
-}
-
-// Rust determines which basins have mist and how dense it is. Place soft
-// particles at several heights there, behind labels and in front of slopes.
-function fogBanks(view) {
-  const level=Number(el("weather").dataset.fog);
-  if(!view.fx||!level)return [];
-  const root=el("stage").getBoundingClientRect();
-  const alpha=level*(view.zoom>3.2 ? .017 : .038);
-  const banks=[];
-  for(const [id,node] of Array.from(el("fog").children).entries()){
-    const m=node.getScreenCTM();
-    const x=m.e-root.left,y=m.f-root.top;
-    if(x < -180 || x>view.w+180 || y < -140 || y>view.h+140)continue;
-    banks.push({x,y,alpha,seed:id*2.7});
-  }
-  return banks;
-}
-
-// Draw ground markings before the buildings. Cache the exact SVG paths and
-// their strokes, including their constant screen widths at different zooms.
-function markings(gl) {
-  const layer=document.createElement("canvas");
-  const ctx=layer.getContext("2d");
-  const texture=gl.createTexture();
-  const shader=program(gl,`#version 300 es
-    out vec2 uv;
-    void main(){
-      uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
-      gl_Position=vec4((uv-.5)*vec2(2.,-2.),0.,1.);
-    }`,`#version 300 es
-    precision highp float;
-    in vec2 uv;
-    uniform sampler2D ink;
-    out vec4 color;
-    void main(){color=texture(ink,uv);}`);
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D,texture);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.activeTexture(gl.TEXTURE0);
-  const paths=new WeakMap();
-  const getPath=node=>{
-    if(!paths.has(node))paths.set(node,new Path2D(node.getAttribute("d")));
-    return paths.get(node);
-  };
-  let previous="";
-  return (view,ratio)=>{
-    const {w,h,left,top,zoom,c,s,pitch,follow}=view;
-    const stamp=[w,h,left,top,zoom,c,s,pitch,follow,ratio,el("selection")._html,el("commerce")._html];
-    if(previous!==stamp.join()||el("borders")._html!==layer.borders){
-      layer.width=gl.canvas.width;
-      layer.height=gl.canvas.height;
-      ctx.scale(ratio,ratio);
-      ctx.lineJoin=ctx.lineCap="round";
-      const stroke=(node,matrix,color,width)=>{
-        const path=new Path2D();
-        path.addPath(getPath(node),matrix);
-        ctx.strokeStyle=color;
-        ctx.lineWidth=width;
-        ctx.stroke(path);
-      };
-      {
-        const m=new DOMMatrix([zoom*c,zoom*s*pitch,-zoom*s,zoom*c*pitch,-left*zoom,-top*zoom]);
-        for(const node of el("provinces").children){
-          stroke(el(node.getAttribute("href").slice(1)),m,"#112d3d66",.65);
-        }
-        for(const node of el("borders").children) {
-          stroke(node,m,node.getAttribute("stroke")+"c4",node.getAttribute("stroke-width"));
-        }
-        const selected=el("selection").querySelector('use[stroke="#ffffff"]');
-        if(selected&&!follow) {
-          const path=el(selected.getAttribute("href").slice(1));
-          stroke(path,m,"#153f51c4",4.6);
-          stroke(path,m,"#f4fcff",2.5);
-        }
-        // Cargo routes are already projected. Keep them below the truck
-        // roofs while the accessible departure/arrival badges stay on top.
-        const transform=new DOMMatrix([zoom,0,0,zoom,-left*zoom,-top*zoom]);
-        for(const node of el("commerce").children){
-          if(node.localName!=="path")continue;
-          const dash=node.getAttribute("stroke-dasharray");
-          ctx.setLineDash(dash?dash.split(" ").map(Number):[]);
-          const matrix=node.hasAttribute("transform")
-            ?transform.multiply(node.transform.baseVal.consolidate().matrix):transform;
-          stroke(node,matrix,node.getAttribute("stroke"),Number(node.getAttribute("stroke-width")));
-        }
-      }
-      gl.activeTexture(gl.TEXTURE1);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,layer);
-      gl.activeTexture(gl.TEXTURE0);
-      previous=stamp.join();
-      layer.borders=el("borders")._html;
-    }
-    gl.useProgram(shader.id);
-    gl.uniform1i(shader.ink,1);
+    layout(gl,STRIDE*4,0,1,[[2,4],[3,4],[4,4],[5,1]]);
     gl.bindVertexArray(null);
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.disable(gl.BLEND);
+    return vao;
+  };
+  const leafy=/^(grove|pine|oak|cypress|parasol|olive|vines|bush)/;
+  const batch=()=>{
+    const lists=new Map();
+    return {
+      add(name,x,y,z,size,angle,{step=0,gait=0,hue=[.85,.9,.92],seed=0,lift=0}={}) {
+        let list=lists.get(name);
+        if(!list) {
+          if(!models.has(name))return;
+          const instances=gl.createBuffer();
+          lists.set(name,list={instances,vao:bind(models.get(name),instances),data:[]});
+        }
+        list.data.push(x,y,z,size,Math.cos(angle),Math.sin(angle),step,gait,...hue,seed,lift);
+      },
+      upload() {
+        for(const list of lists.values()) {
+          list.total=list.data.length/STRIDE;
+          if(list.total) {
+            gl.bindBuffer(gl.ARRAY_BUFFER,list.instances);
+            gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(list.data),gl.DYNAMIC_DRAW);
+          }
+          list.data.length=0;
+        }
+      },
+      draw(shader) {
+        gl.uniform1i(shader.placed,0);
+        gl.uniform1f(shader.leafy,0);
+        for(const [name,{vao,total}] of lists) {
+          if(!total)continue;
+          const {count,tall}=models.get(name);
+          gl.uniform1f(shader.tall,tall*.45);
+          gl.bindVertexArray(vao);
+          gl.drawArraysInstanced(gl.TRIANGLES,0,count,total);
+        }
+      }
+    };
+  };
+  // Scenery: [{type,x,y,z,size,angle,seed,lift,hue}] in map units.
+  const fixed=list=>{
+    const BLOCK=90,sets=[];
+    const groups=Map.groupBy(list.filter(a=>models.has(a.type)),a=>a.type);
+    for(const [name,items] of groups) {
+      const key=a=>Math.floor((a.z+850)/BLOCK)*100+Math.floor((a.x+1000)/BLOCK);
+      items.sort((a,b)=>key(a)-key(b));
+      const data=new Float32Array(items.length*STRIDE),blocks=[];
+      items.forEach((a,i)=>{
+        data.set([a.x,a.y,a.z,a.size,Math.cos(a.angle),Math.sin(a.angle),0,0,...(a.hue||[.8,.3,.22]),a.seed??0,a.lift??0],i*STRIDE);
+        const k=key(a);
+        if(blocks.at(-1)?.k!==k)blocks.push({k,first:i,count:0,lift:9,r:BLOCK/2+12,top:20,
+          x:(k%100+.5)*BLOCK-1000,z:(Math.floor(k/100)+.5)*BLOCK-850});
+        const block=blocks.at(-1);
+        block.count++;
+        block.lift=Math.min(block.lift,a.lift??0);
+      });
+      const buffer=gl.createBuffer(),model=models.get(name);
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      sets.push({model,buffer,blocks,vao:bind(model,buffer),leaves:leafy.test(name)});
+    }
+    return {
+      draw(shader,view) {
+        gl.uniform1i(shader.placed,1);
+        for(const {model,buffer,blocks,vao,leaves} of sets) {
+          let bound=false;
+          for(const block of blocks) {
+            if(block.lift>view.zoom||!visible(view,block))continue;
+            if(!bound) {
+              gl.bindVertexArray(vao);
+              gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+              gl.uniform1f(shader.tall,model.tall*.45);
+              gl.uniform1f(shader.leafy,leaves?1:0);
+              bound=true;
+            }
+            layout(gl,STRIDE*4,block.first*STRIDE*4,1,[[2,4],[3,4],[4,4],[5,1]]);
+            gl.drawArraysInstanced(gl.TRIANGLES,0,model.count,block.count);
+          }
+        }
+      },
+      free() {
+        for(const {buffer,vao} of sets){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}
+      }
+    };
+  };
+  return {batch,fixed};
+}
+
+// The sun crosses the sky with the campaign clock, and its light warms near the horizon.
+function daylight(hour,yaw) {
+  const day=smooth(5.2,7.4,hour)*(1-smooth(18.6,20.8,hour));
+  const arc=Math.max(0,Math.min(1,(hour-5.5)/15));
+  const dir=day>.02?[.86*Math.cos(Math.PI*arc),.62+.34*Math.sin(Math.PI*arc),-.34]:[-.5,.86,-.36];
+  const low=1-smooth(.62,.86,dir[1]);
+  const c=Math.cos(yaw),s=Math.sin(yaw),l=Math.hypot(...dir);
+  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const sun=mix([1.62,1.50,1.26],[1.72,1.22,.76],low);
+  return {
+    sun:[(dir[0]*c-dir[2]*s)/l,dir[1]/l,(dir[0]*s+dir[2]*c)/l],
+    sunlight:mix([.30,.38,.60],sun,day),
+    skylight:mix([.25,.33,.56],mix([.60,.70,.86],[.62,.60,.72],low),day),
+    night:1-day
   };
 }
 
-function renderer(gl,meshes,image) {
-  const ground=program(gl,groundVertex,groundFragment);
+function shadowMap(gl,size) {
+  const texture=gl.createTexture(),target=gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,texture,0);
+  gl.drawBuffers([gl.NONE]);
+  gl.readBuffer(gl.NONE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {target,size,free(){gl.deleteFramebuffer(target);gl.deleteTexture(texture)}};
+}
+
+function renderer(gl,meshes,image,quality) {
+  const map=landscape(image);
+  const land=ground(gl,map),sea=water(gl),lines=ribbons(gl),claims=territory(gl,el);
   const object=program(gl,objectVertex,objectFragment);
-  const particle=program(gl,particleVertex,particleFragment);
-  const drawGround=patch(gl,ground);
-  const objects=makeModels(gl,meshes);
-  const lines=markings(gl);
-  const scatter=scenery(image);
-  const cloud=gl.createVertexArray();
-  gl.bindVertexArray(cloud);
-  const mist=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,mist);
-  bufferAttribute(gl,0,4,8,0);
-  bufferAttribute(gl,1,4,8,4);
+  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch();
+  const cloud=particles(gl);
+  let shadows=shadowMap(gl,quality.shadow);
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  for(const [k,v] of [[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],
+    [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
 
-  let view,items,banks,interpolateUntil=0;
-  return (now,dirty)=>{
-    const stage=el("stage"), canvas=gl.canvas;
+  const roads=polylines(document.querySelector("#roads path").getAttribute("d"));
+  const streams=JSON.parse(el("world").dataset.rivers);
+  const height=(x,z)=>Math.max(.02,map.height(x,z));
+  lines.set("rivers",streams.map(r=>r.points),height,{style:STYLE.river,width:1.3,pixels:.8,widths:streams.map(r=>r.width)});
+  lines.set("roads",roads,height,{style:STYLE.road,width:.80,pixels:.6,ink:[1,1,1,.9]});
+  const places=JSON.parse(el("world").dataset.places);
+  const {trees,clear}=plant(map,roads,streams,places);
+  const wild=models.fixed(trees);
+  let hearths=[],lamps=[];
+  const life=wildlife(map,roads,polylines(document.querySelector("#roads path:last-child").getAttribute("d")),trees.filter(a=>a.smoke),()=>hearths);
+  let towns,built,borders,chosen,cargo;
+
+  // Frontiers, the selected province and cargo routes change with the game, not the camera.
+  function outlines(view) {
+    if(borders!==el("borders")._html) {
+      borders=el("borders")._html;
+      const of=rank=>Array.from(el("borders").children).filter(p=>p.dataset.rank===rank).flatMap(p=>polylines(p.getAttribute("d")));
+      lines.set("frontiers",of("1"),height,{style:STYLE.frontier,width:.42,pixels:1.5,ink:[.96,.95,.86,.80]});
+      lines.set("own",of("2"),height,{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
+    }
+    if(chosen!==el("selection")._html) {
+      chosen=el("selection")._html;
+      const use=el("selection").querySelector('use[stroke="#ffffff"]');
+      lines.set("selected",use?polylines(el(use.getAttribute("href").slice(1)).getAttribute("d")):[],height,
+        {style:STYLE.selected,width:.7,pixels:2.9,ink:[1,1,1,1]});
+    }
+    const stamp=el("commerce")._html+view.yaw+view.pitch;
+    if(cargo!==stamp) {
+      cargo=stamp;
+      const {c,s,pitch}=view;
+      const flat=([x,y])=>{y/=pitch;return [x*c+y*s,y*c-x*s]};
+      lines.set("cargo",Array.from(el("commerce").children).filter(p=>p.localName==="path"&&p.hasAttribute("d")&&!p.hasAttribute("transform"))
+        .flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
+        {style:STYLE.cargo,width:.4,pixels:2.2,ink:[.62,1,.93,.95]});
+    }
+  }
+
+  let view,items,banks,clock,last=0;
+  return {resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
+    const stage=el("stage"),canvas=gl.canvas;
     if(dirty) {
       view=viewState(stage);
       items=anchors(view,meshes);
-      banks=fogBanks(view);
-      if(items.some(a=>a.animated))interpolateUntil=now+580;
+      banks=mist(view,el);
+      claims.update();
+      outlines(view);
+      if(built!==canvas.dataset.towns) {
+        built=canvas.dataset.towns;
+        towns?.free();
+        const streets=settle(places,built,map,clear);
+        towns=models.fixed(streets);
+        hearths=streets.filter(h=>h.type==="house"&&h.seed<.45).map(h=>{
+          // The chimney's place on the roof, turned with the house.
+          const c=Math.cos(h.angle),s=Math.sin(h.angle);
+          return {x:h.x,z:h.z,seed:h.seed,fx:.46*c+.32*s,fz:.46*s-.32*c};
+        });
+        lamps=streets.filter(h=>h.lift===0);
+      }
     }
-    const {w,h,left,top,pitch,zoom,c,s,fx,night}=view;
+    const {w,h,left,top,pitch,zoom,c,s,fx}=view;
     const animated=fx&&!reduced.matches;
-    const t=animated?now*.001:0;
-    const ratio=Math.min(devicePixelRatio,1.75,Math.sqrt(2300000/(w*h)));
-    const width=Math.round(w*ratio),height=Math.round(h*ratio);
-    if(canvas.width!==width||canvas.height!==height){
+    const t=animated?now*.001:12;
+    const ratio=Math.min(devicePixelRatio,quality.ratio,Math.sqrt(quality.pixels/(w*h)));
+    const width=Math.round(w*ratio),tall=Math.round(h*ratio);
+    if(canvas.width!==width||canvas.height!==tall) {
       canvas.width=width;
-      canvas.height=height;
-      gl.viewport(0,0,width,height);
+      canvas.height=tall;
     }
+    // The light follows the clock without racing at high game speeds.
+    const target=Number(el("weather").dataset.clock??720)/60,elapsed=Math.min(.1,(now-last)*.001);
+    last=now;
+    clock??=target;
+    const gap=((target-clock)%24+36)%24-12;
+    clock=animated?(clock+Math.sign(gap)*Math.min(Math.abs(gap),elapsed*Math.max(1.2,Math.abs(gap)*.8))+24)%24:target;
+    const sky_=daylight(fx?clock:11,view.yaw);
+    const season=Number(el("weather").dataset.winter??0);
+    const reach=[w,h/pitch,Math.max(60,20*zoom),Math.max(190,44*zoom)];
     const activate=shader=>{
       gl.useProgram(shader.id);
       gl.uniform2f(shader.viewport,w,h);
       gl.uniform2f(shader.slope,pitch,Math.sqrt(1-pitch*pitch));
-      if(shader.turn)gl.uniform2f(shader.turn,c,s);
-      if(shader.frame)gl.uniform3f(shader.frame,left,top,zoom);
-      if(shader.time)gl.uniform1f(shader.time,t);
-      if(shader.night)gl.uniform1f(shader.night,night&&fx?1:0);
-
+      gl.uniform2f(shader.turn,c,s);
+      gl.uniform3f(shader.frame,left,top,zoom);
+      gl.uniform1f(shader.time,t);
+      gl.uniform1f(shader.night,sky_.night);
+      gl.uniform1f(shader.winter,season);
+      gl.uniform3fv(shader.sun,sky_.sun);
+      gl.uniform3fv(shader.sunlight,sky_.sunlight);
+      gl.uniform3fv(shader.skylight,sky_.skylight);
+      gl.uniform4f(shader.reach,...reach);
+      gl.uniform1i(shader.shade,3);
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,view.strategic==="3"?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:view.strategic==="3"?.86:1);
     };
-    gl.enable(gl.DEPTH_TEST);
-    gl.clearColor(.027,.16,.265,1);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
-    activate(ground);
-    gl.uniform1i(ground.natural,view.natural);
-    gl.uniform3fv(ground.palette,view.palette);
-    drawGround(view);
-    activate(object);
-    addTerrainDetails(objects,view,scatter);
-    objects.draw(object);
-    lines(view,ratio);
-    activate(object);
 
-    // Keep the command pieces readable even on the far side of a ridge.
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    const points=[];
-    const root=stage.getBoundingClientRect();
-    for(const a of items){
-      if(a.animated&&now<=interpolateUntil){
+    const root=stage.getBoundingClientRect(),points=[];
+    for(const a of items) {
+      if(a.animated) {
         const m=a.element.getScreenCTM();
         if(m){a.x=m.e-root.left;a.y=m.f-root.top}
       }
-      const {x,y,key,angle,unit,chosen}=a;
-      const size=a.size*(a.muted ? .63 : 1);
-      const bob=animated&&/^(myacht|mcruiser|mship|mhotair|mballoons|rig4)$/.test(key)
-        ?Math.sin(t*1.6+x*.02)*size*4:0;
-      const z=y/pitch;
-      objects.add(key,x,bob,z,size,angle);
-      if(unit && (key==="msoldier"||key==="mrival")){
-        for(const side of [-1,1])objects.add(key,x+side*35*size,0,z-12*size,size*.76,angle+.15*side);
-      }
-      if(chosen || (a.key==="mrome" && size>.8)){
-        for(let i=0;i<78;i++){
-          const theta=i*Math.PI/39+t*.32;
-          const radius=(unit?56:75)*size;
-          points.push(x+Math.cos(theta)*radius,1,z+Math.sin(theta)*radius,3.8,.46,1,.95,.87);
-        }
-      }
-      if(fx)dust(points,a,t,pitch);
+      muster(pieces,points,a,t,view,animated);
     }
-    // A stencil prevents overlapping triangles from darkening a shadow
-    // more than once. Vehicle and building silhouettes turn with them.
-    gl.disable(gl.DEPTH_TEST);
+    if(fx) {
+      life(flock,points,view,t,sky_.night);
+      for(const bank of banks)for(let i=0;i<14;i++) {
+        const phase=bank.seed+i*2.4;
+        points.push(bank.x+(i-7)*14+26*Math.sin(t*.12+phase*.06),18+10*Math.sin(phase+t*.16),bank.y/pitch+30*Math.cos(phase),
+          80+34*Math.cos(phase),.92,.96,1,bank.alpha);
+      }
+      // Lamplight gathers over the towns after dark, and every house lights its door.
+      const lamp=(p,y,out,size,alpha)=>{
+        const x=(p.x*c-p.z*s-left)*zoom,z=(p.x*s+p.z*c-top/pitch)*zoom+out;
+        if(x>-90&&x<w+90&&z>-90&&z<h/pitch+90)points.push(x,y*zoom,z,size,1,.72,.32,alpha*sky_.night);
+      };
+      if(sky_.night>.2) {
+        for(const town of places.towns)lamp(town,2,0,town.r*zoom*(town.capital?4.2:3.2),.26);
+        if(zoom>1.3)for(const house of lamps)lamp(house,.6,.9*zoom,(1.5+1.3*house.seed)*zoom,.85);
+      }
+    }
+    pieces.upload();
+    flock.upload();
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    // Shadows first: everything that stands on the ground, seen from the sun.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,shadows.target);
+    gl.viewport(0,0,shadows.size,shadows.size);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.5,3);
+    // The map cannot be read while it is being written.
+    activate(land.shader);
+    gl.uniform1i(land.shader.shade,4);
+    land.draw(view,true);
+    activate(object);
+    gl.uniform1i(object.shade,4);
+    gl.uniform1i(object.shadow,1);
+    wild.draw(object,view);
+    towns.draw(object,view);
+    pieces.draw(object);
+    flock.draw(object);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,width,tall);
+    gl.clearColor(.04,.27,.40,1);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+
+    activate(land.shader);
+    land.draw(view);
+    activate(sea.shader);
+    gl.uniform1i(sea.shader.atlas,0);
+    sea.draw(view);
+    activate(lines.shader);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilFunc(gl.EQUAL,0,255);
-    gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
-    objects.draw(object,true);
-    gl.disable(gl.STENCIL_TEST);
+    gl.depthMask(false);
+    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo"]);
+    gl.depthMask(true);
     gl.disable(gl.BLEND);
-    gl.enable(gl.DEPTH_TEST);
-    objects.draw(object);
-    for(const bank of banks){
-      for(let i=0;i<14;i++){
-        const phase=bank.seed+i*2.4;
-        const x=bank.x+(i-7)*12+26*Math.sin(t*.12+phase*.06);
-        const z=bank.y/pitch+26*Math.cos(phase);
-        points.push(x,18+10*Math.sin(phase+t*.16),z,64+29*Math.cos(phase),.91,.96,1.,bank.alpha);
-      }
-    }
-    if(points.length){
-      activate(particle);
+    activate(object);
+    gl.uniform1i(object.shadow,0);
+    gl.uniform1i(object.hidden,0);
+    wild.draw(object,view);
+    towns.draw(object,view);
+    // Pieces behind a ridge or a wood still show as a pale outline.
+    gl.enable(gl.BLEND);
+    gl.depthFunc(gl.GREATER);
+    gl.depthMask(false);
+    gl.uniform1i(object.hidden,1);
+    pieces.draw(object);
+    gl.uniform1i(object.hidden,0);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    pieces.draw(object);
+    flock.draw(object);
+    if(points.length) {
+      activate(cloud.shader);
       gl.enable(gl.BLEND);
       gl.depthMask(false);
-      gl.bindVertexArray(cloud);
-      gl.bindBuffer(gl.ARRAY_BUFFER,mist);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.DYNAMIC_DRAW);
-      gl.uniform1f(particle.ratio,ratio);
-      gl.drawArrays(gl.POINTS,0,points.length/8);
+      cloud.draw(points,ratio);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
-    return animated||now<interpolateUntil;
-  };
+    return animated;
+  }};
+}
+
+// Turn one marker into the figures it stands for.
+function muster(pieces,points,a,t,view,animated) {
+  const {key,x,hue,seed,chosen}=a;
+  const size=a.size*(a.muted?.63:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
+  const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
+  const foot=key==="msoldier"||key==="mrival";
+  const angle=siege?0:a.angle;
+  const gait=fighting||a.element.classList.contains("work")?2:moving?1:0,step=moving?t*8.5:0;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const put=(name,dx,dz,k=1,turn=0,more={})=>
+    pieces.add(name,x+(dx*c-dz*s)*size,0,z+(dx*s+dz*c)*size,size*k,angle+turn,{hue,gait,seed,...more});
+  if(a.troop) {
+    // Men in front, armor behind them, guns at the rear. Feet fall out of step.
+    const [men,armor,guns]=a.army&&a.army.some(n=>n)?a.army:key==="mcavalry"?[0,2,0]:key==="mcannon"?[0,0,2]:[3,0,0];
+    const alone=!armor&&!guns,rank=key==="mrival"?key:"msoldier";
+    const squad=!men?0:alone?Math.min(6,2+men):Math.min(4,1+men);
+    const lines=alone?[[28,0],[4,-34],[4,34],[-34,-18],[-34,18],[52,-30]]:[[62,-24],[60,26],[38,-58],[36,58]];
+    lines.slice(0,squad).forEach(([dx,dz],i)=>
+      put(rank,dx,dz,alone?.76:.62,siege?0:.16*Math.sin(i*2.4),{step:step+i*1.7,seed:(seed+i*.23)%1}));
+    for(const [kind,count,dx] of [["mcavalry",Math.min(2,armor),men?0:18],["mcannon",Math.min(2,guns),armor?-72:men?-22:0]])
+      for(let i=0;i<count;i++)put(kind,dx-(i?10:0),count>1?(i?32:-32):0,men||armor&&guns||count>1?.70:.95,0,{step,seed:(seed+i*.4)%1});
+    if(a.element.dataset.hue) {
+      pieces.add("mbanner",x-22*size-8,0,z-24*size,.40+size*.42,.12,{hue,seed});
+      if(!fighting)pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:hue.map(v=>.25+.75*v)});
+    }
+    if(fighting) {
+      // The defenders hold the other side of the field.
+      const foe=color(a.battle.dataset.foe||"#5b6b86");
+      [[150,-30],[160,12],[186,-8],[182,36]].forEach(([dx,dz],i)=>
+        put("mrival",dx,dz,.78,Math.PI,{hue:foe,seed:(seed+i*.31)%1}));
+      const k=size*1.5;
+      for(const [side,from] of [[1,34],[-1,146]])for(let i=0;i<3;i++) {
+        const shot=(t*.9+i*.37+(side<0?.5:0)+seed)%1,row=(i-1)*24;
+        if(shot<.09)pieces.add("spark",x+(from+side*22)*size,44*size,z+row*size,6*size,t,{hue:[1,.85,.4]});
+        else if(shot<.30)points.push(x+(from+side*(22+(shot-.09)*380))*size,42*size,z+row*size,4.5,1,.93,.6,1);
+      }
+      shells(pieces,[x+92*size,z],t,k,seed);
+      smoke(pieces,[x+150*size,4,z-40*size],t,{count:11,rise:170*k,size:23*k,drift:64*k,spread:9*k,speed:.11,from:[.20,.19,.20],to:[.66,.64,.63],seed});
+      smoke(pieces,[x+60*size,4,z+34*size],t,{count:8,rise:120*k,size:15*k,drift:44*k,spread:7*k,speed:.13,from:[.26,.24,.23],to:[.72,.70,.68],seed:seed+.4});
+      fire(pieces,[x+150*size,2,z-40*size],t,15*k,seed);
+      fire(pieces,[x+60*size,2,z+36*size],t,11*k,seed+.3);
+    } else if(siege) {
+      smoke(pieces,[x+70*size,2,z-20*size],t,{count:6,rise:80*size,size:11*size,drift:28*size,spread:5*size,seed});
+      fire(pieces,[x+70*size,1,z-20*size],t,7*size,seed);
+    } else if(moving&&!foot)trail(pieces,x,z,angle,size,t);
+  } else {
+    const afloat=/^(myacht|mcruiser|mship|rig4)$/.test(key),aloft=/^m(hotair|balloons)$/.test(key);
+    const y=animated?(afloat?Math.sin(t*1.5+seed*9)*size*1.6-1.5:aloft?(Math.sin(t*.8+seed*9)+1)*size*9:0):0;
+    if(/^m(worker|farmer|logger|mason)$/.test(key)&&a.vehicle) {
+      for(const [i,[dx,dz]] of [[20,0],[-12,-22],[-14,24]].entries())
+        put(["mworker","mmason","mlogger"][i],dx,dz,.86,0,{step:step+i*2.1,seed:(seed+i*.3)%1});
+    } else pieces.add(key,x,y,z,size,angle,{hue,seed,step,gait});
+    if(afloat)wake(points,x,z,angle,size,t,moving?1.6:.5);
+    else if(moving&&!/^mworker$/.test(key))trail(pieces,x,z,angle,size,t);
+    if(key==="mworks")for(const [i,[dx,dy,dz]] of [[9,72,-20],[22,60,-14],[34,51,-22]].entries())
+      smoke(pieces,[x+(dx*c-dz*s)*size,dy*size,z+(dx*s+dz*c)*size],t,{count:6,rise:86*size,size:12*size,drift:52*size,spread:2*size,speed:.12,from:[.40,.37,.33],to:[.76,.73,.66],seed:i*.27});
+    if(key==="mfoundry")smoke(pieces,[x+(24*c+18*s)*size,64*size,z+(24*s-18*c)*size],t,{count:5,rise:70*size,size:9*size,drift:30*size,spread:2*size});
+    if(key==="mballoons"&&animated)fireworks(pieces,[x+50*size,z],t,size*1.7,seed);
+  }
+  if(chosen) {
+    const ring=(a.troop?66:75)*size;
+    for(let i=0;i<48;i++) {
+      const theta=i*Math.PI/24+t*.5,pulse=1+.05*Math.sin(t*3);
+      points.push(x+Math.cos(theta)*ring*pulse,2,z+Math.sin(theta)*ring*pulse,i%4?4:7,1,.93,.62,.95);
+    }
+  }
 }
 
 export async function startScene(meshes) {
   const stage=el("stage"),canvas=el("world");
   const fallback=()=>{delete stage.dataset.scene};
   try {
-    const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,stencil:true});
+    const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
     if(!gl)return;
     const image=new Image();
     image.src="/landscape.png";
     await image.decode();
-    let draw=renderer(gl,meshes,image);
+    // Slower computers step down once or twice instead of dropping frames.
+    const steps=[{ratio:1.75,pixels:3200000,shadow:2048,wait:0},{ratio:1.25,pixels:1900000,shadow:1536,wait:0},{ratio:1,pixels:1100000,shadow:1024,wait:30}];
+    const quality={...steps[0]};
+    let level=0,slow=0,frames=0;
+    let scene=renderer(gl,meshes,image,quality);
     let dirty=true,queued=false,last=-Infinity;
-    function schedule(){
+    function schedule() {
       if(queued||document.hidden||gl.isContextLost())return;
       queued=true;
       requestAnimationFrame(frame);
@@ -486,13 +620,23 @@ export async function startScene(meshes) {
     function frame(now) {
       queued=false;
       if(gl.isContextLost()||document.hidden)return;
-      if(stage.dataset.tilt!=="true"){
+      if(stage.dataset.tilt!=="true") {
         fallback();
         return;
       }
-      if(!dirty&&now-last<32)return schedule();
+      if(!dirty&&now-last<quality.wait)return schedule();
+      const elapsed=now-last;
+      if(elapsed<400&&++frames>40) {
+        slow+=(elapsed>(quality.wait||16)+13?1:-1);
+        slow=Math.max(0,slow);
+        if(slow>50&&level<2) {
+          Object.assign(quality,steps[++level]);
+          scene.resize(quality);
+          slow=frames=0;
+        }
+      }
       try {
-        const more=draw(now,dirty);
+        const more=scene.draw(now,dirty);
         if(dirty&&gl.getError()!==gl.NO_ERROR)throw Error("Unable to draw the terrain");
         stage.dataset.scene="live";
         dirty=false;
@@ -503,19 +647,19 @@ export async function startScene(meshes) {
         console.warn("Using the atlas renderer",error);
       }
     }
-    const observer=new MutationObserver(refresh);
-    for(const id of ["map"])observer.observe(el(id),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-night","data-fog"]});
-    observer.observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
+    new MutationObserver(refresh).observe(el("map"),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-clock","data-fog"]});
+    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural"]});
+    new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
     document.addEventListener("visibilitychange",refresh);
     canvas.addEventListener("webglcontextlost",event=>{event.preventDefault();fallback()});
     canvas.addEventListener("webglcontextrestored",()=>{
-      draw=renderer(gl,meshes,image);
+      scene=renderer(gl,meshes,image,quality);
       refresh();
     });
     schedule();
-  } catch(error){
+  } catch(error) {
     fallback();
     console.warn("Using the atlas renderer",error);
   }
