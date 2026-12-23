@@ -303,7 +303,7 @@ button:disabled{opacity:.52;cursor:default}
 @keyframes balloon{to{transform:translate(12px,-18px)}}
 .bob{animation:bob 5s ease-in-out infinite alternate}
 @keyframes bob{to{transform:translate(3px,1.5px) rotate(-2deg)}}
-#occupied .contested{stroke-width:2.2;vector-effect:non-scaling-stroke;animation:contest 1.6s ease-in-out infinite}
+#occupied .contested{stroke-width:.32;animation:contest 1.6s ease-in-out infinite}
 @keyframes contest{50%{stroke-opacity:.25;fill-opacity:.08}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
@@ -612,6 +612,8 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #map{background:transparent}
 #stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
 #stage[data-scene] :is(#fog,#fumes){opacity:0;transition:none}
+#stage[data-scene] #occupied use:not(.contested){display:none}
+#stage[data-scene] #occupied .contested{fill:none}
 #stage[data-scene] :is(#labels,#movement,#scenery) use,
 #stage[data-scene] .node .mini{opacity:0;filter:none}
 #stage[data-scene] :is(.ship,.float,.balloon,.bob){animation:none}
@@ -640,7 +642,7 @@ body[data-mode="3"] #stage[data-scene] #districts{stroke-opacity:.3}
 #areanames{font:600 10px DM;stroke:#0c2437;stroke-width:2.6px;fill:#fafff0;opacity:.82}
 #stage[data-scene] #labels .town[data-drag^="hands:"] use{opacity:1}
 #stage[data-scene] #labels .town[data-drag^="hands:"] rect{fill:#183d39}
-#stage[data-scene] #commerce>path{opacity:0}
+#stage[data-scene] :is(#commerce>path,.march){opacity:0}
 #orientation{position:absolute;z-index:2;right:var(--edge);background:#071e32ed;border:1px solid #83b9cc99;color:#e3f6ff;box-shadow:0 3px 14px #0005}
 #orientation{display:none;pointer-events:none;bottom:calc(var(--edge) + 110px);padding:5px 10px;border-radius:8px;font-size:12px;letter-spacing:.2px}
 #stage[data-orbit] #orientation{display:block}

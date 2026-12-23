@@ -10,7 +10,21 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
-`web/scene.js` renders meshes, shadows, surface markings and particles. `web/terrain.js` draws a camera-sized grid and samples `web/landscape.png` for illustrative elevation, province IDs and coast distance. Rebuild that file with `cargo run --release --bin terrain -- --landscape` after changing the projection, geography, province order or roads. The grass, villages and groves are decorative. The Economy resource models identify the selected good. The campaign colors and balances still come from Rust.
+### Low-poly map
+
+The 3D view was rebuilt in December 2026 as a low-poly world. The simulation, the save version and the SVG layer that carries labels, clicks and drags are unchanged. The flat map and the software-rendered icons remain the fallback.
+
+`src/bin/terrain.rs -- --landscape` bakes `web/landscape.png`, one texel per map unit: elevation in red, province index in green (0 sea, 1 foreign, 2 and up provinces) and signed distance to the shore in blue. It keeps the ground level under roads, rivers from `data/rivers.json`, resource sites and towns, so flat paths and hit targets match the ground at any bearing, and it holds hills back from the south side of towns. Run it again after changing the projection, geography, rivers, province order or roads.
+
+`web/terrain.js` cuts that image into three faceted meshes and picks one by zoom. The color of the provinces is painted into a texture from the same SVG paths, together with the glow along borders and the areas under occupation. `web/ribbons.js` lays roads, rivers, borders, cargo legs and marching routes on the ground. `web/scatter.js` plants woods and farms from a fixed hash and builds streets around each seat from the population Rust publishes in `data-towns`. `web/life.js` holds everything that only moves for show.
+
+Meshes come from Rust: `src/client/models.rs` for units, vehicles and army buildings, `src/client/props.rs` for scenery. A vertex has eight numbers: position, packed color, a joint and the pivot of that joint. The vertex shader in `web/scene.js` moves joints, so legs, wheels, sails, barrels, flags and leaves animate on the GPU. Add a joint in both places. A mesh named `key-far` replaces `key` below 3.3 pixels per map unit.
+
+`web/scene.js` finds what to draw in the SVG. Each `<use href="#m…">` in the labels, movement and scenery groups becomes a figure at the same spot. `data-hue` gives its banner and helmets the color of a region, `data-army` the men, armor and guns of a squad, `data-battle` and `data-foe` a fight, `data-running` a march and `data-azimuth` a heading. Route paths with the classes `march lane` are drawn on the ground. A masked garrison publishes no `data-army`, so the map never shows more than the label does.
+
+The scene lowers shadow size, resolution and frame rate in steps when frames run long. The opening view draws about 620,000 triangles per frame, shadows included, against 1,760,000 before the `-far` meshes.
+
+On 23 December 2026 all 110 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In an isolated campaign in headless Chrome, checked the four modes, natural colors, rotation, the flat map, a browser without WebGL, day and night, marches from Frosinone, Rieti and Roma to L'Aquila, the battle and the occupation after it. That browser renders in software, so the frame rate on a real graphics card is still to be measured.
 
 Run `node tests/map_view.mjs` after building the release WebAssembly library. It checks the exported triangles, province and ferry counts, camera anchor, projections and mode switching without opening a campaign. The game itself has no Node dependency. Use a separate working directory and port when testing the portable binary. The flat map and interactive SVG fallback remain available without a GPU.
 

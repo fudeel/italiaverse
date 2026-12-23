@@ -305,8 +305,8 @@ function daylight(hour,yaw) {
   const sun=mix([1.62,1.50,1.26],[1.72,1.22,.76],low);
   return {
     sun:[(dir[0]*c-dir[2]*s)/l,dir[1]/l,(dir[0]*s+dir[2]*c)/l],
-    sunlight:mix([.30,.38,.60],sun,day),
-    skylight:mix([.25,.33,.56],mix([.60,.70,.86],[.62,.60,.72],low),day),
+    sunlight:mix([.37,.45,.68],sun,day),
+    skylight:mix([.31,.39,.62],mix([.60,.70,.86],[.62,.60,.72],low),day),
     night:1-day
   };
 }
@@ -354,7 +354,7 @@ function renderer(gl,meshes,image,quality) {
   const wild=models.fixed(trees);
   let hearths=[],lamps=[];
   const life=wildlife(map,roads,polylines(document.querySelector("#roads path:last-child").getAttribute("d")),trees.filter(a=>a.smoke),()=>hearths);
-  let towns,built,borders,chosen,cargo;
+  let towns,built,borders,chosen,cargo,marches;
 
   // Frontiers, the selected province and cargo routes change with the game, not the camera.
   function outlines(view) {
@@ -370,11 +370,20 @@ function renderer(gl,meshes,image,quality) {
       lines.set("selected",use?polylines(el(use.getAttribute("href").slice(1)).getAttribute("d")):[],height,
         {style:STYLE.selected,width:.7,pixels:2.9,ink:[1,1,1,1]});
     }
+    // Rust draws routes on the tilted plane. Lay them back on the ground.
+    const {c,s,pitch}=view;
+    const flat=([x,y])=>{y/=pitch;return [x*c+y*s,y*c-x*s]};
+    const lanes=Array.from(document.querySelectorAll("#movement .lane, #labels .lane"));
+    const orders=lanes.map(p=>p.outerHTML).join()+view.yaw+view.pitch;
+    if(marches!==orders) {
+      marches=orders;
+      for(const [name,hue] of [["attacks","#ff9b78"],["moves","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"]])
+        lines.set(name,lanes.filter(p=>p.getAttribute("stroke")===hue).flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
+          {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
+    }
     const stamp=el("commerce")._html+view.yaw+view.pitch;
     if(cargo!==stamp) {
       cargo=stamp;
-      const {c,s,pitch}=view;
-      const flat=([x,y])=>{y/=pitch;return [x*c+y*s,y*c-x*s]};
       lines.set("cargo",Array.from(el("commerce").children).filter(p=>p.localName==="path"&&p.hasAttribute("d")&&!p.hasAttribute("transform"))
         .flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
         {style:STYLE.cargo,width:.4,pixels:2.2,ink:[.62,1,.93,.95]});
@@ -395,7 +404,7 @@ function renderer(gl,meshes,image,quality) {
         towns?.free();
         const streets=settle(places,built,map,clear);
         towns=models.fixed(streets);
-        hearths=streets.filter(h=>h.type==="house"&&h.seed<.45).map(h=>{
+        hearths=streets.filter(h=>h.type==="house"&&h.seed<.28).map(h=>{
           // The chimney's place on the roof, turned with the house.
           const c=Math.cos(h.angle),s=Math.sin(h.angle);
           return {x:h.x,z:h.z,seed:h.seed,fx:.46*c+.32*s,fz:.46*s-.32*c};
@@ -507,7 +516,7 @@ function renderer(gl,meshes,image,quality) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo"]);
+    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo","crews","moves","sieges","attacks"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -542,7 +551,7 @@ function renderer(gl,meshes,image,quality) {
 // Turn one marker into the figures it stands for.
 function muster(pieces,points,a,t,view,animated) {
   const {key,x,hue,seed,chosen}=a;
-  const size=a.size*(a.muted?.63:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
+  const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
   const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
   const foot=key==="msoldier"||key==="mrival";
   const angle=siege?0:a.angle;
@@ -578,8 +587,8 @@ function muster(pieces,points,a,t,view,animated) {
       shells(pieces,[x+92*size,z],t,k,seed);
       smoke(pieces,[x+150*size,4,z-40*size],t,{count:11,rise:170*k,size:23*k,drift:64*k,spread:9*k,speed:.11,from:[.20,.19,.20],to:[.66,.64,.63],seed});
       smoke(pieces,[x+60*size,4,z+34*size],t,{count:8,rise:120*k,size:15*k,drift:44*k,spread:7*k,speed:.13,from:[.26,.24,.23],to:[.72,.70,.68],seed:seed+.4});
-      fire(pieces,[x+150*size,2,z-40*size],t,15*k,seed);
-      fire(pieces,[x+60*size,2,z+36*size],t,11*k,seed+.3);
+      fire(pieces,[x+150*size,2,z-40*size],t,9*k,seed);
+      fire(pieces,[x+60*size,2,z+36*size],t,7*k,seed+.3);
     } else if(siege) {
       smoke(pieces,[x+70*size,2,z-20*size],t,{count:6,rise:80*size,size:11*size,drift:28*size,spread:5*size,seed});
       fire(pieces,[x+70*size,1,z-20*size],t,7*size,seed);

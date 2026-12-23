@@ -67,7 +67,13 @@ export function shells(pieces,[x,z],t,k,seed) {
   for(let i=0;i<4;i++) {
     const beat=t*.42+i*.27+seed,n=Math.floor(beat),u=fract(beat);
     const px=x+(hash(n,i*7)-.5)*150*k,pz=z+(hash(n,i*7+3)-.5)*92*k;
-    if(u<.12)pieces.add("spark",px,7*k,pz,(26-150*u)*k,n,{hue:[1,.88,.45]});
+    if(u<.10) {
+      pieces.add("spark",px,6*k,pz,(9-60*u)*k,n,{hue:[1,.96,.72]});
+      for(let j=0;j<5;j++) {
+        const a=j*TAU/5+n*2,r=(5+90*u)*k;
+        pieces.add("spark",px+Math.cos(a)*r,(7+60*u*(j%2+1))*k,pz+Math.sin(a)*r,(5.5-45*u)*k,a,{hue:[1,.62,.20]});
+      }
+    }
     if(u<.55)for(let j=0;j<6;j++) {
       const a=j*TAU/6+n,r=(8+70*u)*k;
       pieces.add("puff",px+Math.cos(a)*r,(70*u-150*u*u)*k+3,pz+Math.sin(a)*r*.8,(5.5-9*u)*k,a,{hue:[.42,.33,.25]});
@@ -194,9 +200,9 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
       const p=at(v.x,v.y+6*v.size,v.z);
       if(inside(view,p,260)&&zoom>.7)smoke(pieces,p,t,{count:9,rise:12*zoom,size:1.5*zoom,drift:8*zoom,spread:.4*zoom,speed:.07,from:[.38,.34,.34],to:[.86,.86,.88]});
     }
-    if(zoom>2.1)for(const h of towns()) {
+    if(zoom>3)for(const h of towns()) {
       const p=at(h.x+h.fx,1.75,h.z+h.fz);
-      if(inside(view,p,30))smoke(pieces,p,t,{count:4,rise:3.4*zoom,size:.30*zoom,drift:1.3*zoom,spread:.05*zoom,speed:.17,from:[.78,.78,.78],to:[.95,.95,.95],seed:h.seed});
+      if(inside(view,p,30))smoke(pieces,p,t,{count:6,rise:2.7*zoom,size:.36*zoom,drift:1.1*zoom,spread:.04*zoom,speed:.13,from:[.66,.66,.67],to:[.88,.88,.89],seed:h.seed});
     }
   };
 }

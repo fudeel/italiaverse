@@ -848,7 +848,7 @@ impl App {
                 let (x, y) = self.at(a.from);
                 let (u, v) = self.at(a.to);
                 let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+                write!(s,r##"<path class="march" d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
             }
         }
         for o in &self.g.orders {
@@ -933,7 +933,12 @@ impl App {
             } else {
                 String::new()
             };
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" {hue} transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
+            let [bed, lane] = if o.trip.is_some() {
+                ["class='march'", "class='march lane'"]
+            } else {
+                [""; 2]
+            };
+            write!(s,r##"<path {bed} d="{line}" stroke="#45301c" stroke-width="4"/><path {lane} d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" {hue} transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
         }
         if matches!(self.layer, 0 | 3) {
             for siege in &self.g.sieges {
@@ -977,7 +982,7 @@ impl App {
                 write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
             }
             let (x, y) = self.spot(*rest.last().unwrap());
-            write!(s,r##"<path d="{d}" stroke="#45301c" stroke-width="4"/><path d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##,4.*q).unwrap()
+            write!(s,r##"<path class="march" d="{d}" stroke="#45301c" stroke-width="4"/><path class="march lane" d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##,4.*q).unwrap()
         }
         let (x, y) = self.spot(siege.area());
         let (title, detail) = self.siege_text(siege);

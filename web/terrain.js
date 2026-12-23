@@ -320,8 +320,8 @@ export function territory(gl,el) {
   };
   let fills,lines;
   return {box,update() {
-    const land=el("provinces"),borders=el("borders");
-    const paint=Array.from(land.children,use=>use.getAttribute("fill")).join();
+    const land=el("provinces"),borders=el("borders"),seized=el("occupied");
+    const paint=Array.from(land.children,use=>use.getAttribute("fill")).join()+(seized._html??"");
     if(paint===fills && borders._html===lines)return;
     if(borders._html!==lines) {
       // Overlapping strokes fade the glow inland from each frontier.
@@ -356,6 +356,17 @@ export function territory(gl,el) {
       const shape=path(use.getAttribute("href").slice(1));
       map.fillStyle=map.strokeStyle=use.getAttribute("fill");
       map.fill(shape,"evenodd");
+    }
+    // Areas under occupation take the color of the invader, up to the province border.
+    for(const use of seized.children) {
+      const hue=use.getAttribute("fill"),province=use.getAttribute("clip-path")?.match(/#c(\d+)/)?.[1];
+      if(!province || !hue.startsWith("#"))continue;
+      map.save();
+      map.clip(path("p"+province),"evenodd");
+      map.globalAlpha=use.classList.contains("contested")?.45:.9;
+      map.fillStyle=hue;
+      map.fill(path(use.getAttribute("href").slice(1)));
+      map.restore();
     }
     send(gl.TEXTURE2,map,[gl.RGB,gl.RGB]);
     fills=paint;
