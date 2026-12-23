@@ -183,7 +183,7 @@ fn main() {
         }
     }
     if std::env::args().any(|a| a == "--landscape") {
-        landscape(&world, &mask, &alt, &paper, &dist);
+        landscape(&world, &mask, &alt, &ridges);
         return;
     }
     let mut bytes = vec![0; W * H];
@@ -243,57 +243,107 @@ fn main() {
         .unwrap();
 }
 
-/// One texel per map unit. RGB stores elevation, province index (0 sea, 1
-/// foreign), and grain or coastal distance. Never read by the simulation.
-fn landscape(world: &World, mask: &[u8], alt: &[f32], paper: &[f32], sea: &[u16]) {
+/// One texel per map unit. RGB stores elevation, province index (0 sea, 1 foreign) and the
+/// signed distance to the coast. Never read by the simulation.
+fn landscape(world: &World, mask: &[u8], alt: &[f32], ridges: &[f32]) {
     const X: usize = 2000;
     const Y: usize = 1700;
     let index = |i: usize| {
         ((i / X) as f32 * S).round() as usize * W + ((i % X) as f32 * S).round() as usize
     };
-    // Keep the baselines of roads, ports and shared borders level. The same
-    // projected paths then work for hit tests and overlays at any bearing.
-    let mut clearance = vec![32u8; X * Y];
-    for (i, d) in clearance.iter_mut().enumerate().skip(X).take(X * (Y - 2)) {
-        let k = index(i);
-        if mask[k] == 0
-            || [i - 1, i + 1, i - X, i + X]
-                .iter()
-                .any(|&j| mask[index(j)] != mask[k])
-        {
-            *d = 0;
+    // Keep the baselines of roads, rivers, towns and the coast level. The same projected
+    // paths then work for hit tests and overlays at any bearing. Hills may cross a border.
+    let mut flat = vec![40u8; X * Y];
+    let mut disc = |(x, y): Point, r: f32| {
+        let (x, y) = (x + 1000., y + 850.);
+        for j in (y - r).floor().max(0.) as usize..=((y + r).ceil() as usize).min(Y - 1) {
+            for i in (x - r).floor().max(0.) as usize..=((x + r).ceil() as usize).min(X - 1) {
+                if distance((i as f32, j as f32), (x, y)) <= r.max(0.75) {
+                    flat[j * X + i] = 0
+                }
+            }
         }
-    }
+    };
+    let mut line = |a: Point, b: Point, r: f32| {
+        let steps = (distance(a, b) * 2.).ceil().max(1.) as usize;
+        for j in 0..=steps {
+            let t = j as f32 / steps as f32;
+            disc((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t), r)
+        }
+    };
     for (a, site) in world.areas.iter().enumerate() {
         for road in site.roads.iter().filter(|r| r.to > a && !r.ferry) {
-            let (x, y) = site.center;
-            let (u, v) = world.areas[road.to].center;
-            let steps = (distance((x, y), (u, v)) * 2.).ceil() as usize;
-            for j in 0..=steps {
-                let t = j as f32 / steps.max(1) as f32;
-                let px = (1000. + x + (u - x) * t).round() as usize;
-                let py = (850. + y + (v - y) * t).round() as usize;
-                clearance[py * X + px] = 0
+            line(site.center, world.areas[road.to].center, 0.)
+        }
+        line(site.center, site.center, 2.)
+    }
+    for river in rivers() {
+        for (pair, width) in river.points.windows(2).zip(&river.width) {
+            line(pair[0], pair[1], width * 0.8)
+        }
+    }
+    for (i, p) in world.places.iter().enumerate() {
+        line(p.seat, p.seat, world.town_radius(i))
+    }
+    // A hill south of a town may not stand between it and a camera facing north.
+    let mut sight = vec![f32::MAX; X * Y];
+    for (i, p) in world.places.iter().enumerate() {
+        let r = world.town_radius(i);
+        let (x, y) = (p.seat.0 + 1000., p.seat.1 + 850.);
+        for j in 0..30 {
+            for k in -(r as i32 + 3)..=(r as i32 + 3) {
+                let (px, py) = ((x + k as f32) as usize, y as usize + j);
+                let edge = ((k as f32).abs() - r).max(0.) * 1.5;
+                let limit = &mut sight[py.min(Y - 1) * X + px];
+                *limit = limit.min((j as f32 - r * 0.6).max(0.) * 0.62 + edge)
             }
         }
     }
+    let sea: Vec<bool> = mask.iter().map(|&m| m == 0).collect();
+    let (inland, offshore) = (away(&sea, true), away(&sea, false));
+    let abroad = away(&mask.iter().map(|&m| m > 1).collect::<Vec<_>>(), true);
+    for (i, d) in flat.iter_mut().enumerate() {
+        *d = (*d as f32).min(inland[index(i)] as f32 / 3. / S) as u8
+    }
     for i in X..X * Y {
-        clearance[i] = clearance[i].min(1 + clearance[i - 1].min(clearance[i - X]))
+        flat[i] = flat[i].min(1 + flat[i - 1].min(flat[i - X]))
     }
     for i in (0..X * (Y - 1)).rev() {
-        clearance[i] = clearance[i].min(1 + clearance[i + 1].min(clearance[i + X]))
+        flat[i] = flat[i].min(1 + flat[i + 1].min(flat[i + X]))
     }
     let mut rgb = Vec::with_capacity(X * Y * 3);
-    for (i, &margin) in clearance.iter().enumerate() {
+    for (i, &margin) in flat.iter().enumerate() {
         let k = index(i);
-        let d = ((margin as f32 - 1.) / 8.).clamp(0., 1.);
-        let height = (alt[k].max(0.) * 76. + 2.) * d * d * (3. - 2. * d);
-        let detail = if mask[k] == 0 {
-            sea[k] as f32 * 0.6
+        let d = ((margin as f32 - 2.) / 6.).clamp(0., 1.);
+        // Broad plains, rolling hills, then peaks where the chains run.
+        let hill = alt[k].max(0.) * 26. + 5.;
+        let peak = ridges[k].max(0.).powi(2) * (90. + alt[k].max(0.) * 95.);
+        // Ranges abroad break up and sink with the distance from Italy.
+        let peak = if mask[k] == 1 {
+            let far = abroad[k] as f32 / 3. / S;
+            let (x, y) = ((i % X) as f32, (i / X) as f32);
+            peak * (0.55 + 1.3 * noise(x / 34., y / 34.)).clamp(0.1, 1.) / (1. + far / 70.)
         } else {
-            128. + paper[k] * 66.
+            peak
         };
-        rgb.extend([height.round() as u8, mask[k], detail as u8]);
+        let height = ((hill + peak) * d * (0.4 + 0.6 * d)).min(sight[i] * 255. / 16.);
+        // Average the shore over one map unit, so its contour is smooth and precise.
+        let (mut shore, mut n) = (0., 0.);
+        for dy in -2..=2i32 {
+            for dx in -2..=2i32 {
+                let j = k as i32 + dy * W as i32 + dx;
+                if (0..mask.len() as i32).contains(&j) {
+                    let j = j as usize;
+                    shore += inland[j] as f32 - offshore[j] as f32;
+                    n += 1.
+                }
+            }
+        }
+        rgb.extend([
+            height.round().min(255.) as u8,
+            mask[k],
+            encode_shore(shore / n / 3. / S),
+        ]);
     }
     let mut enc = png::Encoder::new(
         BufWriter::new(File::create("web/landscape.png").unwrap()),
@@ -301,5 +351,32 @@ fn landscape(world: &World, mask: &[u8], alt: &[f32], paper: &[f32], sea: &[u16]
         Y as u32,
     );
     enc.set_color(png::ColorType::Rgb);
+    enc.set_compression(png::Compression::High);
     enc.write_header().unwrap().write_image_data(&rgb).unwrap()
+}
+/// Chamfer distance in thirds of a pixel from every pixel to the nearest one in `from`.
+fn away(cells: &[bool], from: bool) -> Vec<u16> {
+    let mut dist: Vec<u16> = cells
+        .iter()
+        .map(|&c| if c == from { 0 } else { 3000 })
+        .collect();
+    for i in W + 1..W * H - 1 {
+        dist[i] = dist[i]
+            .min((dist[i - 1].min(dist[i - W]) + 3).min(dist[i - W - 1].min(dist[i - W + 1]) + 4))
+    }
+    for i in (1..W * H - W - 1).rev() {
+        dist[i] = dist[i]
+            .min((dist[i + 1].min(dist[i + W]) + 3).min(dist[i + W - 1].min(dist[i + W + 1]) + 4))
+    }
+    dist
+}
+/// Map units to one byte: linear and fine within 4 units of the shore, then compressed.
+/// `shore` in web/terrain.js reverses this.
+fn encode_shore(d: f32) -> u8 {
+    let m = if d.abs() < 4. {
+        d.abs() * 16.
+    } else {
+        64. + 63. * (1. - (-(d.abs() - 4.) / 40.).exp())
+    };
+    (128. + m.copysign(d)).round() as u8
 }

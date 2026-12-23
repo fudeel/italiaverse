@@ -177,6 +177,8 @@ Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influe
 
 Fog gathers in the Po plain and the inland basins from late evening, is thickest around dawn and lifts by late morning. Some days stay clear and others stay murky. Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls turns weather and effects off. With reduced motion set in the operating system the effects stay still.
 
+The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
+
 ## 4. Exercise the admin controls
 
 1. **Province editor** — Select a province and choose **Admin → Province editor**. Change owner, garrison, population, campaign points, happiness, employment, tax rate and prosperity. The campaign points belong to the region currently under your command.
@@ -246,11 +248,14 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |
 | `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Province panel, orders, dialogs, admin forms and SVG icons |
 | `src/client/map.rs` | Camera, projections, interactive paths, label placement, units and moving order overlays |
-| `web/scene.js`, `web/terrain.js` | WebGL 2 scene, terrain shaders, model instances, effects and context recovery |
+| `web/scene.js` | WebGL 2 scene: reads the markers Rust places, draws armies, models, shadows and daylight, adapts its detail and recovers a lost context |
+| `web/terrain.js`, `web/ribbons.js`, `web/camera.js` | Faceted ground and sea, territory colors, roads, rivers, borders and routes, and the camera and light the shaders share |
+| `web/scatter.js`, `web/life.js` | Where woods, farms and streets stand, and what moves: smoke, fire, fireworks, wakes, boats, cars, gulls and mist |
+| `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, resource sites and small moving things |
 | `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
 | `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
 | `src/client/effects.rs` | Fog, festivities, smog, battle smoke and occupied areas drawn over the map |
-| `src/bin/terrain.rs` | After geography or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
+| `src/bin/terrain.rs`, `data/rivers.json` | After geography, river or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
 | `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |

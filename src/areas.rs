@@ -136,6 +136,18 @@ fn seeds(seat: Point, grid: &[Point], n: usize) -> Vec<Point> {
 }
 impl World {
     /// The seat area holds the town hall, warehouse and garrison of a province.
+    /// Level ground kept around a seat, so neighbouring towns never touch.
+    pub fn town_radius(&self, i: usize) -> f32 {
+        let seat = self.places[i].seat;
+        let gap = self
+            .places
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, p)| distance(p.seat, seat))
+            .fold(f32::MAX, f32::min);
+        (gap * 0.48).clamp(5., 9.)
+    }
     pub fn depot(&self, i: usize) -> usize {
         self.places[i].areas[0]
     }
