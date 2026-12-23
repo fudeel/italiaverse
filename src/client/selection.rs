@@ -3,6 +3,94 @@ use crate::{catalog::GOODS, network::RoadOrder};
 use std::fmt::Write;
 
 impl App {
+    pub fn placement_order(&self, a: usize, id: &str) -> Result<RoadOrder, String> {
+        if !self.w.junction(a) || !self.g.owns(self.w.areas[a].province) {
+            return Err("Choose an intersection you control".into());
+        }
+        let i = self.w.areas[a].province;
+        if matches!(id, "market_hall" | "fountains") {
+            let kind = if id == "market_hall" {
+                Project::Market
+            } else {
+                Project::Water
+            };
+            self.g.project_check(i, kind)?;
+            return Ok(RoadOrder::Civic { area: a, kind });
+        }
+        if let Some(k) = crate::catalog::BUILDINGS.iter().position(|v| *v == id) {
+            let c = &self.g.camps[i];
+            let plot = if i == self.selected && c.empty(self.plot) {
+                self.plot
+            } else {
+                (0..PLOTS).find(|&j| c.empty(j)).ok_or("No free plots")?
+            };
+            self.g.plan(i, Task::Build(plot, KINDS[k]))?;
+            Ok(RoadOrder::Place {
+                area: a,
+                plot,
+                kind: KINDS[k],
+            })
+        } else {
+            self.g.node_plan(&self.w, a, id)?;
+            Ok(RoadOrder::Build(a, id.into()))
+        }
+    }
+    pub fn begin_placement(&mut self, id: &str) {
+        if !matches!(self.layer, 1..=3) || !self.g.owns(self.selected) {
+            return;
+        }
+        let (model, name) = match id {
+            "market_hall" => ("bank", "Market hall"),
+            "fountains" => ("fountain", "Public fountains"),
+            "warehouse" => ("warehouse", "Warehouse"),
+            "barricade" => ("barricade", "Barricade"),
+            "trap" => ("trap", "Trap"),
+            _ => {
+                let Some(k) = crate::catalog::BUILDINGS.iter().position(|v| *v == id) else {
+                    return;
+                };
+                (KINDS[k].model(), KINDS[k].name())
+            }
+        };
+        if !(0..self.w.areas.len()).any(|a| self.placement_order(a, id).is_ok()) {
+            return notice("No eligible intersection. Check materials, research and free plots.");
+        }
+        self.reset_selection();
+        self.placing = Some(id.into());
+        self.show = false;
+        html("ghost-model", &barracks::model(model));
+        html("place-title", name);
+        self.redraw();
+    }
+    pub fn cancel_placement(&mut self) {
+        if self.placing.take().is_some() {
+            self.show = true;
+            self.redraw()
+        }
+    }
+    pub fn commit_placement(&mut self, a: usize) {
+        let Some(id) = &self.placing else { return };
+        match self.placement_order(a, id) {
+            Err(why) => notice(&why),
+            Ok(order) => {
+                let i = self.w.areas[a].province;
+                self.pick(i, false);
+                if let RoadOrder::Civic { kind, .. } = &order {
+                    self.layer = if *kind == Project::Water { 2 } else { 1 };
+                    self.economy_tab = 2;
+                } else if let RoadOrder::Place { plot, .. } = &order {
+                    self.layer = 3;
+                    self.tab = 1;
+                    self.plot = *plot;
+                } else {
+                    self.node = Some(a);
+                }
+                self.redraw();
+                send(Command::Junction(order))
+            }
+        }
+    }
+
     pub fn deselect(&mut self) {
         self.tracking = None;
         self.show = false;
@@ -157,13 +245,17 @@ impl App {
                         self.economy_tab = 1
                     }
                     "happiness" => self.layer = 2,
+                    "spy" => self.open("espionage"),
                     "relations" => {
                         self.peer = self.g.provinces[i].owner;
                         self.open("relations")
                     }
                     "coalitions" => self.open("coalitions"),
                     "relief" => return send(Command::Civic(i, Project::Relief)),
-                    "water" => return send(Command::Civic(i, Project::Water)),
+                    "water" => {
+                        self.layer = 2;
+                        return self.begin_placement("fountains");
+                    }
                     _ => {}
                 }
             }
@@ -247,7 +339,7 @@ impl App {
                     ("talk", "Mission"),
                     ("ad", "Propaganda"),
                     ("aid", "Aid"),
-                    ("relations", "Relations"),
+                    ("spy", "Spy"),
                 ],
                 (1, true) => [
                     ("market", "Market"),

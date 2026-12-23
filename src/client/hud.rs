@@ -247,6 +247,11 @@ impl App {
     }
     /// Everything that floats over the map.
     pub fn tools(&self) {
+        attr(
+            "game",
+            "data-placement",
+            self.placing.as_deref().unwrap_or(""),
+        );
         let g = &self.g;
         html("launch", &self.launch_bar());
         html("ribbon", &self.ribbon());
@@ -287,7 +292,10 @@ impl App {
             "game",
             "data-armed",
             &if armed {
-                format!("soldiers:{}", self.selected)
+                self.node.map_or_else(
+                    || format!("soldiers:{}", self.selected),
+                    |a| format!("station:{a}"),
+                )
             } else {
                 String::new()
             },

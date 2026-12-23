@@ -1,0 +1,7 @@
+{
+  "area_minutes": 360,
+  "capital_minutes": 720,
+  "below": [[20, 50], [40, 80], [50, 90]],
+  "neutral_happiness": 50,
+  "full_happiness_pct": 200
+}

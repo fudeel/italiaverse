@@ -64,6 +64,8 @@ impl Project {
 #[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Civic {
     #[serde(default)]
+    pub sites: [Option<usize>; 2],
+    #[serde(default)]
     pub payments: [Option<crate::catalog::Item>; 2],
     #[serde(default)]
     pub supplied: [Option<i64>; 3],
@@ -98,6 +100,9 @@ impl Camp {
     }
     // A detachment within ten map units of a fort gets extra cover.
     pub fn cover(&self, scale: crate::game::Scale) -> u32 {
+        if self.disrupted_until != 0 {
+            return 0;
+        }
         let Some(p) = self.post else { return 0 };
         if LOTS.iter().zip(self.plots).any(|(&(x, y), lot)| {
             lot.is_some_and(|b| b.kind.bonus(scale) > 0)
@@ -236,7 +241,7 @@ impl Game {
         }
         Ok(())
     }
-    pub fn project(&mut self, w: &World, i: usize, kind: Project) -> Result<(), String> {
+    pub fn project_check(&self, i: usize, kind: Project) -> Result<(), String> {
         if !self.owns(i) {
             return Err("Choose your own province".into());
         }
@@ -252,9 +257,19 @@ impl Game {
         }
         let d = &self.network.regions[self.region];
         d.check(kind.id())?;
-        let duration = d.minutes(crate::catalog::item(kind.id()).minutes, true);
         let price = crate::catalog::item(kind.id());
         self.check_materials(i, price)?;
+        let r = &self.regions[self.region];
+        if r.gold < price.gold || r.power < price.power {
+            return Err("Insufficient funds or influence".into());
+        }
+        Ok(())
+    }
+    pub fn project(&mut self, w: &World, i: usize, kind: Project) -> Result<(), String> {
+        self.project_check(i, kind)?;
+        let day = self.now / 1440;
+        let price = crate::catalog::item(kind.id());
+        let duration = self.network.regions[self.region].minutes(price.minutes, true);
         self.pay(price.cost())?;
         for (k, v) in price.materials().into_iter().enumerate() {
             self.take_stock(self.region, i, k, v)
@@ -312,6 +327,9 @@ impl Game {
         }
         let c = &mut self.provinces[i].civic;
         c.payments[kind as usize] = None;
+        if !rush {
+            c.sites[kind as usize] = None;
+        }
         let end = rush.then_some(self.now);
         if kind == Project::Market {
             c.market_end = end

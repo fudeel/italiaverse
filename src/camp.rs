@@ -147,6 +147,13 @@ pub struct Job {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Camp {
+    /// Public defense total in player snapshots that omit the unit roster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masked_defense: Option<u64>,
+    #[serde(default)]
+    pub disrupted_until: i64,
+    #[serde(default)]
+    pub sites: [Option<usize>; PLOTS],
     pub army: Army,
     pub plots: [Option<Building>; PLOTS],
     pub workers: u32,
@@ -178,6 +185,9 @@ impl Camp {
             });
         }
         Self {
+            masked_defense: None,
+            disrupted_until: 0,
+            sites: [None; PLOTS],
             army: [troops, 0, 0],
             plots,
             workers: 12,
@@ -194,6 +204,9 @@ impl Camp {
         self.workers - self.fishing - self.assigned.iter().sum::<u32>()
     }
     pub fn fort(&self, scale: Scale) -> u32 {
+        if self.disrupted_until != 0 {
+            return 0;
+        }
         self.plots
             .iter()
             .flatten()
@@ -257,10 +270,7 @@ impl Camp {
                 let u = b.kind.unit().ok_or("Select a training building")?;
                 if matches!(t, Task::Research(_)) {
                     let lv = levels[u] as i64;
-                    Ok((
-                        crate::catalog::item("unit_upgrade").price().times(lv),
-                        crate::catalog::HOURS_48,
-                    ))
+                    Ok((crate::catalog::item("unit_upgrade").price().times(lv), 0))
                 } else {
                     let unit = crate::catalog::item(crate::catalog::BRANCH[u]);
                     Ok((unit.price(), (unit.minutes / b.level as i64).max(1)))
@@ -414,6 +424,12 @@ impl Game {
             }
         }
         let legacy_victory = self.version < 9;
+        let timed_research = self.version < 12;
+        if timed_research {
+            for d in &mut self.network.regions {
+                d.migrate_research();
+            }
+        }
         self.version = crate::game::SAVE_VERSION;
         if self.camps.len() != self.provinces.len()
             || self
@@ -445,7 +461,8 @@ impl Game {
                     c.next_job += 1;
                 }
             }
-            if c.stores.iter().any(|&v| !(0..=MAX_STOCK * 5).contains(&v))
+            if c.masked_defense.is_some()
+                || c.stores.iter().any(|&v| !(0..=MAX_STOCK * 5).contains(&v))
                 || c.workers > MAX_WORKERS
                 || c.fishing > 3
                 || c.fishing as u64 + c.assigned.iter().map(|&n| n as u64).sum::<u64>()
@@ -470,6 +487,19 @@ impl Game {
             {
                 return Err(format!("Invalid camp in {}", w.places[i].city()));
             }
+            // Prepaid upgrades from a timed campaign have already met their funding goal.
+            if timed_research {
+                let r = self.provinces[i].owner;
+                c.queue.retain(|j| {
+                    let Task::Research(slot) = j.task else {
+                        return true;
+                    };
+                    let u = c.plots[slot].unwrap().kind.unit().unwrap();
+                    self.levels[r][u] = (self.levels[r][u] + 1).min(LIMIT);
+                    self.network.regions[r].invested += j.price.0;
+                    false
+                });
+            }
         }
         self.check_network(w)?;
         self.check_field()?;
@@ -483,19 +513,21 @@ impl Game {
         self.check_trade(w)?;
         self.migrate_victory(legacy_victory)
     }
-    pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
+    pub(crate) fn garrison_defense(&self, i: usize) -> u64 {
         let p = &self.provinces[i];
         let c = &self.camps[i];
-        let men = strength(c.army, self.levels[p.owner], self.scale);
-        let bonus = c
+        c.masked_defense.unwrap_or_else(|| {
+            let men = strength(c.army, self.levels[p.owner], self.scale);
+            men as u64 * (110 + p.happiness / 5) as u64 / 100 + c.cover(self.scale) as u64
+        })
+    }
+    pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
+        let p = &self.provinces[i];
+        let bonus = self.camps[i]
             .fort(self.scale)
-            .saturating_sub(attacker[2] * self.scale.penetration())
-            + c.cover(self.scale);
+            .saturating_sub(attacker[2] * self.scale.penetration());
         let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
-        ((men as u64 * (110 + p.happiness / 5) as u64 / 100 + bonus as u64)
-            * self.rules.defense_pct as u64
-            / 100
-            * doctrine
+        ((self.garrison_defense(i) + bonus as u64) * self.rules.defense_pct as u64 / 100 * doctrine
             / 100) as u32
     }
     /// Attack strength with the attacker's doctrine.
@@ -513,7 +545,12 @@ impl Game {
         let (side, losses) = if attack > defense {
             (army, count(army) as u64 * defense as u64 / attack as u64)
         } else {
-            let defenders = self.camps[to].army;
+            // A masked client predicts only the number of survivors.
+            let defenders = if self.camps[to].masked_defense.is_some() {
+                [self.provinces[to].troops, 0, 0]
+            } else {
+                self.camps[to].army
+            };
             (
                 defenders,
                 count(defenders) as u64 * attack as u64 * 3 / (defense.max(1) as u64 * 4),
@@ -576,6 +613,13 @@ impl Game {
             self.provinces[i].influence = [0; 20];
             self.camps[i].post = None;
             self.camps[i].queue.clear();
+            let c = &mut self.camps[i];
+            for (plot, site) in c.plots.iter().zip(&mut c.sites) {
+                if plot.is_none() {
+                    *site = None;
+                }
+            }
+            self.network.spies.retain(|m| m.target != i);
             self.camps[i].rally = None;
             for camp in &mut self.camps {
                 if camp.rally == Some(i) {
@@ -591,6 +635,12 @@ impl Game {
             .into_iter()
             .chain(self.camps.iter().filter_map(Camp::next))
             .chain(self.network.next().map(|t| (t - self.now).max(1)))
+            .chain(
+                self.camps
+                    .iter()
+                    .filter(|c| c.disrupted_until > self.now)
+                    .map(|c| c.disrupted_until - self.now),
+            )
             .chain(self.field_events())
             .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
             .chain(self.sieges.iter().map(|s| s.until - self.now))
@@ -714,6 +764,17 @@ impl Game {
         for (v, cost) in c.stores.iter_mut().zip(job.price.materials()) {
             *v -= cost * 5
         }
+        if let Task::Research(slot) = t {
+            let u = c.plots[slot].unwrap().kind.unit().unwrap();
+            self.levels[self.region][u] += 1;
+            self.network.regions[self.region].invested += job.price.0;
+            self.note(
+                "star",
+                format!("{} reached Lv {}", UNITS[u], self.levels[self.region][u]),
+                Some(i),
+            );
+            return Ok(());
+        }
         c.next_job = c.next_job.wrapping_add(1);
         c.queue.push(job);
         self.note(
@@ -739,6 +800,9 @@ impl Game {
         }
         let c = &mut self.camps[i];
         let j = c.queue.remove(index);
+        if let Task::Build(slot, _) = j.task {
+            c.sites[slot] = None;
+        }
         let divisor = if j.task.construction() { 2 } else { 1 };
         let p = j.price;
         for (k, v) in p.materials().into_iter().enumerate() {
@@ -761,6 +825,7 @@ impl Game {
             return Err("Cancel this building’s orders first".into());
         }
         c.plots[slot] = None;
+        c.sites[slot] = None;
         Ok(())
     }
     pub fn work(&mut self, w: &World, dt: i64) {

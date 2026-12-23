@@ -1,7 +1,7 @@
 //! Road nodes use the existing area IDs. Control always follows the province.
 use crate::{
     camp::{Army, MAX_STOCK, count, resize, strength},
-    catalog::{Development, GOODS, Item, PRICES, Stock, TREE, item},
+    catalog::{Development, GOODS, Item, PRICES, Stock, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
     geo::World,
@@ -18,6 +18,8 @@ pub struct Network {
     pub nodes: BTreeMap<usize, Node>,
     pub coalitions: Vec<Coalition>,
     pub commerce: Commerce,
+    #[serde(default)]
+    pub spies: Vec<crate::espionage::Assignment>,
     pub serial: u32,
 }
 impl Network {
@@ -26,9 +28,9 @@ impl Network {
         self.serial
     }
     pub fn next(&self) -> Option<i64> {
-        self.regions
+        self.spies
             .iter()
-            .filter_map(|d| d.project.as_ref().map(|p| p.1))
+            .map(|m| m.end)
             .chain(
                 self.nodes
                     .values()
@@ -58,7 +60,16 @@ pub struct Construction {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum RoadOrder {
+    Civic {
+        area: usize,
+        kind: crate::field::Project,
+    },
     Build(usize, String),
+    Place {
+        area: usize,
+        plot: usize,
+        kind: crate::camp::Kind,
+    },
     Cancel(usize, u32),
     Rush(usize, u32),
     March {
@@ -159,6 +170,27 @@ impl Game {
     pub fn road_order(&mut self, w: &World, order: RoadOrder) -> Result {
         let r = self.region;
         let a = match &order {
+            RoadOrder::Civic { area, kind } => {
+                if !w.junction(*area)
+                    || self.area_owner(w, *area) != r
+                    || *kind == crate::field::Project::Relief
+                {
+                    return Err("Select a road intersection you control".into());
+                }
+                let i = w.areas[*area].province;
+                self.project(w, i, *kind)?;
+                self.provinces[i].civic.sites[*kind as usize] = Some(*area);
+                return Ok(());
+            }
+            RoadOrder::Place { area, plot, kind } => {
+                if !w.junction(*area) || self.area_owner(w, *area) != r {
+                    return Err("Select a road intersection you control".into());
+                }
+                let i = w.areas[*area].province;
+                self.enqueue(w, i, crate::camp::Task::Build(*plot, *kind))?;
+                self.camps[i].sites[*plot] = Some(*area);
+                return Ok(());
+            }
             RoadOrder::Build(a, _) | RoadOrder::Cancel(a, _) | RoadOrder::Rush(a, _) => *a,
             RoadOrder::March {
                 from,
@@ -229,6 +261,24 @@ impl Game {
             &[self.provinces[i].owner],
         )
     }
+    /// The hover line and the committed order use identical stops and border rules.
+    pub fn road_route(&self, w: &World, a: usize, b: usize) -> (crate::shipping::Trip, Vec<usize>) {
+        let to = w.areas[b].province;
+        let attack = !self.owns(to);
+        let open = self.open_areas(
+            w,
+            Travel::Troops {
+                region: self.region,
+                target: attack.then_some(to),
+            },
+        );
+        let (mut trip, mut closed) = w.path(a, b, &open);
+        if attack && b == w.depot(to) {
+            trip = w.border(&trip, to);
+            closed.retain(|x| trip.stops.contains(x));
+        }
+        (trip, closed)
+    }
     fn road_march(&mut self, w: &World, a: usize, b: usize, army: Army, attack: bool) -> Result {
         let r = self.region;
         for node in [a, b] {
@@ -260,18 +310,7 @@ impl Game {
         } else if self.room(to) < count(army) {
             return Err("Garrison full".into());
         }
-        let open = self.open_areas(
-            w,
-            Travel::Troops {
-                region: r,
-                target: attack.then_some(to),
-            },
-        );
-        let (mut trip, mut closed) = w.path(a, b, &open);
-        if attack && b == w.depot(to) {
-            trip = w.border(&trip, to);
-            closed.retain(|x| trip.stops.contains(x))
-        }
+        let (trip, closed) = self.road_route(w, a, b);
         if !closed.is_empty() {
             return Err(format!("Passage needed · {}", self.closure(w, &closed)));
         }
@@ -359,6 +398,8 @@ impl Game {
             .sum()
     }
     pub(crate) fn lost_nodes(&mut self, i: usize, old: usize) {
+        // Intelligence on the former government cannot reveal the new owner's forces.
+        self.network.spies.retain(|m| m.target != i);
         for n in self.network.nodes.values_mut().filter(|n| n.province == i) {
             n.army = [0; 3];
             n.job = None;
@@ -370,19 +411,7 @@ impl Game {
         }
     }
     pub(crate) fn finish_network(&mut self, w: &World) {
-        for r in 0..20 {
-            let d = &mut self.network.regions[r];
-            if d.project.as_ref().is_some_and(|p| p.1 <= self.now) {
-                let id = d.project.take().unwrap().0;
-                let name = TREE
-                    .iter()
-                    .find(|t| t.id == id)
-                    .map_or(&id, |t| &t.name)
-                    .clone();
-                d.completed.push(id);
-                self.whisper("flag", format!("Research complete · {name}"), None, &[r])
-            }
-        }
+        self.finish_spies(w);
         let ready: Vec<_> = self
             .network
             .nodes
@@ -409,7 +438,15 @@ impl Game {
         self.finish_commerce(w)
     }
     pub(crate) fn check_network(&self, w: &World) -> Result {
-        if self.network.nodes.iter().any(|(&a, n)| {
+        if self.network.spies.iter().any(|m| {
+            m.region >= 20 || m.owner >= 20 || m.target >= self.provinces.len() || m.end <= self.now
+        }) || self.camps.iter().enumerate().any(|(i, c)| {
+            c.sites
+                .iter()
+                .chain(self.provinces[i].civic.sites.iter())
+                .flatten()
+                .any(|&a| !w.junction(a) || w.areas[a].province != i)
+        }) || self.network.nodes.iter().any(|(&a, n)| {
             !w.junction(a)
                 || w.areas[a].province != n.province
                 || n.stock.iter().any(|&v| v < 0)
@@ -421,7 +458,8 @@ impl Game {
         }) || self.network.regions.iter().any(|d| {
             d.tokens < 0
                 || d.reserve.iter().any(|&v| v < 0)
-                || d.project.as_ref().is_some_and(|p| p.1 <= self.now)
+                || d.invested < 0
+                || d.funding.values().any(|&v| !(0..=1_000_000).contains(&v))
         }) || self.network.coalitions.iter().any(|c| {
             c.members.is_empty()
                 || c.members.len() > 5

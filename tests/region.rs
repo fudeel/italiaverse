@@ -73,19 +73,29 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
     assert_eq!(g, saved);
 }
 #[test]
-fn technology_is_timed_and_prerequisites_are_authoritative() {
+fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
     assert_eq!(TREE.len(), 5);
     let i = w.id("RM");
     let build = Task::Build(3, Kind::Castle);
     assert!(g.plan(i, build).is_err());
     assert!(g.apply(&w, Command::Study("fortification".into())).is_err());
-    g.apply(&w, Command::Study("engineering".into())).unwrap();
-    g.tick(&w, HOURS_48 - 1);
-    assert!(g.network.regions[LAZIO].completed.is_empty());
-    assert!(g.apply(&w, Command::Study("ballistics".into())).is_err());
+    let start = g.regions[LAZIO].gold;
+    let pay = Command::InvestTech("engineering".into(), 250, 0);
+    g.apply(&w, pay.clone()).unwrap();
+    assert_eq!(g.regions[LAZIO].gold, start - 250);
+    assert_eq!(g.network.regions[LAZIO].level(), 2);
+    assert!(g.apply(&w, pay).is_err());
+    assert!(g.apply(&w, Command::Study("fortification".into())).is_err());
     let mut g = reload(&g, &w);
-    g.tick(&w, 1);
+    g.tick(&w, HOURS_48);
+    assert!(g.network.regions[LAZIO].completed.is_empty());
+    assert_eq!(g.network.regions[LAZIO].paid("engineering"), 250);
+    let at = g.now;
+    g.apply(&w, Command::Study("engineering".into())).unwrap();
+    assert_eq!(at, g.now);
+    assert_eq!(g.network.regions[LAZIO].invested, 300);
+    assert!(g.apply(&w, Command::Study("engineering".into())).is_err());
     assert_eq!(g.network.regions[LAZIO].bonus(true), 15);
     g.apply(&w, Command::Study("fortification".into())).unwrap();
     g.tick(&w, HOURS_48);
@@ -93,7 +103,7 @@ fn technology_is_timed_and_prerequisites_are_authoritative() {
         g.plan(i, build).unwrap().total,
         item("bunker").minutes * 85 / 100
     );
-    assert_eq!(g.plan(i, Task::Research(0)).unwrap().total, HOURS_48);
+    assert_eq!(g.plan(i, Task::Research(0)).unwrap().total, 0);
     assert!(g.network.regions[UMBRIA].completed.is_empty());
 }
 #[test]
@@ -339,10 +349,16 @@ fn civic_work_can_be_cancelled_or_finished_only_once() {
     let i = w.id("FR");
     let start = g.regions[LAZIO].gold;
     let tokens = g.network.regions[LAZIO].tokens;
-    g.apply(&w, Command::Civic(i, Water)).unwrap();
+    let site = junction(&w, i);
+    let place = |area| Command::Junction(RoadOrder::Civic { area, kind: Water });
+    assert!(g.apply(&w, place(w.depot(i))).is_err());
+    assert!(g.apply(&w, place(junction(&w, w.id("TR")))).is_err());
+    g.apply(&w, place(site)).unwrap();
+    assert_eq!(g.provinces[i].civic.sites[1], Some(site));
     let finish = g.provinces[i].civic.water_end.unwrap();
     let cancel = Command::ChangeCivic(i, Water, finish, false);
     g.apply(&w, cancel.clone()).unwrap();
+    assert_eq!(g.provinces[i].civic.sites[1], None);
     assert_eq!(g.regions[LAZIO].gold, start);
     g.tick(&w, 1);
     g.apply(&w, Command::Civic(i, Water)).unwrap();
@@ -473,4 +489,141 @@ fn weekly_shipments_reserve_space_and_close_without_cancelling_cargo() {
     )
     .unwrap();
     assert_eq!(g.storage_room(b), space);
+}
+
+#[test]
+fn placements_validate_region_and_release_the_site_on_cancellation() {
+    let (w, mut g) = setup();
+    let i = w.id("FR");
+    let a = junction(&w, i);
+    let build = |area| {
+        Command::Junction(RoadOrder::Place {
+            area,
+            plot: 2,
+            kind: Kind::Tower,
+        })
+    };
+    let before = g.clone();
+    for area in [w.depot(i), junction(&w, w.id("TR")), usize::MAX] {
+        assert!(g.apply(&w, build(area)).is_err());
+        assert_eq!(g, before);
+    }
+    g.apply(&w, build(a)).unwrap();
+    assert_eq!(g.camps[i].sites[2], Some(a));
+    let mut g = reload(&g, &w);
+    assert!(g.apply(&w, build(a)).is_err());
+    g.apply(&w, Command::CancelJob(i, 0)).unwrap();
+    assert_eq!(g.camps[i].sites[2], None);
+    g.apply(&w, build(a)).unwrap();
+    g.apply(&w, Command::Rush(i, 1)).unwrap();
+    assert_eq!(g.camps[i].sites[2], Some(a));
+    g.apply(&w, Command::ClearPlot(i, 2)).unwrap();
+    assert_eq!(g.camps[i].sites[2], None);
+}
+#[test]
+fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
+    use versalis::{
+        espionage::{Operation::*, SUPPORT, WINDOW},
+        game::Mission,
+    };
+    let (w, mut g) = setup();
+    let i = w.id("TR");
+    let a = junction(&w, i);
+    g.network.nodes.insert(
+        a,
+        versalis::network::Node {
+            province: i,
+            army: [0, 1, 1],
+            trap: true,
+            ..Default::default()
+        },
+    );
+    let view = g.view(LAZIO);
+    assert_eq!(view.network.nodes[&a].army, [0; 3]);
+    assert_eq!(view.camps[i].army, [0; 3]);
+    assert!(view.camps[i].masked_defense.is_some());
+    for army in [[1, 0, 0], [30, 40, 50]] {
+        assert_eq!(view.defense_at(i, army), g.defense_at(i, army));
+        assert_eq!(
+            view.siege_estimate(&w, LAZIO, a, army),
+            g.siege_estimate(&w, LAZIO, a, army)
+        );
+        assert_eq!(
+            versalis::camp::count(view.battle(LAZIO, i, army).survivors),
+            versalis::camp::count(g.battle(LAZIO, i, army).survivors)
+        );
+    }
+    assert!(!g.view(LAZIO).network.nodes[&a].trap);
+    assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
+    assert!(g.apply(&w, Command::Spy(usize::MAX, Secrets)).is_err());
+    let base = g.mission_gain(i, LAZIO, Mission::Propaganda);
+    let income = g.camps[i].hourly(0, g.scale);
+    for op in [Recon, Secrets, Influence, Sabotage] {
+        g.apply(&w, Command::Spy(i, op)).unwrap();
+        let before = reload(&g, &w);
+        assert!(g.apply(&w, Command::Spy(i, op)).is_err());
+        assert_eq!(g, before);
+        assert!(g.view(UMBRIA).network.spies.is_empty());
+        g.tick(&w, item(op.id()).minutes - 1);
+        assert!(!g.intel(LAZIO, i, op));
+        g.tick(&w, 1);
+        assert!(g.intel(LAZIO, i, op));
+    }
+    let v = g.view(LAZIO);
+    assert_eq!(v.camps[i].army, g.camps[i].army);
+    assert!(v.camps[i].masked_defense.is_none());
+    assert_eq!(v.network.nodes[&a].army, [0, 1, 1]);
+    assert!(v.network.nodes[&a].trap);
+    assert!(!g.view(2).network.nodes[&a].trap);
+    assert_eq!(
+        g.mission_gain(i, LAZIO, Mission::Propaganda),
+        base + SUPPORT
+    );
+    assert_eq!(g.camps[i].hourly(0, g.scale), 0);
+    assert!(g.camps[w.id("FR")].hourly(0, g.scale) > 0);
+    let mut g = reload(&g, &w);
+    g.tick(&w, WINDOW);
+    assert_eq!(g.camps[i].hourly(0, g.scale), income);
+    assert!(!g.view(LAZIO).network.nodes[&a].trap);
+    assert!(g.network.spies.is_empty());
+    assert!(g.view(LAZIO).camps[i].masked_defense.is_some());
+    assert_eq!(
+        g.mission_gain(i, LAZIO, Mission::Propaganda),
+        Mission::Propaganda.gain(&g.provinces[i])
+    );
+}
+#[test]
+fn paid_research_in_old_saves_is_credited_once() {
+    let (w, mut g) = setup();
+    g.version = 11;
+    let d = &mut g.network.regions[LAZIO];
+    d.completed.push("ballistics".into());
+    d.project = Some(("engineering".into(), g.now + HOURS_48));
+    g.migrate(&w).unwrap();
+    let d = &g.network.regions[LAZIO];
+    assert_eq!(d.invested, 550);
+    assert_eq!(d.completed.len(), 2);
+    assert!(d.project.is_none());
+    reload(&g, &w);
+}
+
+#[test]
+fn legacy_upgrade_finishes_once_without_consuming_the_training_queue() {
+    let (w, mut g) = setup();
+    let i = w.id("RM");
+    g.apply(&w, Command::Queue(i, Task::Train(0))).unwrap();
+    let mut job = g.plan(i, Task::Research(0)).unwrap();
+    let price = job.price.0;
+    job.total = HOURS_48;
+    job.left = 45;
+    g.camps[i].queue.push(job);
+    g.version = 11;
+    let gold = g.regions[LAZIO].gold;
+    g.migrate(&w).unwrap();
+    assert_eq!(g.levels[LAZIO][0], 2);
+    assert_eq!(g.camps[i].queue.len(), 1);
+    assert_eq!(g.camps[i].queue[0].task, Task::Train(0));
+    assert_eq!(g.network.regions[LAZIO].invested, price);
+    assert_eq!(g.regions[LAZIO].gold, gold);
+    reload(&g, &w);
 }

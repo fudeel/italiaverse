@@ -2,6 +2,7 @@ use super::*;
 pub const PEOPLE: [&str; 6] = ["farmer", "logger", "mason", "worker", "ship", "worker"];
 impl App {
     pub fn reset_selection(&mut self) {
+        self.placing = None;
         self.aim = None;
         self.group = None;
         self.tax_draft = None;
@@ -225,7 +226,11 @@ impl App {
         let n = parts(origin);
         let j = parts(target);
         let key = origin.split(':').next().unwrap();
-        if key == "group" {
+        if key == "station" {
+            if self.node != Some(n) || count(self.force) == 0 {
+                self.select_action(key, "", n);
+            }
+        } else if key == "group" {
             if !self.group_select(n) {
                 return;
             }

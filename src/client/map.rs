@@ -723,9 +723,20 @@ impl App {
                     } else {
                         MODELS[u]
                     };
-                    let lv = self.g.levels[state.owner][u];
                     let color = PALETTE[state.owner];
-                    let title = crate::camp::roster(army, self.g.levels[state.owner]);
+                    let (model, lv, title) = if self.g.camps[i].masked_defense.is_some() {
+                        (
+                            "rival",
+                            "?".to_string(),
+                            format!("{} troops. Scout to reveal unit types.", state.troops),
+                        )
+                    } else {
+                        (
+                            model,
+                            self.g.levels[state.owner][u].to_string(),
+                            crate::camp::roster(army, self.g.levels[state.owner]),
+                        )
+                    };
                     let action = if self.g.owns(i) { "soldiers" } else { "pick" };
                     let drag = if self.g.owns(i) {
                         format!("data-drag='soldiers:{i}'")
@@ -747,7 +758,7 @@ impl App {
             *b = (b.0 * z, b.1 * z, b.2 * z, b.3 * z)
         }
         self.districts(occupied);
-        if self.layer == 3 {
+        if self.layer == 3 || self.placing.is_some() {
             self.road_markers(&mut s)
         }
         html("labels", &s)
@@ -922,16 +933,39 @@ impl App {
             let city = self.show && self.selected == area.province;
             let troops = n.map_or(0, |n| count(n.army));
             let warehouse = n.is_some_and(|n| n.warehouse);
+            let camp = &self.g.camps[area.province];
+            let civic = &self.g.provinces[area.province].civic;
+            let service = civic.sites.iter().position(|&site| site == Some(a));
+            let plot = camp.sites.iter().position(|&site| site == Some(a));
+            let placing = self.placing.is_some();
+            let valid = self
+                .placing
+                .as_ref()
+                .is_some_and(|id| own && self.placement_order(a, id).is_ok());
+            if placing && !own {
+                continue;
+            }
             let occupied = warehouse
+                || service.is_some()
+                || plot.is_some()
                 || troops > 0
                 || n.is_some_and(|n| n.job.is_some() || n.barricade || n.trap);
-            if !(occupied || selected || city || z >= 2.8 || own && z > 1.3) {
+            if !(placing
+                || occupied
+                || selected
+                || city
+                || z >= 2.8
+                || own && z > 1.3
+                || count(self.force) > 0 && z > 1.3)
+            {
                 continue;
             }
             let (x, y) = self.spot(a);
             let resource = self.w.deposit(a);
             let label = resource.map_or("Road junction", |k| crate::catalog::GOODS[k]);
-            let hue = if selected {
+            let hue = if placing {
+                if valid { "#7fffd0" } else { "#8f9399" }
+            } else if selected {
                 "#ffffff"
             } else if warehouse {
                 "#65f6c6"
@@ -940,14 +974,16 @@ impl App {
             } else {
                 "#a7c7ed"
             };
-            let radius = if occupied || selected {
+            let radius = if valid || occupied || selected {
                 10
             } else if z > 3. || city {
                 7
             } else {
                 5
             };
-            let badge = if warehouse {
+            let badge = if placing {
+                if valid { "+" } else { "×" }
+            } else if warehouse {
                 "W"
             } else if n.is_some_and(|n| n.job.is_some()) {
                 "…"
@@ -960,13 +996,34 @@ impl App {
             } else {
                 ""
             };
-            write!(s,r##"<g class="town junction" data-action="node:{a}" data-drop="node:{a}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,1./z,area.name).unwrap();
-            if warehouse && z >= 2.4 {
-                *s += r##"<use href="#mwarehouse" class="model" transform="translate(0 -10) scale(.32)"/>"##
+            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
+            if !placing && (z >= 2.4 || city || selected) {
+                let model = if warehouse {
+                    Some("warehouse")
+                } else if n.is_some_and(|site| site.barricade) {
+                    Some("barricade")
+                } else if n.is_some_and(|site| site.trap) {
+                    Some("trap")
+                } else {
+                    plot.and_then(|j| camp.plots[j].map(|b| b.kind.model()))
+                        .or(match service {
+                            Some(0) if civic.market => Some("bank"),
+                            Some(1) if civic.water => Some("fountain"),
+                            _ => None,
+                        })
+                };
+                if let Some(model) = model {
+                    write!(s,r##"<use href="#m{model}" class="model" transform="translate(0 -10) scale(.32)"/>"##).unwrap()
+                }
             }
             if troops > 0 {
                 let cmd = if own { "station" } else { "node" };
-                write!(s,r##"<g data-action="{cmd}:{a}" transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
+                let drag = if own && self.layer == 3 {
+                    format!("data-drag='station:{a}'")
+                } else {
+                    String::new()
+                };
+                write!(s,r##"<g data-action="{cmd}:{a}" {drag} transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
             }
             *s += "</g>"
         }

@@ -2,15 +2,41 @@
 
 ## Control a city or intersection
 
-Select **Region** (4), then select a city you control. The sidebar opens **Build**. Choose a plot and a building. The queue shows the remaining time. **Finish** spends campaign tokens on the active construction. Cancelling returns the gold and half of each material, rounded down to whole units. **Train**, **Troops** and **Workers** use the same sidebar. Use the close button, Escape or empty map space to clear the selection.
+Select **Region** (4), then select a city you control. The sidebar opens **Build**. Choose a plot and a building. A translucent model follows your pointer and snaps to eligible road intersections. Click to start construction or, on a touchscreen, tap a junction and press **Place**. **Cancel** or Escape leaves placement without spending anything. The chosen junction determines which province supplies the plot and local materials. Market halls and public fountains use the same controls. The queue shows the remaining time. **Finish** spends campaign tokens on the active construction. Cancelling returns the gold and half of each material, rounded down to whole units. **Train**, **Troops** and **Workers** use the same sidebar. Use the close button, Escape or empty map space to clear the selection.
 
-Select a troop marker to choose the units in the bottom-right card. Hover over a destination for 0.7 seconds or hold it for 0.48 seconds on a touchscreen. When the ring completes, choose **Move** or **Attack**. The order uses the selected units and that destination immediately. Select a foreign province in **Political** for a mission, propaganda or aid. The nearest city you control sends it.
+Select a troop marker to choose the units in the bottom-right card. Move the pointer near a junction or city to preview the road. Click the destination or drag troops there to issue the order. To see the action wheel, press and hold for 0.48 seconds with the mouse or a finger. Release early or pan to cancel. **Move** and **Attack** use the selected units and destination immediately.
 
 Zoom in on the roads in **Region** or **Economy**, or use the list of intersections in a city. A non-city road point with at least two links is a playable intersection. Its province determines ownership. A garrison guards that route. A barricade adds 15 defense and a trap removes one attacker before it expires. Some intersections supply wood, iron, oil, bullion, electronics or silicon at midnight. Claim reserve wood in the market of a city you control. Food, wood and stone normally come from city stock. The other materials come from regional reserves.
 
+## Political actions and conquest
+
+Select a foreign province in **Political**. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+
+| Assignment | Effect |
+| --- | --- |
+| Steal secrets | Reveal completed research, campaign tokens, oil, iron and local traps. |
+| Scout troops | Report the garrison by unit type and reveal troops at road intersections. |
+| Sabotage infrastructure | Disable local production and fortifications while repairs are underway. |
+| Support propaganda | Add 10 support to each of your propaganda missions arriving in that province. |
+
+Happiness at the start of the siege sets the duration of battles and occupation. Travel time stays the same. Each phase rounds up to a whole campaign minute.
+
+| Happiness | Share of normal time | Time for an ordinary area |
+| --- | --- | --- |
+| 0–19% | 50% | 3h |
+| 20–39% | 80% | 4h 48m |
+| 40–49% | 90% | 5h 24m |
+| 50% | 100% | 6h |
+| 75% | 150% | 9h |
+| 100% | 200% | 12h |
+
+Above 50%, each point adds 2% of the normal duration. A siege keeps its initial multiplier even if the fighting lowers happiness.
+
 ## Research and coalitions
 
-Open **Research** (B) in the upper-left menu. A region starts at level 1, gains a level per completed project and studies one project at a time. Projects and unit-level upgrades take 48 campaign hours each. Construction and training bonuses apply to new orders. The existing scientific victory program has separate objectives and counts peaceful midnights.
+Open **Research** (B) in the upper-left menu. The Army and Industry branches show each project's requirements, price, progress and benefit. Invest in installments or fund the remaining cost at once. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
+
+Unit upgrades in **Train** take effect immediately across your region and their gold cost counts toward research. Construction and training bonuses apply to new orders. Previously paid projects are credited when loading an older campaign. The scientific victory program has separate objectives and counts peaceful midnights.
 
 Use **Political** then **Coalitions** to set a name, charter and recruitment rule. Leaders can invite players, review applications and remove members. Leaving passes leadership to the next member. A coalition has up to five players including the leader. Members share passage and warehouse cooperation and cannot attack one another. **Diplomacy** (D) lists active coalitions. Select a government crest to negotiate a separate deal.
 
@@ -28,18 +54,22 @@ A recurring route stops if stock, space, payment, cooperation or passage is unav
 
 ## Change the balance
 
-Edit [prices.json](../data/prices.json) or [research.json](../data/research.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
+Edit [prices.json](../data/prices.json), [research.json](../data/research.json) or [conquest.json](../data/conquest.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
 
 | Setting | Meaning |
 | --- | --- |
 | `items` | Each key is a unique ID. Keep the existing IDs so saved orders and research links remain valid. |
 | `gold`, `power` | Treasury money and influence. Use `bullion` for gold as a material. |
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
-| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. Research duration is fixed. |
+| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The four `spy_*` entries set mission fees and travel times. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
 | `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. The player market uses the seller’s unit price. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
+| Research `branch`, `min_investment` | The row of the tree and the total gold required for this level. Use the same threshold for all projects of a level and make it reachable from earlier levels. |
+| Conquest `below` | Pairs of exclusive happiness limits and duration percentages. The first matching pair applies. Keep limits in ascending order. |
+| `neutral_happiness`, `full_happiness_pct` | Happiness at baseline duration and the time percentage at maximum happiness. The game interpolates between them. |
+| `area_minutes`, `capital_minutes` | Normal occupation times for a local area and a regional capital's seat. |
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
 

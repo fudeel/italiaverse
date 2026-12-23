@@ -49,7 +49,13 @@ impl App {
                 .values()
                 .filter(|n| n.job.is_some())
                 .count()
-            + usize::from(self.g.network.regions[self.g.region].project.is_some())
+            + self
+                .g
+                .network
+                .spies
+                .iter()
+                .filter(|v| v.report.is_none())
+                .count()
             + self.g.orders.len()
             + self.g.camps.iter().map(|c| c.queue.len()).sum::<usize>()
     }
@@ -105,18 +111,8 @@ impl App {
             }
             "worker+" | "worker-" => return send(Command::Assign(id, i, key == "worker+")),
             "hire" => return send(Command::Queue(id, Task::Hire)),
-            "build" => {
-                let slot = if c.empty(self.plot) {
-                    Some(self.plot)
-                } else {
-                    self.free_plot()
-                };
-                if let Some(slot) = slot {
-                    return send(Command::Queue(id, Task::Build(slot, KINDS[i])));
-                }
-            }
+            "build" => return self.begin_placement(crate::catalog::BUILDINGS[i]),
             "train" => return send(Command::Queue(id, Task::Train(i))),
-            "tech" => return send(Command::Queue(id, Task::Research(i))),
             "improve" => return send(Command::Queue(id, Task::Improve(i))),
             "cancel" => return send(Command::CancelJob(id, i as u32)),
             "finish" => {
@@ -310,7 +306,11 @@ impl App {
             }
         }
         let rate = c.rate(t).max(1);
-        let tip = format!("{} · {}", label_cost, duration((work + rate - 1) / rate));
+        let tip = if matches!(t, Task::Research(_)) {
+            format!("{label_cost} · Instant")
+        } else {
+            format!("{} · {}", label_cost, duration((work + rate - 1) / rate))
+        };
         let err = g.plan(id, t).err();
         let note = if let Some(reason) = &err {
             format!("{tip}<br>{reason}")
@@ -380,7 +380,7 @@ impl App {
                 if level < LIMIT {
                     s += &self.quote_ui(
                         Task::Research(i),
-                        &format!("tech:{i}"),
+                        &format!("tech:{i}:{level}"),
                         &format!("Upgrade · Lv {}", level + 1),
                     )
                 } else {
@@ -433,9 +433,32 @@ impl App {
             );
             write!(slots,"<button data-action='plot:{i}' aria-pressed='{}'><b>{}</b><small>{title}</small></button>",Some(i)==slot,i+1).unwrap()
         }
-        let mut s = slots + "</div>";
+        let mut s = String::from("<h3>Road structures</h3><div class='site-choices'>");
+        for (id, name) in [
+            ("warehouse", "Warehouse"),
+            ("barricade", "Barricade"),
+            ("trap", "Trap"),
+        ] {
+            let price = crate::catalog::item(id);
+            let lock = self.g.network.regions[self.g.region].check(id).err();
+            let cost = price
+                .materials()
+                .into_iter()
+                .zip(crate::catalog::GOODS)
+                .filter(|(v, _)| *v > 0)
+                .map(|(v, k)| format!("{v} {k}"))
+                .collect::<Vec<_>>()
+                .join(" · ");
+            write!(s,"<button data-action='place:{id}' {}><b>{name}</b><small>{} gold · {cost}</small><small>{}</small></button>",if lock.is_some(){"disabled"}else{""},price.gold,lock.unwrap_or_else(||format!("Place on road · {}",duration(self.g.network.regions[self.g.region].minutes(price.minutes,true))))).unwrap();
+        }
+        s += "</div><h3>Regional buildings</h3>";
+        s += &slots;
+        s += "</div>";
         s += &if let Some(i) = slot {
-            format!("<p class='tip'>Building on plot {}</p>", i + 1)
+            format!(
+                "<p class='tip'>Building on plot {} · choose an intersection on the map</p>",
+                i + 1
+            )
         } else {
             String::from("<p class='tip'>No free plot · pick a building to upgrade or remove</p>")
         };
@@ -481,6 +504,14 @@ impl App {
             i + 1,
             purpose(b.kind, self.g.scale)
         );
+        if let Some(a) = c.sites[i] {
+            s += &button(
+                &format!("node:{a}"),
+                "map",
+                &format!("{} · #{a}", self.w.areas[a].name),
+                "secondary",
+            );
+        }
         if self.tab == 5 {
             s += "<p class='shortage'>Demolish? No refund. Upgrades are lost.</p>";
             s += &button("remove", "close", "Demolish", "danger");

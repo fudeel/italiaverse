@@ -1,7 +1,7 @@
 [
-  {"id":"ballistics","name":"Ballistics","level":1,"requires":[],"unlocks":["artillery"]},
-  {"id":"engineering","name":"Civil engineering","level":1,"requires":[],"unlocks":[],"build_pct":15},
-  {"id":"fortification","name":"Field fortifications","level":2,"requires":["engineering"],"unlocks":["bunker","trap"]},
-  {"id":"logistics","name":"Training logistics","level":2,"requires":["ballistics"],"unlocks":[],"train_pct":20},
-  {"id":"automation","name":"Factory automation","level":4,"requires":["engineering","logistics"],"unlocks":[],"build_pct":20,"train_pct":15}
+  {"id":"ballistics","name":"Ballistics","branch":"Army","level":1,"min_investment":0,"requires":[],"unlocks":["artillery"]},
+  {"id":"engineering","name":"Civil engineering","branch":"Industry","level":1,"min_investment":0,"requires":[],"unlocks":[],"build_pct":15},
+  {"id":"fortification","name":"Field fortifications","branch":"Industry","level":2,"min_investment":250,"requires":["engineering"],"unlocks":["bunker","trap"]},
+  {"id":"logistics","name":"Training logistics","branch":"Army","level":2,"min_investment":250,"requires":["ballistics"],"unlocks":[],"train_pct":20},
+  {"id":"automation","name":"Factory automation","branch":"Industry","level":3,"min_investment":1000,"requires":["engineering","logistics"],"unlocks":[],"build_pct":20,"train_pct":15}
 ]

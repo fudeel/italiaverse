@@ -167,55 +167,16 @@ impl App {
                 (siege.progress(g.now) * 100.) as u32,
             )
         }
+        if g.camps[i].disrupted_until > g.now {
+            write!(
+                body,
+                "<p class='missing'>Production and fortifications offline · Repairs in {}</p>",
+                duration(g.camps[i].disrupted_until - g.now)
+            )
+            .unwrap()
+        }
         match self.layer {
-            0 => {
-                body += &button(
-                    "open:coalitions",
-                    "branch",
-                    if g.membership(r).is_some() {
-                        "Manage coalition"
-                    } else {
-                        "Make a coalition"
-                    },
-                    "secondary",
-                );
-                body += &self.opinion_card();
-                if own {
-                    body += &pair("Geographic region", REGIONS[place.region]);
-                    body += &pair(
-                        "Population",
-                        if g.scale == Scale::Units {
-                            format!("{} / {MAX_POPULATION}", p.population)
-                        } else {
-                            number(p.population as i64)
-                        },
-                    );
-                } else {
-                    body += "<h3>Win peacefully</h3>";
-                    body += &pair(
-                        "Support for joining you",
-                        format!("{}% / {}%", p.support(r).min(100), g.rules.threshold),
-                    );
-                    body += "<p class='tip'>Reach the target when a mission arrives to gain this province.</p>";
-                    for (key, k) in [
-                        ("talk", Mission::Diplomacy),
-                        ("ad", Mission::Propaganda),
-                        ("aid", Mission::Aid),
-                    ] {
-                        let (a, b) = k.cost(0);
-                        body += &link(
-                            &format!("order:{key}"),
-                            k.icon(),
-                            k.title(),
-                            &format!("{a} gold · {b} influence"),
-                            &format!("+{} pts", g.mission_gain(i, r, k)),
-                        )
-                    }
-                    if !g.human(p.owner) || g.diplomacy.pact(r, p.owner) {
-                        body += &button("trade:0", "coins", "Exchange goods", "secondary");
-                    }
-                }
-            }
+            0 => body += &self.politics_panel(),
             1 if self.economy_tab == 0 => {
                 if own {
                     body += &button("economy_tab:3", "coins", "Buy & sell resources", "primary");
@@ -283,9 +244,23 @@ impl App {
                 } else {
                     body += &self.war_line(p.owner);
                     body += "<h3>Garrison</h3>";
+                    body += &pair(
+                        "Conquest time",
+                        format!(
+                            "{}% · {}% happy",
+                            crate::catalog::conquest_pct(p.happiness),
+                            p.happiness
+                        ),
+                    );
                     body += &pair("Defense", number(g.defense_at(i, [0; 3]) as i64));
                     body += &pair("Fortifications", format!("+{}", g.camps[i].fort(g.scale)));
-                    body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
+                    if g.camps[i].masked_defense.is_some() {
+                        body += &pair("Troops", number(p.troops as i64));
+                        body +=
+                            &button("open:espionage", "search", "Scout unit types", "secondary");
+                    } else {
+                        body += &format!("<p>{}</p>", roster(g.camps[i].army, g.levels[p.owner]));
+                    }
                     // The player picks the army that attacks, nearest first.
                     let seat = self.w.places[i].seat;
                     let mut armies: Vec<usize> = (0..self.w.places.len())

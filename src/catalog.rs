@@ -108,13 +108,15 @@ pub struct Catalog {
 }
 const DEFAULT_PRICES: &str = include_str!("../data/prices.json");
 const DEFAULT_TREE: &str = include_str!("../data/research.json");
-static SOURCES: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+const DEFAULT_CONQUEST: &str = include_str!("../data/conquest.json");
+static SOURCES: std::sync::OnceLock<(String, String, String)> = std::sync::OnceLock::new();
 /// The browser receives a snapshot before constructing the world. Game commands
 /// never supply prices. A portable binary also works without the data directory.
-pub fn configure(prices: String, research: String) {
-    if SOURCES.set((prices, research)).is_ok() {
+pub fn configure(prices: String, research: String, conquest: String) {
+    if SOURCES.set((prices, research, conquest)).is_ok() {
         LazyLock::force(&PRICES);
         LazyLock::force(&TREE);
+        LazyLock::force(&CONQUEST);
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -129,11 +131,12 @@ pub fn load_files() {
     configure(
         read("data/prices.json", DEFAULT_PRICES),
         read("data/research.json", DEFAULT_TREE),
+        read("data/conquest.json", DEFAULT_CONQUEST),
     )
 }
 pub fn snapshot() -> String {
-    let (p, t) = SOURCES.get().expect("Load catalogue first");
-    serde_json::to_string(&(p, t)).unwrap()
+    let (p, t, c) = SOURCES.get().expect("Load catalogue first");
+    serde_json::to_string(&(p, t, c)).unwrap()
 }
 pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     let c: Catalog = serde_json::from_str(SOURCES.get().map_or(DEFAULT_PRICES, |v| &v.0))
@@ -218,6 +221,8 @@ pub struct Technology {
     pub id: String,
     pub name: String,
     pub level: usize,
+    pub branch: String,
+    pub min_investment: i64,
     pub requires: Vec<String>,
     pub unlocks: Vec<String>,
     #[serde(default)]
@@ -232,7 +237,10 @@ pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
     let mut unlocks = std::collections::BTreeSet::new();
     for t in &tree {
         assert!(
-            !t.name.contains(['<', '>', '&'])
+            !t.branch.is_empty()
+                && !t.branch.contains(['<', '>', '&'])
+                && (0..=1_000_000_000).contains(&t.min_investment)
+                && !t.name.contains(['<', '>', '&'])
                 && (0..=80).contains(&t.train_pct)
                 && (0..=80).contains(&t.build_pct)
         );
@@ -252,16 +260,26 @@ pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
         );
     }
     let mut available = std::collections::BTreeSet::new();
+    let mut capital = 0;
+    for t in &tree {
+        assert!(
+            tree.iter()
+                .all(|other| other.level.cmp(&t.level)
+                    == other.min_investment.cmp(&t.min_investment)),
+            "Each research level needs one increasing investment threshold"
+        );
+    }
     for _ in 0..tree.len() {
         let t = tree
             .iter()
             .find(|t| {
                 !available.contains(&t.id)
-                    && t.level <= available.len() + 1
+                    && t.min_investment <= capital
                     && t.requires.iter().all(|id| available.contains(id))
             })
             .expect("Unreachable research level or prerequisite cycle");
         available.insert(t.id.clone());
+        capital += item(&t.id).gold;
     }
     tree
 });
@@ -271,6 +289,12 @@ pub struct Development {
     pub tokens: i64,
     pub reserve: Stock,
     pub completed: Vec<String>,
+    #[serde(default)]
+    pub invested: i64,
+    #[serde(default)]
+    pub funding: BTreeMap<String, i64>,
+    // Version 11 campaigns paid in full on starting a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<(String, i64)>,
 }
 impl Default for Development {
@@ -279,6 +303,8 @@ impl Default for Development {
             tokens: PRICES.starting_tokens,
             reserve: [0, 0, 0, 100, 140, 60, 80, 80],
             completed: vec![],
+            invested: 0,
+            funding: BTreeMap::new(),
             project: None,
         }
     }
@@ -304,6 +330,30 @@ impl Task {
     }
 }
 impl Development {
+    pub fn level(&self) -> usize {
+        TREE.iter()
+            .filter(|t| self.invested >= t.min_investment)
+            .map(|t| t.level)
+            .max()
+            .unwrap_or(1)
+    }
+    pub fn paid(&self, id: &str) -> i64 {
+        self.funding.get(id).copied().unwrap_or(0)
+    }
+    pub fn migrate_research(&mut self) {
+        if let Some((id, _)) = self.project.take()
+            && !self.completed.contains(&id)
+        {
+            self.completed.push(id);
+        }
+        self.invested = self
+            .completed
+            .iter()
+            .filter_map(|id| PRICES.items.get(id))
+            .map(|v| v.gold)
+            .sum();
+    }
+
     pub fn check(&self, id: &str) -> Result<(), String> {
         if let Some(t) = TREE
             .iter()
@@ -331,11 +381,12 @@ impl Game {
         if d.completed.contains(&t.id) {
             return Err("Completed".into());
         }
-        if d.project.is_some() {
-            return Err("Laboratory busy".into());
-        }
-        if d.completed.len() + 1 < t.level {
-            return Err(format!("Reach level {}", t.level));
+        if d.invested < t.min_investment {
+            return Err(format!(
+                "Invest {} more gold to reach level {}",
+                t.min_investment - d.invested,
+                t.level
+            ));
         }
         for id in &t.requires {
             if !d.completed.contains(id) {
@@ -345,18 +396,39 @@ impl Game {
                 ));
             }
         }
-        let price = item(&t.id);
-        if self.regions[r].gold < price.gold || self.regions[r].power < price.power {
-            return Err("Insufficient funds or influence".into());
-        }
         Ok(())
     }
     pub fn study(&mut self, id: String) -> Result<(), String> {
+        let tech = TREE.iter().find(|t| t.id == id).ok_or("Unknown research")?;
+        let paid = self.network.regions[self.region].paid(&id);
+        self.invest_tech(tech.id.clone(), (item(&id).gold - paid).max(0), paid)
+    }
+    pub fn invest_tech(&mut self, id: String, amount: i64, expected: i64) -> Result<(), String> {
         let t = TREE.iter().find(|t| t.id == id).ok_or("Unknown research")?;
         self.study_check(t)?;
-        self.pay(item(&id).cost())?;
-        self.network.regions[self.region].project = Some((id, self.now + HOURS_48));
-        self.note("clock", format!("{} · research started", t.name), None);
+        let r = self.region;
+        let price = item(&id);
+        let paid = self.network.regions[r].paid(&id);
+        let left = (price.gold - paid).max(0);
+        if expected != paid || amount < 0 || amount > left || amount == 0 && left > 0 {
+            return Err("Review the current investment".into());
+        }
+        let done = amount == left;
+        self.pay((amount, if done { price.power } else { 0 }))?;
+        let d = &mut self.network.regions[r];
+        d.invested += amount;
+        if done {
+            d.funding.remove(&id);
+            d.completed.push(id);
+        } else {
+            d.funding.insert(id, paid + amount);
+        }
+        let message = if done {
+            format!("{} unlocked", t.name)
+        } else {
+            format!("{amount} gold invested in {}", t.name)
+        };
+        self.whisper("star", message, None, &[r]);
         Ok(())
     }
     pub fn job_quote(&self, i: usize, t: Task) -> Result<(Price, [i64; 5], i64), String> {
@@ -371,7 +443,7 @@ impl Game {
         };
         let extra = item(t.catalog_id(c)?).industry().map(|n| n * mult);
         let minutes = if matches!(t, Task::Research(_)) {
-            HOURS_48
+            0
         } else {
             self.network.regions[self.region].minutes(minutes, t.construction())
         };
@@ -407,4 +479,42 @@ impl Game {
         d.tokens -= cost;
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Conquest {
+    pub area_minutes: i64,
+    pub capital_minutes: i64,
+    pub below: Vec<[i64; 2]>,
+    pub neutral_happiness: i64,
+    pub full_happiness_pct: i64,
+}
+pub static CONQUEST: LazyLock<Conquest> = LazyLock::new(|| {
+    let c: Conquest = serde_json::from_str(SOURCES.get().map_or(DEFAULT_CONQUEST, |v| &v.2))
+        .expect("Invalid conquest.json");
+    assert!(
+        (1..=100000).contains(&c.area_minutes)
+            && (1..=100000).contains(&c.capital_minutes)
+            && (1..100).contains(&c.neutral_happiness)
+            && (100..=1000).contains(&c.full_happiness_pct)
+            && c.below
+                .iter()
+                .all(|[h, p]| (1..=c.neutral_happiness).contains(h) && (1..=100).contains(p))
+            && c.below.windows(2).all(|a| a[0][0] < a[1][0]),
+        "Invalid conquest thresholds"
+    );
+    c
+});
+pub fn conquest_pct(happiness: u32) -> i64 {
+    let c = &*CONQUEST;
+    let h = i64::from(happiness.min(100));
+    if h < c.neutral_happiness {
+        return c
+            .below
+            .iter()
+            .find(|[upper, _]| h < *upper)
+            .map_or(100, |v| v[1]);
+    }
+    100 + (h - c.neutral_happiness) * (c.full_happiness_pct - 100) / (100 - c.neutral_happiness)
 }

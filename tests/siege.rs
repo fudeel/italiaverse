@@ -10,6 +10,9 @@ const UMBRIA: usize = 9;
 fn campaign() -> (World, Game) {
     let w = World::new(include_str!("../data/italy.topo.json"));
     let mut g = Game::new(&w, LAZIO);
+    for p in &mut g.provinces {
+        p.happiness = 50;
+    }
     // Staged infantry columns travel at the same speed.
     g.set_army(w.id("RI"), [10, 0, 0]);
     g.set_army(w.id("TR"), [3, 0, 0]);
@@ -253,5 +256,42 @@ fn corrupt_sieges_are_rejected() {
         let mut bad = g.clone();
         corrupt(&mut bad.sieges[0]);
         assert!(bad.migrate(&w).is_err());
+    }
+}
+
+#[test]
+fn happiness_thresholds_scale_the_forecast_and_every_siege_phase() {
+    let (w, g) = campaign();
+    let (from, to) = (w.id("RI"), w.id("TR"));
+    for (h, pct) in [
+        (0, 50),
+        (19, 50),
+        (20, 80),
+        (39, 80),
+        (40, 90),
+        (49, 90),
+        (50, 100),
+        (51, 102),
+        (75, 150),
+        (100, 200),
+    ] {
+        assert_eq!(versalis::catalog::conquest_pct(h), pct);
+        let mut g = g.clone();
+        g.provinces[to].happiness = h;
+        let army = [10, 0, 0];
+        let battle = g.battle(LAZIO, to, army);
+        g.apply(&w, attack(from, to, 10)).unwrap();
+        let entry = *g.orders[0].trip.as_ref().unwrap().stops.last().unwrap();
+        let expected = g.siege_estimate(&w, LAZIO, entry, army).unwrap();
+        arrive(&w, &mut g);
+        assert_eq!(g.sieges[0].duration_pct, pct);
+        assert_eq!(
+            g.sieges[0].until - g.now,
+            (fight_minutes(battle.attack, battle.defense, g.scale) * pct + 99) / 100
+        );
+        g.tick(&w, expected - 1);
+        assert!(!g.owns(to));
+        g.tick(&w, 1);
+        assert!(g.owns(to));
     }
 }

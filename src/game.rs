@@ -32,7 +32,7 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
-pub const SAVE_VERSION: u32 = 11;
+pub const SAVE_VERSION: u32 = 12;
 pub const START_ARMY: Army = [5, 5, 5];
 pub const START_WORKERS: u32 = 12;
 pub const MAX_POPULATION: u32 = 10;
@@ -267,6 +267,9 @@ pub struct Game {
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Command {
     Study(String),
+    UpgradeUnit(usize, usize, u8),
+    InvestTech(String, i64, i64),
+    Spy(usize, crate::espionage::Operation),
     Rush(usize, u32),
     Junction(crate::network::RoadOrder),
     CoalitionOrder(crate::coalitions::Action),
@@ -583,6 +586,18 @@ impl Game {
         match cmd {
             ChangeCivic(i, k, end, rush) => self.change_civic(w, i, k, end, rush)?,
             Study(id) => self.study(id)?,
+            UpgradeUnit(i, slot, expected) => {
+                valid(i)?;
+                let u = self.camps[i]
+                    .building(slot)?
+                    .kind
+                    .unit()
+                    .ok_or("Select a training building")?;
+                check(self.levels[r][u] == expected, "Unit level changed")?;
+                self.enqueue(w, i, Task::Research(slot))?
+            }
+            InvestTech(id, n, paid) => self.invest_tech(id, n, paid)?,
+            Spy(i, op) => self.send_spy(w, i, op)?,
             Rush(i, key) => self.rush(w, i, key)?,
             Junction(order) => self.road_order(w, order)?,
             CoalitionOrder(action) => self.coalition_order(action)?,

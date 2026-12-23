@@ -32,51 +32,118 @@ pub fn score(v: i16) -> String {
     format!("<b class='rating {}'>{v:+}</b>", tone(v))
 }
 impl App {
-    pub fn opinion_card(&self) -> String {
+    pub fn politics_panel(&self) -> String {
         let g = &self.g;
         let r = g.region;
-        let id = self.selected;
-        let p = &g.provinces[id];
-        let v = g.approval(id, r);
-        let own = p.owner == r;
-        let angle = v as f32 * 0.86;
-        let (heading, label) = if own {
-            ("Approval", mood(v))
-        } else {
-            ("Their stance", diplomacy::stance(v))
-        };
+        let i = self.selected;
+        let p = &g.provinces[i];
+        let v = g.approval(i, r);
         let mut s = format!(
-            r##"<section class="relation-card"><div class="dial"><small>{heading}</small>
-          <svg viewBox="0 0 124 73" aria-hidden="true">
-            <g fill="none" stroke-width="9">
-             <path stroke="#ec786b" d="M10 62A52 52 0 0 1 43 13.6"/>
-             <path stroke="#98a4aa" d="M46 12.5A52 52 0 0 1 78 12.5"/>
-             <path stroke="#54d5ae" d="M81 13.6A52 52 0 0 1 114 62"/>
-            </g>
-            <path d="M62 23L66 62H58Z" fill="#fff3cd" transform="rotate({angle} 62 62)"/>
-            <circle cx="62" cy="62" r="6" fill="#ffdea1"/>
-          </svg><b class="{}">{label} {v:+}</b></div><div class="relation-actions">"##,
-            tone(v)
+            "<section class='relation-card political-summary'><b class='{}'>{} {v:+}</b><small>{}% happy</small></section>",
+            tone(v),
+            if p.owner == r {
+                mood(v)
+            } else {
+                diplomacy::stance(v)
+            },
+            p.happiness
         );
-        if own {
-            s += &button("open:government", "crown", "Council", "secondary");
-            s += &button("open:diplomacy", "branch", "Diplomacy", "secondary");
+        let coalition = if g.membership(r).is_some() {
+            "Manage coalition"
         } else {
-            s += &button(
-                &format!("peer:{}", p.owner),
-                "branch",
-                "Diplomacy",
-                "secondary",
-            );
-            s += &button(
-                &format!("deal:{}", p.owner),
-                "deal",
-                "Make a deal",
-                "secondary",
-            );
+            "Make a coalition"
+        };
+        if p.owner == r {
+            s += &button("open:coalitions", "branch", coalition, "primary");
+            s += &button("open:government", "crown", "Government", "secondary");
+            return s;
         }
-        s += "</div></section>";
+        write!(s,"<div class='oprow'><b>Support for joining</b><strong>{}% / {}%</strong></div><progress class='support-meter' value='{}' max='{}'></progress>",p.support(r).min(100),g.rules.threshold,p.support(r),g.rules.threshold).unwrap();
+        s += "<div class='political-actions'>";
+        for (key, k) in [
+            ("talk", Mission::Diplomacy),
+            ("ad", Mission::Propaganda),
+            ("aid", Mission::Aid),
+        ] {
+            let (gold, power) = k.cost(0);
+            let extra = if power > 0 {
+                format!(" · {power} influence")
+            } else {
+                String::new()
+            };
+            write!(s,"<button data-action='order:{key}'>{}<span><b>{}</b><small>{gold} gold{extra}</small></span><strong>+{}</strong></button>",icon(k.icon()),k.title(),g.mission_gain(i,r,k)).unwrap()
+        }
+        s += "</div>";
+        if !g.partners(r, p.owner) {
+            s += &button("open:espionage", "search", "Send spy", "secondary");
+            s += &self.spy_reports()
+        }
+        s += "<div class='political-links'>";
+        s += &button(
+            &format!("peer:{}", p.owner),
+            "branch",
+            "Relations",
+            "secondary",
+        );
+        s += &button(
+            &format!("deal:{}", p.owner),
+            "deal",
+            "Make a deal",
+            "secondary",
+        );
+        s += "</div>";
         s
+    }
+    pub fn spy_reports(&self) -> String {
+        let mut s = String::new();
+        for m in self
+            .g
+            .network
+            .spies
+            .iter()
+            .filter(|m| m.region == self.g.region && m.target == self.selected)
+        {
+            write!(
+                s,
+                "<div class='spy-report'><b>{}</b><small>{} · {}</small></div>",
+                m.op.title(),
+                m.report.as_deref().unwrap_or("Spy en route"),
+                duration(m.end - self.g.now)
+            )
+            .unwrap()
+        }
+        s
+    }
+    pub fn espionage_screen(&self) -> String {
+        use crate::espionage::Operation::*;
+        let i = self.selected;
+        let mut s = self.spy_reports();
+        s += "<p>Choose one assignment. Reports and effects last 24 campaign hours.</p><div class='spy-list'>";
+        for (op, desc) in [
+            (
+                Recon,
+                "Reveal the city army and troops at each intersection.",
+            ),
+            (
+                Secrets,
+                "Reveal hidden traps, research, tokens and industrial reserves.",
+            ),
+            (
+                Sabotage,
+                "Disable local production and fortifications for 24 hours.",
+            ),
+            (
+                Influence,
+                "Add 10 support to every propaganda mission that arrives here.",
+            ),
+        ] {
+            let item = crate::catalog::item(op.id());
+            let disabled = self.g.spy_check(i, op).err();
+            let status = disabled.as_deref().unwrap_or("Send");
+            let cmd = serde_json::to_string(&Command::Spy(i, op)).unwrap();
+            write!(s,"<button data-action='act:{cmd}' {}><div><b>{}</b><small>{desc}</small><small>{} gold · {} influence · {}</small></div><strong>{status}</strong></button>",if disabled.is_some(){"disabled"}else{""},op.title(),item.gold,item.power,duration(item.minutes)).unwrap()
+        }
+        s + "</div>"
     }
     fn trade_state(&self, b: usize) -> &'static str {
         let d = &self.g.diplomacy;

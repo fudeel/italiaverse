@@ -68,8 +68,10 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
     APP.with(|app| {
         let mut app = app.borrow_mut();
         if let Some(data) = s.strip_prefix("catalog:") {
-            if let Ok((prices, tree)) = serde_json::from_str::<(String, String)>(data) {
-                crate::catalog::configure(prices, tree)
+            if let Ok((prices, tree, conquest)) =
+                serde_json::from_str::<(String, String, String)>(data)
+            {
+                crate::catalog::configure(prices, tree, conquest)
             }
         } else if let Some(data) = s.strip_prefix("geo:") {
             let w = World::new(data);
@@ -110,6 +112,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 plot: 2,
                 force: [0; 3],
                 aim: None,
+                placing: None,
                 negotiating: false,
                 confirming: false,
                 marinas,
@@ -160,6 +163,7 @@ struct App {
     force: Army,
     /// Origin and province under a dragged force, for the live route preview.
     aim: Option<(usize, usize)>,
+    placing: Option<String>,
     /// Keep the planning dialog open while a passage request is answered.
     negotiating: bool,
     /// The march plan shows its conflicts once more before an attack or a trespass.
@@ -310,6 +314,7 @@ impl App {
         let sent_force = ok && orders && self.dialog.is_empty() && count(self.force) > 0;
         self.g = g;
         if switching {
+            self.placing = None;
             self.tracking = None;
             self.economy_tab = 0;
             self.deal = None;
@@ -408,7 +413,7 @@ impl App {
             }
         } else if matches!(
             self.dialog.as_str(),
-            "orders" | "active" | "transfer" | "relations" | "routes"
+            "orders" | "active" | "transfer" | "relations" | "routes" | "espionage"
         ) || matches!(
             self.dialog.as_str(),
             "log"
@@ -445,12 +450,13 @@ impl App {
             self.select_border()
         }
         if redraw
+            || !self.g.network.spies.is_empty()
+            || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
             || self.layer == 1 && self.economy_tab == 3
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
-            || self.layer == 3 && fresh
-            || self.layer == 1 && fresh
+            || fresh
             || self.layer == 1
                 && (!self.g.trade.shipments.is_empty() || !self.g.network.commerce.loads.is_empty())
             || !self.g.orders.is_empty()
@@ -624,6 +630,7 @@ impl App {
                 self.height * self.mid(),
             ),
             "key" => match data {
+                "Escape" if self.placing.is_some() => self.cancel_placement(),
                 "Escape" if self.confirming => {
                     self.confirming = false;
                     self.dialog_view()
@@ -700,16 +707,30 @@ impl App {
             }
             "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
             | "marketplace" => self.select_action(cmd, data, id),
+            "manage-site" if id < PLOTS => {
+                self.layer = 3;
+                self.camp_action("plot", id);
+            }
+            "place" => self.begin_placement(data),
+            "place-at" => self.commit_placement(id),
+            "cancel-placement" => self.cancel_placement(),
             "pick" => self.destination(id),
             "aim" => {
-                // The bridge reports the dragged token and the province under the pointer.
                 let aim = data.split_once('|').and_then(|(origin, target)| {
-                    let to = target.strip_prefix("pick:")?.parse().ok()?;
-                    let from = match origin.split_once(':') {
-                        Some(("soldiers", n)) => n.parse().ok()?,
-                        _ => self.selected,
+                    let stop = |value: &str| {
+                        let (key, n) = value.split_once(':')?;
+                        let n = n.parse::<usize>().ok()?;
+                        match key {
+                            "station" | "node" if self.w.junction(n) => Some(n),
+                            "soldiers" | "pick" if n < self.w.places.len() => Some(self.w.depot(n)),
+                            "unit" => {
+                                Some(self.node.unwrap_or_else(|| self.w.depot(self.selected)))
+                            }
+                            _ => None,
+                        }
                     };
-                    Some((from, to))
+                    let (a, b) = (stop(origin)?, stop(target)?);
+                    (a != b && self.g.owns(self.w.areas[a].province)).then_some((a, b))
                 });
                 if aim != self.aim {
                     self.aim = aim;
@@ -732,6 +753,10 @@ impl App {
             // Selected workers go to the town clicked. Selected troops switch to the army clicked.
             "soldiers" | "hands" if id != self.selected && self.group.is_some() => {
                 self.destination(id)
+            }
+            "spy-go" => {
+                self.mode(0);
+                self.pick(id, true);
             }
             "go" => {
                 if matches!(self.dialog.as_str(), "economy") {
@@ -890,14 +915,9 @@ impl App {
                 html("taxvalue", &format!("{id}%"));
                 html("taxpreview", &self.tax_preview(id as u32))
             }
-            "market" | "water" | "relief" => send(Command::Civic(
-                self.selected,
-                match cmd {
-                    "market" => Project::Market,
-                    "water" => Project::Water,
-                    _ => Project::Relief,
-                },
-            )),
+            "market" => self.begin_placement("market_hall"),
+            "water" => self.begin_placement("fountains"),
+            "relief" => send(Command::Civic(self.selected, Project::Relief)),
             "amount0" | "amount1" | "amount2" => {
                 let u = cmd.as_bytes()[6] as usize - 48;
                 self.force[u] = (id as u32).min(self.available_units()[u]);
@@ -939,9 +959,16 @@ impl App {
                 self.tab = 0;
                 send(Command::Rally(self.selected, target));
             }
+            "tech" => {
+                if let Some((Ok(slot), Ok(level))) =
+                    data.split_once(':').map(|(a, b)| (a.parse(), b.parse()))
+                {
+                    send(Command::UpgradeUnit(self.selected, slot, level))
+                }
+            }
             "default-rules" => send(Command::Configure(Rules::default())),
-            "tab" | "plot" | "build" | "train" | "tech" | "improve" | "hire" | "worker+"
-            | "worker-" | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
+            "tab" | "plot" | "build" | "train" | "improve" | "hire" | "worker+" | "worker-"
+            | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
                 self.camp_action(cmd, id)
             }
             "preset" => {

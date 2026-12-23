@@ -131,17 +131,20 @@ fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
     let base = g.defense_at(b, [0; 3]);
     g.apply(&w, Queue(b, Build(2, Barracks))).unwrap();
     g.apply(&w, Next).unwrap();
+    let now = g.now;
     for level in [2, 3] {
-        g.apply(&w, Queue(a, Research(0))).unwrap();
+        let spent = g.network.regions[11].invested;
+        g.apply(&w, UpgradeUnit(a, 0, level - 1)).unwrap();
+        assert!(g.network.regions[11].invested > spent);
+        assert!(g.camps[a].queue.is_empty());
         let before = g.clone();
-        assert!(g.apply(&w, Queue(b, Research(2))).is_err());
+        assert!(g.apply(&w, UpgradeUnit(b, 2, level - 1)).is_err());
         assert_eq!(g, before);
-        g.apply(&w, Next).unwrap();
+        assert_eq!(g.now, now);
         assert_eq!(g.levels[11][0], level);
         assert_eq!(g.levels[9][0], 1);
     }
     assert!(g.apply(&w, Queue(a, Research(0))).is_err());
-    // Isolate unit strength from happiness changes over four campaign days.
     g.provinces[b].happiness = happiness;
     assert_eq!(g.defense_at(b, [0; 3]), base * 3 / 2);
 }
@@ -153,7 +156,7 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
     g.apply(&w, Switch(9)).unwrap();
     for id in ["engineering", "fortification"] {
         g.apply(&w, Study(id.into())).unwrap();
-        g.apply(&w, Next).unwrap();
+        assert!(g.network.regions[9].completed.iter().any(|t| t == id));
     }
     let base = g.defense_at(to, [0; 3]);
     g.apply(&w, Queue(to, Build(0, Tower))).unwrap();

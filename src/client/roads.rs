@@ -31,7 +31,17 @@ impl App {
                 };
                 (travel, a, b)
             }),
-            "" if self.layer == 3 => self.aim.and_then(|(from, to)| troops(from, to)),
+            "" if self.layer == 3 => self.aim.map(|(a, b)| {
+                let (from, to) = (self.w.areas[a].province, self.w.areas[b].province);
+                (
+                    Travel::Troops {
+                        region: g.region,
+                        target: (!g.owns(to)).then_some(to),
+                    },
+                    from,
+                    to,
+                )
+            }),
             _ => None,
         }
     }
@@ -81,13 +91,12 @@ impl App {
         let Some((road, estimate)) = self.conquest(travel, from, trip) else {
             return String::new();
         };
-        let capital = road
-            .last()
-            .is_some_and(|&a| self.w.occupation(a) == crate::siege::CAPITAL_MINUTES);
+        let p = &self.g.provinces[self.w.areas[road[0]].province];
         let areas = format!(
-            "{} to occupy{}",
+            "{} · {}% happiness · {}% duration",
             plural(road.len(), "area"),
-            if capital { ", capital 12h" } else { "" }
+            p.happiness,
+            crate::catalog::conquest_pct(p.happiness)
         );
         match estimate {
             Some(m) => format!(
@@ -122,7 +131,13 @@ impl App {
         let mut line = String::new();
         let mut closures = String::new();
         if let Some((travel, from, to)) = self.planned() {
-            let (trip, closed) = self.g.march_route(&self.w, from, to, travel);
+            let (trip, closed) = if let Some((a, b)) = self.aim
+                && self.dialog.is_empty()
+            {
+                self.g.road_route(&self.w, a, b)
+            } else {
+                self.g.march_route(&self.w, from, to, travel)
+            };
             let z = 1. / self.scale;
             let point = |a: usize| {
                 let (x, y) = self.spot(a);
@@ -176,6 +191,11 @@ impl App {
                     }
                 };
                 write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><title>{} · {} to occupy</title><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##,self.w.areas[seat].name,plural(road.len(), "area")).unwrap();
+            }
+            if let Some((a, b)) = self.aim
+                && self.dialog.is_empty()
+            {
+                write!(line, "<g data-origin='{a}' data-destination='{b}'/>").unwrap()
             }
             let (sx, sy) = self.spot(trip.stops[0]);
             let (x, y) = self.spot(*trip.stops.last().unwrap());

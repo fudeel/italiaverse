@@ -1041,6 +1041,28 @@ pub fn definitions() -> String {
             }
         }
     });
+    add("barricade", 0.48, |m| {
+        for x in [-35., 35.] {
+            m.block([x, 0., 0.], [8., 40., 9.], 0x293d4b);
+            m.block([x, 0., 0.], [18., 6., 28.], 0x637b8a);
+            m.block([x, 40., 0.], [8., 6., 9.], 0xfab03a);
+        }
+        for y in [10., 27.] {
+            m.block([0., y, 6.], [92., 10., 5.], 0xffd987);
+            for x in [-36., -12., 12., 36.] {
+                m.block([x, y, 9.], [10., 10., 1.], 0xcc523b)
+            }
+        }
+    });
+    add("trap", 0.42, |m| {
+        for x in [-24., 0., 24.] {
+            m.block([x, 0., 0.], [14., 7., 50.], 0x344555);
+            for z in [-17., 0., 17.] {
+                m.block([x, 7., z], [5., 19., 5.], 0xcad4d7);
+                m.block([x, 26., z], [5., 4., 5.], 0xe06b43);
+            }
+        }
+    });
     add("warehouse", 0.53, |m| m.depot(0x10a99b));
     add("bank", 0.44, |m| m.depot(0xe4a23a));
     add("soldier", -0.36, |m| m.worker(4));
@@ -1120,6 +1142,14 @@ pub fn definitions() -> String {
         for z in [4., 19.] {
             m.cone([23., 12., z], 10., 9., 16., 0xf0cd73)
         }
+    });
+    add("fountain", 0.48, |m| {
+        m.cone([0., 0., 0.], 45., 42., 10., 0xbfcbd0);
+        m.cone([0., 10., 0.], 38., 38., 2., 0x379ba6);
+        m.cone([0., 12., 0.], 12., 7., 24., 0xdfe6e9);
+        m.cone([0., 36., 0.], 9., 23., 8., 0xbfcbd0);
+        m.cone([0., 44., 0.], 20., 20., 2., 0x4ab7c6);
+        m.cone([0., 46., 0.], 5., 1., 18., 0x82e0ec);
     });
     add("pond", 0.30, |m| {
         m.cone([0., 0., 0.], 53., 48., 6., 0x547052);

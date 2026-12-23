@@ -66,6 +66,7 @@ impl Game {
     pub fn unseat(&mut self, region: usize) {
         self.players.retain(|s| s.region != region);
         self.remove_membership(region);
+        self.network.spies.retain(|m| m.region != region);
         let c = &mut self.network.commerce;
         c.links.retain(|pair| !pair.contains(&region));
         c.pending.retain(|pair| !pair.contains(&region));
@@ -77,10 +78,13 @@ impl Game {
         let mut g = self.clone();
         g.region = r;
         g.log.retain(|e| e.visible(r));
+        g.network.spies.retain(|v| v.region == r);
         for (owner, d) in g.network.regions.iter_mut().enumerate() {
             if owner != r {
                 d.tokens = 0;
                 d.reserve = [0; 8];
+                d.invested = 0;
+                d.funding.clear();
                 d.project = None;
                 d.completed.clear();
             }
@@ -99,9 +103,25 @@ impl Game {
             .retain(|o| o.receiver == r || partners.contains(&o.receiver));
         c.routes.retain(|s| s.sender == r);
         c.loads.retain(|l| l.sender == r || l.terms.receiver == r);
+        for (i, c) in g.camps.iter_mut().enumerate() {
+            let owner = g.provinces[i].owner;
+            if owner != r
+                && !self.partners(r, owner)
+                && !self.intel(r, i, crate::espionage::Operation::Recon)
+            {
+                c.masked_defense = Some(self.garrison_defense(i));
+                c.army = [0; 3];
+                c.post = None;
+            }
+        }
         for n in g.network.nodes.values_mut() {
             if g.provinces[n.province].owner != r {
-                n.trap = false;
+                if !self.intel(r, n.province, crate::espionage::Operation::Secrets) {
+                    n.trap = false;
+                }
+                if !self.intel(r, n.province, crate::espionage::Operation::Recon) {
+                    n.army = [0; 3];
+                }
                 n.stock = [0; 8];
                 n.job = None;
             }

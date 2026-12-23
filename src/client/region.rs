@@ -112,45 +112,118 @@ impl App {
     pub fn research_screen(&self) -> String {
         let g = &self.g;
         let d = &g.network.regions[g.region];
+        let wallet = &g.regions[g.region];
         let mut s = format!(
-            "<div class='research-lead'><strong>Level {}</strong><span>{} projects complete · 48h per project</span><small>Build time −{}% · Training time −{}%</small></div><div class='research-grid'>",
-            d.completed.len() + 1,
-            d.completed.len(),
+            "<section class='lab-summary'><div><small>Research level {}</small><strong>{} gold invested</strong></div><div><small>Available</small><b>{} gold · {} influence</b></div><div><small>Time saved</small><b>Build {}% · Train {}%</b></div></section>",
+            d.level(),
+            number(d.invested),
+            number(wallet.gold),
+            wallet.power,
             d.bonus(true),
             d.bonus(false)
         );
-        for t in TREE.iter() {
-            let p = item(&t.id);
-            let mut effects = t
-                .unlocks
-                .iter()
-                .map(|u| u.replace('_', " "))
-                .collect::<Vec<_>>();
-            if t.build_pct > 0 {
-                effects.push(format!("Build time −{}%", t.build_pct))
+        if let Some(t) = TREE
+            .iter()
+            .filter(|t| t.min_investment > d.invested)
+            .min_by_key(|t| t.level)
+        {
+            write!(s,"<div class='research-meter'><progress max='{}' value='{}'></progress><span>{} gold to level {}</span></div>",t.min_investment,d.invested,t.min_investment-d.invested,t.level).unwrap();
+        }
+        s += "<p>Invest in any available project. Each payment counts toward the next level. Pay influence on completion to unlock the benefit immediately.</p>";
+        let branches = TREE
+            .iter()
+            .map(|t| t.branch.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut levels = TREE
+            .iter()
+            .map(|t| (t.level, t.min_investment))
+            .collect::<Vec<_>>();
+        levels.sort();
+        levels.dedup();
+        s += "<div class='tech-lanes'>";
+        for branch in branches {
+            write!(
+                s,
+                "<section class='tech-lane'><header>{}{branch}</header>",
+                art::icon(if branch == "Army" { "shield" } else { "map" })
+            )
+            .unwrap();
+            for &(level, min) in &levels {
+                for t in TREE
+                    .iter()
+                    .filter(|t| t.level == level && t.branch == branch)
+                {
+                    let p = item(&t.id);
+                    let done = d.completed.contains(&t.id);
+                    let paid = d.paid(&t.id);
+                    let left = (p.gold - paid).max(0);
+                    let err = g.study_check(t).err();
+                    let state = if done {
+                        "done"
+                    } else if err.is_some() {
+                        "locked"
+                    } else {
+                        "ready"
+                    };
+                    let model = match t.id.as_str() {
+                        "ballistics" => "cannon",
+                        "engineering" => "worker",
+                        "fortification" => "castle",
+                        "logistics" => "stable",
+                        "automation" => "works",
+                        _ => "tower",
+                    };
+                    let mut effects = t
+                        .unlocks
+                        .iter()
+                        .map(|id| format!("Unlock {}", id.replace('_', " ")))
+                        .collect::<Vec<_>>();
+                    if t.build_pct > 0 {
+                        effects.push(format!("Build time −{}%", t.build_pct));
+                    }
+                    if t.train_pct > 0 {
+                        effects.push(format!("Training time −{}%", t.train_pct));
+                    }
+                    let needed = t
+                        .requires
+                        .iter()
+                        .filter_map(|id| TREE.iter().find(|q| q.id == *id).map(|q| q.name.as_str()))
+                        .collect::<Vec<_>>();
+                    let prereq = if needed.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · After {}", needed.join(" + "))
+                    };
+                    write!(s,"<article class='tech-node {state}'><small>LV {level} · {min} gold invested{prereq}</small><div class='tech-title'>{}<div><b>{}</b><span>{}</span></div></div>",barracks::model(model),t.name,effects.join(" · ")).unwrap();
+                    if done {
+                        s += "<strong>Unlocked</strong>";
+                    } else if let Some(reason) = err {
+                        write!(s, "<div class='tech-lock'>{reason}</div>").unwrap()
+                    } else {
+                        write!(s,"<progress value='{}' max='{}'></progress><small>{paid} / {} gold · {} influence to finish</small><div class='tech-buy'>",paid.min(p.gold),p.gold.max(1),p.gold,p.power).unwrap();
+                        let part = (p.gold / 4).max(1).min(wallet.gold).min(left);
+                        if part > 0 && part < left {
+                            s += &action(
+                                Command::InvestTech(t.id.clone(), part, paid),
+                                &format!("Invest {part}"),
+                            )
+                        }
+                        if wallet.gold >= left && wallet.power >= p.power {
+                            s += &action(
+                                Command::InvestTech(t.id.clone(), left, paid),
+                                &format!("Unlock · {left} gold"),
+                            )
+                        } else if wallet.power < p.power {
+                            s += "<small>Need more influence</small>"
+                        } else if part == 0 {
+                            s += "<small>Need more gold</small>"
+                        }
+                        s += "</div>";
+                    }
+                    s += "</article>";
+                }
             }
-            if t.train_pct > 0 {
-                effects.push(format!("Training time −{}%", t.train_pct))
-            }
-            let status = if let Some((id, end)) = &d.project
-                && id == &t.id
-            {
-                format!(
-                    "<strong>{} remaining</strong><progress value='{}' max='2880'></progress>",
-                    duration(end - g.now),
-                    2880 - (end - g.now)
-                )
-            } else if let Err(why) = g.study_check(t) {
-                format!("<span class='status'>{why}</span>")
-            } else {
-                action(Command::Study(t.id.clone()), "Start research")
-            };
-            let needs = if t.requires.is_empty() {
-                String::new()
-            } else {
-                format!(" · After {}", t.requires.join(", "))
-            };
-            write!(s,"<article class='operation-card'><small>LEVEL {}{needs}</small><h3>{}</h3><b>{}</b><p>{} gold · {} influence</p>{status}</article>",t.level,t.name,effects.join(" · "),p.gold,p.power).unwrap()
+            s += "</section>";
         }
         s + "</div>"
     }
@@ -378,6 +451,21 @@ impl App {
         if node.is_some_and(|n| n.warehouse) {
             s += &self.warehouse(a)
         }
+        let city = &g.camps[area.province];
+        for (slot, site) in city.sites.iter().enumerate() {
+            if *site == Some(a) {
+                let name = city.plots[slot].map_or_else(
+                    || "Under construction".to_string(),
+                    |b| b.kind.name().to_owned(),
+                );
+                s += &button(
+                    &format!("manage-site:{slot}"),
+                    "map",
+                    &format!("{name} · Plot {}", slot + 1),
+                    "secondary",
+                );
+            }
+        }
         s += "<h3>Construction</h3>";
         s += &self.balances();
         if let Some(job) = node.and_then(|n| n.job.as_ref()) {
@@ -423,7 +511,7 @@ impl App {
                 )
                 .unwrap();
                 s += &match check {
-                    Ok(_) => action(Command::Junction(RoadOrder::Build(a, id.into())), "Build"),
+                    Ok(_) => button(&format!("place:{id}"), "map", "Place on map", "secondary"),
                     Err(e) => format!("<small>{e}</small>"),
                 }
             }

@@ -74,6 +74,9 @@ pub struct Trade {
 
 impl Camp {
     pub fn hourly(&self, k: usize, scale: Scale) -> i64 {
+        if self.disrupted_until != 0 {
+            return 0;
+        }
         // Local industry keeps small towns supplied. Assignable crews add to it.
         let base = if scale == Scale::Units {
             [36, 36, 24][k]

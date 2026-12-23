@@ -270,11 +270,75 @@ try {
     const rect=map.getBoundingClientRect();
     return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height];
   };
-  const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
+  // Marker centers share the labels group's projection in both flat and tilted views.
+  const siteGhost=el("site-ghost"), confirmSite=el("place-confirm"), tip=el("place-tip");
+  const placing=()=>!!body.dataset.placement;
+  let snapped=null, lastPointer=null, points=null;
+  function intersections(){
+    if(points)return points;
+    const labels=el("labels"), matrix=labels?.getScreenCTM();
+    if(!matrix)return [];
+    points=Array.from(labels.querySelectorAll(".junction"),element=>{
+      const pos=element.transform.baseVal.getItem(0).matrix;
+      const {x,y}=new DOMPoint(pos.e,pos.f).matrixTransform(matrix);
+      return {element,x,y,id:element.dataset.drop.slice(5),valid:element.dataset.site==="true"};
+    });
+    return points;
+  }
+  function nearest(e,build=false){
+    let best=null, limit=build?(e.pointerType==="touch"?44:30):(e.pointerType==="touch"?21:15);
+    for(const p of intersections()){
+      if(build&&!p.valid)continue;
+      const d=Math.hypot(p.x-e.clientX,p.y-e.clientY);
+      if(d<limit){best=p;limit=d}
+    }
+    return best;
+  }
+  function showSite(e){
+    lastPointer={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};
+    snapped=nearest(e,true);
+    const x=snapped?.x??e.clientX,y=snapped?.y??e.clientY;
+    siteGhost.style.transform="translate("+x+"px,"+y+"px)";
+    siteGhost.classList.toggle("snapped",!!snapped);
+    tip.textContent=snapped?snapped.element.querySelector("title").textContent:"Choose a highlighted road intersection";
+    confirmSite.disabled=!snapped;
+  }
+  function place(){
+    if(!placing()||!snapped)return;
+    const id=snapped.id;
+    send("place-at:"+id);
+    if(narrow.matches&&body.dataset.inspector==="open")drawer("province");
+  }
+  confirmSite.onclick=place;
+  new MutationObserver(()=>{
+    points=null;snapped=null;lastPointer=null;
+    confirmSite.disabled=true;
+    if(placing()){
+      drawer();
+      const b=map.getBoundingClientRect();
+      siteGhost.style.transform="translate("+(b.left+b.width/2)+"px,"+(b.top+b.height/2)+"px)";
+      siteGhost.classList.remove("snapped");
+      tip.textContent="Choose a highlighted road intersection";
+    }
+  }).observe(body,{attributes:true,attributeFilter:["data-placement"]});
+  const refreshNodes=()=>{
+    points=null;
+    if(placing()&&lastPointer)showSite(lastPointer);
+  };
+  new MutationObserver(refreshNodes).observe(el("labels"),{childList:true});
+  new MutationObserver(refreshNodes).observe(el("atlas"),{attributes:true,attributeFilter:["viewBox"]});
+  window.addEventListener("resize",refreshNodes);
+  function landing(e){
+    const hit=document.elementFromPoint(e.clientX,e.clientY);
+    const direct=hit?.closest("[data-drop]");
+    if(!map.contains(hit)||direct?.classList.contains("town"))return direct;
+    if(body.dataset.armed || /^(soldiers|unit|station):/.test(drag?.type||""))return nearest(e)?.element||direct;
+    return direct;
+  }
   const touches=new Map();
   const ring=el("hold-progress");
-  let hold,hoverTarget="",hoverX=0,hoverY=0;
-  const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","");hoverTarget=""};
+  let hold;
+  const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","")};
   function orders(target,x,y){
     cancelHold();
     if(!target)return;
@@ -286,25 +350,22 @@ try {
     wheel.style.top=clamp(y,116,innerHeight-172)+"px";
     wheel.hidden=false;
   }
-  function startHold(e,target,press){
+  function startHold(e,target){
     if(!target || !wheel.hidden || el("overlay").firstChild || menu.open)return;
     const x=e.clientX,y=e.clientY;
     cancelHold();
-    hoverTarget=target;hoverX=x;hoverY=y;
     ring.style.left=x+"px";ring.style.top=y+"px";
-    const delay=press?480:700;
+    const delay=480;
     ring.removeAttribute("hidden");
     ring.getAnimations({subtree:true}).forEach(a=>a.cancel());
     ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
     hold=setTimeout(()=>{
-      if(press){
-        if(!drag||moved)return cancelHold();
-        moved=true;release();
-      }
+      if(!drag||drag.id!==e.pointerId||moved)return cancelHold();
+      moved=true;release();
       orders(target,x,y);
     },delay);
   }
-  map.addEventListener("pointerleave",()=>{if(!drag)cancelHold()});
+  map.addEventListener("pointerleave",cancelHold);
   function pinch(){
     const [a,b]=touches.values(),rect=map.getBoundingClientRect();
     return {x:(a.x+b.x)*.5-rect.left,y:(a.y+b.y)*.5-rect.top,
@@ -347,19 +408,26 @@ try {
     const token=e.target.closest("[data-drag]");
     if(!stage.contains(e.target)&&!token)return;
     if(orbit){e.preventDefault();stage.dataset.orbit="true"}
-    const type=orbit?"orbit":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
+    const type=orbit?"orbit":placing()&&map.contains(e.target)?"site":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
     if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
-      startHold(e,e.target.closest("[data-drop]")?.dataset.drop,true);
+      if(placing()){showSite(e);drag.startedOnSite=!!snapped;return;}
+      startHold(e,landing(e)?.dataset.drop);
     }
   });
-  // A selected army previews the road to the province under the pointer.
+  // Moving an unpressed pointer can only preview a route or building.
   let aimed="";
   const hover=e=>{
-    const army=document.body.dataset.armed;
-    const aim=army?e.target.closest?.("[data-drop^='pick:']")?.dataset.drop||"":"";
-    if(aim!==aimed){aimed=aim;if(army)send("aim:"+army+"|"+aim);}
+    if(!wheel.hidden)return;
+    if(placing()){
+      if(map.contains(e.target))showSite(e);
+      return;
+    }
+    const army=body.dataset.armed;
+    const aim=army?army+"|"+(landing(e)?.dataset.drop||""):"";
+    if(aim!==aimed){aimed=aim;if(army)send("aim:"+aim);}
   };
+  new MutationObserver(()=>{aimed=""}).observe(body,{attributes:true,attributeFilter:["data-armed"]});
   window.addEventListener("pointermove",e=>{
     if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(drag?.type==="pinch"){
@@ -369,14 +437,7 @@ try {
       Object.assign(drag,next);
       return;
     }
-    if(!drag){
-      if(e.pointerType==="mouse" && wheel.hidden){
-        const target=map.contains(e.target)&&e.target.closest("[data-drop]")?.dataset.drop;
-        if(!target)cancelHold();
-        else if(target!==hoverTarget||Math.hypot(e.clientX-hoverX,e.clientY-hoverY)>6)startHold(e,target,false);
-      }
-      return hover(e);
-    }
+    if(!drag)return hover(e);
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
     if(!moved&&Math.hypot(dx,dy)<5)return;
@@ -386,6 +447,10 @@ try {
       if(!scheduled)scheduled=requestAnimationFrame(orbitFrame);
       return;
     }
+    if(drag.type==="site"){
+      if(!drag.startedOnSite)send("pan",dx,dy);
+      return showSite(e);
+    }
     if(drag.type==="pan")return send("pan",dx,dy);
     const workers=/^(group|hands)/.test(drag.type);
     ghost.textContent=workers?"Send workers":"Send troops";
@@ -394,7 +459,7 @@ try {
     document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});
     target?.classList.add("landing");
     // Troops preview the best permitted road to the province under the pointer.
-    if(/^(soldiers|unit|posted)/.test(drag.type)){
+    if(/^(soldiers|unit|station)/.test(drag.type)){
       const aim=target?.dataset.drop||"";
       if(aim!==drag.aim){drag.aim=aim;send("aim:"+drag.type+"|"+aim);}
     }
@@ -407,6 +472,14 @@ try {
       return;
     }
     if(!drag||e.pointerId!==drag.id)return;
+    if(drag.type==="site"){
+      if(placing()){
+        showSite(e);
+        if(!moved&&e.pointerType==="mouse")place();
+      }
+      moved=true;
+      return release();
+    }
     if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
       const dest=landing(e);
       if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
@@ -419,13 +492,8 @@ try {
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
   },{passive:false});
-  stage.addEventListener("contextmenu",e=>{
-    if(!map.contains(e.target))return;
-    if(e.pointerType==="touch"||touches.size){e.preventDefault();return;}
-    e.preventDefault();
-    const dest=landing(e);
-    if(dest)orders(dest.dataset.drop,e.clientX,e.clientY);
-  });
+  // The wheel is a hold gesture. Suppress the native long-press menu on the map.
+  map.addEventListener("contextmenu",e=>e.preventDefault());
   document.addEventListener("click",e=>{
     if (portal && e.target.closest("[data-portal]")) {
       el("boost-result").textContent="";
@@ -434,7 +502,11 @@ try {
       return;
     }
     if(moved&&e.detail){moved=false;return}
-    const action=e.target.closest("[data-action]");
+    let action=e.target.closest("[data-action]");
+    if(map.contains(e.target)){
+      if(placing())return;
+      if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
+    }
     if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}
     if(action&&!action.disabled){
       const key=action.dataset.action;
@@ -446,7 +518,7 @@ try {
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
         else if(el("overlay").firstChild||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
-        else if(/^(home$|pick:|node:|inspect-node:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
+        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
       }
     }
     else if(e.target===el("overlay"))send("key:Escape");

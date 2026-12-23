@@ -80,11 +80,11 @@ Each mode keeps your province selected and changes the map, the information and 
 
 ### Armies and conquest
 
-In **Region**, click a city to open **Build**. Choose a plot in the sidebar. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately.
+In **Region**, click a city to open **Build**. Choose a building in the sidebar. Its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on mobile. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately.
 
-Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. The march plan shows when the province would fall, and the map counts down every battle.
+Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The march plan estimates when the province will fall using [conquest.json](data/conquest.json).
 
-Select an intersection to station troops, build a warehouse or place defenses. The [Region guide](doc/region.md) covers the market, construction timers and research.
+Select an intersection to station troops, build a warehouse or place defenses. In **Political**, choose a foreign province and **Send spy** to gather intelligence or disrupt its defenses. The [Region guide](doc/region.md) covers spy missions, the market, construction and investment-based research.
 
 ### The screen
 
@@ -92,7 +92,7 @@ Select an intersection to station troops, build a warehouse or place defenses. T
 
 The top bar shows the regional balances, land, garrisoned units and date. The upper-left menu includes **Government**, **Diplomacy**, **Research**, **Trade and shipments**, **Resource market**, **Victory paths**, **Rankings** and **Active orders**. Select a crest in **Players** to negotiate.
 
-Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Hold a destination until the ring fills to see the available orders. A desktop right-click also opens the menu.
+Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Press and hold a destination for 0.48 seconds until the ring fills to see the available orders. Hovering previews a route when troops are selected.
 
 ### Government
 
@@ -147,7 +147,7 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Players | Open a government's relations. The first button lists active coalitions. |
 | G, D, B, V and W | Open Government, Diplomacy, Research, Victory paths or Rankings. |
 | Click a province | Show it in the current mode. Foreign provinces offer diplomacy in Political and a choice of attacking army in Region. |
-| Click an army | Select it in Region. Then click, right-click or drag onto any province to march or attack. Escape deselects. |
+| Click an army | Select it in Region. Click a city or intersection, drag troops there or hold the destination to choose an order. Escape deselects. |
 | 1–4 and Escape | Change mode. Escape closes a dialog, steps back from a confirmation, clears a selection or returns to the map of Italy. |
 | A and Enter | A selects every troop in the selected province. Enter confirms an attack or a march without passage. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F or the folded map at bottom right fits Italy. |

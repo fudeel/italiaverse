@@ -1,0 +1,107 @@
+// Exercise the pointer handlers with a deterministic clock and a projected SVG marker.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const nodes = new Map(), timers = new Map(), sent = [];
+function el(id) {
+  if (!nodes.has(id)) nodes.set(id, {
+    dataset: {}, style: {}, hidden: true, listeners: {}, observers: {},
+    classList: { contains: () => false, remove(){}, toggle(){}, add(){} },
+    addEventListener(name, fn) { this.listeners[name]=fn },
+    contains(target) { return target===this || target?.onMap && (id==="map" || id==="stage") },
+    setAttribute(key) { this[key]=true }, removeAttribute(key) { this[key]=false },
+    matches: () => false, closest: () => null, getAnimations: () => [],
+    querySelector: () => ({animate(){},textContent:"Junction"}),
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({left:0,top:0,width:400,height:400}),
+  });
+  return nodes.get(id);
+}
+const document=el("document"), window=el("window"), body=el("game"), wheel=el("radial");
+const land=el("land"), ring=el("hold-progress"), labels=el("labels");
+land.onMap=true;
+land.dataset.drop=land.dataset.action="pick:7";
+land.closest=k=>["[data-action]","[data-drop]"].includes(k)?land:null;
+document.elementFromPoint=()=>land;
+const marker = (id,x,valid) => ({
+  dataset:{drop:"node:"+id,action:"node:"+id,site:String(valid)},
+  transform:{baseVal:{getItem:()=>({matrix:{e:x,f:90}})}},
+  querySelector:()=>({textContent:"site "+id}),
+});
+labels.querySelectorAll=()=>[marker(1,111,false),marker(2,100,true)];
+labels.getScreenCTM=()=>({dx:100,dy:110});
+const code=readFileSync(new URL("../web/bridge.js",import.meta.url),"utf8");
+runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexOf('} catch(e) {el("load")')),{
+  el, body, window, document, wheel, portal:false, menu:{}, narrow:{matches:false},
+  innerWidth:400, innerHeight:400, drag:null, moved:false, drawer(){},
+  setTimeout(fn,delay){ timers.set(fn,delay); return fn },
+  clearTimeout(fn){ timers.delete(fn) },
+  send(key){ sent.push(key); if(key.startsWith("radial:"))wheel.firstChild=true },
+  DOMPoint:class {
+    constructor(x,y){this.x=x;this.y=y}
+    matrixTransform(m){return {x:this.x+m.dx,y:this.y+m.dy}}
+  },
+  MutationObserver:class {
+    constructor(fn){this.fn=fn}
+    observe(node,options){node.observers[options.attributeFilter?.[0]??"children"]=this.fn}
+  }
+});
+function pointer(type,x=200,pointerType="mouse") {
+  const event={clientX:x,clientY:200,pointerId:1,button:0,pointerType,target:land,detail:1};
+  (window.listeners[type]??document.listeners[type])(event);
+}
+for (const device of ["touch","mouse"]) {
+  pointer("pointermove",150,device);
+  assert.equal(timers.size,0);
+  assert.equal(ring.hidden,true);
+  pointer("pointerdown",150,device);
+  assert.equal(ring.hidden,false);
+  pointer("pointerup",150,device);
+  assert.equal(ring.hidden,true);
+  assert.equal(timers.size,0);
+  pointer("pointerdown",150,device);
+  pointer("pointermove",165,device);
+  assert.equal(timers.size,0);
+  pointer("pointerup",165,device);
+  assert.equal(sent.includes("radial:pick:7"),false);
+  pointer("pointerdown",150,device);
+  const [[fire,delay]] = timers;
+  assert.equal(delay,480);
+  fire();
+  pointer("pointerup",150,device);
+  pointer("click",150,device);
+  assert.equal(sent.pop(),"radial:pick:7");
+  assert.equal(wheel.hidden,false);
+  wheel.hidden=true;
+}
+body.dataset.placement="warehouse";
+body.observers["data-placement"]();
+const confirm=el("place-confirm");
+assert.equal(confirm.disabled,true);
+pointer("pointermove",211);
+assert.equal(el("site-ghost").style.transform,"translate(200px,200px)");
+pointer("pointermove",245);
+assert.equal(confirm.disabled,true);
+pointer("pointerdown",211);
+pointer("pointerup",211);
+pointer("click",211);
+assert.equal(sent.pop(),"place-at:2");
+pointer("pointerdown",239,"touch");
+pointer("pointerup",239,"touch");
+assert.equal(sent.includes("place-at:2"),false);
+confirm.onclick();
+assert.equal(sent.pop(),"place-at:2");
+body.dataset.placement="";
+body.observers["data-placement"]();
+body.dataset.armed="soldiers:5";
+pointer("pointermove",197);
+assert.equal(sent.pop(),"aim:soldiers:5|node:2");
+pointer("pointerdown",197);
+pointer("pointerup",197);
+pointer("click",197);
+assert.equal(sent.pop(),"node:2");
+pointer("pointermove",150);
+assert.equal(sent.pop(),"aim:soldiers:5|pick:7");
+assert.equal(timers.size,0);
+console.log("Hold, pan cancellation, placement and troop snapping passed.");

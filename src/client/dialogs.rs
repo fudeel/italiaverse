@@ -89,6 +89,10 @@ impl App {
                 s += &self.government_view();
                 "Government".into()
             }
+            "espionage" => {
+                s += &self.espionage_screen();
+                format!("Espionage · {}", self.w.places[self.selected].city())
+            }
             "research" => {
                 s += &self.research_screen();
                 "Research".into()
@@ -395,18 +399,25 @@ impl App {
                             ))
                         }
                     }
-                    if (all || self.layer == 3)
-                        && let Some((id, end)) = &g.network.regions[r].project
-                    {
-                        let left = *end - g.now;
-                        let name = crate::catalog::TREE
+                    if all || self.layer == 0 {
+                        for m in g
+                            .network
+                            .spies
                             .iter()
-                            .find(|t| t.id == *id)
-                            .map_or(id.as_str(), |t| &t.name);
-                        rows.push((
-                            left,
-                            item("open:research", "clock", "Research", name, &duration(left)),
-                        ));
+                            .filter(|m| m.region == r && m.report.is_none())
+                        {
+                            let eta = m.end - g.now;
+                            rows.push((
+                                eta,
+                                item(
+                                    &format!("spy-go:{}", m.target),
+                                    "search",
+                                    m.op.title(),
+                                    self.w.places[m.target].city(),
+                                    &duration(eta),
+                                ),
+                            ));
+                        }
                     }
                     if all || matches!(self.layer, 1 | 3) {
                         for (&a, n) in &g.network.nodes {

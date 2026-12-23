@@ -44,7 +44,7 @@ const roads = markup.get("map").match(/id="roads">(.+?)<\/g>/)[1];
 assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, 6);
 assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 110);
 for (const name of ["roads","grove","hamlet","crops","mfarm","mforest","mquarry","msoldier",
-  "mcavalry","mcannon","mrome","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
+  "mcavalry","mcannon","mrome","mbarricade","mtrap","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }
 for (const mode of [0,1,2,3]) {

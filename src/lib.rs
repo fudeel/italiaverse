@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod coalitions;
 pub mod diplomacy;
 pub mod economy;
+pub mod espionage;
 pub mod field;
 pub mod game;
 pub mod geo;

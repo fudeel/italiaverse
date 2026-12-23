@@ -44,8 +44,17 @@ pub struct Siege {
     pub taken: usize,
     /// A battle with the garrison is under way. Otherwise `path[taken]` is being occupied.
     pub fighting: bool,
+    /// Capture the local resistance on arrival. Later damage cannot shorten this siege.
+    #[serde(default = "normal_duration")]
+    pub duration_pct: i64,
     pub since: i64,
     pub until: i64,
+}
+fn normal_duration() -> i64 {
+    100
+}
+fn adjusted(minutes: i64, pct: i64) -> i64 {
+    ((minutes * pct + 99) / 100).max(1)
 }
 impl Siege {
     /// The local area being fought over or occupied.
@@ -66,9 +75,9 @@ impl World {
     pub fn occupation(&self, area: usize) -> i64 {
         let p = self.areas[area].province;
         if self.places[p].capital() && self.depot(p) == area {
-            CAPITAL_MINUTES
+            crate::catalog::CONQUEST.capital_minutes
         } else {
-            AREA_MINUTES
+            crate::catalog::CONQUEST.area_minutes
         }
     }
     /// Areas an invasion occupies, from where it crossed the border to the seat. Every
@@ -122,12 +131,13 @@ impl Game {
         army: Army,
     ) -> Option<i64> {
         let to = w.areas[entry].province;
+        let pct = crate::catalog::conquest_pct(self.provinces[to].happiness);
         let fight = if self.provinces[to].troops > 0 {
             let b = self.battle(region, to, army);
             if !b.won() {
                 return None;
             }
-            fight_minutes(b.attack, b.defense, self.scale)
+            adjusted(fight_minutes(b.attack, b.defense, self.scale), pct)
         } else {
             0
         };
@@ -135,7 +145,7 @@ impl Game {
             fight
                 + w.invasion(entry)
                     .iter()
-                    .map(|&a| w.occupation(a))
+                    .map(|&a| adjusted(w.occupation(a), pct))
                     .sum::<i64>(),
         )
     }
@@ -150,12 +160,15 @@ impl Game {
         s.since = self.now;
         s.fighting = self.provinces[s.province].troops > 0;
         s.until = self.now
-            + if s.fighting {
-                let b = self.battle(s.region, s.province, s.army);
-                fight_minutes(b.attack, b.defense, self.scale)
-            } else {
-                w.occupation(s.area())
-            };
+            + adjusted(
+                if s.fighting {
+                    let b = self.battle(s.region, s.province, s.army);
+                    fight_minutes(b.attack, b.defense, self.scale)
+                } else {
+                    w.occupation(s.area())
+                },
+                s.duration_pct,
+            );
     }
     /// Combat or occupation hurts the province once per battle.
     fn scar(&mut self, province: usize) {
@@ -197,6 +210,7 @@ impl Game {
             path: w.invasion(entry),
             taken: 0,
             fighting: false,
+            duration_pct: crate::catalog::conquest_pct(self.provinces[to].happiness),
             since: self.now,
             until: self.now,
         };
@@ -335,6 +349,7 @@ impl Game {
                 || count(s.army) > MAX_MEN
                 || s.taken >= s.path.len()
                 || s.until < s.since
+                || !(1..=1000).contains(&s.duration_pct)
                 || s.path
                     .iter()
                     .any(|&a| a >= w.areas.len() || w.areas[a].province != s.province)
