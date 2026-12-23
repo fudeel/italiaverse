@@ -346,9 +346,12 @@ try {
     send("radial:"+target);
     if(!wheel.firstChild)return;
     const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-    wheel.style.left=clamp(x,120,innerWidth-120)+"px";
-    wheel.style.top=clamp(y,116,innerHeight-172)+"px";
     wheel.hidden=false;
+    const footer=wheel.querySelector("span");
+    const beside=innerHeight<=400&&innerWidth>=560&&footer?.classList?.contains("site-summary");
+    const half=beside?116:Math.max(110,(footer?.offsetWidth||0)/2)+6;
+    wheel.style.left=clamp(x,half,innerWidth-(beside?342:half))+"px";
+    wheel.style.top=clamp(y,116,innerHeight-(beside?116:126+(footer?.offsetHeight||46)))+"px";
   }
   function startHold(e,target){
     if(!target || !wheel.hidden || el("overlay").firstChild || menu.open)return;
@@ -412,7 +415,8 @@ try {
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
     if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
       if(placing()){showSite(e);drag.startedOnSite=!!snapped;return;}
-      startHold(e,landing(e)?.dataset.drop);
+      const target=landing(e);
+      if(body.dataset.armed || (!token && target?.dataset.infrastructure==="true"))startHold(e,target?.dataset.drop);
     }
   });
   // Moving an unpressed pointer can only preview a route or building.
@@ -510,6 +514,10 @@ try {
     if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}
     if(action&&!action.disabled){
       const key=action.dataset.action;
+      if(key.startsWith("radial:")&&wheel.contains(action)){
+        orders(key.slice(7),parseFloat(wheel.style.left),parseFloat(wheel.style.top));
+        return;
+      }
       const fromPanel=el("panel").contains(action);
       if(fromPanel && key.startsWith("mode:") && key.slice(5)===body.dataset.mode)return;
 
@@ -518,7 +526,7 @@ try {
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
         else if(el("overlay").firstChild||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
-        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
+        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
       }
     }
     else if(e.target===el("overlay"))send("key:Escape");

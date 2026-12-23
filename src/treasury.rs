@@ -83,6 +83,17 @@ impl Game {
                 l.upkeep += self.province_upkeep(i);
             }
         }
+        if self.scale == Scale::Units {
+            let away: i64 = self
+                .network
+                .nodes
+                .values()
+                .filter(|n| n.occupier == Some(r))
+                .map(|n| i64::from(crate::camp::count(n.army)))
+                .sum();
+            l.upkeep +=
+                away * crate::catalog::item("upkeep").gold * (100 + self.mods(r).upkeep) / 100;
+        }
         for t in &self.treasury.tributes {
             if t.to == r {
                 l.tribute_in += t.gold

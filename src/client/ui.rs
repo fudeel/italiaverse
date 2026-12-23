@@ -44,7 +44,8 @@ impl App {
         let p = &g.provinces[i];
         let own = g.owns(i);
         let place = &self.w.places[i];
-        let compact = self.layer == 3 && !self.planning() && count(self.force) > 0 && own;
+        let compact =
+            self.layer == 3 && !self.planning() && count(self.force) > 0 && self.controls_source();
         let visible = self.show || self.tracking.is_some() || compact;
         attr(
             "game",
@@ -137,11 +138,7 @@ impl App {
                 "open:active",
                 o.kind.icon(),
                 o.kind.title(),
-                &format!(
-                    "{} → {}",
-                    self.w.places[o.from].city(),
-                    self.w.places[o.to].city()
-                ),
+                &self.order_route(o),
                 &duration(o.end - g.now),
             )
         }

@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 impl App {
     pub fn placement_order(&self, a: usize, id: &str) -> Result<RoadOrder, String> {
-        if !self.w.junction(a) || !self.g.owns(self.w.areas[a].province) {
+        if !self.g.controls_site(&self.w, a) {
             return Err("Choose an intersection you control".into());
         }
         let i = self.w.areas[a].province;
@@ -97,6 +97,12 @@ impl App {
         self.node = None;
         self.reset_selection();
     }
+    pub fn controls_source(&self) -> bool {
+        self.node.map_or_else(
+            || self.g.owns(self.selected),
+            |a| self.g.military_owner(&self.w, a) == self.g.region,
+        )
+    }
     pub fn available_units(&self) -> Army {
         self.node.map_or(self.g.camps[self.selected].army, |a| {
             self.g.at_node(&self.w, a)
@@ -124,7 +130,7 @@ impl App {
             return;
         }
         let p = self.w.areas[to].province;
-        let attack = !self.g.owns(p);
+        let attack = self.g.military_owner(&self.w, to) != self.g.region;
         if self.w.junction(from) || self.w.junction(to) {
             send(Command::Junction(RoadOrder::March {
                 from,
@@ -150,7 +156,10 @@ impl App {
         match cmd {
             "station" | "node" | "inspect-node" if self.w.junction(id) => {
                 let i = self.w.areas[id].province;
-                if cmd == "node" && self.layer == 3 && count(self.force) > 0 {
+                if (cmd == "node" || cmd == "station" && self.node != Some(id))
+                    && self.layer == 3
+                    && count(self.force) > 0
+                {
                     return self.march_now(id);
                 }
                 if cmd == "inspect-node" && !matches!(self.layer, 1 | 3) {
@@ -158,7 +167,7 @@ impl App {
                 }
                 self.pick(i, false);
                 self.node = Some(id);
-                if cmd == "station" && self.g.owns(i) {
+                if cmd == "station" && self.controls_source() {
                     self.layer = 3;
                     self.choose_force(self.available_units())
                 }
@@ -281,105 +290,158 @@ impl App {
     }
     pub fn radial_menu(&self, data: &str) -> String {
         let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
-        let Ok(id) = key.parse::<usize>() else {
+        let (id, extra) = key.split_once(':').unwrap_or((key, ""));
+        let Ok(id) = id.parse::<usize>() else {
             return String::new();
         };
-        let node = kind == "node";
-        let (i, a) = if node && self.w.junction(id) {
-            (self.w.areas[id].province, id)
-        } else if !node && id < self.w.places.len() {
-            (id, self.w.depot(id))
+        let node = matches!(kind, "node" | "confirm");
+        let a = if node && self.w.junction(id) {
+            id
+        } else if kind == "pick" && id < self.w.places.len() {
+            self.w.depot(id)
         } else {
             return String::new();
-        };
-        let own = self.g.owns(i);
-        let armed = count(self.force) > 0 && self.layer == 3;
-        let inspect = if node {
-            format!("node:{a}")
-        } else {
-            format!("pick:{i}")
         };
         let mut s = String::new();
-        let mut option = |class: &str, cmd: &str, label: &str, enabled: bool| {
+        if self.layer == 3 && count(self.force) > 0 && self.controls_source() {
+            let own = self.g.military_owner(&self.w, a) == self.g.region;
+            let away = self.node.unwrap_or_else(|| self.w.depot(self.selected)) != a;
+            let cmd = format!("march-now:{a}");
+            s += &wheel_action("move", &cmd, "Move", own && away);
+            s += &wheel_action("attack", &cmd, "Attack", !own);
+            if node {
+                s += &wheel_action("inspect", &format!("inspect-node:{a}"), "Inspect", true);
+            } else {
+                s += &wheel_action("inspect", &format!("quick:inspect:{id}"), "City", true);
+            }
+            s += &wheel_action("clear", "deselect", "Deselect", true);
             write!(
                 s,
-                "<button class='{class}' data-action='{cmd}' {}>{label}</button>",
-                if enabled { "" } else { "disabled" }
+                "<span><b>{}</b> · {} troops</span>",
+                self.w.areas[a].name,
+                count(self.force)
             )
-            .unwrap()
-        };
-        if armed {
-            let away = self.node.unwrap_or_else(|| self.w.depot(self.selected)) != a;
-            option("move", &format!("march-now:{a}"), "Move", own && away);
-            option("attack", &format!("march-now:{a}"), "Attack", !own);
-            option("inspect", &format!("quick:inspect:{i}"), "City", true);
-            option("clear", "deselect", "Deselect", true);
-        } else if node {
-            option(
-                "move",
-                &inspect,
-                if self.g.network.nodes.get(&a).is_some_and(|n| n.warehouse) {
-                    "Storage"
-                } else {
-                    "Build"
-                },
-                own,
-            );
-            option(
-                "attack",
-                &format!("station:{a}"),
-                "Troops",
-                own && count(self.g.at_node(&self.w, a)) > 0,
-            );
-            option("inspect", &inspect, "Inspect", true);
-            option("clear", &format!("pick:{i}"), "City", true)
-        } else {
-            let choices = match (self.layer, own) {
-                (0, false) => [
-                    ("talk", "Mission"),
-                    ("ad", "Propaganda"),
-                    ("aid", "Aid"),
-                    ("spy", "Spy"),
-                ],
-                (1, true) => [
-                    ("market", "Market"),
-                    ("stock", "Goods"),
-                    ("budget", "Budget"),
-                    ("fleet", "Fleet"),
-                ],
-                (2, true) => [
-                    ("relief", "Relief"),
-                    ("water", "Water"),
-                    ("happiness", "Details"),
-                    ("budget", "Budget"),
-                ],
-                (3, true) => [
-                    ("build", "Build"),
-                    ("train", "Train"),
-                    ("troops", "Troops"),
-                    ("workers", "Workers"),
-                ],
-                (_, true) => [
-                    ("coalitions", "Coalitions"),
-                    ("market", "Market"),
-                    ("build", "Build"),
-                    ("happiness", "Services"),
-                ],
-                _ => [
-                    ("inspect", "Inspect"),
-                    ("relations", "Relations"),
-                    ("aid", "Aid"),
-                    ("talk", "Mission"),
-                ],
-            };
-            for (pos, (key, label)) in ["move", "attack", "inspect", "clear"]
-                .into_iter()
-                .zip(choices)
-            {
-                option(pos, &format!("quick:{key}:{i}"), label, true)
-            }
+            .unwrap();
+        } else if node && self.g.controls_site(&self.w, a) {
+            s = self.site_wheel(a, extra, kind == "confirm");
         }
-        write!(s,"<button class='cancel' data-close-wheel aria-label='Close orders'>×</button><span><b>{}</b> {}</span>",self.w.areas[a].name,if armed{format!("· {} troops",count(self.force))}else{String::new()}).unwrap();
+        if !s.is_empty() {
+            s += "<button class='cancel' data-close-wheel aria-label='Close orders'>x</button>";
+        }
         s
     }
+    fn site_wheel(&self, a: usize, extra: &str, confirm: bool) -> String {
+        use crate::network::{Site, SiteAction};
+        let sites = self.g.sites_at(&self.w, a);
+        let index = if extra.is_empty() && !confirm {
+            0
+        } else {
+            let Ok(which) = serde_json::from_str::<Site>(extra) else {
+                return String::new();
+            };
+            let Some(k) = sites.iter().position(|v| *v == which) else {
+                return String::new();
+            };
+            k
+        };
+        let Some(&site) = sites.get(index) else {
+            return String::new();
+        };
+        let i = self.w.areas[a].province;
+        let name = site.name();
+        let key = serde_json::to_string(&site).unwrap();
+        let order = |action| {
+            format!(
+                "act:{}",
+                serde_json::to_string(&Command::Junction(RoadOrder::Manage {
+                    area: a,
+                    site,
+                    action
+                }))
+                .unwrap()
+            )
+        };
+        if confirm {
+            return format!(
+                "{}{}<span><b>Demolish {name}?</b><small>No refund · Junction #{a}</small></span>",
+                wheel_action("move", &format!("radial:node:{a}:{key}"), "Keep", true),
+                wheel_action(
+                    "clear demolish",
+                    &order(SiteAction::Demolish),
+                    "Confirm",
+                    true
+                )
+            );
+        }
+        let mut s = String::new();
+        let mut details = String::new();
+        let mut title = name.to_owned();
+        let mut removable = true;
+        match site {
+            Site::Plot(slot, b) => {
+                let cmd = format!("site-details:{a}:{slot}");
+                title = format!("{name} · Lv {}", b.level);
+                let mut offer = |class: &str, action, task, label: &str| {
+                    let err = self.g.plan(i, task).err();
+                    s += &wheel_action(class, &order(action), label, err.is_none());
+                    let quote = err.unwrap_or_else(|| self.quote_label(i, task));
+                    write!(details, "<small>{label} · {quote}</small>").unwrap()
+                };
+                if let Some(u) = b.kind.unit() {
+                    offer(
+                        "move",
+                        SiteAction::Train,
+                        Task::Train(slot),
+                        &format!("Train {}", UNITS[u]),
+                    );
+                }
+                offer(
+                    "attack",
+                    SiteAction::Upgrade,
+                    Task::Improve(slot),
+                    "Upgrade",
+                );
+                s += &wheel_action("inspect", &cmd, "Details", true);
+                removable = !self.g.camps[i]
+                    .queue
+                    .iter()
+                    .any(|j| j.task.site() == Some(slot));
+            }
+            _ => {
+                let (cmd, label) = match site {
+                    Site::Market => (format!("quick:market:{i}"), "Market"),
+                    Site::Fountains => (format!("quick:happiness:{i}"), "Services"),
+                    Site::Warehouse => (format!("node:{a}"), "Storage"),
+                    _ => (format!("node:{a}"), "Defenses"),
+                };
+                s += &wheel_action("move", &cmd, label, true);
+                if count(self.g.at_node(&self.w, a)) > 0 {
+                    s += &wheel_action("inspect", &format!("station:{a}"), "Troops", true);
+                }
+            }
+        }
+        s += &wheel_action(
+            "clear demolish",
+            &format!("radial:confirm:{a}:{key}"),
+            "Demolish",
+            removable,
+        );
+        write!(
+            s,
+            "<span class='site-summary'><b>{title} · #{a}</b>{details}"
+        )
+        .unwrap();
+        if sites.len() > 1 {
+            let next = sites[(index + 1) % sites.len()];
+            write!(s,"<button class='next-site' data-action='radial:node:{a}:{}'>Next · {} ({}/{})</button>",serde_json::to_string(&next).unwrap(),next.name(),index+1,sites.len()).unwrap();
+        }
+        s += "</span>";
+        s
+    }
+}
+fn wheel_action(class: &str, cmd: &str, label: &str, enabled: bool) -> String {
+    format!(
+        "<button class='{class}' data-action='{cmd}' {}>{label}</button>",
+        if enabled { "" } else { "disabled" }
+    )
 }

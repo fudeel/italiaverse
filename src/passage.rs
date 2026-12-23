@@ -334,6 +334,11 @@ impl Game {
                 o.from >= n
                     || o.to >= n
                     || o.region >= 20
+                    || o.junction.is_some_and(|a| {
+                        !w.junction(a)
+                            || !o.kind.armed()
+                            || o.trip.as_ref().and_then(|t| t.stops.last()) != Some(&a)
+                    })
                     || o.trip
                         .as_ref()
                         .is_some_and(|t| !w.valid_march(t, o.from, o.to))

@@ -466,12 +466,7 @@ impl App {
                         {
                             continue;
                         }
-                        let route = format!(
-                            "{} → {} · {}",
-                            self.w.places[o.from].city(),
-                            self.w.places[o.to].city(),
-                            REGIONS[o.region]
-                        );
+                        let route = format!("{} · {}", self.order_route(o), REGIONS[o.region]);
                         let detail = if o.kind.armed() {
                             format!("{route}<br>{}", roster(o.army, g.levels[o.region]))
                         } else {
@@ -480,7 +475,10 @@ impl App {
                         rows.push((
                             o.end - g.now,
                             item(
-                                &format!("go:{}", o.to),
+                                &o.junction.map_or_else(
+                                    || format!("go:{}", o.to),
+                                    |a| format!("inspect-node:{a}"),
+                                ),
                                 o.kind.icon(),
                                 &if o.kind.armed() {
                                     format!("{} · {} troops", o.kind.title(), number(o.men as i64))

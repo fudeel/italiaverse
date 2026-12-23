@@ -8,6 +8,20 @@ use crate::shipping::Trip;
 use std::fmt::Write;
 
 impl App {
+    pub(super) fn order_route(&self, o: &crate::game::Order) -> String {
+        let junction = |a: usize| format!("{} #{a}", self.w.areas[a].name);
+        let from = o
+            .trip
+            .as_ref()
+            .and_then(|t| t.stops.first())
+            .copied()
+            .filter(|&a| self.w.junction(a))
+            .map_or_else(|| self.w.places[o.from].city().to_owned(), junction);
+        let to = o
+            .junction
+            .map_or_else(|| self.w.places[o.to].city().to_owned(), junction);
+        format!("{from} → {to}")
+    }
     /// The route being planned: a march in review or in flight under the cursor, or cargo.
     pub fn planned(&self) -> Option<(Travel, usize, usize)> {
         let g = &self.g;
@@ -36,7 +50,7 @@ impl App {
                 (
                     Travel::Troops {
                         region: g.region,
-                        target: (!g.owns(to)).then_some(to),
+                        target: (g.military_owner(&self.w, b) != g.region).then_some(to),
                     },
                     from,
                     to,
@@ -78,6 +92,9 @@ impl App {
         else {
             return None;
         };
+        if self.dialog.is_empty() && self.aim.is_some_and(|(_, b)| self.w.junction(b)) {
+            return None;
+        }
         let entry = *trip.stops.last()?;
         if self.w.areas[entry].province != t {
             return None;

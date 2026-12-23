@@ -80,7 +80,7 @@ Each mode keeps your province selected and changes the map, the information and 
 
 ### Armies and conquest
 
-In **Region**, click a city to open **Build**. Choose a building in the sidebar. Its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on mobile. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately.
+In **Region**, click a city to open **Build**. Choose a building in the sidebar. Its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on mobile. Switch to **Troops**, **Workers** or **Train** without leaving the campaign map. Select a troop marker to adjust the unit counts, then hold a city or intersection and choose **Move** or **Attack**. A wheel order takes effect immediately. Troops sent to a junction stop there. A siege requires a separate order targeting the city. Deselect troops and hold a completed building for its actions, including training at military production sites.
 
 Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The march plan estimates when the province will fall using [conquest.json](data/conquest.json).
 
@@ -92,7 +92,7 @@ Select an intersection to station troops, build a warehouse or place defenses. I
 
 The top bar shows the regional balances, land, garrisoned units and date. The upper-left menu includes **Government**, **Diplomacy**, **Research**, **Trade and shipments**, **Resource market**, **Victory paths**, **Rankings** and **Active orders**. Select a crest in **Players** to negotiate.
 
-Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Press and hold a destination for 0.48 seconds until the ring fills to see the available orders. Hovering previews a route when troops are selected.
+Tap a province to open its controls. Use the close button to deselect. Pinch to zoom. Select troops, then hold a destination for 0.48 seconds until the ring fills to see their orders. Hovering previews a route when troops are selected.
 
 ### Government
 

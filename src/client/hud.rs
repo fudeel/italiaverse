@@ -252,7 +252,6 @@ impl App {
             "data-placement",
             self.placing.as_deref().unwrap_or(""),
         );
-        let g = &self.g;
         html("launch", &self.launch_bar());
         html("ribbon", &self.ribbon());
         html("lens", &self.lens_panel());
@@ -287,7 +286,7 @@ impl App {
             && self.dialog.is_empty()
             && self.group.is_none()
             && count(self.force) > 0
-            && g.owns(self.selected);
+            && self.controls_source();
         attr(
             "game",
             "data-armed",

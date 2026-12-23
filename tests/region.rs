@@ -627,3 +627,113 @@ fn legacy_upgrade_finishes_once_without_consuming_the_training_queue() {
     assert_eq!(g.regions[LAZIO].gold, gold);
     reload(&g, &w);
 }
+
+#[test]
+fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
+    let (w, mut g) = setup();
+    let (i, j) = (w.id("RI"), w.id("TR"));
+    let (a, b) = (w.depot(i), junction(&w, j));
+    let city = g.camps[j].army;
+    let army = [2, 1, 1];
+    g.set_army(i, army);
+    let march = |from, to, attack| {
+        Command::Junction(RoadOrder::March {
+            from,
+            to,
+            army,
+            attack,
+        })
+    };
+    g.apply(&w, march(a, b, true)).unwrap();
+    assert_eq!(g.orders[0].junction, Some(b));
+    let mut g = reload(&g, &w);
+    g.tick(&w, g.orders[0].end - g.now);
+    assert_eq!(g.provinces[j].owner, UMBRIA);
+    assert_eq!(g.camps[j].army, city);
+    assert!(g.sieges.is_empty());
+    assert_eq!(g.military_owner(&w, b), LAZIO);
+    assert_eq!(g.view(LAZIO).at_node(&w, b), army);
+    assert_eq!(g.road_troops(j), 0);
+    let mut g = reload(&g, &w);
+    g.region = UMBRIA;
+    assert!(g.apply(&w, march(b, w.depot(j), false)).is_err());
+    g.region = LAZIO;
+    let mut retake = g.clone();
+    retake.region = UMBRIA;
+    retake.set_army(j, [60, 20, 20]);
+    retake
+        .apply(
+            &w,
+            Command::Junction(RoadOrder::March {
+                from: w.depot(j),
+                to: b,
+                army: [30, 10, 10],
+                attack: true,
+            }),
+        )
+        .unwrap();
+    retake.tick(&w, retake.orders[0].end - retake.now);
+    assert_eq!(retake.military_owner(&w, b), UMBRIA);
+    assert_eq!(retake.camps[j].army, [30, 10, 10]);
+    assert!(retake.sieges.is_empty());
+    let mut returning = g.clone();
+    returning.apply(&w, march(b, a, false)).unwrap();
+    assert_eq!(returning.military_owner(&w, b), UMBRIA);
+    returning.tick(&w, returning.orders[0].end - returning.now);
+    assert_eq!(returning.camps[i].army, army);
+    g.apply(&w, march(b, w.depot(j), true)).unwrap();
+    assert_eq!(g.orders[0].region, LAZIO);
+    assert!(g.orders[0].junction.is_none());
+    let mut g = reload(&g, &w);
+    g.tick(&w, g.orders[0].end - g.now);
+    assert_eq!(g.sieges.len(), 1);
+    assert_eq!(g.sieges[0].province, j);
+}
+
+#[test]
+fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
+    use versalis::network::{Site, SiteAction::*};
+    let (w, mut g) = setup();
+    let i = w.id("FR");
+    let a = junction(&w, i);
+    let original = g.camps[i].army;
+    let place = Command::Junction(RoadOrder::Place {
+        area: a,
+        plot: 0,
+        kind: Kind::Barracks,
+    });
+    g.apply(&w, place).unwrap();
+    assert!(g.sites_at(&w, a).is_empty());
+    g.apply(&w, Command::Rush(i, 0)).unwrap();
+    let site = g.sites_at(&w, a)[0];
+    assert!(matches!(site, Site::Plot(0, _)));
+    let manage = |area, site, action| Command::Junction(RoadOrder::Manage { area, site, action });
+    assert!(g.apply(&w, manage(w.depot(i), site, Train)).is_err());
+    assert!(
+        g.apply(&w, manage(junction(&w, w.id("TR")), site, Train))
+            .is_err()
+    );
+    g.apply(&w, manage(a, site, Train)).unwrap();
+    assert!(g.apply(&w, manage(a, site, Demolish)).is_err());
+    let mut g = reload(&g, &w);
+    g.tick(&w, item("infantry").minutes);
+    assert_eq!(g.camps[i].army, original);
+    assert_eq!(g.at_node(&w, a), [1, 0, 0]);
+    g.camps[i].stores = [5000; 3];
+    g.apply(&w, manage(a, site, Upgrade)).unwrap();
+    g.apply(&w, Command::Rush(i, 2)).unwrap();
+    assert_eq!(g.camps[i].building(0).unwrap().level, 2);
+    assert!(g.apply(&w, manage(a, site, Demolish)).is_err());
+    let upgraded = g.sites_at(&w, a)[0];
+    g.apply(&w, manage(a, upgraded, Demolish)).unwrap();
+    assert!(g.camps[i].empty(0));
+    assert!(g.sites_at(&w, a).is_empty());
+    assert_eq!(g.at_node(&w, a), [1, 0, 0]);
+    warehouse(&w, &mut g, a);
+    let remove = manage(a, Site::Warehouse, Demolish);
+    g.network.nodes.get_mut(&a).unwrap().stock[0] = 1;
+    assert!(g.apply(&w, remove.clone()).is_err());
+    g.network.nodes.get_mut(&a).unwrap().stock[0] = 0;
+    g.apply(&w, remove).unwrap();
+    assert!(!g.network.nodes[&a].warehouse);
+}

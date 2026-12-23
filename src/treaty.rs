@@ -447,6 +447,18 @@ impl Game {
             b: hi,
             until,
         });
+        let mut returning = Vec::new();
+        for n in self.network.nodes.values_mut() {
+            if let Some(r) = n.occupier
+                && pair(r, self.provinces[n.province].owner) == (lo, hi)
+            {
+                returning.push((r, n.province, std::mem::take(&mut n.army)));
+                n.occupier = None;
+            }
+        }
+        for (r, i, army) in returning {
+            self.retreat(r, i, army);
+        }
         for s in std::mem::take(&mut self.sieges) {
             let owner = self.provinces[s.province].owner;
             if pair(s.region, owner) == (lo, hi) {
@@ -457,7 +469,8 @@ impl Game {
         }
         for o in std::mem::take(&mut self.orders) {
             let owner = self.provinces[o.to].owner;
-            if o.kind == Mission::Attack && pair(o.region, owner) == (lo, hi) {
+            if o.kind == Mission::Attack && pair(o.region, o.defender.unwrap_or(owner)) == (lo, hi)
+            {
                 self.retreat(o.region, o.from, o.army);
             } else {
                 self.orders.push(o)

@@ -344,7 +344,7 @@ impl App {
             notice("Workers on the way")
         }
         if self.dialog != "send" {
-            if !self.g.owns(self.selected) {
+            if !self.controls_source() {
                 self.reset_selection()
             }
             if let Some(r) = self.group {
@@ -707,6 +707,21 @@ impl App {
             }
             "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
             | "marketplace" => self.select_action(cmd, data, id),
+            "site-details" => {
+                if let Some((Ok(a), Ok(slot))) = data
+                    .split_once(':')
+                    .map(|(a, k)| (a.parse::<usize>(), k.parse::<usize>()))
+                    && self.g.controls_site(&self.w, a)
+                    && slot < PLOTS
+                {
+                    let i = self.w.areas[a].province;
+                    if self.g.camps[i].sites[slot] == Some(a) {
+                        self.layer = 3;
+                        self.pick(i, false);
+                        self.camp_action("plot", slot);
+                    }
+                }
+            }
             "manage-site" if id < PLOTS => {
                 self.layer = 3;
                 self.camp_action("plot", id);
@@ -730,7 +745,7 @@ impl App {
                         }
                     };
                     let (a, b) = (stop(origin)?, stop(target)?);
-                    (a != b && self.g.owns(self.w.areas[a].province)).then_some((a, b))
+                    (a != b && self.g.military_owner(&self.w, a) == self.g.region).then_some((a, b))
                 });
                 if aim != self.aim {
                     self.aim = aim;

@@ -714,6 +714,14 @@ impl Game {
             }
             Task::Train(slot) | Task::Research(slot) => {
                 let u = c.building(slot)?.kind.unit().unwrap();
+                if c.sites[slot].is_some_and(|a| {
+                    self.network
+                        .nodes
+                        .get(&a)
+                        .is_some_and(|n| n.occupier.is_some())
+                }) {
+                    return Err("Retake the intersection first".into());
+                }
                 if c.building_job(slot).is_some() {
                     return Err("Building upgrade underway".into());
                 }
@@ -866,13 +874,18 @@ impl Game {
                             region: r,
                             target: None,
                         };
-                        if let Some(to) = target
+                        if let Some(a) = c.sites[slot]
+                            && self.military_owner(w, a) == r
+                        {
+                            self.station(w, a, r, crew);
+                            format!("{group} ready at {} #{a}", w.areas[a].name)
+                        } else if let Some(to) = target
                             && w.places[i].neighbors.contains(&to)
                             && self.provinces[to].owner == r
                             && self.room(to) >= crew[u]
                             && let Ok(trip) = self.passable(w, i, to, travel)
                         {
-                            self.dispatch(w, i, to, Mission::Transfer, crew, Some(trip));
+                            self.dispatch(w, [i, to], Mission::Transfer, crew, Some(trip), None);
                             format!("{group} marching to {}", w.places[to].city())
                         } else {
                             self.add_army(i, crew);
@@ -895,10 +908,12 @@ impl Game {
     }
     /// Reserve space for both local production and reinforcements already on the way.
     pub fn room(&self, i: usize) -> u32 {
-        let incoming = self
-            .orders
-            .iter()
-            .filter(|o| o.to == i && o.region == self.provinces[i].owner && o.kind.armed());
+        let incoming = self.orders.iter().filter(|o| {
+            o.to == i
+                && o.junction.is_none()
+                && o.region == self.provinces[i].owner
+                && o.kind.armed()
+        });
         incoming.fold(
             MAX_MEN.saturating_sub(self.provinces[i].troops + self.camps[i].reserved(self.scale)),
             |room, o| room.saturating_sub(o.men),
@@ -929,20 +944,28 @@ impl Game {
     pub(crate) fn dispatch(
         &mut self,
         w: &World,
-        from: usize,
-        to: usize,
+        [from, to]: [usize; 2],
         kind: Mission,
         army: Army,
         trip: Option<Trip>,
+        junction: Option<usize>,
     ) {
+        // Only player orders can depart from a junction in a foreign province.
+        let region = if trip.as_ref().is_some_and(|t| w.junction(t.stops[0])) {
+            self.region
+        } else {
+            self.provinces[from].owner
+        };
         let base = trip.as_ref().map_or_else(
             || self.rules.travel(kind, w, from, to),
             |t| self.rules.marching(t),
         );
-        let end = self.now + self.march_time(self.provinces[from].owner, base, army);
+        let end = self.now + self.march_time(region, base, army);
         self.orders.push(crate::game::Order {
-            region: self.provinces[from].owner,
-            defender: (kind == Mission::Attack).then_some(self.provinces[to].owner),
+            region,
+            junction,
+            defender: (kind == Mission::Attack)
+                .then(|| junction.map_or(self.provinces[to].owner, |a| self.military_owner(w, a))),
             from,
             to,
             kind,
@@ -1018,7 +1041,7 @@ impl Game {
             remain[j] -= army[j]
         }
         self.set_army(from, remain);
-        self.dispatch(w, from, to, kind, army, trip);
+        self.dispatch(w, [from, to], kind, army, trip, None);
         self.note(
             kind.icon(),
             format!("{} sent to {}", kind.title(), w.places[to].city()),

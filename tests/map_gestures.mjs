@@ -55,6 +55,12 @@ for (const device of ["touch","mouse"]) {
   pointer("pointermove",150,device);
   assert.equal(timers.size,0);
   assert.equal(ring.hidden,true);
+  body.dataset.armed="";
+  pointer("pointerdown",150,device);
+  assert.equal(ring.hidden,true);
+  assert.equal(timers.size,0);
+  pointer("pointerup",150,device);
+  body.dataset.armed="soldiers:5";
   pointer("pointerdown",150,device);
   assert.equal(ring.hidden,false);
   pointer("pointerup",150,device);
@@ -64,7 +70,7 @@ for (const device of ["touch","mouse"]) {
   pointer("pointermove",165,device);
   assert.equal(timers.size,0);
   pointer("pointerup",165,device);
-  assert.equal(sent.includes("radial:pick:7"),false);
+  assert.equal(sent.filter(s=>s.startsWith("radial:")).length,0);
   pointer("pointerdown",150,device);
   const [[fire,delay]] = timers;
   assert.equal(delay,480);
@@ -74,6 +80,21 @@ for (const device of ["touch","mouse"]) {
   assert.equal(sent.pop(),"radial:pick:7");
   assert.equal(wheel.hidden,false);
   wheel.hidden=true;
+  body.dataset.armed="";
+  land.dataset.drop="node:42";
+  land.dataset.infrastructure="false";
+  pointer("pointerdown",150,device);
+  assert.equal(timers.size,0);
+  pointer("pointerup",150,device);
+  land.dataset.infrastructure="true";
+  pointer("pointerdown",150,device);
+  assert.equal(timers.size,1);
+  [...timers.keys()][0]();
+  pointer("pointerup",150,device);
+  assert.equal(sent.pop(),"radial:node:42");
+  wheel.hidden=true;
+  land.dataset.drop="pick:7";
+  delete land.dataset.infrastructure;
 }
 body.dataset.placement="warehouse";
 body.observers["data-placement"]();

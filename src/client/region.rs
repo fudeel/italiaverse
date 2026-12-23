@@ -406,8 +406,8 @@ impl App {
             .filter(|(a, x)| x.province == self.selected && self.w.junction(*a))
         {
             let n = self.g.network.nodes.get(&a);
-            let kind = if n.is_some_and(|n| n.warehouse) {
-                "Warehouse"
+            let kind = if let Some(site) = self.g.sites_at(&self.w, a).first() {
+                site.name()
             } else if n.is_some_and(|n| n.job.is_some()) {
                 "Building"
             } else {
@@ -437,7 +437,7 @@ impl App {
             .unwrap()
         }
         let army = g.at_node(&self.w, a);
-        if count(army) > 0 && g.owns(area.province) {
+        if count(army) > 0 && g.military_owner(&self.w, a) == r {
             s += &button(
                 &format!("station:{a}"),
                 "shield",
@@ -447,6 +447,13 @@ impl App {
         }
         if !g.owns(area.province) {
             return s + "</section>";
+        }
+        if !g.controls_site(&self.w, a) {
+            return s
+                + "<p class='missing'>Retake this junction to manage its structures.</p></section>";
+        }
+        if !g.sites_at(&self.w, a).is_empty() {
+            s += "<p class='tip'>Hold the building on the map for actions.</p>";
         }
         if node.is_some_and(|n| n.warehouse) {
             s += &self.warehouse(a)

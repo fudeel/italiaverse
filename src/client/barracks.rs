@@ -294,9 +294,8 @@ impl App {
         s
     }
 
-    fn quote_ui(&self, t: Task, cmd: &str, label: &str) -> String {
+    pub(super) fn quote_label(&self, id: usize, t: Task) -> String {
         let g = &self.g;
-        let id = self.selected;
         let c = &g.camps[id];
         let (price, extra, work) = g.job_quote(id, t).unwrap();
         let mut label_cost = cost(price);
@@ -306,12 +305,15 @@ impl App {
             }
         }
         let rate = c.rate(t).max(1);
-        let tip = if matches!(t, Task::Research(_)) {
+        if matches!(t, Task::Research(_)) {
             format!("{label_cost} · Instant")
         } else {
             format!("{} · {}", label_cost, duration((work + rate - 1) / rate))
-        };
-        let err = g.plan(id, t).err();
+        }
+    }
+    fn quote_ui(&self, t: Task, cmd: &str, label: &str) -> String {
+        let tip = self.quote_label(self.selected, t);
+        let err = self.g.plan(self.selected, t).err();
         let note = if let Some(reason) = &err {
             format!("{tip}<br>{reason}")
         } else {
@@ -327,7 +329,9 @@ impl App {
         let from = self.selected;
         let home = &self.w.places[from];
         let rally = self.g.camps[from].rally.unwrap_or(from);
-        let mut s = String::from("<p class='tip'>New troops march here when trained</p>");
+        let mut s = String::from(
+            "<p class='tip'>City recruits march here. Road buildings train on site.</p>",
+        );
         let travel = Travel::Troops {
             region: self.g.region,
             target: None,
@@ -518,8 +522,12 @@ impl App {
             s += &action(&format!("plot:{i}"), "Keep", "secondary", false);
             return s;
         }
-        if b.kind.unit().is_some() {
-            s += &button("tab:0", "swords", "Train troops", "primary");
+        if let Some(u) = b.kind.unit() {
+            s += &self.quote_ui(
+                Task::Train(i),
+                &format!("train:{i}"),
+                &format!("Train {} +{}", UNITS[u], self.g.scale.batch()[u]),
+            );
             write!(
                 s,
                 "<p class='tip'>Training speed {}× · upgrade for more</p>",

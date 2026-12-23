@@ -191,6 +191,9 @@ pub struct Order {
     pub army: Army,
     pub start: i64,
     pub end: i64,
+    /// Explicit point order. A city attack may also end its travel at a border junction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub junction: Option<usize>,
     /// Road itinerary of an armed march. Envoys travel directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip: Option<crate::shipping::Trip>,

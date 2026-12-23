@@ -355,7 +355,7 @@ impl App {
                 }
             }
         }
-        if self.show {
+        if self.show && self.node.is_none() {
             write!(s,r##"<use href="#p{i}" stroke="#ffffff" stroke-width="2.6" fill="#bffffb" fill-opacity=".12"/>"##).unwrap()
         }
         html("selection", &s)
@@ -588,7 +588,7 @@ impl App {
             let (x, y) = self.at(i);
             let state = &self.g.provinces[i];
             let capital = p.capital();
-            let main = i == self.selected && self.show;
+            let main = i == self.selected && self.show && self.node.is_none();
             let city = p.city();
             let tw = (city.chars().count() as f32 * 7.5 + 12.).max(if self.layer == 2 {
                 66.
@@ -692,7 +692,9 @@ impl App {
                     && if self.planning() {
                         i == self.source
                     } else {
-                        i == self.selected && crate::camp::count(self.force) > 0
+                        self.node.is_none()
+                            && i == self.selected
+                            && crate::camp::count(self.force) > 0
                     };
                 // Displace a friendly formation before allowing it to cover a
                 // neighbouring city. Never hide a player-controlled army.
@@ -930,12 +932,12 @@ impl App {
             let n = self.g.network.nodes.get(&a);
             let own = self.g.owns(area.province);
             let selected = self.node == Some(a);
-            let city = self.show && self.selected == area.province;
+            let city = self.show && self.node.is_none() && self.selected == area.province;
             let troops = n.map_or(0, |n| count(n.army));
             let warehouse = n.is_some_and(|n| n.warehouse);
             let camp = &self.g.camps[area.province];
-            let civic = &self.g.provinces[area.province].civic;
-            let service = civic.sites.iter().position(|&site| site == Some(a));
+            let sites = self.g.sites_at(&self.w, a);
+            let manage = !sites.is_empty() && self.g.controls_site(&self.w, a);
             let plot = camp.sites.iter().position(|&site| site == Some(a));
             let placing = self.placing.is_some();
             let valid = self
@@ -946,7 +948,7 @@ impl App {
                 continue;
             }
             let occupied = warehouse
-                || service.is_some()
+                || !sites.is_empty()
                 || plot.is_some()
                 || troops > 0
                 || n.is_some_and(|n| n.job.is_some() || n.barricade || n.trap);
@@ -967,7 +969,13 @@ impl App {
                 if valid { "#7fffd0" } else { "#8f9399" }
             } else if selected {
                 "#ffffff"
-            } else if warehouse {
+            } else if n.is_some_and(|v| v.occupier.is_some()) {
+                if self.g.military_owner(&self.w, a) == self.g.region {
+                    "#7fffd0"
+                } else {
+                    "#ff9182"
+                }
+            } else if manage || warehouse {
                 "#65f6c6"
             } else if resource.is_some() {
                 "#ffcf77"
@@ -983,6 +991,8 @@ impl App {
             };
             let badge = if placing {
                 if valid { "+" } else { "×" }
+            } else if matches!(sites.first(), Some(crate::network::Site::Plot(_, _))) {
+                "B"
             } else if warehouse {
                 "W"
             } else if n.is_some_and(|n| n.job.is_some()) {
@@ -996,29 +1006,20 @@ impl App {
             } else {
                 ""
             };
-            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
-            if !placing && (z >= 2.4 || city || selected) {
-                let model = if warehouse {
-                    Some("warehouse")
-                } else if n.is_some_and(|site| site.barricade) {
-                    Some("barricade")
-                } else if n.is_some_and(|site| site.trap) {
-                    Some("trap")
-                } else {
-                    plot.and_then(|j| camp.plots[j].map(|b| b.kind.model()))
-                        .or(match service {
-                            Some(0) if civic.market => Some("bank"),
-                            Some(1) if civic.water => Some("fountain"),
-                            _ => None,
-                        })
-                };
-                if let Some(model) = model {
-                    write!(s,r##"<use href="#m{model}" class="model" transform="translate(0 -10) scale(.32)"/>"##).unwrap()
-                }
+            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
+            if !placing
+                && (z >= 2.4 || city || selected || manage)
+                && let Some(site) = sites.first()
+            {
+                let model = site.model();
+                let hint = if manage { " · Hold for actions" } else { "" };
+                let offset = if troops > 0 { -18 } else { 0 };
+                write!(s,r##"<g transform="translate({offset} -10)"><title>{}{hint}</title><rect x="-14" y="-24" width="28" height="31" fill="transparent"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##,site.name()).unwrap()
             }
             if troops > 0 {
-                let cmd = if own { "station" } else { "node" };
-                let drag = if own && self.layer == 3 {
+                let ours = self.g.military_owner(&self.w, a) == self.g.region;
+                let cmd = if ours { "station" } else { "node" };
+                let drag = if ours && self.layer == 3 {
                     format!("data-drag='station:{a}'")
                 } else {
                     String::new()

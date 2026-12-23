@@ -228,6 +228,7 @@ impl App {
         let key = origin.split(':').next().unwrap();
         if key == "station" {
             if self.node != Some(n) || count(self.force) == 0 {
+                self.reset_selection();
                 self.select_action(key, "", n);
             }
         } else if key == "group" {

@@ -67,6 +67,15 @@ impl Game {
         self.players.retain(|s| s.region != region);
         self.remove_membership(region);
         self.network.spies.retain(|m| m.region != region);
+        for n in self
+            .network
+            .nodes
+            .values_mut()
+            .filter(|n| n.occupier == Some(region))
+        {
+            n.army = [0; 3];
+            n.occupier = None;
+        }
         let c = &mut self.network.commerce;
         c.links.retain(|pair| !pair.contains(&region));
         c.pending.retain(|pair| !pair.contains(&region));
@@ -119,7 +128,9 @@ impl Game {
                 if !self.intel(r, n.province, crate::espionage::Operation::Secrets) {
                     n.trap = false;
                 }
-                if !self.intel(r, n.province, crate::espionage::Operation::Recon) {
+                if n.occupier != Some(r)
+                    && !self.intel(r, n.province, crate::espionage::Operation::Recon)
+                {
                     n.army = [0; 3];
                 }
                 n.stock = [0; 8];
