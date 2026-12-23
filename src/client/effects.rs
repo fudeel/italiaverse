@@ -259,7 +259,7 @@ impl App {
             for &a in &s.path[..s.taken] {
                 write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap();
                 let (x, y) = self.spot(a);
-                write!(fumes,r##"<g transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
+                write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
             write!(occupied,r##"<use class="contested" href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();

@@ -241,7 +241,7 @@ function makeModels(gl,meshes) {
   };
   // Scenery: [{type,x,y,z,size,angle,seed,lift,hue}] in map units.
   const fixed=list=>{
-    const BLOCK=90,sets=[];
+    const BLOCK=140,FAR=3.3,sets=[];
     const groups=Map.groupBy(list.filter(a=>models.has(a.type)),a=>a.type);
     for(const [name,items] of groups) {
       const key=a=>Math.floor((a.z+850)/BLOCK)*100+Math.floor((a.x+1000)/BLOCK);
@@ -256,32 +256,38 @@ function makeModels(gl,meshes) {
         block.count++;
         block.lift=Math.min(block.lift,a.lift??0);
       });
-      const buffer=gl.createBuffer(),model=models.get(name);
+      const buffer=gl.createBuffer(),model=models.get(name),lean=models.get(name+"-far");
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-      sets.push({model,buffer,blocks,vao:bind(model,buffer),leaves:leafy.test(name)});
+      sets.push({buffer,blocks,leaves:leafy.test(name),low:/^(bush|rock|hay|sheep|crops|vines|site)/.test(name),
+        near:{...model,vao:bind(model,buffer)},far:lean&&{...lean,vao:bind(lean,buffer)}});
     }
     return {
-      draw(shader,view) {
+      draw(shader,view,shadow=false) {
         gl.uniform1i(shader.placed,1);
-        for(const {model,buffer,blocks,vao,leaves} of sets) {
+        for(const {near,far,buffer,blocks,leaves,low} of sets) {
+          if(shadow&&low&&view.zoom<FAR)continue;
+          const {vao,tall,count}=view.zoom<FAR&&far||near;
           let bound=false;
           for(const block of blocks) {
             if(block.lift>view.zoom||!visible(view,block))continue;
             if(!bound) {
               gl.bindVertexArray(vao);
               gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-              gl.uniform1f(shader.tall,model.tall*.45);
+              gl.uniform1f(shader.tall,tall*.45);
               gl.uniform1f(shader.leafy,leaves?1:0);
               bound=true;
             }
             layout(gl,STRIDE*4,block.first*STRIDE*4,1,[[2,4],[3,4],[4,4],[5,1]]);
-            gl.drawArraysInstanced(gl.TRIANGLES,0,model.count,block.count);
+            gl.drawArraysInstanced(gl.TRIANGLES,0,count,block.count);
           }
         }
       },
       free() {
-        for(const {buffer,vao} of sets){gl.deleteBuffer(buffer);gl.deleteVertexArray(vao)}
+        for(const {buffer,near,far} of sets) {
+          gl.deleteBuffer(buffer);
+          for(const model of [near,far])if(model)gl.deleteVertexArray(model.vao);
+        }
       }
     };
   };
@@ -375,13 +381,13 @@ function renderer(gl,meshes,image,quality) {
     }
   }
 
-  let view,items,banks,clock,last=0;
+  let view,items,air,clock,last=0;
   return {resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
     const stage=el("stage"),canvas=gl.canvas;
     if(dirty) {
       view=viewState(stage);
       items=anchors(view,meshes);
-      banks=mist(view,el);
+      air=mist(view,el);
       claims.update();
       outlines(view);
       if(built!==canvas.dataset.towns) {
@@ -443,10 +449,15 @@ function renderer(gl,meshes,image,quality) {
     }
     if(fx) {
       life(flock,points,view,t,sky_.night);
-      for(const bank of banks)for(let i=0;i<14;i++) {
+      for(const bank of air.banks)for(let i=0;i<14;i++) {
         const phase=bank.seed+i*2.4;
         points.push(bank.x+(i-7)*14+26*Math.sin(t*.12+phase*.06),18+10*Math.sin(phase+t*.16),bank.y/pitch+30*Math.cos(phase),
-          80+34*Math.cos(phase),.92,.96,1,bank.alpha);
+          80+34*Math.cos(phase),...bank.hue,bank.alpha);
+      }
+      for(const {x,y,seed} of air.embers) {
+        const k=Math.min(1.6,.35+zoom*.16);
+        smoke(pieces,[x,1,y/pitch],t,{count:5,rise:58*k,size:8*k,drift:22*k,spread:4*k,speed:.12,seed});
+        fire(pieces,[x,0,y/pitch],t,4*k,seed);
       }
       // Lamplight gathers over the towns after dark, and every house lights its door.
       const lamp=(p,y,out,size,alpha)=>{
@@ -477,8 +488,8 @@ function renderer(gl,meshes,image,quality) {
     activate(object);
     gl.uniform1i(object.shade,4);
     gl.uniform1i(object.shadow,1);
-    wild.draw(object,view);
-    towns.draw(object,view);
+    wild.draw(object,view,true);
+    towns.draw(object,view,true);
     pieces.draw(object);
     flock.draw(object);
     gl.disable(gl.POLYGON_OFFSET_FILL);

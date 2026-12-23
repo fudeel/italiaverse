@@ -201,16 +201,22 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
   };
 }
 
-// Mist where Rust says it lies. Soft particles hang at several heights.
+// Mist, smog and smouldering ground lie where Rust says. Soft particles hang at several heights.
 export function mist(view,el) {
-  const level=Number(el("weather").dataset.fog);
-  if(!view.fx||!level)return [];
-  const root=el("stage").getBoundingClientRect(),banks=[];
-  const alpha=level*(view.zoom>3.2?.010:.022);
-  for(const [id,node] of Array.from(el("fog").children).entries()) {
-    const m=node.getScreenCTM(),x=m.e-root.left,y=m.f-root.top;
-    if(x < -180 || x>view.w+180 || y < -140 || y>view.h+140)continue;
-    banks.push({x,y,alpha,seed:id*2.7});
-  }
-  return banks;
+  const level=Number(el("weather").dataset.fog),root=el("stage").getBoundingClientRect(),banks=[],embers=[];
+  if(!view.fx)return {banks,embers};
+  const near=(node,add)=>{
+    const m=node.getScreenCTM();
+    if(!m)return;
+    const x=m.e-root.left,y=m.f-root.top;
+    if(x>-180 && x<view.w+180 && y>-140 && y<view.h+140)add(x,y);
+  };
+  const thin=view.zoom>3.2?.5:1;
+  if(level)for(const [i,node] of Array.from(el("fog").children).entries())
+    near(node,(x,y)=>banks.push({x,y,seed:i*2.7,hue:[.92,.96,1],alpha:level*.021*thin}));
+  for(const [i,node] of document.querySelectorAll("#fumes .haze").entries())
+    near(node,(x,y)=>banks.push({x,y,seed:i*1.9,hue:[.50,.45,.36],alpha:.085*thin}));
+  for(const [i,node] of document.querySelectorAll("#fumes .smoulder").entries())
+    near(node,(x,y)=>embers.push({x,y,seed:i*.37%1}));
+  return {banks,embers};
 }

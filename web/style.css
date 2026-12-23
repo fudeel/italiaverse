@@ -611,7 +611,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #world{visibility:visible}
 #stage[data-scene] #map{background:transparent}
 #stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
-#stage[data-scene] #fog{opacity:0;transition:none}
+#stage[data-scene] :is(#fog,#fumes){opacity:0;transition:none}
 #stage[data-scene] :is(#labels,#movement,#scenery) use,
 #stage[data-scene] .node .mini{opacity:0;filter:none}
 #stage[data-scene] :is(.ship,.float,.balloon,.bob){animation:none}

@@ -10,7 +10,7 @@ const host = {
   attr(p, n, q, m, v, k) { attributes.set(decode(p, n)+"."+decode(q, m), decode(v, k)); },
   mesh(p, n, angle, ptr, count) {
     const name = decode(p, n);
-    assert.ok(count > 0 && count % 12 === 0, name+" needs complete triangles");
+    assert.ok(count > 0 && count % 24 === 0, name+" needs complete triangles");
     assert.ok(Number.isFinite(angle));
     assert.ok(new Float32Array(wasm.memory.buffer, ptr, count).every(Number.isFinite), name);
     meshes.add(name);
@@ -43,7 +43,14 @@ const focus = center();
 const roads = markup.get("map").match(/id="roads">(.+?)<\/g>/)[1];
 assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, 6);
 assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 110);
-for (const name of ["roads","grove","hamlet","crops","mfarm","mforest","mquarry","msoldier",
+// Every place, river and shore the scene builds on is published with the map.
+const places = JSON.parse(attributes.get("world.data-places"));
+assert.equal(places.towns.length, 110);
+assert.ok(places.sites.length > 100 && places.volcanoes.length > 0);
+assert.ok(JSON.parse(attributes.get("world.data-rivers")).every(r => r.points.length === r.width.length));
+assert.equal(attributes.get("world.data-towns").split(",").length, 110);
+for (const name of ["pine","pine-far","oak","olive","cypress","crops","house","house-far","palazzo","church","colosseum",
+  "volcano","site1","cloud","sail","car","gull","puff","spark","mbanner","mring","mfarm","mforest","mquarry","msoldier",
   "mcavalry","mcannon","mrome","mbarricade","mtrap","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }

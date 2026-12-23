@@ -25,6 +25,8 @@ pub(super) mod joint {
     pub const WING: f32 = 18.;
     pub const HELMET: f32 = 19.;
 }
+/// Adds the facets of one mesh.
+type Draw<'a> = &'a dyn Fn(&mut Model);
 const PLASTER: [u32; 5] = [0xf6e3bf, 0xf2cf9a, 0xeebb8f, 0xf7ecd6, 0xe9c88a];
 const TILES: [u32; 4] = [0xd0683f, 0xc2573a, 0xdb7d4c, 0xb94f38];
 const GLASS: u32 = 0x3d6f8f;
@@ -444,8 +446,42 @@ fn tree(m: &mut Model, x: f32, z: f32, k: f32, seed: usize, kind: &str) {
     }
     m.rigid()
 }
+/// The same tree with a quarter of the facets, for when it is a few pixels tall.
+fn sapling(m: &mut Model, x: f32, z: f32, k: f32, seed: usize, kind: &str) {
+    m.joint(joint::LEAF, [x, 0., z]);
+    // Two pyramids, base to base.
+    let gem = |m: &mut Model, y: f32, [r, up, down]: V, c: u32| {
+        let at = |i: usize| {
+            let (s, q) = (TAU * i as f32 / 5.).sin_cos();
+            [x + s * r * k, y * k, z + q * r * k]
+        };
+        for i in 0..5 {
+            let c = tone(c, 0.94 + 0.12 * chance(i, seed));
+            m.triangle(at(i), at(i + 1), [x, (y + up) * k, z], c);
+            m.triangle(at(i), at(i + 1), [x, (y - down) * k, z], tone(c, 0.9));
+        }
+    };
+    match kind {
+        "pine" => {
+            m.prism([x, 0.6 * k, z], 1.28 * k, 0., 2.6 * k, 5, 0x35784e);
+            m.prism([x, 2.1 * k, z], 0.92 * k, 0., 2.35 * k, 5, 0x458f59);
+        }
+        "cypress" => m.prism([x, 0.1 * k, z], 0.5 * k, 0., 4.2 * k, 5, 0x3b7446),
+        "oak" => {
+            let c = [0x79ac42, 0x689b3b, 0x8dbb4e][seed % 3];
+            m.rod([x, -0.3, z], [x, 1.4 * k, z], 0.2 * k, TRUNK);
+            gem(m, 2.15, [1.2, 1.25, 0.95], c)
+        }
+        "olive" => gem(m, 1.35, [0.98, 0.8, 1.2], 0x9db27c),
+        _ => {
+            m.rod([x, -0.3, z], [x, 2.7 * k, z], 0.16 * k, 0x8a5f3c);
+            gem(m, 2.95, [1.55, 0.72, 0.4], 0x649e4d)
+        }
+    }
+    m.rigid()
+}
 /// Woods and fields. Each mesh is a small cluster, so a few thousand copies fill Italy.
-fn nature(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
+fn nature(add: &mut dyn FnMut(&str, Draw)) {
     for (key, plan) in [
         (
             "pine",
@@ -464,8 +500,23 @@ fn nature(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
             for (i, &(x, z, k)) in plan.iter().enumerate() {
                 tree(m, x, z, k, i * 5 + key.len(), key)
             }
-        })
+        });
+        if key != "palm" {
+            add(&format!("{key}-far"), &|m| {
+                for (i, &(x, z, k)) in plan.iter().enumerate() {
+                    sapling(m, x, z, k, i * 5 + key.len(), key)
+                }
+            })
+        }
     }
+    add("vines-far", &|m| {
+        m.joint(joint::LEAF, [0.; 3]);
+        for i in 0..5 {
+            let c = [0x74a03d, 0x86b04a][i % 2];
+            m.taper([0., 0.1, i as f32 * 0.95 - 1.9], [4.4, 0.75, 0.42], 0.92, c)
+        }
+        m.rigid()
+    });
     add("bush", &|m| {
         m.joint(joint::LEAF, [0.; 3]);
         m.blob([0., 0.25, 0.], [0.7, 0.5, 0.6], 0x7aa84a, 3);
@@ -574,7 +625,7 @@ fn nature(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
     });
 }
 /// Streets. The footprint of a house fits a circle of 1.2 units.
-fn town(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
+fn town(add: &mut dyn FnMut(&str, Draw)) {
     add("house", &|m| {
         m.house([0., 0.], [1.9, 1.05, 1.45], PLASTER[0], TILES[0])
     });
@@ -605,6 +656,18 @@ fn town(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
         m.block([0., 2.12, 0.], [2.02, 0.13, 1.92], MARBLE);
         m.hip([0., 2.25, 0.], [2., 0.5, 1.9], 0.7, TILES[2]);
     });
+    // Walls and a roof are enough from far away.
+    for (key, [w, h, d], wall, roof) in [
+        ("house-far", [1.9, 1.05, 1.45], PLASTER[0], TILES[0]),
+        ("villa-far", [1.9, 1.55, 1.6], PLASTER[2], TILES[1]),
+        ("terrace-far", [2.16, 1.42, 1.35], PLASTER[3], TILES[1]),
+        ("palazzo-far", [1.9, 2.25, 1.8], PLASTER[4], TILES[2]),
+    ] {
+        add(key, &|m| {
+            m.taper([0., -0.2, 0.], [w, h + 0.2, d], 1., wall);
+            m.hip([0., h, 0.], [w + 0.1, 0.5, d + 0.1], w * 0.55, roof)
+        })
+    }
     add("office", &|m| {
         m.block([0., -0.2, 0.], [1.7, 3.5, 1.6], 0xdfe7ea);
         for f in 0..5 {
@@ -642,7 +705,7 @@ fn town(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
     });
 }
 /// One landmark for each famous city, within a circle of three units.
-fn landmarks(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
+fn landmarks(add: &mut dyn FnMut(&str, Draw)) {
     add("colosseum", &|m| m.amphitheatre(2.75, 4, true));
     add("arena", &|m| m.amphitheatre(2.5, 2, false));
     add("duomo", &|m| {
@@ -847,7 +910,7 @@ fn flag(m: &mut Model, [x, y, z]: V, h: f32) {
     m.rigid();
 }
 /// Resource deposits, keyed by the goods order: wood, oil, iron, gold, electronics, silicon.
-fn sites(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
+fn sites(add: &mut dyn FnMut(&str, Draw)) {
     add("site1", &|m| {
         for (y, z) in [
             (0.28, 0.6),
@@ -945,7 +1008,7 @@ fn sites(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
     });
 }
 /// Things in motion: clouds, gulls, boats, cars, smoke and sparks.
-fn motion(add: &mut dyn FnMut(&str, &dyn Fn(&mut Model))) {
+fn motion(add: &mut dyn FnMut(&str, Draw)) {
     add("cloud", &|m| {
         for (i, (x, y, z, r)) in [
             (0., 0., 0., 4.2),
@@ -1456,7 +1519,7 @@ pub(super) fn building(m: &mut Model, key: &str) {
 }
 /// Send every scenery mesh to the browser.
 pub fn upload() {
-    let mut add = |key: &str, draw: &dyn Fn(&mut Model)| {
+    let mut add = |key: &str, draw: Draw| {
         let mut m = Model::geometry();
         draw(&mut m);
         m.upload(key)

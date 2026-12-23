@@ -162,17 +162,17 @@ export function ground(gl,map) {
       float grey = dot(base,vec3(.35,.5,.15));
       base = mix(base,claim*(.36+.98*grey),hold);
       float line = mix(150.,108.,winter)+22.*(noise(spot*.05)-.5);
-      base = mix(base,vec3(.93,.955,1.)*mix(1.,.80,foreign),step(line,paint.a*255.)*(1.-.35*hold));
+      base = mix(base,vec3(.93,.955,1.)*mix(1.,.80,foreign),step(line+55.*foreign,paint.a*255.)*(1.-.35*hold));
       float clouds = smoothstep(.50,.72,noise(spot*.013+vec2(.021,.012)*time)*.7+.3*noise(spot*.04+vec2(.03,.01)*time));
       // Ranges abroad keep softer facets: they are the backdrop.
-      vec3 facet = normalize(mix(normal,vec3(0.,1.,0.),.5*foreign));
+      vec3 facet = normalize(mix(normal,vec3(0.,1.,0.),.3*foreign));
       float open = sunlit(at,facet)*(1.-.42*clouds);
       vec3 rgb = illuminate(base,facet,open);
       // Land beyond the borders rests under a blue haze, so Italy stands out.
       rgb = mix(rgb,vec3(.40,.55,.62)*mix(1.,.42,night),foreign*.46);
       color = vec4(rgb,1.);
     }`);
-  const levels=[3.4,8.5].map(step=>{
+  const levels=[3.4,5.4,8.5].map(step=>{
     const {bytes,chunks}=mesh(map,step);
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -184,7 +184,7 @@ export function ground(gl,map) {
     return {vao,chunks};
   });
   return {shader,draw(view,shadow=false) {
-    const {vao,chunks}=levels[view.zoom<1.05?1:0];
+    const {vao,chunks}=levels[view.zoom<1.05?2:view.zoom<2.5?1:0];
     gl.bindVertexArray(vao);
     gl.uniform1i(shader.shadow,shadow);
     let from=0,count=0;
@@ -248,14 +248,16 @@ export function water(gl) {
         *step(edge,7.5)*smoothstep(.30,.42,noise(spot*.33+vec2(4.,time*.10)));
       float open_sun = mix(1.,sunlit(at,vec3(0.,1.,0.)),.62);
       vec3 half_way = normalize(sun+vec3(0.,slope));
-      float glint = pow(max(0.,dot(n,half_way)),190.)*1.5;
+// Only scattered facets catch the sun. Seen straight against it, the sea stays calm.
+      float glint = pow(max(0.,dot(n,half_way)),190.)*smoothstep(.02,.11,1.-half_way.y)
+        *smoothstep(.52,.70,noise(spot*.21+vec2(time*.08,3.)));
       // Islets too small for the mesh lie here as sand with a green crown.
-      float islet = smoothstep(-.05,-.22,deep);
+      float islet = smoothstep(.12,-.06,deep);
       rgb = mix(rgb,mix(vec3(.87,.77,.52),vec3(.50,.62,.30),smoothstep(-.9,-1.2,deep+(ripple-.5)*.8)),islet);
       rgb = illuminate(rgb,vec3(0.,1.,0.),open_sun);
       vec3 white = illuminate(vec3(.97,1.,1.),vec3(0.,1.,0.),open_sun);
       rgb = mix(rgb,white,(1.-islet)*max(beach*.92,ring*mix(.62,.12,smoothstep(1.,7.5,edge))));
-      rgb += glint*sunlight*open_sun*.34*(1.-islet);
+      rgb += min(glint,.6)*sunlight*open_sun*.42*(1.-islet);
       color = vec4(rgb,1.);
     }`);
   const vao=gl.createVertexArray();
