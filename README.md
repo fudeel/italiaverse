@@ -130,7 +130,9 @@ To follow a shipment:
 
 The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
 
-The 3D view uses WebGL 2 and works offline. On devices without WebGL the interactive atlas stays available.
+The 3D view is a low-poly world: faceted hills and snowy peaks, a rolling sea with foam on the beaches, rivers, woods, farms and towns that grow with their population. Thirty-one cities carry a landmark, from the Colosseo to the Mole. Armies appear as squads with the men, armor and guns they really hold, under a banner in the color of their region. The sun follows the campaign clock, windows light up after dark and snow lies on the high ground in winter.
+
+It uses WebGL 2 and works offline. The picture lowers its own detail when a computer cannot keep up. On devices without WebGL the interactive atlas stays available.
 
 ### Weather and life on the map
 
@@ -170,7 +172,7 @@ The local simulator keeps `saves/admin.json` and `saves/players.json`. It saves 
 
 ## How it is built
 
-The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the terrain, models, shadows and particles from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
+The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the low-poly terrain, models, shadows and animations from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
 The host defaults to loopback. Account games use expiring session cookies and server-side authorization. Only the simulator uses the legacy browser token and admin controls. Unclaimed governments defend their provinces, run their economies and answer deals.
 

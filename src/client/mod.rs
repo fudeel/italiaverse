@@ -16,6 +16,7 @@ use field::PEOPLE;
 mod hud;
 mod map;
 mod models;
+mod props;
 mod roads;
 mod treaties;
 mod ui;

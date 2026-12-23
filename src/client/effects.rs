@@ -134,6 +134,11 @@ impl App {
     pub fn weather_clock(&self) {
         let hour = self.g.now % 1440 / 60;
         attr("weather", "data-fog", &self.fog_level().to_string());
+        attr("weather", "data-clock", &(self.g.now % 1440).to_string());
+        // Snow lies from November to March. A campaign starts on 1 January.
+        let day = (self.g.now / 1440).rem_euclid(365) as f32;
+        let winter = (1. - (day.min(365. - day) - 45.) / 50.).clamp(0., 1.);
+        attr("weather", "data-winter", &format!("{winter:.2}"));
         attr(
             "weather",
             "data-night",
@@ -254,7 +259,7 @@ impl App {
             for &a in &s.path[..s.taken] {
                 write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap();
                 let (x, y) = self.spot(a);
-                write!(fumes,r##"<g transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
+                write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
             write!(occupied,r##"<use class="contested" href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();

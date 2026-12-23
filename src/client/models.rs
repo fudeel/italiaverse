@@ -1,15 +1,15 @@
 //! Shared geometry for the live 3D map and the software-rendered UI icons.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::f32::consts::TAU;
-type V = [f32; 3];
+pub(super) type V = [f32; 3];
+use super::props::{joint, tone};
 const N: usize = 256;
 const GOLD: u32 = 0xffc457;
 const SKIN: u32 = 0xe6a16c;
 const WOOD: u32 = 0x66371c;
 const DARK: u32 = 0x222633;
-const WHITE: u32 = 0xffefd0;
 const RED: u32 = 0xcc331c;
-struct Model {
+pub(super) struct Model {
     vertices: Vec<f32>,
     capture: bool,
     rgba: Vec<u8>,
@@ -17,6 +17,10 @@ struct Model {
     angle: f32,
     /// Flames and sparks light themselves.
     glow: bool,
+    /// The joint of the parts being drawn and its pivot, read by the shader in web/scene.js.
+    pub(super) rig: [f32; 4],
+    /// Offset and scale of the shapes being drawn, to reuse map scenery inside an icon.
+    pub(super) frame: (V, f32),
 }
 impl Model {
     fn new(angle: f32) -> Self {
@@ -27,15 +31,19 @@ impl Model {
             depth: vec![-1000.; N * N],
             angle,
             glow: false,
+            rig: [0.; 4],
+            frame: ([0.; 3], 1.),
         }
     }
-    fn geometry() -> Self {
+    pub(super) fn geometry() -> Self {
         Self {
             rgba: Vec::new(),
             depth: Vec::new(),
             capture: true,
             angle: 0.,
             glow: false,
+            rig: [0.; 4],
+            frame: ([0.; 3], 1.),
             vertices: Vec::new(),
         }
     }
@@ -48,10 +56,16 @@ impl Model {
             d * 0.912 + y * 0.41,
         ]
     }
-    fn triangle(&mut self, a: V, b: V, c: V, color: u32) {
+    pub(super) fn triangle(&mut self, a: V, b: V, c: V, color: u32) {
+        let ([x, y, z], k) = self.frame;
+        let place = |p: V| [x + p[0] * k, y + p[1] * k, z + p[2] * k];
+        let [a, b, c] = [a, b, c].map(place);
         if self.capture {
             for [x, y, z] in [a, b, c] {
-                self.vertices.extend([x, y, z, color as f32])
+                self.vertices.extend([x, y, z, color as f32]);
+                let [joint, x, y, z] = self.rig;
+                let [x, y, z] = place([x, y, z]);
+                self.vertices.extend([joint, x, y, z])
             }
             if self.rgba.is_empty() {
                 return;
@@ -95,7 +109,7 @@ impl Model {
             }
         }
     }
-    fn upload(&self, key: &str) {
+    pub(super) fn upload(&self, key: &str) {
         // The host copies this slice before returning. No WASM view survives
         // memory growth or the drop of this temporary model.
         unsafe {
@@ -108,11 +122,11 @@ impl Model {
             )
         }
     }
-    fn quad(&mut self, a: V, b: V, c: V, d: V, color: u32) {
+    pub(super) fn quad(&mut self, a: V, b: V, c: V, d: V, color: u32) {
         self.triangle(a, b, c, color);
         self.triangle(a, c, d, color)
     }
-    fn block(&mut self, [x, y, z]: V, [w, h, d]: V, c: u32) {
+    pub(super) fn block(&mut self, [x, y, z]: V, [w, h, d]: V, c: u32) {
         let (a, b, u, v, t) = (x - w / 2., x + w / 2., z - d / 2., z + d / 2., y + h);
         for q in [a, b] {
             self.quad([q, y, u], [q, y, v], [q, t, v], [q, t, u], c)
@@ -122,33 +136,28 @@ impl Model {
         }
         self.quad([a, t, u], [a, t, v], [b, t, v], [b, t, u], c)
     }
-    fn cone(&mut self, [x, y, z]: V, r: f32, end: f32, h: f32, c: u32) {
-        for i in 0..16 {
-            let (s, t) = (TAU * i as f32 / 16.).sin_cos();
-            let (u, v) = (TAU * (i + 1) as f32 / 16.).sin_cos();
-            let a = [x + s * end, y + h, z + t * end];
-            let b = [x + u * end, y + h, z + v * end];
-            self.quad(
-                [x + s * r, y, z + t * r],
-                [x + u * r, y, z + v * r],
-                b,
-                a,
-                c,
-            );
-            self.triangle(a, b, [x, y + h, z], c)
-        }
+    pub(super) fn cone(&mut self, at: V, r: f32, end: f32, h: f32, c: u32) {
+        self.prism(at, r, end, h, 8, c)
     }
     fn ball(&mut self, [x, y, z]: V, r: f32, h: f32, c: u32) {
-        for i in 0..10 {
-            let (s, t) = (TAU * (i as f32 - 5.) / 20.).sin_cos();
-            let (u, v) = (TAU * (i as f32 - 4.) / 20.).sin_cos();
+        for i in 0..5 {
+            let (s, t) = (TAU * (i as f32 - 2.5) / 10.).sin_cos();
+            let (u, v) = (TAU * (i as f32 - 1.5) / 10.).sin_cos();
             self.cone([x, y + s * h, z], t * r, v * r, (u - s) * h, c)
         }
     }
     // Capped cylinders along the axle or along the truck bed, used for tires and stacked logs.
-    fn cylinder(&mut self, [x, y, z]: V, r: f32, len: f32, axle: bool, side: u32, cap: u32) {
+    pub(super) fn cylinder(
+        &mut self,
+        [x, y, z]: V,
+        r: f32,
+        len: f32,
+        axle: bool,
+        side: u32,
+        cap: u32,
+    ) {
         let p = |i: usize, d: f32| {
-            let (s, c) = (TAU * i as f32 / 16.).sin_cos();
+            let (s, c) = (TAU * i as f32 / 10.).sin_cos();
             if axle {
                 [x + s * r, y + c * r, z + d]
             } else {
@@ -156,7 +165,7 @@ impl Model {
             }
         };
         let a = len / 2.;
-        for i in 0..16 {
+        for i in 0..10 {
             self.quad(p(i, -a), p(i + 1, -a), p(i + 1, a), p(i, a), side);
             for d in [-a, a] {
                 self.triangle(
@@ -170,27 +179,21 @@ impl Model {
     }
     fn wheels(&mut self, axes: &[f32], width: f32, r: f32) {
         for &x in axes {
+            self.joint(joint::WHEEL, [x, r, 0.]);
             for sign in [-1., 1.] {
                 let z = sign * width;
-                self.cylinder([x, r, z], r, 6., true, 0x101924, 0x1c2633);
+                self.cylinder([x, r, z], r, 7., true, 0x23282e, 0x2e353c);
                 self.cylinder(
-                    [x, r, z + sign * 3.1],
-                    r * 0.61,
+                    [x, r, z + sign * 3.6],
+                    r * 0.52,
                     1.,
                     true,
-                    0x526372,
-                    0xc0ced9,
-                );
-                self.cylinder(
-                    [x, r, z + sign * 3.7],
-                    r * 0.32,
-                    1.,
-                    true,
-                    0x647584,
-                    0x263e52,
+                    0xc9d3d8,
+                    0xe3e9ec,
                 );
             }
         }
+        self.rigid()
     }
     fn truck(&mut self, k: usize) {
         let paint = [0x12c6ac, 0xff6534, 0xffab29, 0x283951][k];
@@ -342,245 +345,189 @@ impl Model {
             }
         }
     }
-    fn city(&mut self, capital: bool) {
-        self.block([0., 0., 0.], [90., 3., 76.], 0x25394a);
-        if capital {
-            // Travertine amphitheatre in front of the modern Rome skyline.
-            self.cone([5., 3., 15.], 27., 27., 4., 0x926244);
-            self.cone([5., 7., 15.], 16., 16., 1., 0xdcb683);
-            for i in 0..24 {
-                let point = |j: f32, radius: f32, y: f32| {
-                    let (s, c) = (j * TAU / 24.).sin_cos();
-                    [5. + c * radius, y, 15. + s * radius * 0.78]
-                };
-                let k = i as f32;
-                let levels = if (4..15).contains(&i) { 2 } else { 3 };
-                for j in 0..levels {
-                    let y = 6. + j as f32 * 9.;
-                    for (r, stone) in [(30., 0xe9bd83), (24., 0xc69367)] {
-                        self.quad(
-                            point(k, r, y),
-                            point(k + 0.38, r, y),
-                            point(k + 0.38, r, y + 9.),
-                            point(k, r, y + 9.),
-                            stone,
-                        );
-                        self.quad(
-                            point(k, r, y + 6.5),
-                            point(k + 1., r, y + 6.5),
-                            point(k + 1., r, y + 9.),
-                            point(k, r, y + 9.),
-                            stone,
-                        );
-                    }
-                    self.quad(
-                        point(k, 30., y + 9.),
-                        point(k + 1., 30., y + 9.),
-                        point(k + 1., 24., y + 9.),
-                        point(k, 24., y + 9.),
-                        0xf6d8a2,
-                    );
-                }
-            }
-            self.block([-38., 3., 21.], [1.6, 64., 1.6], WHITE);
-            for (j, color) in [0x00a574, 0xffffff, 0xef4446].into_iter().enumerate() {
-                self.block([-34. + j as f32 * 7., 51., 21.], [7., 15., 1.5], color)
-            }
-        }
-        for (i, (x, z, h)) in [
-            (-25., -18., 53.),
-            (0., -23., 68.),
-            (25., -14., 36.),
-            (-31., 5., 29.),
-            (-7., 6., 42.),
-            (22., 10., 55.),
-            (-18., 27., 16.),
-            (8., 28., 21.),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if capital && i > 2 {
-                continue;
-            }
-            let h = if capital && i == 1 { 82. } else { h };
-            let glass = [0x4583a2, 0x325774, 0x83aabc][i % 3];
-            self.block([x, 3., z], [20., h, 17.], glass);
-            for level in 1..(h / 6.) as i32 {
-                self.block(
-                    [x, level as f32 * 6., z],
-                    [21., 1.7, 18.],
-                    if i % 3 == 0 { 0xaecad6 } else { 0x76a5bf },
-                );
-                if level % 3 == 0 {
-                    self.block(
-                        [x + 3., level as f32 * 6. + 2., z + 8.6],
-                        [7., 2., 1.],
-                        0xffdf8b,
-                    )
-                }
-            }
-            for side in [-1., 1.] {
-                for face in [-1., 1.] {
-                    self.block([x + side * 9.5, 3., z + face * 8.], [2., h, 2.], 0xdde8ee)
-                }
-            }
-            self.block([x, h + 3., z], [22., 2., 19.], 0xc3d8e6);
-            self.block([x, h + 5., z], [9., 3., 7.], 0x7197aa);
-            if i == 1 {
-                self.block([x, h + 5., z], [1.5, 15., 1.5], 0xdbeeff);
-                self.ball([x, h + 20., z], 1.7, 1.7, RED);
-            }
-        }
-    }
-    fn depot(&mut self, accent: u32) {
-        self.block([0., 0., 0.], [95., 4., 76.], 0x3c5363);
-        self.block([-3., 4., -7.], [79., 36., 46.], 0xd1dde3);
-        self.block([-3., 34., -7.], [82., 7., 49.], accent);
-        self.block([-3., 41., -7.], [84., 3., 51.], 0xe9f3f8);
-        for x in [-28., -3., 22.] {
-            self.block([x, 4., 17.], [20., 25., 2.], 0x314959);
-            for y in [14., 19., 24.] {
-                self.block([x, y, 18.], [18., 3., 1.], 0x728da0)
-            }
-            self.block([x, 4., 28.], [1., 0.5, 16.], WHITE);
-            self.block([x, 44., -10.], [20., 1., 27.], 0x176088);
-            self.block([x, 45., -10.], [0.8, 0.3, 27.], 0x9edaff);
-        }
-        for (x, y, z, c) in [
-            (-29., 4., 30., 0xe88e36),
-            (-29., 14., 30., 0xeba740),
-            (26., 4., 31., accent),
-        ] {
-            self.block([x, y, z], [16., 10., 12.], c);
-            self.block([x, y, z], [3., 10.5, 12.5], WHITE)
-        }
-    }
     fn vessel(&mut self) {
-        self.block([0., 0., 0.], [103., 9., 34.], 0xda5342);
-        self.block([0., 8., 0.], [110., 12., 38.], 0x18344e);
-        self.block([0., 20., 0.], [109., 3., 39.], WHITE);
-        self.block([-38., 23., 0.], [21., 30., 35.], 0xe4f6ff);
-        self.block([-38., 44., 0.], [24., 5., 38.], 0x165278);
-        self.block([-38., 51., 0.], [3., 16., 3.], 0xb8ced7);
+        self.hull(122., 38., 20., 0xc2452f, 0x274b66, 0xd9c9a8);
+        self.block([-38., 20., 0.], [22., 26., 28.], 0xfaf3e3);
+        self.block([-38., 38., 0.], [23., 4., 29.], 0x3d6f8f);
+        self.taper([-38., 46., 0.], [26., 6., 32.], 0.8, 0xe8e0cc);
+        self.prism([-42., 52., 0.], 5., 4., 13., 8, 0xe0583c);
         for i in 0..6 {
-            for level in 0..2 {
+            for level in 0..2 - i % 3 / 2 {
                 self.block(
                     [
-                        -13. + 25. * (i % 3) as f32,
-                        23. + level as f32 * 12.,
-                        if i < 3 { -9. } else { 9. },
+                        -11. + 21. * (i % 3) as f32,
+                        20. + level as f32 * 11.,
+                        if i < 3 { -8. } else { 8. },
                     ],
-                    [23., 11., 16.],
-                    [0x00c5b7, 0xf79146, 0x5085ff][(i + level) % 3],
+                    [19.5, 10.5, 14.5],
+                    [0x2fb3a2, 0xf2a03f, 0x5b8ee0, 0xe5634c][(i + level) % 4],
                 )
             }
         }
     }
     fn suv(&mut self, color: u32) {
-        self.block([0., 9., 0.], [85., 16., 39.], color);
-        self.block([-8., 24., 0.], [58., 14., 36.], 0x203953);
-        self.block([-8., 38., 0.], [60., 3., 38.], color);
-        self.block([-8., 40., 0.], [8., 4., 27.], 0x28adfa);
-        self.block([42., 14., 0.], [3., 7., 24.], DARK);
+        self.taper([0., 9., 0.], [88., 17., 40.], 0.94, color);
+        self.taper([-6., 26., 0.], [58., 17., 36.], 0.78, 0x2c4a5c);
+        self.block([-6., 42., 0.], [42., 3., 28.], color);
+        self.block([43., 12., 0.], [4., 6., 34.], 0x4a5359);
         for z in [-1., 1.] {
-            self.block([42., 15., 14. * z], [4., 5., 6.], WHITE);
-            self.block([-7., 22., 18. * z], [4., 18., 2.], color)
+            self.joint(joint::LAMP, [0.; 3]);
+            self.block([43., 18., 13. * z], [3., 5., 7.], 0xfff2c0);
+            self.rigid();
+            // Pennants on the bonnet mark an official car.
+            self.block([34., 25., 17. * z], [1.4, 20., 1.4], 0x7a5b3f);
+            self.joint(joint::CLOTH, [34., 40., 17. * z]);
+            self.quad(
+                [34., 35., 17. * z],
+                [18., 36., 17. * z],
+                [18., 44., 17. * z],
+                [34., 45., 17. * z],
+                0x4fa7d8,
+            );
+            self.rigid();
         }
-        self.wheels(&[-27., 27.], 19., 10.);
+        self.wheels(&[-27., 27.], 18., 10.);
     }
-    fn armor(&mut self, artillery: bool) {
-        self.block([0., 7., 0.], [86., 21., 45.], 0x71886e);
-        self.wheels(&[-32., -11., 11., 32.], 23., 11.);
-        self.block([-4., 28., 0.], [41., 15., 37.], 0x51674e);
-        self.cone([-11., 43., 0.], 8., 8., 4., 0x70855a);
-        self.cylinder(
-            [32., 38., 0.],
-            if artillery { 4. } else { 2. },
-            51.,
-            false,
-            0x4f634a,
-            DARK,
-        );
-        self.block([-14., 40., 10.], [1., 20., 1.], DARK);
-    }
-    fn station(&mut self, large: bool) {
-        self.depot(0x566e60);
-        let h = if large { 22. } else { 42. };
-        self.block([-22., 42., -5.], [4., h, 4.], 0xadbcc8);
-        self.block([-22., 42. + h, -5.], [32., 11., 8.], 0x31455a);
-        self.block([-22., 47. + h, 0.], [30., 2., 2.], 0x52eeec);
-        if large {
-            self.ball([14., 44., -6.], 19., 22., WHITE)
+    /// A tank, or a gun on tracks. It faces +x like everything that drives.
+    pub(super) fn armor(&mut self, artillery: bool) {
+        let (hull, light, track) = (0xc2ad74, 0xdac891, 0x4a4238);
+        for z in [-19., 19.] {
+            self.taper([0., 3., z], [88., 17., 13.], 0.86, track);
+            for x in [-27., -9., 9., 27.] {
+                self.joint(joint::WHEEL, [x, 9., 0.]);
+                self.cylinder(
+                    [x, 9., z + z.signum() * 6.8],
+                    6.5,
+                    1.6,
+                    true,
+                    0x59634f,
+                    0xaab58f,
+                )
+            }
+            self.rigid();
+            self.block([0., 19., z], [90., 3., 15.], hull);
         }
+        self.taper([0., 10., 0.], [82., 15., 28.], 0.9, hull);
+        self.joint(joint::DYED, [0.; 3]);
+        self.block([-37., 21., 0.], [12., 5., 34.], 0xd0583f);
+        self.block([39., 14., 0.], [4., 8., 30.], 0xd0583f);
+        self.rigid();
+        if artillery {
+            self.taper([-14., 24., 0.], [44., 24., 34.], 0.72, light);
+            self.joint(joint::RECOIL, [0.; 3]);
+            self.rod([2., 38., 0.], [62., 66., 0.], 4.2, hull);
+            self.rod([54., 62.4, 0.], [64., 67., 0.], 5.8, 0x4c5744);
+            self.rigid();
+            self.block([-36., 24., 0.], [10., 12., 30.], 0xb98f55);
+        } else {
+            self.prism([-6., 25., 0.], 21., 15., 14., 6, light);
+            self.joint(joint::DYED, [0.; 3]);
+            self.prism([-8., 39.5, 0.], 12.5, 10., 3.5, 6, 0xd0583f);
+            self.rigid();
+            self.joint(joint::RECOIL, [0.; 3]);
+            self.cylinder([32., 33., 0.], 2.9, 48., false, hull, 0x4c5744);
+            self.cylinder([54., 33., 0.], 4.2, 7., false, 0x4c5744, 0x343b30);
+            self.rigid();
+        }
+        self.rod([-22., 38., 9.], [-28., 66., 9.], 0.7, 0x3b4238);
     }
+    /// A person with big hands and a big heart, facing +x. Roles 0 to 3 work, 4 and 5 serve.
     fn worker(&mut self, role: usize) {
-        let shirt = [0xaed979, 0xd6442b, 0x6bb2cd, WHITE, 0x557759, 0x456483][role];
-        let cap = [0xf1b546, 0x496c39, 0x2d5265, 0xe9a235, 0x425845, 0x354960][role];
-        for x in [-7., 7.] {
-            self.block([x, 0., 0.], [10., 40., 12.], 0x283c50);
-            self.block([x, 0., 4.], [12., 8., 19.], DARK)
+        let shirt = [0x9cc75a, 0xd9553d, 0x6bb2cd, 0xf6ead0, 0xbfa871, 0x8d9bb0][role];
+        let trousers = [0x4d6b8a, 0x57483d, 0x5b6470, 0x4d6b8a, 0x9a8455, 0x66758c][role];
+        let boots = 0x4b3528;
+        let soldier = role >= 4;
+        for (kind, z) in [(joint::LEFT_LEG, -8.), (joint::RIGHT_LEG, 8.)] {
+            self.joint(kind, [0., 32., 0.]);
+            self.taper([0., 6., z], [13., 28., 12.], 1.08, trousers);
+            self.block([3., 0., z], [21., 9., 13.], boots);
         }
-        self.cone([0., 34., 0.], 15., 18., 28., shirt);
-        self.block(
-            [0., 31., 15.],
-            [23., 26., 4.],
-            if role >= 4 { 0x354638 } else { 0xff8935 },
-        );
-        self.block([0., 42., 18.], [18., 3., 2.], GOLD);
-        self.ball([0., 70., 0.], 12., 14., SKIN);
-        self.block([0., 64., 8.], [14., 7., 5.], WOOD);
-        let brim = [24., 14., 16., 21., 14., 14.][role];
-        self.cone([0., 77., 0.], brim, brim, 4., cap);
-        self.cone([0., 80., 0.], 13., 10., 10., cap);
-        for x in [-5., 5.] {
-            self.block([x, 70., 11.], [3., 2., 2.], DARK);
+        self.joint(joint::BODY, [0.; 3]);
+        self.taper([0., 31., 0.], [22., 29., 32.], 1.14, shirt);
+        self.block([0., 31., 0.], [24., 5., 34.], boots);
+        if soldier {
+            // The vest and the scarf carry the color of the region.
+            self.taper(
+                [0., 38., 0.],
+                [27., 18., 34.],
+                1.04,
+                [0x7d6b45, 0x56657d][role - 4],
+            );
+            self.block([-16., 36., 0.], [11., 24., 24.], 0x8a7350);
+            self.joint(joint::HELMET, [0.; 3]);
+            self.prism([0., 57., 0.], 15., 11., 6., 8, 0xd0583f);
+            self.joint(joint::BODY, [0.; 3]);
+        } else {
+            self.block([12.5, 34., 0.], [3., 20., 20.], tone(shirt, 0.86));
         }
-        for x in [-19., 19.] {
-            self.cone([x, 38., 0.], 5., 7., 20., shirt);
-            self.ball([x, 37., 0.], 5., 5., SKIN)
+        self.ball([0., 74., 0.], 14., 15., SKIN);
+        self.block([14., 71., 0.], [4., 5., 5.], tone(SKIN, 0.92));
+        for z in [-5.5, 5.5] {
+            self.block([12.6, 75., z], [2.4, 4., 2.8], 0x2b2320)
         }
-        if role >= 4 {
-            self.block([0., 71., 12.], [19., 5., 4.], 0x143552);
-            self.block([0., 47., 20.], [38., 7., 6.], 0x212e39);
-            self.block([20., 49., 20.], [12., 3., 3.], 0x283740);
-            return;
-        }
-        self.block([23., 4., 5.], [4., 73., 4.], WOOD);
-        let steel = 0x9cacb8;
         match role {
             0 => {
-                self.block([23., 70., 5.], [23., 5., 5.], WOOD);
-                for x in [13., 23., 33.] {
-                    self.cone([x, 74., 5.], 2.7, 0., 25., WHITE);
-                }
-                self.cone([-21., 10., 3.], 10., 8., 21., 0xe9a235);
-                for x in [-26., -21., -16.] {
-                    self.ball([x, 34., 4.], 4., 12., GOLD);
+                self.prism([0., 80., 0.], 25., 23., 3., 10, 0xf0cd73);
+                self.prism([0., 83., 0.], 14., 10., 9., 8, 0xe9c060);
+            }
+            1 => {
+                self.prism([0., 79., 0.], 15.5, 11., 10., 8, 0x3f6b4b);
+                self.taper([4., 60., 0.], [17., 11., 20.], 1.1, 0x7a4a2b);
+            }
+            2 | 3 => {
+                self.prism([0., 79., 0.], 18., 17., 3., 8, 0xf2a93b);
+                self.prism([0., 82., 0.], 15.5, 9., 9., 8, 0xf7bb4c);
+            }
+            _ => {
+                self.joint(joint::HELMET, [0.; 3]);
+                self.prism([-1., 77., 0.], 18.5, 15., 8., 8, 0xd0583f);
+                self.prism([-1., 85., 0.], 15., 7., 6., 8, 0xe0735a);
+                self.joint(joint::BODY, [0.; 3]);
+            }
+        }
+        if soldier {
+            for z in [-19., 19.] {
+                self.rod([0., 54., z], [14., 41., z * 0.62], 5.4, shirt);
+                self.ball([17., 42., z * 0.5], 5., 5., SKIN)
+            }
+            self.joint(joint::RECOIL, [0.; 3]);
+            self.block([18., 42., 1.], [36., 5., 4.5], 0x3c342c);
+            self.block([5., 38., 1.], [11., 8., 4.5], 0x7a5233);
+            self.block([42., 43.5, 1.], [16., 2.6, 2.6], 0x59646b);
+            self.block([22., 35., 1.], [4., 8., 3.6], 0x3c342c);
+            self.rigid();
+            return;
+        }
+        self.joint(joint::LEFT_ARM, [0., 56., -20.]);
+        self.taper([1., 36., -20.], [10., 21., 9.], 1.12, shirt);
+        self.ball([2., 33., -20.], 6., 6., SKIN);
+        self.joint(joint::RIGHT_ARM, [0., 56., 20.]);
+        self.rod([0., 54., 20.], [16., 42., 20.], 5.2, shirt);
+        self.ball([18., 41., 20.], 6., 6., SKIN);
+        let steel = 0xb9c4c8;
+        let tool = [20., 0., 20.];
+        self.block([tool[0], 14., tool[2]], [3.6, 58., 3.6], WOOD);
+        match role {
+            0 => {
+                self.block([20., 70., 20.], [4., 4., 22.], WOOD);
+                for z in [11., 20., 29.] {
+                    self.prism([20., 73., z], 2., 0.4, 17., 5, steel)
                 }
             }
             1 => {
-                self.block([25., 69., 5.], [16., 9., 8.], DARK);
-                self.block([35., 64., 5.], [9., 19., 8.], steel);
-                self.block([40., 62., 5.], [4., 23., 8.], WHITE);
+                self.block([22., 62., 20.], [16., 8., 5.], 0x59646b);
+                self.taper([32., 57., 20.], [7., 18., 5.], 1., steel);
             }
             2 => {
-                self.block([23., 74., 5.], [22., 7., 7.], steel);
-                for i in 0..5 {
-                    self.block(
-                        [33. + i as f32 * 3., 74. - i as f32 * 2., 5.],
-                        [5., 7. - i as f32, 5.],
-                        steel,
-                    );
-                }
-                self.block([-24., 10., 5.], [18., 19., 20.], 0x858483);
-                self.block([-30., 0., 7.], [21., 14., 21.], 0xa7a29c);
+                self.rod([4., 64., 20.], [20., 72., 20.], 3., 0x59646b);
+                self.rod([20., 72., 20.], [38., 64., 20.], 3., 0x59646b);
             }
-            _ => self.block([23., 72., 5.], [25., 11., 8.], steel),
+            _ => self.block([21., 66., 20.], [21., 11., 10.], 0x59646b),
         }
+        self.rigid()
     }
     /// A thin spar between two points: two crossed strips, so it shows from every heading.
-    fn rod(&mut self, a: V, b: V, r: f32, c: u32) {
+    pub(super) fn rod(&mut self, a: V, b: V, r: f32, c: u32) {
         let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let cross = |p: V, q: V| {
             [
@@ -607,7 +554,7 @@ impl Model {
     /// A surface of revolution through rings of (height, radius). `paint` colors each
     /// band by ring and segment, which draws stripes and bands.
     fn lathe(&mut self, [x, y, z]: V, rings: &[(f32, f32)], paint: impl Fn(usize, usize) -> u32) {
-        const SEGMENTS: usize = 18;
+        const SEGMENTS: usize = 12;
         let at = |(h, r): (f32, f32), i: usize| {
             let (s, c) = (TAU * i as f32 / SEGMENTS as f32).sin_cos();
             [x + s * r, y + h, z + c * r]
@@ -626,7 +573,15 @@ impl Model {
         }
     }
     /// A boat hull from the keel to the deck, pointed at the bow along +x.
-    fn hull(&mut self, len: f32, beam: f32, depth: f32, bottom: u32, top: u32, deck: u32) {
+    pub(super) fn hull(
+        &mut self,
+        len: f32,
+        beam: f32,
+        depth: f32,
+        bottom: u32,
+        top: u32,
+        deck: u32,
+    ) {
         let outline = |y: f32, inset: f32| -> Vec<V> {
             let (h, b) = (len / 2. * (1. - inset * 0.35), beam / 2. * (1. - inset));
             [
@@ -742,62 +697,6 @@ impl Model {
         self.cone([0., 22., 0.], 2.5, 0.5, 7., 0xffb347);
         self.glow = false;
     }
-    /// Heavy industry beside the barracks: a sawtooth hall, chimneys and a cooling tower.
-    fn works(&mut self) {
-        self.block([0., 0., 0.], [104., 3., 76.], 0x454b52);
-        self.block([-12., 3., 12.], [62., 18., 38.], 0x8d7f74);
-        for k in 0..4 {
-            let x = -40. + k as f32 * 15.;
-            self.quad(
-                [x, 21., -7.],
-                [x + 15., 21., -7.],
-                [x + 15., 21., 31.],
-                [x, 21., 31.],
-                0x5a5f66,
-            );
-            self.quad(
-                [x, 21., -7.],
-                [x, 29., -7.],
-                [x, 29., 31.],
-                [x, 21., 31.],
-                0x9fc7d9,
-            );
-            self.quad(
-                [x, 29., -7.],
-                [x + 15., 21., -7.],
-                [x + 15., 21., 31.],
-                [x, 29., 31.],
-                0x6c727a,
-            );
-        }
-        self.cylinder([30., 0., 24.], 12., 34., false, 0x55693f, 0x3f4f30);
-        self.lathe(
-            [-32., 3., -22.],
-            &[(0., 17.), (18., 12.5), (34., 10.5), (44., 12.), (47., 12.5)],
-            |_, _| 0xc4c0b8,
-        );
-        for (i, (x, z, h)) in [(14., -20., 72.), (28., -14., 62.), (40., -24., 54.)]
-            .into_iter()
-            .enumerate()
-        {
-            let rings = [(0., 6.), (h * 0.8, 4.4), (h * 0.86, 4.3), (h, 4.)];
-            self.lathe([x, 3., z], &rings, |j, _| {
-                if j == 1 {
-                    0xf1ede6
-                } else if i == 0 {
-                    0xb3402f
-                } else {
-                    0x8c3b2e
-                }
-            });
-        }
-        for (x, z) in [(10., 2.), (-2., -30.)] {
-            self.lathe([x, 3., z], &[(0., 7.), (16., 7.), (17., 0.)], |_, _| {
-                0xa8b1b9
-            });
-        }
-        self.rod([-20., 26., -22.], [14., 26., -20.], 1.3, 0x6e7781);
-    }
     /// A soft cluster of balls for smoke, smog and fog, grown around the middle of the texture.
     fn cloud(&mut self, lumps: &[(f32, f32, f32, f32)], k: f32, color: u32) {
         for &(x, y, z, r) in lumps {
@@ -871,6 +770,13 @@ impl Model {
             p[3] = (a * 255.) as u8
         }
     }
+    /// The rendered icon as an SVG definition.
+    fn image(&self, id: &str) -> String {
+        format!(
+            r#"<image id="{id}" x="-64" y="-96.5" width="128" height="128" href="data:image/png;base64,{}"/>"#,
+            self.encode()
+        )
+    }
     fn encode(&self) -> String {
         let mut data = vec![];
         {
@@ -884,315 +790,64 @@ impl Model {
         STANDARD.encode(data)
     }
 }
-/// Raised asphalt, verges and lane markings. Fetch the endpoints straight
-/// from the routing graph, skipping the dotted sea crossings.
-pub fn road_mesh(world: &crate::geo::World) {
-    let mut m = Model::geometry();
-    for (i, a) in world.areas.iter().enumerate() {
-        for r in a.roads.iter().filter(|r| r.to > i && !r.ferry) {
-            let (x, z) = a.center;
-            let (u, v) = world.areas[r.to].center;
-            let len = (u - x).hypot(v - z).max(0.001);
-            let (dx, dz) = ((u - x) / len, (v - z) / len);
-            let p = |d: f32, w: f32, y| [x + d * dx - w * dz, y, z + d * dz + w * dx];
-            for side in [-1., 1.] {
-                let edge = |d| p(d, side * 0.68, 0.28);
-                let verge = |d| p(d, side * 1.04, 0.0);
-                m.quad(verge(0.), verge(len), edge(len), edge(0.), 0xc6b88b);
-            }
-            let mut strip = |start, end, w: f32, y, color| {
-                m.quad(
-                    p(start, w, y),
-                    p(end, w, y),
-                    p(end, -w, y),
-                    p(start, -w, y),
-                    color,
-                )
-            };
-            strip(0., len, 0.68, 0.28, 0x40515a);
-            for j in 0..(len / 3.) as usize {
-                let d = j as f32 * 3. + 0.7;
-                strip(d, d + 1.6, 0.077, 0.32, 0xffedb5);
-            }
-        }
-    }
-    m.upload("roads");
-}
-
-/// Small scenery meshes, reused in clusters across the map and in camp.
-fn landscape_meshes() {
-    let mut m = Model::geometry();
-    for (x, z, h, tint) in [
-        (0., 0., 6., 0x185c46),
-        (-2.4, 1., 4.7, 0x307856),
-        (2., -1., 4., 0x44875b),
-    ] {
-        m.block([x, -0.6, z], [0.46, 2., 0.46], WOOD);
-        for (y, r, col) in [(0.8, 1.48, tint), (1.8, 1.15, tint + 0x0a1206)] {
-            for i in 0..6 {
-                let corner = |k: f32| {
-                    let (s, c) = (k * TAU / 6.).sin_cos();
-                    [x + c * r, y, z + s * r]
-                };
-                m.triangle(
-                    corner(i as f32),
-                    corner(i as f32 + 1.),
-                    [x, h + y - 1.8, z],
-                    col,
-                );
-            }
-        }
-    }
-    m.upload("grove");
-    let mut m = Model::geometry();
-    for (x, z, h) in [(0., 0., 2.8), (-4., 2., 1.9), (1., 4., 1.7)] {
-        m.block([x, -0.45, z], [3.4, h + 0.45, 2.4], 0xffedc9);
-        for side in [-1., 1.] {
-            let v = z + 1.45 * side;
-            m.quad(
-                [x - 1.9, h, v],
-                [x + 1.9, h, v],
-                [x + 1.9, h + 0.85, z],
-                [x - 1.9, h + 0.85, z],
-                0xc45630,
-            );
-            m.triangle(
-                [x + 1.7 * side, h, z - 1.2],
-                [x + 1.7 * side, h, z + 1.2],
-                [x + 1.7 * side, h + 0.85, z],
-                WHITE,
-            );
-            m.block([x + side, h * 0.4, z + 1.2], [0.6, 0.75, 0.15], 0x275369)
-        }
-    }
-    m.upload("hamlet");
-    let mut m = Model::geometry();
-    for i in 0..7 {
-        m.block(
-            [i as f32 * 1.2 - 3.6, -0.3, 0.],
-            [1., 1., 6.5],
-            if i % 3 == 0 { 0xeeb641 } else { 0xb6b95b },
-        );
-    }
-    m.upload("crops")
-}
 pub fn definitions() -> String {
-    landscape_meshes();
+    super::props::upload();
     let mut out = String::new();
     let mut add = |key: &str, angle, draw: fn(&mut Model)| {
         let mut m = Model::new(angle);
         m.capture = true;
         draw(&mut m);
         m.upload(&format!("m{key}"));
-        out += &format!(
-            r#"<image id="m{key}" x="-64" y="-96.5" width="128" height="128" href="data:image/png;base64,{}"/>"#,
-            m.encode()
-        )
+        out += &m.image(&format!("m{key}"))
     };
-    add("rome", 0.48, |m| m.city(true));
-    add("town", 0.68, |m| m.city(false));
-    add("suburb", 0.28, |m| {
-        // Terracotta village around a narrow lane with two cypresses.
-        for (x, z) in [(-34., 9.), (34., -9.)] {
-            m.block([x, 0., z], [3., 9., 3.], 0x754626);
-            m.block([x, 7., z], [8., 14., 8.], 0x387454);
-            m.block([x, 21., z], [5., 7., 5.], 0x55925b);
-        }
-        for (x, z, h) in [
-            (-20., -14., 18.),
-            (11., -16., 26.),
-            (20., 13., 15.),
-            (-12., 14., 12.),
-        ] {
-            m.block([x, 0., z], [25., h, 21.], 0xf1d6ac);
-            for row in 0..(h / 8.) as usize {
-                for face in [-1., 1.] {
-                    for d in [-7., 0., 7.] {
-                        m.block(
-                            [x + d, 2. + 8. * row as f32, z + face * 10.5],
-                            [3.6, 4.6, 1.],
-                            0x275674,
-                        )
-                    }
-                    for d in [-5., 5.] {
-                        m.block(
-                            [x + face * 12.5, 2. + 8. * row as f32, z + d],
-                            [1., 4.6, 3.6],
-                            0x38677a,
-                        )
-                    }
-                }
-            }
-            for side in [-1., 1.] {
-                let v = z + side * 12.;
-                m.quad(
-                    [x - 14., h, v],
-                    [x + 14., h, v],
-                    [x + 14., h + 8., z],
-                    [x - 14., h + 8., z],
-                    0xd46643,
-                );
-                m.triangle(
-                    [x + side * 12.5, h, z - 10.5],
-                    [x + side * 12.5, h, z + 10.5],
-                    [x + side * 12.5, h + 8., z],
-                    0xffe6bd,
-                );
-            }
-        }
-    });
-    add("barricade", 0.48, |m| {
-        for x in [-35., 35.] {
-            m.block([x, 0., 0.], [8., 40., 9.], 0x293d4b);
-            m.block([x, 0., 0.], [18., 6., 28.], 0x637b8a);
-            m.block([x, 40., 0.], [8., 6., 9.], 0xfab03a);
-        }
-        for y in [10., 27.] {
-            m.block([0., y, 6.], [92., 10., 5.], 0xffd987);
-            for x in [-36., -12., 12., 36.] {
-                m.block([x, y, 9.], [10., 10., 1.], 0xcc523b)
-            }
-        }
-    });
-    add("trap", 0.42, |m| {
-        for x in [-24., 0., 24.] {
-            m.block([x, 0., 0.], [14., 7., 50.], 0x344555);
-            for z in [-17., 0., 17.] {
-                m.block([x, 7., z], [5., 19., 5.], 0xcad4d7);
-                m.block([x, 26., z], [5., 4., 5.], 0xe06b43);
-            }
-        }
-    });
-    add("warehouse", 0.53, |m| m.depot(0x10a99b));
-    add("bank", 0.44, |m| m.depot(0xe4a23a));
-    add("soldier", -0.36, |m| m.worker(4));
-    add("envoy", 0.6, |m| m.suv(0xeff4fa));
-    add("ship", 0.50, Model::vessel);
-    add("rival", 0.44, |m| m.worker(5));
-    add("hall", 0.42, |m| m.city(false));
-    add("farmer", -0.24, |m| m.worker(0));
-    add("logger", -0.36, |m| m.worker(1));
-    add("mason", -0.20, |m| m.worker(2));
-    add("worker", -0.26, |m| m.worker(3));
-    add("forest", 0.30, |m| {
-        for (y, z) in [(5., 25.), (5., 35.), (14., 30.)] {
-            m.cylinder([-19., y, z], 5., 43., false, 0x964d27, 0xffdb94);
-            for x in [-35., -4.] {
-                m.cylinder([x, y, z], 5.4, 2., false, 0x31405a, 0x31405a)
-            }
-        }
-        for (x, z, h) in [
-            (-29., -9., 53.),
-            (0., -23., 66.),
-            (28., -3., 50.),
-            (4., 15., 49.),
-        ] {
-            m.block([x, 0., z], [7., 26., 7.], WOOD);
-            for j in 0..3 {
-                m.cone(
-                    [x, 11. + j as f32 * h / 5., z],
-                    21. - j as f32 * 3.,
-                    1.,
-                    h * 0.55,
-                    [0x205738, 0x337346, 0x6da347][j],
-                )
-            }
-        }
-    });
-    add("quarry", 0.57, |m| {
-        for (x, z, h) in [
-            (-28., 1., 28.),
-            (3., -17., 48.),
-            (29., -8., 32.),
-            (12., 9., 24.),
-            (-8., 20., 14.),
-        ] {
-            m.cone([x, 0., z], 23., 14., h, 0x92908a);
-            m.block([x, h, z], [19., 4., 17.], 0xdacdb8)
-        }
-        // Tracked excavator and a jointed boom in front of the cut.
-        m.block([0., 0., 34.], [34., 7., 16.], DARK);
-        m.block([-2., 7., 34.], [26., 9., 15.], GOLD);
-        m.block([-6., 16., 34.], [13., 12., 13.], 0x284458);
-        m.block([-6., 28., 34.], [15., 2., 15.], GOLD);
-        m.rod([6., 14., 34.], [24., 38., 34.], 3., GOLD);
-        m.rod([24., 38., 34.], [36., 18., 34.], 2.5, GOLD);
-        m.block([34., 11., 34.], [11., 8., 12.], DARK)
-    });
-    add("farm", 0.51, |m| {
-        m.block([0., 0., 0.], [85., 5., 66.], 0x835630);
-        for n in -3..=3 {
-            m.block([n as f32 * 11., 4., 0.], [8., 8., 62.], 0xdbae46)
-        }
-        m.block([-18., 12., -12.], [31., 24., 25.], 0xdde8ee);
-        m.block([-18., 36., -12.], [34., 3., 28.], 0x235579);
-        m.block([-18., 12., 1.], [13., 16., 2.], 0xc74a35);
-        m.cone([20., 12., -19.], 11., 11., 36., 0xced3cf);
-        for y in [16., 30., 43.] {
-            m.cone([20., y, -19.], 11.5, 11.5, 2., 0x7d8d9c)
-        }
-        m.cone([20., 48., -19.], 12., 1., 11., 0xbb4330);
-        m.block([-14., 16., 22.], [28., 9., 13.], 0x3c9f49);
-        m.block([-20., 25., 22.], [13., 9., 12.], 0x205573);
-        m.block([-20., 34., 22.], [15., 2., 14.], 0xe9f9e3);
-        for z in [14., 30.] {
-            m.cylinder([-22., 19., z], 8., 5., true, DARK, GOLD);
-            m.cylinder([-4., 17., z], 5., 4., true, DARK, GOLD);
-        }
-        for z in [4., 19.] {
-            m.cone([23., 12., z], 10., 9., 16., 0xf0cd73)
-        }
-    });
-    add("fountain", 0.48, |m| {
-        m.cone([0., 0., 0.], 45., 42., 10., 0xbfcbd0);
-        m.cone([0., 10., 0.], 38., 38., 2., 0x379ba6);
-        m.cone([0., 12., 0.], 12., 7., 24., 0xdfe6e9);
-        m.cone([0., 36., 0.], 9., 23., 8., 0xbfcbd0);
-        m.cone([0., 44., 0.], 20., 20., 2., 0x4ab7c6);
-        m.cone([0., 46., 0.], 5., 1., 18., 0x82e0ec);
-    });
-    add("pond", 0.30, |m| {
-        m.cone([0., 0., 0.], 53., 48., 6., 0x547052);
-        m.cone([0., 6., 0.], 45., 42., 4., 0x379ba6);
-        for n in 0..6 {
-            m.block([-20., 11., n as f32 * 7.], [17., 3., 6.], WOOD)
-        }
-        for x in [-26., -14.] {
-            m.block([x, 8., 6.], [3., 14., 3.], DARK)
-        }
-        m.cone([15., 10., -3.], 12., 17., 7., 0x754028);
-        m.block([15., 16., -3.], [2., 32., 2.], WOOD);
-        m.block([21., 31., -3.], [12., 15., 2.], WHITE)
-    });
-    add("barracks", 0.48, |m| {
-        m.depot(0x608763);
-        m.block([-38., 4., 32.], [2., 65., 2.], 0xb8bec3);
-        m.block([-24., 51., 32.], [27., 17., 2.], 0x42624c);
-        for y in [55., 61.] {
-            m.block([-24., y, 33.], [14., 2., 1.], WHITE)
-        }
-    });
-    add("stable", 0.38, |m| {
-        m.depot(0x518ca1);
-        m.block([0., 8., 29.], [30., 11., 15.], 0x607a5a);
-        m.block([0., 19., 29.], [16., 9., 11.], 0x446450);
-        m.block([15., 24., 29.], [17., 3., 3.], DARK);
-        for z in [21., 37.] {
-            for x in [-10., 0., 10.] {
-                m.cylinder([x, 8., z], 5., 3., true, DARK, 0x47535a)
-            }
-        }
-    });
-    add("foundry", 0.55, |m| m.depot(0xe9a34b));
-    add("tower", 0.32, |m| m.station(false));
-    add("castle", 0.48, |m| m.station(true));
+    add("soldier", 1.0, |m| m.worker(4));
+    add("rival", 1.0, |m| m.worker(5));
+    add("farmer", 1.0, |m| m.worker(0));
+    add("logger", 1.0, |m| m.worker(1));
+    add("mason", 1.0, |m| m.worker(2));
+    add("worker", 1.0, |m| m.worker(3));
+    add("cavalry", 0.55, |m| m.armor(false));
+    add("cannon", 0.55, |m| m.armor(true));
+    add("envoy", 0.6, |m| m.suv(0xf6f1e4));
+    add("ship", 0.5, Model::vessel);
     add("yacht", 0.95, Model::yacht);
     add("cruiser", -0.62, Model::motor_yacht);
     add("balloons", 0.3, Model::balloons);
     add("hotair", 0.4, Model::hot_air);
-    add("works", 0.62, Model::works);
-    add("cavalry", 0.48, |m| m.armor(false));
-    add("cannon", 0.58, |m| m.armor(true));
+    // Buildings share one look, and one scale, with the scenery on the map.
+    for key in [
+        "rome",
+        "town",
+        "suburb",
+        "hall",
+        "warehouse",
+        "bank",
+        "barracks",
+        "stable",
+        "foundry",
+        "tower",
+        "castle",
+        "farm",
+        "forest",
+        "quarry",
+        "barricade",
+        "trap",
+        "fountain",
+        "pond",
+        "works",
+    ] {
+        let angle = if matches!(key, "barricade" | "trap") {
+            1.1
+        } else {
+            0.5
+        };
+        let mut m = Model::new(angle);
+        m.capture = true;
+        m.frame = ([0., 0., 0.], 15.);
+        super::props::building(&mut m, key);
+        m.upload(&format!("m{key}"));
+        out += &m.image(&format!("m{key}"));
+    }
     // Cache the real model from twelve headings. The map changes heading at each junction.
     for heading in 0..12 {
         for kind in 0..5 {
@@ -1206,10 +861,7 @@ pub fn definitions() -> String {
             if m.capture {
                 m.upload(&format!("rig{kind}"))
             }
-            out += &format!(
-                r#"<image id="rig{kind}-{heading}" x="-64" y="-96.5" width="128" height="128" href="data:image/png;base64,{}"/>"#,
-                m.encode()
-            );
+            out += &m.image(&format!("rig{kind}-{heading}"));
         }
     }
     out
