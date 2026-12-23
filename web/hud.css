@@ -345,6 +345,7 @@ body[data-mode]{--accent:#f0c987}
 #stage[data-follow=true] :is(#notes,#hint,#lens){display:none}
 
 #stage .town .hit{fill:transparent;stroke:none}
+#stage[data-scene] #labels .junction .ico use{opacity:1}
 #stage .junction .ico{width:13px;height:13px;pointer-events:none}
 
 /* The card of whatever is selected on the map */
@@ -378,6 +379,7 @@ body[data-mode]{--accent:#f0c987}
 #game[data-inspector=units] .duo button{height:44px;margin:0;border-radius:13px;font:700 14px DM}
 #game[data-inspector=units] .duo .secondary{background:#ffffff14;border:0;flex:.6}
 #game[data-inspector=units] .duo .danger{background:#c23a4c;color:white;border:0}
+#panel .danger .ico{color:inherit}
 .versus{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 10px;padding:9px 12px;border-radius:12px;background:#ffffff0f}
 .versus>b{font:750 17px DM;color:#f3f9ff}
 .versus div{height:9px;border-radius:5px;background:#e4594f;overflow:hidden}

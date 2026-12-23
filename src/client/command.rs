@@ -297,7 +297,7 @@ impl App {
                 count(army)
             ),
         ) + &self.steppers()
-            + "<div class='oprow'><small>Click where they should go</small>"
+            + "<div class='oprow'><small>Choose where they go</small>"
             + &self.shares(false)
             + "</div>"
     }
@@ -495,7 +495,7 @@ impl App {
         let mut actions = String::new();
         if o.kind.armed() && o.trip.is_some() {
             if self.steering {
-                actions += "<small>Click where they should go</small>"
+                actions += "<small>Choose where they go</small>"
             } else {
                 actions += &button("steer", "focus", "Change target", "secondary")
             }

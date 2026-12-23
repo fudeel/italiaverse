@@ -352,7 +352,7 @@ impl App {
         {
             let left = duration(o.end - self.g.now);
             notice(&if !self.portal && self.g.speed == 0 {
-                format!("On the way · {left} · Space to play")
+                format!("On the way · {left} · Press Play")
             } else {
                 format!("On the way · {left}")
             });

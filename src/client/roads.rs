@@ -6,18 +6,14 @@ use std::fmt::Write;
 
 impl App {
     pub(super) fn order_route(&self, o: &crate::game::Order) -> String {
-        let junction = |a: usize| format!("{} #{a}", self.w.areas[a].name);
         let from = o
             .trip
             .as_ref()
             .and_then(|t| t.stops.first())
             .copied()
-            .filter(|&a| self.w.junction(a))
-            .map_or_else(|| self.w.places[o.from].city().to_owned(), junction);
-        let to = o
-            .junction
-            .map_or_else(|| self.w.places[o.to].city().to_owned(), junction);
-        format!("{from} → {to}")
+            .unwrap_or_else(|| self.w.depot(o.from));
+        let to = o.junction.unwrap_or_else(|| self.w.depot(o.to));
+        format!("{} → {}", self.place(from), self.place(to))
     }
     /// The cargo route of the exchange being drafted.
     pub fn planned(&self) -> Option<(Travel, usize, usize)> {

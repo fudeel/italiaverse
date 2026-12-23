@@ -274,9 +274,9 @@ impl App {
         html("notes", &self.notes_view());
         // One short line, only when a click does something unusual.
         let hint = match self.layer {
-            _ if self.planning() => "Click another place to change the target",
+            _ if self.planning() => "Choose another place to change the target",
             1 if self.goods.is_some() => "What each town has to spare every day",
-            3 if self.group.is_some() => "Click one of your towns",
+            3 if self.group.is_some() => "Choose one of your towns",
             _ => "",
         };
         html("hint", hint);
@@ -587,6 +587,8 @@ impl App {
             notice(&e.message)
         }
         for e in fresh.into_iter().rev() {
+            // The same news again replaces the older note.
+            self.notes.retain(|n| n.message != e.message);
             self.notes.insert(0, e)
         }
         self.notes.truncate(NOTES);
