@@ -28,6 +28,7 @@ const marker = (id,x,valid) => ({
   dataset:{drop:"node:"+id,action:"node:"+id,site:String(valid)},
   transform:{baseVal:{getItem:()=>({matrix:{e:x,f:90}})}},
   querySelector:()=>({textContent:"site "+id}),
+  classList:{add(){},remove(){}},
 });
 labels.querySelectorAll=()=>[marker(1,111,false),marker(2,100,true)];
 labels.getScreenCTM=()=>({dx:100,dy:110});
@@ -125,4 +126,22 @@ assert.equal(sent.pop(),"node:2");
 pointer("pointermove",150);
 assert.equal(sent.pop(),"aim:soldiers:5|pick:7");
 assert.equal(timers.size,0);
-console.log("Hold, pan cancellation, placement and troop snapping passed.");
+// A right click commands the selection. A long press on a touch screen does not.
+const menu=()=>el("map").listeners.contextmenu({preventDefault(){},clientX:197,clientY:200,target:land});
+body.dataset.inspector="units";
+menu();
+assert.equal(sent.pop(),"command:node:2");
+pointer("pointerdown",150,"touch");
+pointer("pointerup",150,"touch");
+const before=sent.length;
+menu();
+assert.equal(sent.length,before);
+// A marching column can be dragged to another place.
+body.dataset.armed="column:9";
+land.closest=k=>k==="[data-drag]"?{dataset:{drag:"column:9"}}:["[data-action]","[data-drop]"].includes(k)?land:null;
+pointer("pointerdown",150);
+pointer("pointermove",197);
+assert.equal(sent.pop(),"aim:column:9|node:2");
+pointer("pointerup",197);
+assert.ok(sent.includes("drop:column:9|node:2"));
+console.log("Hold, pan cancellation, placement, troop snapping, right click and column drag passed.");

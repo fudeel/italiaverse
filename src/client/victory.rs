@@ -5,7 +5,7 @@ use super::{
     *,
 };
 use crate::victory::{
-    Board, CAPITAL_BONUS, PROGRAM,
+    Board, PROGRAM,
     Path::{self, *},
     TRACKS, names,
 };
@@ -141,74 +141,61 @@ impl App {
             )
             .unwrap();
         }
-        let peaceful = [Diplomacy, Commerce, Culture, Prosperity, Science];
-        if peaceful.iter().any(|&p| v.enabled(p)) {
-            s += "<h3>Peaceful paths</h3><p class='tip'>Stay at peace. Meet every target at consecutive midnights. A missed check resets that streak. Research pauses instead.</p><div class='goal-grid'>";
-            for path in peaceful.into_iter().filter(|&p| v.enabled(p)) {
-                s += &self.path_card(&board, path);
-            }
-            s += "</div>";
-        }
-        if v.enabled(Coalition) || v.enabled(Dominance) {
-            s += "<h3>Alliances and territory</h3>";
-            write!(s, "<p class='tip'>One point per province plus {CAPITAL_BONUS} per regional capital. Italy has {} points. You hold {}.</p>", board.total, board.regions[r].points).unwrap();
-        }
-        s += "<div class='goal-grid'>";
-        for path in [Coalition, Dominance, Unification, Score]
-            .into_iter()
-            .filter(|&p| v.enabled(p))
-        {
+        // The nearest path first.
+        let mut paths: Vec<Path> = [
+            Diplomacy,
+            Commerce,
+            Culture,
+            Prosperity,
+            Science,
+            Coalition,
+            Dominance,
+            Unification,
+            Score,
+        ]
+        .into_iter()
+        .filter(|&p| v.enabled(p))
+        .collect();
+        paths.sort_by_key(|&p| std::cmp::Reverse(self.path_share(&board, p)));
+        s += "<p class='tip'>Reach the targets of one path and hold them for the nights shown.</p><div class='goal-grid'>";
+        for path in paths {
             s += &self.path_card(&board, path);
         }
-        s += "</div><p class='tip'>Same-night winners share victory. Unification takes priority.";
-        if v.enabled(Score) {
-            s += " Score settles the campaign only if no other path wins.";
-        }
-        s += "</p>";
+        s += "</div>";
         s
     }
 
+    /// How much of a path is done, in percent.
+    fn path_share(&self, board: &Board, path: Path) -> u32 {
+        let goals = self.g.goals(board, self.g.region, path);
+        let part = |goal: &crate::victory::Goal| {
+            if goal.met() {
+                100
+            } else if goal.binary {
+                0
+            } else {
+                (goal.value as f32 * 100. / (goal.target as f32).max(1.)).clamp(0., 99.) as u32
+            }
+        };
+        goals.iter().map(part).sum::<u32>() / (goals.len() as u32).max(1)
+    }
     fn path_card(&self, board: &Board, path: Path) -> String {
         let g = &self.g;
         let r = g.region;
         let progress = &g.victory.progress[r];
         let (symbol, hint) = match path {
-            Diplomacy => (
-                "branch",
-                "Set Support in Diplomacy. Win support from players or visit computer governments. Negotiate four trade pacts.",
-            ),
-            Commerce => (
-                "truck",
-                "Imports and exports count for both partners on delivery. Keep both endpoints under their original owners.",
-            ),
-            Culture => (
-                "people",
-                "Adopt Cultural exchange. Host state visits and fund local relief.",
-            ),
-            Prosperity => (
-                "heart",
-                "Develop every province. Fund local jobs, keep stores supplied and reduce taxes.",
-            ),
+            Diplomacy => ("branch", "Make friends and sign trade pacts."),
+            Commerce => ("truck", "Trade goods with other regions."),
+            Culture => ("people", "Be admired. Host visits and keep people happy."),
+            Prosperity => ("heart", "Give every town a market, fountains and jobs."),
             Science => (
                 "star",
-                "Complete a market and fountains in one province. Fund each stage separately. Work advances at peaceful midnights while you have a qualifying province.",
+                "Fund three science projects in a town with a market and fountains.",
             ),
-            Coalition => (
-                "globe",
-                "Form a coalition of three to five players in Political. Keep the same members each midnight.",
-            ),
-            Dominance => (
-                "flag",
-                "Win provinces by agreement, civilian missions or military occupation. War is allowed.",
-            ),
-            Unification => (
-                "crown",
-                "Bring every province under one government by any means. The last transfer wins immediately.",
-            ),
-            Score => (
-                "podium",
-                "Lead the rankings at the deadline. Land, population, gold and garrisons contribute. Ties share the win.",
-            ),
+            Coalition => ("globe", "Rule Italy together with other players."),
+            Dominance => ("flag", "Hold most of Italy, by war or by agreement."),
+            Unification => ("crown", "Take every province. You win at once."),
+            Score => ("podium", "Lead the rankings on the last day."),
         };
         let mut s = format!(
             "<article class='goal-card{}'><header>{}<b>{}</b>",
@@ -230,7 +217,12 @@ impl App {
         } else if path == Unification {
             s += "<small>Immediate</small>";
         }
-        s += "</header>";
+        write!(
+            s,
+            "</header><p>{hint}</p><div class='track'><i style='width:{}%'></i></div><details><summary>Targets</summary>",
+            self.path_share(board, path)
+        )
+        .unwrap();
         for goal in g.goals(board, r, path) {
             let met = goal.met();
             let value = if goal.binary {
@@ -250,7 +242,6 @@ impl App {
             )
             .unwrap();
         }
-        write!(s, "<p>{hint}</p>").unwrap();
         match path {
             Science => s += &self.research_view(),
             Coalition => write!(s, "<p>Members · {}</p>", names(g.coalition(r))).unwrap(),
@@ -261,7 +252,7 @@ impl App {
         }
         s += "<footer>";
         match path {
-            Diplomacy => s += &link("mode:0", "Political"),
+            Diplomacy => s += &link("open:diplomacy", "Diplomacy"),
             Coalition => s += &link("open:coalitions", "Coalitions"),
             Commerce => {
                 s += &link("trade:0", "Exchange goods");
@@ -269,7 +260,7 @@ impl App {
             }
             Culture => {
                 s += &link("open:government", "Policies");
-                s += &link("mode:0", "Political");
+                s += &link("open:diplomacy", "Diplomacy");
             }
             Prosperity | Science => {
                 // Point both science shortcuts at the same town, preferring
@@ -311,7 +302,7 @@ impl App {
             Unification | Dominance => s += &link("open:peace", "Peaceful missions"),
             Score => s += &link("open:rankings", "World rankings"),
         }
-        s += "</footer></article>";
+        s += "</footer></details></article>";
         s
     }
 

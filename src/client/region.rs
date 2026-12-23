@@ -42,6 +42,11 @@ fn form(id: &str, key: &str, fields: String, submit: &str) -> String {
         hidden("form", key)
     )
 }
+pub fn title_case(id: &str) -> String {
+    let mut s = id.replace('_', " ");
+    s[..1].make_ascii_uppercase();
+    s
+}
 fn payment(p: Currency) -> &'static str {
     match p {
         Currency::Money => "treasury gold",
@@ -129,7 +134,6 @@ impl App {
         {
             write!(s,"<div class='research-meter'><progress max='{}' value='{}'></progress><span>{} gold to level {}</span></div>",t.min_investment,d.invested,t.min_investment-d.invested,t.level).unwrap();
         }
-        s += "<p>Invest in any available project. Each payment counts toward the next level. Pay influence on completion to unlock the benefit immediately.</p>";
         let branches = TREE
             .iter()
             .map(|t| t.branch.as_str())
@@ -148,7 +152,7 @@ impl App {
                 art::icon(if branch == "Army" { "shield" } else { "map" })
             )
             .unwrap();
-            for &(level, min) in &levels {
+            for &(level, _) in &levels {
                 for t in TREE
                     .iter()
                     .filter(|t| t.level == level && t.branch == branch)
@@ -194,7 +198,7 @@ impl App {
                     } else {
                         format!(" · After {}", needed.join(" + "))
                     };
-                    write!(s,"<article class='tech-node {state}'><small>LV {level} · {min} gold invested{prereq}</small><div class='tech-title'>{}<div><b>{}</b><span>{}</span></div></div>",barracks::model(model),t.name,effects.join(" · ")).unwrap();
+                    write!(s,"<article class='tech-node {state}'><small>Level {level}{prereq}</small><div class='tech-title'>{}<div><b>{}</b><span>{}</span></div></div>",barracks::model(model),t.name,effects.join(" · ")).unwrap();
                     if done {
                         s += "<strong>Unlocked</strong>";
                     } else if let Some(reason) = err {
@@ -233,9 +237,6 @@ impl App {
         let mut s = String::new();
         if manage && g.membership(r).is_none() {
             s+=&form("new-coalition","create-group","<label>Name<input name='name' required maxlength='32' placeholder='Coalition name'></label><label>Charter<input name='charter' maxlength='140' placeholder='Shared goals'></label><label>Recruitment<select name='open'><option value='1'>Accept applications</option><option value='0'>Invite only</option></select></label>".into(),"Make a coalition")
-        }
-        if g.network.coalitions.is_empty() {
-            s += "<p class='tip'>No active coalitions. Create one from Political.</p>"
         }
         for c in &g.network.coalitions {
             let id = c.id;
@@ -317,8 +318,9 @@ impl App {
         for (k, v) in values.iter().enumerate() {
             write!(
                 s,
-                "<div><small>{}</small><b>{}</b></div>",
+                "<div title='{}'>{}<b>{}</b></div>",
                 GOODS[k],
+                art::icon(art::GOOD_ICONS[k]),
                 number(*v)
             )
             .unwrap()
@@ -328,12 +330,7 @@ impl App {
     pub fn balances(&self) -> String {
         let r = self.g.region;
         let stock = std::array::from_fn(|k| self.g.available_stock(r, self.selected, k));
-        format!(
-            "<div class='oprow'><b>{} gold</b><strong>{} tokens</strong></div>{}",
-            number(self.g.regions[r].gold),
-            self.g.network.regions[r].tokens,
-            self.stock_grid(stock)
-        )
+        self.stock_grid(stock)
     }
     pub fn marketplace(&self) -> String {
         let g = &self.g;
@@ -343,7 +340,19 @@ impl App {
             return button("home", "focus", "Trade from home", "secondary");
         }
         let k = self.market_good;
-        let mut s = self.balances();
+        let good = title_case(GOODS[k]);
+        let mut s = String::from("<div class='stock-grid pick'>");
+        for (j, name) in GOODS.iter().enumerate() {
+            write!(
+                s,
+                "<button data-action='pool:{j}' aria-pressed='{}' title='{name}' aria-label='{name}'>{}<b>{}</b></button>",
+                j == k,
+                art::icon(art::GOOD_ICONS[j]),
+                number(g.available_stock(r, i, j))
+            )
+            .unwrap()
+        }
+        s += "</div>";
         for (j, name) in GOODS.iter().enumerate().take(3) {
             let n = g.network.regions[r].reserve[j];
             if n > 0 {
@@ -353,20 +362,19 @@ impl App {
                 )
             }
         }
-        s += "<h3>Sell resources</h3><small>Stock is reserved for 48h. Unsold goods return automatically.</small>";
+        write!(s, "<h3>Sell {}</h3>", GOODS[k]).unwrap();
         s += &form(
-            &format!("sell-{i}"),
+            &format!("sell-{i}-{k}"),
             "sell",
-            resources(k)
+            hidden("good", k)
                 + &field("Quantity", "qty", 1, 9999)
-                + &field("Unit price · gold", "unit", 1, 100000),
+                + &field("Gold each", "unit", 1, 100000),
             "Sell",
         );
-        let filter = resources(k).replace("name='good'", "data-change='pool'");
-        write!(s,"<h3>Buy pool</h3><div class='operations'>{filter}</div><small>Lowest unit price first · Immediate delivery</small>").unwrap();
+        write!(s, "<h3>Buy {}</h3>", GOODS[k]).unwrap();
         let listings = &g.network.commerce.listings;
         if !listings.iter().any(|l| l.good == k) {
-            s += "<p>No offers for this resource.</p>"
+            write!(s, "<p class='tip'>Nobody sells {good} now</p>").unwrap()
         }
         for l in listings.iter().filter(|l| l.good == k) {
             write!(s,"<article class='operation-card'><div class='oprow'><b>{} · {} units</b><strong>{} gold / unit</strong></div><small>{} left</small>",REGIONS[l.seller],l.qty,l.unit,duration(l.until-g.now)).unwrap();
@@ -382,7 +390,9 @@ impl App {
             }
             s += "</article>"
         }
-        s += "<h3>My sales</h3>";
+        if listings.iter().any(|l| l.seller == r) {
+            s += "<h3>My sales</h3>"
+        }
         for l in listings.iter().filter(|l| l.seller == r) {
             write!(
                 s,
@@ -396,8 +406,9 @@ impl App {
         }
         s
     }
+    /// The intersections of the province, folded away. The map shows them too.
     pub fn road_list(&self) -> String {
-        let mut s = String::from("<h3>Road intersections</h3>");
+        let mut s = String::from("<details class='roads'><summary>Road intersections</summary>");
         for (a, x) in self
             .w
             .areas
@@ -409,14 +420,13 @@ impl App {
             let kind = if let Some(site) = self.g.sites_at(&self.w, a).first() {
                 site.name()
             } else if n.is_some_and(|n| n.job.is_some()) {
-                "Building"
+                "Under construction"
             } else {
-                "Open"
+                self.w.deposit(a).map_or("", |k| GOODS[k])
             };
-            let label = self.w.deposit(a).map_or("Junction", |k| GOODS[k]);
-            write!(s,"<button class='row' data-action='node:{a}'><div><b>{}</b><small>{kind} · {label}</small></div><strong>#{a}</strong></button>",x.name).unwrap()
+            write!(s,"<button class='row' data-action='node:{a}'><div><b>{}</b></div><strong>{kind}</strong></button>",x.name).unwrap()
         }
-        s
+        s + "</details>"
     }
     pub fn junction_panel(&self, a: usize) -> String {
         let g = &self.g;
@@ -424,110 +434,106 @@ impl App {
         let node = g.network.nodes.get(&a);
         let area = &self.w.areas[a];
         let mut s = format!(
-            "<div class='scene'><div><div><small>{} · Intersection #{a}</small><h1>{}</h1></div></div></div><section class='details' data-scroll id='junction-{a}'>",
+            "<div class='scene'><div><div><small>{} · Intersection</small><h1>{}</h1></div></div></div><section class='details' data-scroll id='junction-{a}'>",
             self.w.places[area.province].city(),
             area.name
         );
         if let Some(k) = self.w.deposit(a) {
             write!(
                 s,
-                "<div class='oprow'><b>{} deposit</b><strong>+{} / day</strong></div>",
-                GOODS[k], PRICES.deposit_per_day
+                "<div class='line'><b>{} {} deposit</b><span>+{} a day</span></div>",
+                art::icon(art::GOOD_ICONS[k]),
+                GOODS[k],
+                PRICES.deposit_per_day
             )
             .unwrap()
         }
         let army = g.at_node(&self.w, a);
-        if count(army) > 0 && g.military_owner(&self.w, a) == r {
-            s += &button(
-                &format!("station:{a}"),
-                "shield",
-                &format!("Select {} stationed troops", count(army)),
-                "secondary",
-            )
+        let held = g.military_owner(&self.w, a) == r;
+        if held {
+            s += "<div class='duo'>";
+            if count(army) > 0 {
+                s += &button(
+                    &format!("station:{a}"),
+                    "swords",
+                    &format!("Move {} troops", count(army)),
+                    "primary",
+                )
+            }
+            s += &button(&format!("muster:{a}"), "flag", "Call all here", "secondary");
+            s += "</div>"
+        } else if g.hostility_check(r, g.military_owner(&self.w, a)).is_ok() {
+            s += "<p class='tip'>Select an army, then click this intersection to attack it.</p>"
         }
         if !g.owns(area.province) {
             return s + "</section>";
         }
         if !g.controls_site(&self.w, a) {
             return s
-                + "<p class='missing'>Retake this junction to manage its structures.</p></section>";
-        }
-        if !g.sites_at(&self.w, a).is_empty() {
-            s += "<p class='tip'>Hold the building on the map for actions.</p>";
-        }
-        if node.is_some_and(|n| n.warehouse) {
-            s += &self.warehouse(a)
+                + "<p class='missing'>Enemies hold it. Retake it to use its buildings.</p></section>";
         }
         let city = &g.camps[area.province];
         for (slot, site) in city.sites.iter().enumerate() {
             if *site == Some(a) {
                 let name = city.plots[slot].map_or_else(
                     || "Under construction".to_string(),
-                    |b| b.kind.name().to_owned(),
+                    |b| format!("{} · Lv {}", b.kind.name(), b.level),
                 );
-                s += &button(
-                    &format!("manage-site:{slot}"),
-                    "map",
-                    &format!("{name} · Plot {}", slot + 1),
-                    "secondary",
-                );
+                s += &button(&format!("manage-site:{slot}"), "map", &name, "secondary");
             }
         }
-        s += "<h3>Construction</h3>";
+        if node.is_some_and(|n| n.warehouse) {
+            s += &self.warehouse(a)
+        }
+        s += "<h3>Build here</h3>";
         s += &self.balances();
         if let Some(job) = node.and_then(|n| n.job.as_ref()) {
-            write!(s,"<div class='operation-card'><b>{} · {} left</b><progress value='{}' max='{}'></progress>",job.id,duration(job.end-g.now),g.now-job.start,job.end-job.start).unwrap();
+            write!(s,"<div class='job'><div><b>{}</b><small>{}</small><div class='track'><i style='width:{}%'></i></div></div>",title_case(&job.id),duration(job.end-g.now),(g.now-job.start)*100/(job.end-job.start).max(1)).unwrap();
             s += &action(
                 Command::Junction(RoadOrder::Rush(a, job.key)),
-                &format!("Finish · {} tokens", job.paid.rush_tokens),
+                &format!("Finish · {} {}", job.paid.rush_tokens, art::icon("token")),
             );
-            s += &action(
-                Command::Junction(RoadOrder::Cancel(a, job.key)),
-                "Cancel · recover 50% materials",
-            );
+            s += &action(Command::Junction(RoadOrder::Cancel(a, job.key)), "Cancel");
             s += "</div>";
         }
         for (id, name, desc) in [
-            ("warehouse", "Warehouse", "Store goods and send shipments"),
+            ("warehouse", "Warehouse", "Stores and ships goods"),
             ("barricade", "Barricade", "+15 defense at this crossing"),
-            ("trap", "Trap", "Stops one attacking unit, then expires"),
+            ("trap", "Trap", "Stops one attacker"),
         ] {
             let p = item(id);
-            let cost = p
-                .materials()
-                .iter()
-                .zip(GOODS)
-                .filter(|(v, _)| **v != 0)
-                .map(|(v, name)| format!("{v} {name}"))
-                .collect::<Vec<_>>()
-                .join(" · ");
+            let check = g.node_plan(&self.w, a, id);
+            let built = check.as_ref().is_err_and(|e| e == "Already built");
             write!(
                 s,
-                "<article class='operation-card'><b>{name}</b><small>{desc}</small>"
+                "<div class='structure'>{}<div><b>{name}</b><small>{desc}</small>",
+                barracks::model(id)
             )
             .unwrap();
-            let check = g.node_plan(&self.w, a, id);
-            if check.as_ref().is_err_and(|e| e == "Already built") {
-                s += "<strong>Built</strong>"
-            } else {
-                write!(
-                    s,
-                    "<p>{} gold · {cost} · {}</p>",
-                    p.gold,
-                    duration(g.network.regions[r].minutes(p.minutes, true))
-                )
-                .unwrap();
-                s += &match check {
-                    Ok(_) => button(&format!("place:{id}"), "map", "Place on map", "secondary"),
-                    Err(e) => format!("<small>{e}</small>"),
-                }
+            if built {
+                s += "</div><strong>Built</strong></div>";
+                continue;
             }
-            s += "</article>"
+            s += &self.price_tag(
+                area.province,
+                p.gold,
+                p.materials(),
+                g.network.regions[r].minutes(p.minutes, true),
+            );
+            if let Err(why) = &check {
+                write!(s, "<small class='missing'>{why}</small>").unwrap()
+            }
+            write!(
+                s,
+                "</div><button class='tiny fill' data-action='site:{id}' {}>Build</button></div>",
+                if check.is_err() { "disabled" } else { "" }
+            )
+            .unwrap()
         }
         s += &button(
             &format!("pick:{}", area.province),
             "map",
-            "Back to city",
+            self.w.places[area.province].city(),
             "secondary",
         );
         s + "</section>"

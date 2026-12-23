@@ -1,8 +1,5 @@
 //! Planned routes, passage rights and negotiation. Previews use the same rules as the host.
-use super::{
-    art::{crest, icon},
-    *,
-};
+use super::{art::crest, *};
 use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, plural, request_cost};
 use crate::shipping::Trip;
 use std::fmt::Write;
@@ -22,125 +19,28 @@ impl App {
             .map_or_else(|| self.w.places[o.to].city().to_owned(), junction);
         format!("{from} → {to}")
     }
-    /// The route being planned: a march in review or in flight under the cursor, or cargo.
+    /// The cargo route of the exchange being drafted.
     pub fn planned(&self) -> Option<(Travel, usize, usize)> {
-        let g = &self.g;
-        let troops = |from: usize, to: usize| {
-            (from != to && g.owns(from)).then_some((
-                Travel::Troops {
-                    region: g.region,
-                    target: (!g.owns(to)).then_some(to),
-                },
-                from,
-                to,
-            ))
+        let d = self.deal.filter(|_| self.dialog == "exchange")?;
+        let (a, b) = d.endpoints();
+        let travel = Travel::Cargo {
+            region: d.region,
+            partner: d.partner,
         };
-        match self.dialog.as_str() {
-            "send" if self.mission.armed() => troops(self.source, self.selected),
-            "exchange" => self.deal.map(|d| {
-                let (a, b) = d.endpoints();
-                let travel = Travel::Cargo {
-                    region: d.region,
-                    partner: d.partner,
-                };
-                (travel, a, b)
-            }),
-            "" if self.layer == 3 => self.aim.map(|(a, b)| {
-                let (from, to) = (self.w.areas[a].province, self.w.areas[b].province);
-                (
-                    Travel::Troops {
-                        region: g.region,
-                        target: (g.military_owner(&self.w, b) != g.region).then_some(to),
-                    },
-                    from,
-                    to,
-                )
-            }),
-            _ => None,
-        }
-    }
-    /// The force a plan moves: the one chosen, or the whole army of the province.
-    fn marching_army(&self, from: usize) -> Army {
-        if count(self.force) > 0 {
-            self.force
-        } else {
-            self.g.camps[from].army
-        }
-    }
-    fn minutes(&self, travel: Travel, from: usize, trip: &Trip) -> i64 {
-        match travel {
-            Travel::Cargo { .. } => trip.duration(self.g.rules.travel_pct),
-            Travel::Troops { .. } => self.g.march_time(
-                self.g.region,
-                self.g.rules.marching(trip),
-                self.marching_army(from),
-            ),
-        }
-    }
-    /// After an attack reaches the border: the road it occupies to the seat and the minutes
-    /// until the province falls, None when the battle would be lost.
-    fn conquest(
-        &self,
-        travel: Travel,
-        from: usize,
-        trip: &Trip,
-    ) -> Option<(Vec<usize>, Option<i64>)> {
-        let Travel::Troops {
-            region,
-            target: Some(t),
-        } = travel
-        else {
-            return None;
-        };
-        if self.dialog.is_empty() && self.aim.is_some_and(|(_, b)| self.w.junction(b)) {
-            return None;
-        }
-        let entry = *trip.stops.last()?;
-        if self.w.areas[entry].province != t {
-            return None;
-        }
-        let army = self.marching_army(from);
-        let estimate = self.g.siege_estimate(&self.w, region, entry, army);
-        Some((self.w.invasion(entry), estimate))
-    }
-    /// How long the conquest lasts once the attack reaches the border.
-    pub fn conquest_note(&self, travel: Travel, from: usize, trip: &Trip, eta: i64) -> String {
-        let Some((road, estimate)) = self.conquest(travel, from, trip) else {
-            return String::new();
-        };
-        let p = &self.g.provinces[self.w.areas[road[0]].province];
-        let areas = format!(
-            "{} · {}% happiness · {}% duration",
-            plural(road.len(), "area"),
-            p.happiness,
-            crate::catalog::conquest_pct(p.happiness)
-        );
-        match estimate {
-            Some(m) => format!(
-                "<small class='conquest'>{} Conquest takes {} more · {areas} · falls {} {}</small>",
-                icon("flag"),
-                duration(m),
-                date(self.g.now + eta + m),
-                time(self.g.now + eta + m)
-            ),
-            None => format!(
-                "<small class='conquest'>{} Win the battle first · then {areas}</small>",
-                icon("flag")
-            ),
-        }
+        Some((travel, a, b))
     }
     /// Color of the leg that enters an area: home roads, open foreign roads, the target or
     /// a trespass.
-    fn leg_hue(&self, travel: Travel, area: usize, closed: &[usize]) -> &'static str {
+    fn leg_hue(&self, target: Option<usize>, area: usize, closed: &[usize]) -> &'static str {
         let province = self.w.areas[area].province;
-        match travel {
-            Travel::Cargo { .. } => "#68ffec",
-            _ if closed.contains(&area) => "#ff6b6b",
-            Travel::Troops {
-                target: Some(t), ..
-            } if t == province => "#ff9b78",
-            _ if self.g.owns(province) => "#9af0ca",
-            _ => "#c9b8ff",
+        if closed.contains(&area) {
+            "#ff6b6b"
+        } else if target == Some(province) {
+            "#ff9b78"
+        } else if self.g.owns(province) {
+            "#9af0ca"
+        } else {
+            "#c9b8ff"
         }
     }
     /// Draw the whole planned road, start to finish. Legs that trespass turn red.
@@ -148,85 +48,118 @@ impl App {
         let mut line = String::new();
         let mut closures = String::new();
         if let Some((travel, from, to)) = self.planned() {
-            let (trip, closed) = if let Some((a, b)) = self.aim
-                && self.dialog.is_empty()
-            {
-                self.g.road_route(&self.w, a, b)
-            } else {
-                self.g.march_route(&self.w, from, to, travel)
+            let (trip, closed) = self.g.march_route(&self.w, from, to, travel);
+            let label = match closed.len() {
+                0 => (duration(trip.duration(self.g.rules.travel_pct)), "#68ffec"),
+                n => (format!("{} closed", plural(n, "area")), "#ff8f8f"),
             };
-            let z = 1. / self.scale;
-            let point = |a: usize| {
-                let (x, y) = self.spot(a);
-                format!("{x:.2} {y:.2}")
+            let hue = |a: usize| {
+                if closed.contains(&a) {
+                    "#ff6b6b"
+                } else {
+                    "#68ffec"
+                }
             };
-            let mut d = format!("M{}", point(trip.stops[0]));
-            let mut runs: Vec<(&str, String)> = vec![];
-            for leg in trip.stops.windows(2) {
-                let hue = self.leg_hue(travel, leg[1], &closed);
-                let to = point(leg[1]);
-                write!(d, "L{to}").unwrap();
-                match runs.last_mut() {
-                    Some((h, run)) if *h == hue => write!(run, "L{to}").unwrap(),
-                    _ => runs.push((hue, format!("M{}L{to}", point(leg[0])))),
+            self.draw_road(&mut line, &trip, hue, label, 0.);
+            self.draw_closed(&mut line, &mut closures, &closed);
+        } else if let Some(p) = self.plan() {
+            let target = p.attack.then(|| self.w.areas[p.to].province);
+            let mut label = duration(p.minutes);
+            let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
+            if !p.closed.is_empty() {
+                label += " · no passage";
+                tone = "#ff8f8f"
+            } else if let Some(b) = self.battle(&p) {
+                if b.won() {
+                    write!(label, " · win, {} left", count(b.survivors)).unwrap();
+                    tone = "#8df0b4"
+                } else {
+                    label += " · defeat";
+                    tone = "#ff8f8f"
                 }
             }
+            // A column starts between two stops, where it is now.
+            let along = match p.source {
+                super::command::Source::Column(id) => self.g.order(id).and_then(|o| {
+                    let ([a, _], f) = o.leg(self.g.now)?;
+                    Some(if p.trip.stops[0] == a { f } else { 1. - f })
+                }),
+                _ => None,
+            };
+            let hue = |a: usize| self.leg_hue(target, a, &p.closed);
+            self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.));
+            if let Some((road, time)) = self.conquest(&p) {
+                self.draw_conquest(&mut line, &road, time.is_some())
+            }
+            self.draw_closed(&mut line, &mut closures, &p.closed);
             write!(
                 line,
-                r##"<path d="{d}" stroke="#08192b" stroke-width="7" stroke-opacity=".85"/>"##
+                "<g data-origin='{}' data-destination='{}'/>",
+                p.trip.stops[0], p.to
             )
-            .unwrap();
-            for (hue, run) in runs {
-                write!(line,r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
-            }
-            for &a in &closed {
-                let p = self.w.areas[a].province;
-                write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-                let (x, y) = self.spot(a);
-                write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
-            }
-            let minutes = self.minutes(travel, from, &trip);
-            let eta = duration(minutes);
-            // An attack halts at the border, then occupies its way to the seat.
-            let mut fall = String::new();
-            if let Some((road, estimate)) = self.conquest(travel, from, &trip) {
-                let d: String = road
-                    .iter()
-                    .enumerate()
-                    .map(|(j, &a)| format!("{}{}", if j == 0 { "M" } else { "L" }, point(a)))
-                    .collect();
-                let seat = *road.last().unwrap();
-                let (x, y) = self.spot(seat);
-                let tone = match estimate {
-                    Some(m) => {
-                        fall = format!(" · falls in {}", duration(minutes + m));
-                        "#ffd38a"
-                    }
-                    None => {
-                        fall = " · battle lost".into();
-                        "#ff8f8f"
-                    }
-                };
-                write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><title>{} · {} to occupy</title><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##,self.w.areas[seat].name,plural(road.len(), "area")).unwrap();
-            }
-            if let Some((a, b)) = self.aim
-                && self.dialog.is_empty()
-            {
-                write!(line, "<g data-origin='{a}' data-destination='{b}'/>").unwrap()
-            }
-            let (sx, sy) = self.spot(trip.stops[0]);
-            let (x, y) = self.spot(*trip.stops.last().unwrap());
-            let hue = self.leg_hue(travel, *trip.stops.last().unwrap(), &[]);
-            let (label, tone) = match (travel, closed.len()) {
-                (_, 0) => (format!("{eta}{fall}"), hue),
-                (Travel::Cargo { .. }, n) => (format!("{} closed", plural(n, "area")), "#ff8f8f"),
-                (_, n) => (format!("{eta} · ⚠ {n} closed{fall}"), "#ff8f8f"),
-            };
-            let half = label.chars().count() as i32 * 4 + 10;
-            write!(line,r##"<circle cx="{sx}" cy="{sy}" r="{}" fill="{hue}"/><g class="endpoint" transform="translate({x} {y}) scale({z})"><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,5.*z,half*2).unwrap();
+            .unwrap()
         }
         html("route", &line);
         html("closures", &closures);
+    }
+    fn draw_road(
+        &self,
+        line: &mut String,
+        trip: &Trip,
+        hue: impl Fn(usize) -> &'static str,
+        (label, tone): (String, &str),
+        along: f32,
+    ) {
+        let z = 1. / self.scale;
+        let mut points: Vec<Point> = trip.stops.iter().map(|&a| self.spot(a)).collect();
+        let (a, b) = (points[0], points[1]);
+        points[0] = (a.0 + (b.0 - a.0) * along, a.1 + (b.1 - a.1) * along);
+        let point = |(x, y): Point| format!("{x:.2} {y:.2}");
+        let mut d = format!("M{}", point(points[0]));
+        let mut runs: Vec<(&str, String)> = vec![];
+        for (leg, &area) in points.windows(2).zip(&trip.stops[1..]) {
+            let hue = hue(area);
+            let to = point(leg[1]);
+            write!(d, "L{to}").unwrap();
+            match runs.last_mut() {
+                Some((h, run)) if *h == hue => write!(run, "L{to}").unwrap(),
+                _ => runs.push((hue, format!("M{}L{to}", point(leg[0])))),
+            }
+        }
+        write!(
+            line,
+            r##"<path d="{d}" stroke="#08192b" stroke-width="7" stroke-opacity=".85"/>"##
+        )
+        .unwrap();
+        for (hue, run) in runs {
+            write!(line,r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
+        }
+        let (sx, sy) = points[0];
+        let (x, y) = *points.last().unwrap();
+        let end = hue(*trip.stops.last().unwrap());
+        let half = label.chars().count() as i32 * 4 + 10;
+        write!(line,r##"<circle cx="{sx}" cy="{sy}" r="{}" fill="{end}"/><g class="endpoint" transform="translate({x} {y}) scale({z})"><circle r="7" fill="{end}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,5.*z,half*2).unwrap();
+    }
+    /// After the border an attack occupies its way to the seat.
+    fn draw_conquest(&self, line: &mut String, road: &[usize], wins: bool) {
+        let z = 1. / self.scale;
+        let mut d = String::new();
+        for (j, &a) in road.iter().enumerate() {
+            let (x, y) = self.spot(a);
+            write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
+        }
+        let (x, y) = self.spot(*road.last().unwrap());
+        let tone = if wins { "#ffd38a" } else { "#ff8f8f" };
+        write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##).unwrap()
+    }
+    fn draw_closed(&self, line: &mut String, closures: &mut String, closed: &[usize]) {
+        let z = 1. / self.scale;
+        for &a in closed {
+            let p = self.w.areas[a].province;
+            write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap();
+            let (x, y) = self.spot(a);
+            write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
+        }
     }
     /// Fit the whole planned route into the map. Plans dock over the inspector, beside it.
     pub fn frame_route(&mut self) {
@@ -234,11 +167,7 @@ impl App {
             return;
         };
         let (trip, _) = self.g.march_route(&self.w, from, to, travel);
-        let mut stops = trip.stops.clone();
-        if let Some((road, _)) = self.conquest(travel, from, &trip) {
-            stops.extend(road)
-        }
-        let points: Vec<Point> = stops.iter().map(|&a| self.spot(a)).collect();
+        let points: Vec<Point> = trip.stops.iter().map(|&a| self.spot(a)).collect();
         self.frame(&points);
         self.view();
         self.labels();
@@ -264,50 +193,6 @@ impl App {
             })
             .collect::<Vec<_>>()
             .join("<i>›</i>")
-    }
-    /// Route summary for the march plan: time, distance and arrival. Troops may still cross
-    /// closed areas, as a trespass. An attack arrives at the border and adds its conquest.
-    pub fn route_card(&self, travel: Travel, from: usize, trip: &Trip, closed: &[usize]) -> String {
-        let g = &self.g;
-        let eta = self.minutes(travel, from, trip);
-        let mut abroad: Vec<&str> = vec![];
-        for &a in &trip.stops {
-            let owner = g.area_owner(&self.w, a);
-            if owner != g.region && !abroad.contains(&REGIONS[owner]) {
-                abroad.push(REGIONS[owner])
-            }
-        }
-        let ferries = match trip.crossings(&self.w) {
-            0 => String::new(),
-            1 => " · 1 ferry".into(),
-            n => format!(" · {n} ferries"),
-        };
-        let mut s = format!(
-            "<div class='itinerary{}'><div class='line'><b>{}</b><span>{} km{ferries}</span></div><small>Arrives {} {}{}</small>",
-            if closed.is_empty() { "" } else { " warn" },
-            duration(eta),
-            trip.km,
-            date(g.now + eta),
-            time(g.now + eta),
-            if abroad.is_empty() {
-                String::new()
-            } else {
-                format!(" · via {}", abroad.join(", "))
-            }
-        );
-        for (owner, areas) in g.closed_by_owner(&self.w, closed) {
-            write!(
-                s,
-                "<small class='missing'>{} No passage · {} of {}</small>",
-                icon("alert"),
-                plural(areas.len(), "area"),
-                REGIONS[owner]
-            )
-            .unwrap()
-        }
-        s += &self.conquest_note(travel, from, trip, eta);
-        s += "</div>";
-        s + &self.stop_list(trip, closed)
     }
     /// Every stop, folded away. The map already draws them.
     fn stop_list(&self, trip: &Trip, closed: &[usize]) -> String {
@@ -339,30 +224,29 @@ impl App {
             .map(|&a| self.w.areas[a].name.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let score = g.passage_score(owner, r, areas.len());
+        let likely = g.passage_score(owner, r, areas.len()) >= WELCOME;
         let reason = g.passage_check(&self.w, owner, areas).err();
         let list = areas
             .iter()
             .map(|a| a.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        let answer = if score >= WELCOME {
-            "likely yes"
-        } else {
-            "likely no"
-        };
         format!(
-            "<button type='button' class='diplomat passage' data-action='passage:{owner}:{list}' title='{names}' {}>{}<span><b>Ask {} for passage</b><small>{} · {} influence · {PASSAGE_DAYS} days · {answer}</small>{}</span>{}{}</button>",
+            "<button type='button' class='diplomat passage' data-action='passage:{owner}:{list}' title='{names} · open for {PASSAGE_DAYS} days' {}>{}<span><b>Ask {} for passage</b><small class='{}'>{}</small></span><strong>{} influence</strong></button>",
             if reason.is_some() { "disabled" } else { "" },
             crest(owner),
             REGIONS[owner],
-            plural(areas.len(), "area"),
-            request_cost(areas.len()).1,
-            reason
-                .map(|m| format!("<small class='missing'>{m}</small>"))
-                .unwrap_or_default(),
-            council::score(score),
-            icon("right")
+            if reason.is_none() && likely {
+                "positive"
+            } else {
+                "missing"
+            },
+            reason.unwrap_or_else(|| if likely {
+                "They will probably agree".into()
+            } else {
+                "They will probably refuse".into()
+            }),
+            request_cost(areas.len()).1
         )
     }
     /// Passage between the commanding region and another government, both ways.

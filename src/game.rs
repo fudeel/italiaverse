@@ -347,8 +347,10 @@ pub enum Command {
         #[serde(default)]
         trespass: bool,
     },
+    /// Every garrison and every column at rest marches to one local area.
+    Gather(usize),
     /// Lift the siege of a province.
-    Withdraw(usize),
+    LiftSiege(usize),
     /// Turn travelling workers around.
     Recall {
         from: usize,
@@ -742,7 +744,8 @@ impl Game {
                 attack,
                 trespass,
             } => self.redirect(w, id, to, attack, trespass)?,
-            Withdraw(i) => self.withdraw(w, i)?,
+            Gather(a) => self.gather(w, a)?,
+            LiftSiege(i) => self.withdraw(w, i)?,
             Recall { from, to, end } => self.recall(from, to, end)?,
             Invest(id) | Tax(id, _) => {
                 check(self.owns(id), "Select a province you control")?;

@@ -121,6 +121,7 @@ fn road_marches_follow_real_stops_and_survive_restart() {
                 to,
                 army: [1, 0, 0],
                 attack: false,
+                trespass: false,
             }),
         )
         .unwrap();
@@ -408,6 +409,7 @@ fn hidden_traps_stop_a_single_invader_once() {
             to: b,
             army: [1, 0, 0],
             attack: true,
+            trespass: false,
         }),
     )
     .unwrap();
@@ -642,6 +644,7 @@ fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
             to,
             army,
             attack,
+            trespass: false,
         })
     };
     g.apply(&w, march(a, b, true)).unwrap();
@@ -669,6 +672,7 @@ fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
                 to: b,
                 army: [30, 10, 10],
                 attack: true,
+                trespass: false,
             }),
         )
         .unwrap();

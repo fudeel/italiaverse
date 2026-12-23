@@ -25,6 +25,7 @@ fn march(from: usize, to: usize, army: [u32; 3], attack: bool) -> Command {
         to,
         army,
         attack,
+        trespass: false,
     })
 }
 /// Where a column is on the map, as minutes of road from the stop behind it.
@@ -177,6 +178,23 @@ fn a_column_in_enemy_land_walks_back_to_its_own() {
 }
 
 #[test]
+fn every_idle_army_gathers_at_one_place() {
+    let (w, mut g) = setup();
+    let rm = w.id("RM");
+    let total: u32 = (0..w.places.len())
+        .filter(|&i| g.owns(i))
+        .map(|i| g.provinces[i].troops)
+        .sum();
+    assert!(g.apply(&w, Command::Gather(w.depot(w.id("TR")))).is_err());
+    g.apply(&w, Command::Gather(w.depot(rm))).unwrap();
+    assert!(g.orders.len() >= 3 && g.orders.iter().all(|o| o.to == rm));
+    let mut g = reload(&g, &w);
+    g.tick(&w, 1440);
+    assert_eq!(g.provinces[rm].troops, total);
+    assert!(g.apply(&w, Command::Gather(w.depot(rm))).is_err());
+}
+
+#[test]
 fn a_siege_can_be_lifted() {
     let (w, mut g) = setup();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
@@ -186,11 +204,11 @@ fn a_siege_can_be_lifted() {
         .unwrap();
     g.tick(&w, g.orders[0].end - g.now);
     assert_eq!(g.sieges.len(), 1);
-    assert!(g.apply(&w, Command::Withdraw(ri)).is_err());
+    assert!(g.apply(&w, Command::LiftSiege(ri)).is_err());
     g.region = UMBRIA;
-    assert!(g.apply(&w, Command::Withdraw(aq)).is_err());
+    assert!(g.apply(&w, Command::LiftSiege(aq)).is_err());
     g.region = LAZIO;
-    g.apply(&w, Command::Withdraw(aq)).unwrap();
+    g.apply(&w, Command::LiftSiege(aq)).unwrap();
     assert!(g.sieges.is_empty());
     let mut g = reload(&g, &w);
     let o = g.orders[0].clone();

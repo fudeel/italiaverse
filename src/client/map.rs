@@ -1,4 +1,4 @@
-use super::{App, attr, html, models};
+use super::{App, art, attr, html, models};
 use crate::camp::{MODELS, main_unit};
 use crate::{game::*, geo::*};
 use std::fmt::Write;
@@ -660,7 +660,8 @@ impl App {
             if self.layer == 3
                 && self.g.owns(i)
                 && draw
-                && (main || z >= 1.8)
+                && (z >= 2.6 || self.selected == i && self.show)
+                && self.g.camps[i].idle() > 0
                 && fits(x, y + 31. * k, 66. * k, 24. * k, main)
             {
                 let n = self.g.camps[i].idle();
@@ -689,13 +690,9 @@ impl App {
                 let mut b = y - 4. * k;
                 // The army that will march, or the one selected for the next order.
                 let chosen = mine
-                    && if self.planning() {
-                        i == self.source
-                    } else {
-                        self.node.is_none()
-                            && i == self.selected
-                            && crate::camp::count(self.force) > 0
-                    };
+                    && self.node.is_none()
+                    && i == self.selected
+                    && crate::camp::count(self.force) > 0;
                 // Displace a friendly formation before allowing it to cover a
                 // neighbouring city. Never hide a player-controlled army.
                 let placed = [
@@ -752,7 +749,7 @@ impl App {
                     } else {
                         ("", "")
                     };
-                    write!(s,r##"<g class="town{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title>{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
+                    write!(s,r##"<g class="town{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" transform="translate({a} {b}) scale({k})"><title>{title}</title>{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" transform="translate(3 0) scale(.5)" class="model" data-hue="{color}"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
                 }
             }
         }
@@ -774,94 +771,16 @@ impl App {
         }
         if self.layer == 3 {
             for a in &self.g.parties {
-                let key = format!("worker-{}-{}-{}-{}", a.start, a.end, a.from, a.to);
-                let running = self.g.speed > 0;
-                let (x, y) = self.at(a.from);
-                let (u, v) = self.at(a.to);
-                let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-                write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#264131" stroke-width="4"/><path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2.5" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="#a9f9b9"/><circle cx="{u}" cy="{v}" r="{}" fill="#a9f9b9"/><g data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="4" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,5./self.scale,5./self.scale,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+                self.party_marker(&mut s, a)
             }
         }
         for o in &self.g.orders {
-            if !matches!(self.layer, 0 | 3) || o.kind.armed() != (self.layer == 3) {
-                continue;
+            // Armies and envoys are always in sight, except on the trade map.
+            if self.layer != 1 {
+                self.column_marker(&mut s, o)
             }
-            let (x, y) = o
-                .trip
-                .as_ref()
-                .map_or_else(|| self.at(o.from), |t| self.spot(t.stops[0]));
-            // Attacks end at the border of their target, where the siege begins.
-            let (a, b) = match o.trip.as_ref().and_then(|t| t.stops.last()) {
-                Some(&k) => self.spot(k),
-                None => self.at(o.to),
-            };
-            let t = (self.g.now - o.start) as f32 / (o.end - o.start) as f32;
-            let model = if o.kind.armed() {
-                MODELS[main_unit(o.army)]
-            } else {
-                "envoy"
-            };
-            let color = if o.kind == Mission::Attack {
-                "#ff9b78"
-            } else {
-                "#9ff6fc"
-            };
-            let q = 1. / self.scale;
-            let mut formation = String::new();
-            if o.kind.armed() {
-                let u = main_unit(o.army);
-                for (idx, branch) in (0..3).filter(|&j| j != u && o.army[j] > 0).enumerate() {
-                    let dx = if idx == 0 { -28 } else { 28 };
-                    write!(formation,r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model"/>"##,MODELS[branch]).unwrap()
-                }
-                let levels = self.g.levels[o.region];
-                let info = crate::camp::roster(o.army, levels);
-                let mut ranks = o
-                    .army
-                    .iter()
-                    .zip(levels)
-                    .filter(|(n, _)| **n > 0)
-                    .map(|(_, lv)| lv)
-                    .collect::<Vec<_>>();
-                ranks.sort_unstable();
-                ranks.dedup();
-                let rank = if ranks.len() == 1 {
-                    levels[u].to_string()
-                } else {
-                    format!("{}–{}", ranks[0], ranks.last().unwrap())
-                };
-                let label = format!("{} · Lv {rank}", number(o.men as i64));
-                let width = (label.chars().count() as i32 * 7 + 8).max(88);
-                write!(formation,r##"<g class="town" data-action="open:active"><title>{info}</title><rect x="{}" y="20" width="{width}" height="16" rx="3" fill="#162435" stroke="#e1be75"/><text class="unitcount" y="32">{label}</text></g>"##,-width/2).unwrap()
-            }
-            let key = format!("mission-{}-{}-{}-{}", o.start, o.end, o.from, o.to);
-            let running = self.g.speed > 0;
-            // Armies follow their road itinerary. Envoys and older marches arc directly.
-            let (line, (ux, uy), angle) = if let Some(trip) = &o.trip {
-                let mut d = String::new();
-                for (j, &k) in trip.stops.iter().enumerate() {
-                    let (u, v) = self.spot(k);
-                    write!(d, "{}{u} {v}", if j == 0 { "M" } else { "L" }).unwrap()
-                }
-                let (leg, f) = trip.leg_at(t.clamp(0., 1.));
-                let (p, r) = self.spot(trip.stops[leg]);
-                let (u, v) = self.spot(trip.stops[leg + 1]);
-                (
-                    d,
-                    (p + (u - p) * f, r + (v - r) * f),
-                    ((v - r) / self.pitch()).atan2(u - p),
-                )
-            } else {
-                let mid = distance((x, y), (a, b)) * 0.22;
-                (
-                    format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid),
-                    (x + (a - x) * t, y + (b - y) * t - 2. * mid * t * (1. - t)),
-                    ((b - y - 2. * mid * (1. - 2. * t)) / self.pitch()).atan2(a - x),
-                )
-            };
-            write!(s,r##"<path d="{line}" stroke="#45301c" stroke-width="4"/><path d="{line}" stroke="{color}" stroke-width="2.6" stroke-dasharray=".1 7"/><circle cx="{x}" cy="{y}" r="{}" fill="{color}"/><circle cx="{a}" cy="{b}" r="{}" fill="{color}"/><g data-travel="{key}" data-running="{running}" transform="translate({ux} {uy}) scale({q})"><ellipse rx="14" ry="5" fill="#4a2d18"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-azimuth="{angle}"/><rect x="-28" y="2" width="56" height="17" rx="3" fill="#14222a" stroke="{color}"/><text class="unitcount" y="14">{}</text></g>"##,5.*q,5.*q,super::duration(o.end-self.g.now)).unwrap()
         }
-        if matches!(self.layer, 0 | 3) {
+        if self.layer != 1 {
             for siege in &self.g.sieges {
                 self.siege_marker(&mut s, siege)
             }
@@ -869,6 +788,96 @@ impl App {
         html("commerce", &lines);
         html("movement", &s);
         self.route_view()
+    }
+    fn party_marker(&self, s: &mut String, a: &crate::field::Party) {
+        let key = format!("worker-{}-{}-{}-{}", a.start, a.end, a.from, a.to);
+        let running = self.g.speed > 0;
+        let (x, y) = self.at(a.from);
+        let (u, v) = self.at(a.to);
+        let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
+        write!(s,r##"<path d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,a.to,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+    }
+    /// A marching column or envoys. Click to select, drag to send elsewhere.
+    fn column_marker(&self, s: &mut String, o: &Order) {
+        let own = o.region == self.g.region;
+        // The way ahead is drawn for the player's troops and for whoever marches on the player.
+        let threat = !own && o.kind == Mission::Attack && o.defender == Some(self.g.region);
+        let t = o.progress(self.g.now);
+        let q = 1. / self.scale;
+        let color = if threat {
+            "#ff6b6b"
+        } else if o.kind == Mission::Attack {
+            "#ff9b78"
+        } else if own {
+            "#9ff6fc"
+        } else {
+            "#cfd8e0"
+        };
+        // Armies follow their road itinerary. Envoys and older marches arc directly.
+        let (line, (x, y), (a, b), angle) = if let Some(trip) = &o.trip {
+            let (leg, f) = trip.leg_at(t);
+            let (p, r) = self.spot(trip.stops[leg]);
+            let (u, v) = self.spot(trip.stops[leg + 1]);
+            let here = (p + (u - p) * f, r + (v - r) * f);
+            let mut d = format!("M{} {}", here.0, here.1);
+            for &k in &trip.stops[leg + 1..] {
+                let (u, v) = self.spot(k);
+                write!(d, "L{u} {v}").unwrap()
+            }
+            (
+                d,
+                here,
+                self.spot(*trip.stops.last().unwrap()),
+                ((v - r) / self.pitch()).atan2(u - p),
+            )
+        } else {
+            let (x, y) = self.at(o.from);
+            let (a, b) = self.at(o.to);
+            let mid = distance((x, y), (a, b)) * 0.22;
+            (
+                format!("M{x} {y}Q{} {} {a} {b}", (x + a) * 0.5, (y + b) * 0.5 - mid),
+                (x + (a - x) * t, y + (b - y) * t - 2. * mid * t * (1. - t)),
+                (a, b),
+                ((b - y - 2. * mid * (1. - 2. * t)) / self.pitch()).atan2(a - x),
+            )
+        };
+        let chosen = self.column == Some(o.id);
+        if own || threat || chosen {
+            let width = if chosen { 3.6 } else { 2.4 };
+            write!(s,r##"<path d="{line}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".7"/><path d="{line}" stroke="{color}" stroke-width="{width}" stroke-dasharray=".1 7"/><circle cx="{a}" cy="{b}" r="{}" fill="none" stroke="{color}" stroke-width="{}"/>"##,width+2.,7.*q,2.6*q).unwrap()
+        }
+        let hue = PALETTE[o.region];
+        let mut formation = String::new();
+        let model = if o.kind.armed() {
+            let u = main_unit(o.army);
+            for (idx, branch) in (0..3).filter(|&j| j != u && o.army[j] > 0).enumerate() {
+                let dx = if idx == 0 { -28 } else { 28 };
+                write!(formation,r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model" data-hue="{hue}" data-azimuth="{angle}"/>"##,MODELS[branch]).unwrap()
+            }
+            MODELS[u]
+        } else {
+            "envoy"
+        };
+        let left = super::duration(o.end - self.g.now);
+        let label = if o.kind.armed() {
+            format!("{} · {left}", number(o.men as i64))
+        } else {
+            left
+        };
+        let width = (label.chars().count() as i32 * 7 + 14).max(56);
+        let key = format!("mission-{}", o.id);
+        let running = self.g.speed > 0;
+        let (class, ring) = if chosen {
+            (" chosen", r#"<ellipse class="ring" rx="30" ry="11"/>"#)
+        } else {
+            ("", "")
+        };
+        let drag = if own && o.trip.is_some() {
+            format!(r#" data-drag="column:{}""#, o.id)
+        } else {
+            String::new()
+        };
+        write!(s,r##"<g class="town column{class}" data-action="column:{}"{drag} data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})"><title>{} · {}</title><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,o.id,REGIONS[o.region],self.order_route(o),-width/2).unwrap()
     }
     /// What a siege is doing, and who fights whom.
     pub fn siege_text(&self, siege: &crate::siege::Siege) -> (String, String) {
@@ -917,7 +926,12 @@ impl App {
         let done = siege.progress(self.g.now) * (width - 4) as f32;
         let model = MODELS[main_unit(siege.army)];
         let color = PALETTE[siege.region];
-        write!(s,r##"<g class="town siege" data-battle="{}" data-action="open:active" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+        let class = if self.siege == Some(siege.province) {
+            " chosen"
+        } else {
+            ""
+        };
+        write!(s,r##"<g class="town siege{class}" data-battle="{}" data-action="siege:{}" transform="translate({x} {y}) scale({q})"><title>{title} · {detail}</title><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}"/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,siege.province,-width/2,-width/2+2,width-4,-width/2+2).unwrap()
     }
 }
 
@@ -958,7 +972,7 @@ impl App {
                 || city
                 || z >= 2.8
                 || own && z > 1.3
-                || count(self.force) > 0 && z > 1.3)
+                || (count(self.force) > 0 || self.column.is_some()) && z > 1.3)
             {
                 continue;
             }
@@ -989,30 +1003,31 @@ impl App {
             } else {
                 5
             };
+            // Buildings show their model. An empty crossing shows its deposit, or that it is free.
             let badge = if placing {
                 if valid { "+" } else { "×" }
-            } else if matches!(sites.first(), Some(crate::network::Site::Plot(_, _))) {
-                "B"
-            } else if warehouse {
-                "W"
             } else if n.is_some_and(|n| n.job.is_some()) {
                 "…"
-            } else if n.is_some_and(|n| n.barricade) {
-                "D"
-            } else if n.is_some_and(|n| n.trap) {
-                "T"
-            } else if z > 3. || city {
-                resource.map_or("+", |k| ["F", "W", "S", "O", "Fe", "Au", "E", "Si"][k])
+            } else if sites.is_empty()
+                && resource.is_none()
+                && (z > 3. || city)
+                && self.g.owns(area.province)
+            {
+                "+"
             } else {
                 ""
             };
-            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
+            let deposit = resource
+                .filter(|_| !placing && sites.is_empty() && (z > 3. || city))
+                .map_or(String::new(), |k| art::icon(art::GOOD_ICONS[k]));
+            let radius = if deposit.is_empty() { radius } else { 10 };
+            write!(s,r##"<g class="town junction" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" transform="translate({x} {y}) scale({})"><title>{} · {label} · #{a}</title><circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><g transform="translate(-6.5 -6.5)">{deposit}</g><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z,area.name).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage)
                 && let Some(site) = sites.first()
             {
                 let model = site.model();
-                let hint = if manage { " · Hold for actions" } else { "" };
+                let hint = if manage { " · Hold for orders" } else { "" };
                 let offset = if troops > 0 { -18 } else { 0 };
                 write!(s,r##"<g transform="translate({offset} -10)"><title>{}{hint}</title><rect x="-14" y="-24" width="28" height="31" fill="transparent"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##,site.name()).unwrap()
             }

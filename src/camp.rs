@@ -565,11 +565,14 @@ impl Game {
     }
     /// Try whole percentages of the garrison, aiming for a 10% strength margin.
     pub fn suggested_force(&self, from: usize, to: usize) -> Option<Army> {
-        let available = self.camps[from].army;
+        self.enough(self.provinces[from].owner, self.camps[from].army, to)
+    }
+    /// The smallest part of an army that wins with a margin, or that wins at all.
+    pub fn enough(&self, region: usize, available: Army, to: usize) -> Option<Army> {
         let mut best = None;
         for pct in 1..=100 {
             let army = resize(available, (count(available) * pct).div_ceil(100));
-            let result = self.battle(self.provinces[from].owner, to, army);
+            let result = self.battle(region, to, army);
             if result.won() {
                 best = Some(army);
                 if u64::from(result.attack) * 10 >= u64::from(result.defense) * 11 {

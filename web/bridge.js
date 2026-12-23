@@ -136,6 +136,8 @@ const host = {
     const field=node.contains(active) && active.dataset.live;
     const action=node.contains(active) && active.dataset.action;
 
+    // What the player unfolded stays unfolded.
+    const unfolded = new Set(Array.from(node.querySelectorAll("details[open]"), d=>d.closest("article")?.querySelector("header")?.textContent+d.firstElementChild.textContent));
     const offsets = Array.from(node.querySelectorAll("[data-scroll]"), e=>[e.id,e.scrollTop,e.scrollLeft]);
     // Preserve unsent quantities and text across server clock updates.
     const drafts = new Map(Array.from(node.querySelectorAll("form.operations"), f=>[f.id,new FormData(f)]));
@@ -148,6 +150,8 @@ const host = {
       ? new Map(Array.from(node.querySelectorAll(moving),e=>[identity(e),e.getAttribute("transform")])) : null;
     if(camera)node._camera=camera;
     node.innerHTML=markup;
+    if(unfolded.size) for(const d of node.querySelectorAll("details"))
+      if(unfolded.has(d.closest("article")?.querySelector("header")?.textContent+d.firstElementChild.textContent))d.open=true;
     if(rigs?.size) for(const unit of node.querySelectorAll(moving)){
       const from=rigs.get(identity(unit)),to=unit.getAttribute("transform");
       if(unit.dataset.running!=="true"||!from||from===to)continue;
@@ -224,7 +228,7 @@ try {
   });
   const narrow=matchMedia("(max-width: 950px), (pointer:coarse) and (max-width: 1366px), (max-height: 540px)");
   const wheel=el("radial"),body=document.body;
-  const toggles={tools:"tools-toggle",players:"players-toggle",province:"region-toggle"};
+  const toggles={tools:"tools-toggle",view:"view-toggle",province:"region-toggle"};
   function drawer(next=""){
     for(const [key,control] of Object.entries(toggles)){
       const open=key===next;
@@ -239,7 +243,7 @@ try {
   el("panel-close").onclick=()=>{drawer();send("deselect")};
   narrow.addEventListener("change",()=>drawer());
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&(!wheel.hidden||body.matches(".tools-open,.players-open,.province-open")&&!el("overlay").firstChild)){
+    if(e.key==="Escape"&&(!wheel.hidden||body.matches(".tools-open,.view-open,.province-open")&&!el("overlay").firstChild)){
       e.preventDefault();if(body.classList.contains("province-open"))send("deselect");drawer();return;
     }
     if(menu.open)return;
@@ -251,7 +255,7 @@ try {
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","b","d","f","g","h","n","l","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","a","b","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   el("terrain").addEventListener("click",()=>{
@@ -332,10 +336,11 @@ try {
     const hit=document.elementFromPoint(e.clientX,e.clientY);
     const direct=hit?.closest("[data-drop]");
     if(!map.contains(hit)||direct?.classList.contains("town"))return direct;
-    if(body.dataset.armed || /^(soldiers|unit|station):/.test(drag?.type||""))return nearest(e)?.element||direct;
+    if(body.dataset.armed || /^(soldiers|unit|station|column):/.test(drag?.type||""))return nearest(e)?.element||direct;
     return direct;
   }
   const touches=new Map();
+  let pointer="mouse";
   const ring=el("hold-progress");
   let hold;
   const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","")};
@@ -392,7 +397,8 @@ try {
   document.addEventListener("pointerdown",e=>{
     cancelHold();
     if(!wheel.hidden&&!wheel.contains(e.target))wheel.hidden=true;
-    if(!e.target.closest("#launch,#ribbon,.map-toggle")&&body.matches(".players-open,.tools-open"))drawer();
+    pointer=e.pointerType;
+    if(!e.target.closest("#rail,#dock,.map-toggle")&&body.matches(".tools-open,.view-open"))drawer();
 
     if(e.pointerType==="touch"&&map.contains(e.target)){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -463,7 +469,7 @@ try {
     document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});
     target?.classList.add("landing");
     // Troops preview the best permitted road to the province under the pointer.
-    if(/^(soldiers|unit|station)/.test(drag.type)){
+    if(/^(soldiers|unit|station|column)/.test(drag.type)){
       const aim=target?.dataset.drop||"";
       if(aim!==drag.aim){drag.aim=aim;send("aim:"+drag.type+"|"+aim);}
     }
@@ -496,8 +502,16 @@ try {
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
   },{passive:false});
-  // The wheel is a hold gesture. Suppress the native long-press menu on the map.
-  map.addEventListener("contextmenu",e=>e.preventDefault());
+  // A right click sends the selected troops, or opens the orders of the place. The native
+  // long-press menu stays closed, because holding a finger opens the wheel.
+  map.addEventListener("contextmenu",e=>{
+    e.preventDefault();
+    if(pointer==="touch"||placing())return;
+    const target=nearest(e)?.element||landing(e);
+    if(!target)return;
+    if(body.dataset.inspector==="units")send("command:"+target.dataset.drop);
+    else orders(target.dataset.drop,e.clientX,e.clientY);
+  });
   document.addEventListener("click",e=>{
     if (portal && e.target.closest("[data-portal]")) {
       el("boost-result").textContent="";
@@ -519,13 +533,11 @@ try {
         return;
       }
       const fromPanel=el("panel").contains(action);
-      if(fromPanel && key.startsWith("mode:") && key.slice(5)===body.dataset.mode)return;
-
-      if(!fromPanel)drawer();
+      if(!fromPanel&&!el("dock").contains(action))drawer();
       send(key,...point(e));
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
-        else if(el("overlay").firstChild||key==="whole"||key.startsWith("soldiers:")||key.startsWith("portion:")||fromPanel&&key.startsWith("go:")) drawer();
+        else if(el("overlay").firstChild||/^(whole|(soldiers|portion|column|siege|with):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
         else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:)/.test(key))drawer("province");
       }
     }

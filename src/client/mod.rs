@@ -2,6 +2,7 @@
 mod art;
 mod barracks;
 mod cabinet;
+mod command;
 mod council;
 mod fleet;
 mod market;
@@ -93,7 +94,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 market_good: 0,
                 initialized: false,
                 dialog: String::new(),
-                layer: 0,
+                layer: 3,
                 group: None,
                 tax_draft: None,
                 goods: None,
@@ -106,15 +107,17 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 elevation: 41.,
                 qty: 0,
                 speed: 1,
-                source: 0,
-                mission: Mission::Attack,
+                target: None,
+                column: None,
+                siege: None,
+                steering: false,
+                launched: false,
                 tab: 0,
                 plot: 2,
                 force: [0; 3],
                 aim: None,
                 placing: None,
                 negotiating: false,
-                confirming: false,
                 marinas,
                 effects: true,
                 lens: 0,
@@ -156,18 +159,24 @@ struct App {
     elevation: f32,
     qty: u32,
     speed: u32,
-    source: usize,
-    mission: Mission,
+    /// The destination of an order that waits for its confirmation.
+    target: Option<usize>,
+    /// The marching column on the card.
+    column: Option<u32>,
+    /// The besieged province on the card.
+    siege: Option<usize>,
+    /// An order was given. The column it creates becomes the selection.
+    /// The selected column goes to the next place clicked.
+    steering: bool,
+    launched: bool,
     tab: usize,
     plot: usize,
     force: Army,
-    /// Origin and province under a dragged force, for the live route preview.
-    aim: Option<(usize, usize)>,
+    /// The troops and the local area under the pointer, for the live route preview.
+    aim: Option<(command::Source, usize)>,
     placing: Option<String>,
     /// Keep the planning dialog open while a passage request is answered.
     negotiating: bool,
-    /// The march plan shows its conflicts once more before an attack or a trespass.
-    confirming: bool,
     /// Sea spots near each seat where yachts anchor.
     marinas: Vec<Vec<Point>>,
     /// Weather, smoke and festivities on the map.
@@ -267,26 +276,12 @@ impl App {
         let fresh = g.camps[id] != self.g.camps[id];
         let jobs_changed = g.camps[id].assigned != self.g.camps[id].assigned
             || g.camps[id].fishing != self.g.camps[id].fishing;
-        let worker_move = ok && self.dialog == "transfer";
+        let worker_move = ok && self.group.is_some() && g.parties.len() > self.g.parties.len();
         if g.speed > 0 {
             self.speed = g.speed
         }
         if ok && self.dialog == "confirm" {
             self.speed = 1
-        }
-        if ok && self.dialog == "send" && orders {
-            let a = self.at(self.source);
-            let b = self.at(id);
-            self.scale = (self.width.min(self.height) * 0.63 / distance(a, b).max(1.))
-                .clamp(self.min_scale(), 4.4);
-            self.center = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5 - 16. / self.scale);
-
-            self.view();
-            notice(if !self.portal && g.speed == 0 {
-                "On the way · Space to play"
-            } else {
-                "On the way"
-            })
         }
         if ok
             && matches!(
@@ -294,10 +289,20 @@ impl App {
                 "" | "relations" | "routes" | "deal" | "war" | "diplomacy"
             )
             && self.g.log != g.log
+            && !self.launched
             && let Some(item) = g.log.first()
         {
             notice(&item.message)
         }
+        // The column that just set out stays selected, so it can be stopped or sent elsewhere.
+        let column = (ok && std::mem::take(&mut self.launched)).then(|| {
+            g.orders
+                .iter()
+                .filter(|o| o.region == g.region && self.g.order(o.id).is_none())
+                .max_by_key(|o| o.id)
+                .map(|o| o.id)
+                .or(self.column)
+        });
         let launched = if ok && self.dialog == "exchange" {
             g.trade
                 .shipments
@@ -311,7 +316,6 @@ impl App {
         } else {
             None
         };
-        let sent_force = ok && orders && self.dialog.is_empty() && count(self.force) > 0;
         self.g = g;
         if switching {
             self.placing = None;
@@ -343,8 +347,29 @@ impl App {
 
             notice("Workers on the way")
         }
-        if self.dialog != "send" {
-            if !self.controls_source() {
+        if let Some(id) = column.flatten()
+            && let Some(o) = self.g.order(id)
+        {
+            let left = duration(o.end - self.g.now);
+            notice(&if !self.portal && self.g.speed == 0 {
+                format!("On the way · {left} · Space to play")
+            } else {
+                format!("On the way · {left}")
+            });
+            // The card stays for a change of mind, but the next click is free again.
+            self.deselect();
+            self.column = Some(id)
+        }
+        // Whatever the card showed may have arrived, fallen or changed hands.
+        if self.column.is_some_and(|id| self.g.order(id).is_none())
+            || self
+                .siege
+                .is_some_and(|i| self.g.sieges.iter().all(|s| s.province != i))
+        {
+            self.reset_selection()
+        }
+        {
+            if self.column.is_none() && self.siege.is_none() && !self.controls_source() {
                 self.reset_selection()
             }
             if let Some(r) = self.group {
@@ -359,11 +384,9 @@ impl App {
             for (v, n) in self.force.iter_mut().zip(army) {
                 *v = (*v).min(n)
             }
-        }
-        if sent_force {
-            self.reset_selection();
-            self.show = false;
-            self.node = None;
+            if self.target.is_some() && self.plan().is_none() && self.dialog.is_empty() {
+                self.target = None
+            }
         }
         if show_result {
             self.open("result")
@@ -378,24 +401,7 @@ impl App {
             self.dialog_view()
         } else if ok || switching {
             self.tax_draft = None;
-            if self.dialog == "send" {
-                // A dispatched army leaves the selection.
-                self.dialog.clear();
-                self.reset_selection()
-            }
             self.open("")
-        } else if self.dialog == "send" && redraw {
-            if !self.g.owns(self.source)
-                || self.source == id
-                || self.g.owns(id) != (self.mission == Mission::Transfer)
-            {
-                self.open("");
-                notice("Control changed · plan again")
-            } else if self.mission.armed() {
-                self.preview()
-            } else if changes {
-                self.dialog_view()
-            }
         } else if self.dialog == "exchange" {
             if self.deal.is_some_and(|d| {
                 !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
@@ -413,7 +419,7 @@ impl App {
             }
         } else if matches!(
             self.dialog.as_str(),
-            "orders" | "active" | "transfer" | "relations" | "routes" | "espionage"
+            "orders" | "relations" | "routes" | "espionage"
         ) || matches!(
             self.dialog.as_str(),
             "log"
@@ -517,15 +523,6 @@ impl App {
             return;
         }
         self.negotiating = false;
-        self.confirming = false;
-        if self.dialog == "send" && dialog.is_empty() {
-            // Cancelling a march plan keeps its army selected for the next order.
-            if self.planning() && self.g.owns(self.source) {
-                self.selected = self.source
-            } else {
-                self.reset_selection()
-            }
-        }
         self.dialog = dialog.into();
         self.dialog_view();
         if self.initialized {
@@ -631,26 +628,19 @@ impl App {
             ),
             "key" => match data {
                 "Escape" if self.placing.is_some() => self.cancel_placement(),
-                "Escape" if self.confirming => {
-                    self.confirming = false;
-                    self.dialog_view()
-                }
-                "Enter" if self.confirming => self.launch(),
+                "Escape" if !self.dialog.is_empty() => self.open(""),
+                // First drop the order in review, then the selection.
                 "Escape" => {
-                    self.aim = None;
-                    if self.dialog.is_empty() {
-                        self.deselect();
-                        self.redraw()
-                    } else {
-                        let plan = self.dialog == "send";
-                        self.open("");
-                        if plan {
-                            self.redraw();
-                            self.route_view()
-                        }
+                    if self.target.take().is_none() {
+                        self.deselect()
                     }
+                    self.redraw()
                 }
-                "1" | "2" | "3" | "4" => self.mode(data.parse::<usize>().unwrap() - 1),
+                // The same as the red button on the card.
+                "Enter" => self.confirm(true),
+                "s" => self.halt(),
+                // The map first, then its three lenses.
+                "1" | "2" | "3" | "4" => self.mode((data.parse::<usize>().unwrap() + 2) % 4),
                 " " => self.toggle(),
                 "+" | "=" => self.handle("in", 0., 0., 0.),
                 "-" => self.handle("out", 0., 0., 0.),
@@ -661,6 +651,7 @@ impl App {
                 "r" => self.handle("north", 0., 0., 0.),
                 "n" => self.handle("next", 0., 0., 0.),
                 "l" => self.open("log"),
+                "m" => self.handle("marketplace", 0., 0., 0.),
                 "?" => self.open("help"),
                 "g" => self.open("government"),
                 "d" => self.open("diplomacy"),
@@ -673,12 +664,54 @@ impl App {
                 }
                 _ => {}
             },
-            "review" => {
-                self.confirming = false;
-                self.dialog_view()
+            "launch" => self.confirm(false),
+            "trespass" => self.confirm(true),
+            "call-off" => {
+                self.target = None;
+                self.redraw()
             }
-            "launch" if self.confirming => self.launch(),
+            "halt" => self.halt(),
+            "column" => self.select_column(id as u32),
+            "steer" => {
+                self.steering = true;
+                self.redraw()
+            }
+            // A right click sends whatever is selected, also a column that just set out.
+            "command" => {
+                self.steering = true;
+                let (key, n) = data.split_once(':').unwrap_or_default();
+                match (key, n.parse::<usize>()) {
+                    ("pick", Ok(i)) if i < self.w.places.len() => self.command(self.w.depot(i)),
+                    ("node", Ok(a)) if self.w.junction(a) => self.command(a),
+                    _ => {}
+                }
+            }
+            "siege" => self.select_siege(id),
+            "gather" if id < self.w.places.len() => send(Command::Gather(self.w.depot(id))),
+            "muster" => send(Command::Gather(id)),
+            "site" => {
+                if let Some(a) = self.node {
+                    send(Command::Junction(crate::network::RoadOrder::Build(
+                        a,
+                        data.into(),
+                    )))
+                }
+            }
             "home" => self.pick(self.g.home(&self.w), true),
+            "idle" => {
+                if let Some(i) = self.idle_town() {
+                    self.layer = 3;
+                    self.pick(i, true);
+                    self.tab = 2;
+                    self.redraw()
+                }
+            }
+            "trade-food" if self.g.owns(id) => {
+                self.layer = 1;
+                self.pick(id, true);
+                self.redraw();
+                self.start_trade(0)
+            }
             "fit" => {
                 self.bearing = 0.;
                 self.elevation = 41.;
@@ -698,7 +731,6 @@ impl App {
                 self.movement();
                 self.atmosphere()
             }
-            "pick" if self.planning() => self.retarget(id),
             "radial" => html("radial", &self.radial_menu(data)),
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
@@ -732,20 +764,20 @@ impl App {
             "pick" => self.destination(id),
             "aim" => {
                 let aim = data.split_once('|').and_then(|(origin, target)| {
-                    let stop = |value: &str| {
+                    let area = |value: &str| {
                         let (key, n) = value.split_once(':')?;
                         let n = n.parse::<usize>().ok()?;
                         match key {
                             "station" | "node" if self.w.junction(n) => Some(n),
                             "soldiers" | "pick" if n < self.w.places.len() => Some(self.w.depot(n)),
-                            "unit" => {
-                                Some(self.node.unwrap_or_else(|| self.w.depot(self.selected)))
-                            }
                             _ => None,
                         }
                     };
-                    let (a, b) = (stop(origin)?, stop(target)?);
-                    (a != b && self.g.military_owner(&self.w, a) == self.g.region).then_some((a, b))
+                    let source = match origin.strip_prefix("column:") {
+                        Some(id) => command::Source::Column(id.parse().ok()?),
+                        None => command::Source::Place(area(origin)?),
+                    };
+                    Some((source, area(target)?))
                 });
                 if aim != self.aim {
                     self.aim = aim;
@@ -757,13 +789,9 @@ impl App {
                     && let Ok(owner) = owner.parse()
                 {
                     let areas = list.split(',').filter_map(|a| a.parse().ok()).collect();
-                    self.negotiating = !self.dialog.is_empty();
+                    self.negotiating = true;
                     send(Command::Passage(owner, areas))
                 }
-            }
-            // While planning, clicking one of your armies makes it the one that marches.
-            "soldiers" if self.planning() && id != self.selected && self.g.owns(id) => {
-                self.plan_from(id)
             }
             // Selected workers go to the town clicked. Selected troops switch to the army clicked.
             "soldiers" | "hands" if id != self.selected && self.group.is_some() => {
@@ -779,26 +807,7 @@ impl App {
                 }
                 self.pick(id, true)
             }
-            "target" => {
-                if count(self.force) == 0 {
-                    self.choose_force(resize(
-                        self.g.camps[self.selected].army,
-                        self.g.provinces[self.selected].troops.div_ceil(2),
-                    ))
-                }
-                if count(self.force) > 0 {
-                    self.destination(id)
-                } else {
-                    notice("Train troops here first")
-                }
-            }
-            "open" => {
-                let send = self.dialog == "send";
-                self.open(data);
-                if send {
-                    self.redraw()
-                }
-            }
+            "open" => self.open(data),
             "mode" => self.mode(id),
             "effects" => {
                 self.effects = !self.effects;
@@ -936,15 +945,14 @@ impl App {
             "amount0" | "amount1" | "amount2" => {
                 let u = cmd.as_bytes()[6] as usize - 48;
                 self.force[u] = (id as u32).min(self.available_units()[u]);
-                html("chosen", &format!("{} selected", count(self.force)));
                 self.tools();
                 self.panel();
                 self.select_border();
                 self.labels()
             }
             "drop" => self.drop_order(data, x, y),
-            "unit" | "regroup" | "group" | "work" | "relocate" | "more" | "fewer" | "whole"
-            | "clear" | "portion" | "soldiers" | "hands" => self.interact(cmd, id, x, y),
+            "unit" | "regroup" | "group" | "more" | "fewer" | "whole" | "clear" | "portion"
+            | "soldiers" | "hands" => self.interact(cmd, id, x, y),
             "rush" => send(Command::Rush(self.selected, id as u32)),
             "play" => self.toggle(),
             "fund-science" => send(Command::FundScience),
@@ -971,7 +979,7 @@ impl App {
             "switch" => send(Command::Switch(id)),
             "rally" => {
                 let target = (id != self.selected).then_some(id);
-                self.tab = 0;
+                self.tab = 3;
                 send(Command::Rally(self.selected, target));
             }
             "tech" => {
@@ -986,29 +994,18 @@ impl App {
             | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
                 self.camp_action(cmd, id)
             }
-            "preset" => {
-                self.force = resize(
-                    self.g.camps[self.source].army,
-                    (self.g.provinces[self.source].troops as u64 * id as u64).div_ceil(100) as u32,
-                );
-                self.dialog_view()
-            }
             "suggest" => {
-                if let Some(army) = self.g.suggested_force(self.source, self.selected) {
-                    self.force = army;
-                    self.dialog_view();
-                } else {
-                    notice("Not enough troops here to win")
-                }
-            }
-            "force" => {
-                if let Ok(v) = serde_json::from_str::<Army>(data) {
-                    self.force = v;
-                    self.preview()
+                if let Some(to) = self.target {
+                    let province = self.w.areas[to].province;
+                    let army = self.available_units();
+                    if let Some(army) = self.g.enough(self.g.region, army, province) {
+                        self.force = army;
+                        self.redraw()
+                    }
                 }
             }
             "invest" => send(Command::Invest(self.selected)),
-            "with" if self.g.owns(id) => self.plan_from(id),
+            "with" if self.g.owns(id) => self.send_from(id),
             "order" => self.order(match data {
                 "talk" => Mission::Diplomacy,
                 "ad" => Mission::Propaganda,
@@ -1066,21 +1063,6 @@ impl App {
             "rate" => Command::Speed(v("rate")),
             "jump" => Command::Advance(v("hours") as i64 * 60),
             "tax" => Command::Tax(id, v("tax")),
-            "march" => {
-                self.force = [v("unit0"), v("unit1"), v("unit2")];
-                let (_, closed) = self.march_route();
-                if self.hostile(&closed) {
-                    self.confirming = true;
-                    return self.dialog_view();
-                }
-                Command::March {
-                    from: self.source,
-                    to: id,
-                    kind: self.mission,
-                    army: self.force,
-                    trespass: false,
-                }
-            }
             _ => return,
         })
     }

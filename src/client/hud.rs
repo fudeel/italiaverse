@@ -1,9 +1,9 @@
-//! The heads-up display, after Civilization VI. A thin top bar shows the yields that matter
-//! every minute. Round launch buttons open the government screens, a ribbon of crests opens
-//! diplomacy with each rival, lenses recolor the map, notifications stack above one action
-//! button that always shows the next thing to do.
+//! The heads-up display. A thin top bar shows what the player owns. A rail of five buttons
+//! opens the big screens, a ribbon shows the governments that matter now, lenses recolor the
+//! map, notifications stack above one action button with the clock speeds beside it.
 use super::{
     art::{crest, icon},
+    command::Source,
     ui::{button, compact},
     *,
 };
@@ -11,11 +11,13 @@ use crate::{diplomacy::ENEMY, treaty::Accord};
 use serde::Deserialize;
 use std::fmt::Write;
 
-pub const LENSES: [(&str, &str); 4] = [
-    ("globe", "Political"),
-    ("chart", "Economy"),
-    ("happy", "Happiness"),
-    ("map", "Region"),
+/// The map with armies and buildings, then the lenses that color it by one subject. The
+/// number is the layer.
+const LENSES: [(usize, &str, &str); 4] = [
+    (3, "map", "Map"),
+    (0, "globe", "Relations"),
+    (1, "chart", "Economy"),
+    (2, "happy", "Happiness"),
 ];
 /// How another government stands with the player, for the ribbon and the Treaties lens.
 pub const TIES: [(&str, &str, &str); 8] = [
@@ -156,12 +158,13 @@ impl App {
             REGIONS[r],
             icon("chev")
         );
+        let tokens = g.network.regions[r].tokens;
         for (action, k, class, title, value, rate) in [
             (
-                "marketplace",
+                "open:economy",
                 "coins",
                 "gold",
-                format!("Treasury · {net:+} gold at midnight"),
+                format!("Gold · {net:+} every midnight"),
                 compact(g.regions[r].gold),
                 Some(net),
             ),
@@ -177,16 +180,24 @@ impl App {
                 "open:nation",
                 "flag",
                 "land",
-                "Provinces held · see all victory paths (V)".into(),
+                "Provinces you hold".into(),
                 format!("{land}<small>/{}</small>", g.provinces.len()),
                 None,
             ),
             (
-                "mode:3",
+                "open:orders",
                 "shield",
                 "troops",
-                format!("Garrisoned troops · {workers} workers"),
+                format!("{troops} troops and {workers} workers · see what they do"),
                 compact(troops),
+                None,
+            ),
+            (
+                "open:research",
+                "token",
+                "tokens",
+                "Tokens finish buildings at once".into(),
+                number(tokens),
                 None,
             ),
         ] {
@@ -201,20 +212,13 @@ impl App {
             )
             .unwrap()
         }
-        write!(
-            s,
-            "<button class='yield form' data-action='open:government' title='Government · {}'>{}<b>{}</b></button>",
-            g.government(r).form.bonus(),
-            icon("star"),
-            g.government(r).form.title()
-        )
-        .unwrap();
         s += "</div><div class='control'>";
         if let Some(enemy) = g.diplomacy.enemies(r).next() {
             let wars = g.diplomacy.enemies(r).count();
             write!(
                 s,
-                "<button class='yield war' data-action='peer:{enemy}' title='Open relations with an enemy'>{}<b>{wars}</b></button>",
+                "<button class='yield war' data-action='peer:{enemy}' title='At war with {}'>{}<b>{wars}</b></button>",
+                REGIONS[enemy],
                 icon("swords")
             )
             .unwrap()
@@ -235,12 +239,10 @@ impl App {
         )
         .unwrap();
         }
-        s += &button("open:log", "scroll", "History (L)", "only history");
-        s += &button("open:help", "keys", "Controls (?)", "only");
         if self.portal {
             write!(s,"<button class='wallet-link' data-portal='menu' title='Coins and campaign boosts'>{}<b id='coin-count'></b></button>",icon("coins")).unwrap();
         } else if self.host() {
-            s += &button("open:admin", "settings", "Admin", "only")
+            s += &button("open:admin", "settings", "Host tools", "only")
         }
         s += "</div>";
         html("bar", &s)
@@ -257,7 +259,7 @@ impl App {
         html("lens", &self.lens_panel());
         html("zoom", &{
             format!(
-                "<button data-action='tilt' title='Switch between terrain and flat map' aria-label='3D terrain' aria-pressed='{}'>{}</button>",
+                "<button data-action='tilt' title='Flat or tilted map' aria-label='Tilted map' aria-pressed='{}'>{}</button>",
                 self.inclined,
                 if self.inclined { "3D" } else { "2D" }
             ) + &format!(
@@ -270,142 +272,136 @@ impl App {
         });
         html("action", &self.action());
         html("notes", &self.notes_view());
-        // One short line on what a click does now. Empty when the map speaks for itself.
+        // One short line, only when a click does something unusual.
         let hint = match self.layer {
-            1 if self.tracking.is_some() => "A departure · B arrival",
-            1 if self.goods.is_some() => "Daily surplus · deficit in red",
-            _ if self.planning() => "Click the map to change target · Esc to cancel",
-            3 if self.group.is_some() => "Click a town of yours · Esc to cancel",
-            3 if count(self.force) > 0 => "Choose a destination · Esc to deselect",
-            3 => "Click an army to select it",
+            _ if self.planning() => "Click another place to change the target",
+            1 if self.goods.is_some() => "What each town has to spare every day",
+            3 if self.group.is_some() => "Click one of your towns",
             _ => "",
         };
         html("hint", hint);
-        // A selected army previews its road to the province under the pointer.
-        let armed = self.layer == 3
-            && self.dialog.is_empty()
-            && self.group.is_none()
-            && count(self.force) > 0
-            && self.controls_source();
-        attr(
-            "game",
-            "data-armed",
-            &if armed {
-                self.node.map_or_else(
-                    || format!("soldiers:{}", self.selected),
-                    |a| format!("station:{a}"),
-                )
-            } else {
-                String::new()
-            },
-        );
+        // Selected troops preview their road to the place under the pointer.
+        let armed = match self.source() {
+            Some(Source::Column(id)) => format!("column:{id}"),
+            Some(Source::Place(a)) => self.node.map_or_else(
+                || format!("soldiers:{}", self.selected),
+                |_| format!("station:{a}"),
+            ),
+            None => String::new(),
+        };
+        attr("game", "data-armed", &armed);
     }
-    /// Round buttons for the screens a leader opens every few minutes.
-    fn launch_bar(&self) -> String {
-        let g = &self.g;
-        let r = g.region;
-        let incoming = g
+    /// Deals and requests that wait for the player's answer.
+    fn asked(&self) -> usize {
+        let r = self.g.region;
+        self.g
             .diplomacy
             .proposals
             .iter()
             .filter(|p| p.offer.to == r)
+            .count()
+    }
+    /// The five big screens, then the rest behind one button.
+    fn launch_bar(&self) -> String {
+        let g = &self.g;
+        let freight = g
+            .trade
+            .shipments
+            .iter()
+            .filter(|s| s.visible(g.region))
             .count();
-        let freight = g.trade.shipments.iter().filter(|s| s.visible(r)).count();
         let mut s = String::new();
-        if incoming > 0 {
-            s += &button(
-                "open:proposals",
-                "scroll",
-                &format!("Proposals ({incoming})"),
-                "secondary",
-            )
-        }
-        if !self.portal {
-            s += "<a class='manage-link' href='/admin/manage'>Manage campaigns</a>";
-        }
-        for (action, k, label, badge) in [
-            ("open:government", "crown", "Government", 0),
-            ("open:diplomacy", "branch", "Diplomacy", 0),
-            ("open:research", "star", "Research", 0),
-            ("open:routes", "truck", "Trade and shipments", freight),
-            ("marketplace", "coins", "Resource market", 0),
-            ("open:victory", "trophy", "Victory paths (V)", 0),
-            ("open:rankings", "podium", "World rankings", 0),
-            ("open:orders", "clock", "Active orders", self.pending()),
-            ("open:find", "search", "Find province", 0),
-            ("home", "focus", "Home (H)", 0),
-            ("open:log", "scroll", "History", 0),
-            ("open:help", "keys", "Controls", 0),
-        ] {
+        let mut put = |class: &str, action: &str, k: &str, label: &str, title: &str, badge| {
             let open = action.strip_prefix("open:") == Some(self.dialog.as_str());
             write!(
                 s,
-                "<button class='launch{}' data-action='{action}' title='{label}' aria-label='{label}'>{}{}</button>",
+                "<button class='{class}{}' data-action='{action}' title='{title}' aria-label='{title}'>{}<span>{label}</span>{}</button>",
                 if open { " open" } else { "" },
                 icon(k),
                 if badge > 0 {
-                    format!("<b class='badge{}'>{badge}</b>", if k == "branch" { " ask" } else { "" })
+                    format!("<b class='badge'>{badge}</b>")
                 } else {
                     String::new()
                 }
             )
             .unwrap()
+        };
+        for (action, k, label, key, badge) in [
+            ("open:government", "crown", "Government", "G", 0),
+            ("open:diplomacy", "deal", "Diplomacy", "D", self.asked()),
+            ("open:research", "star", "Research", "B", 0),
+            ("marketplace", "truck", "Trade", "M", freight),
+            ("open:victory", "trophy", "Victory", "V", 0),
+        ] {
+            put(
+                "launch",
+                action,
+                k,
+                label,
+                &format!("{label} ({key})"),
+                badge,
+            )
+        }
+        for (action, k, label, badge) in [
+            ("open:orders", "clock", "Under way", self.under_way().len()),
+            ("open:rankings", "podium", "World rankings", 0),
+            ("open:find", "search", "Find a town", 0),
+            ("open:log", "scroll", "History", 0),
+            ("open:help", "keys", "Help", 0),
+        ] {
+            put("launch extra", action, k, label, label, badge)
+        }
+        if self.host() {
+            s += "<a class='launch extra manage-link' href='/admin/manage'>Manage campaigns</a>";
         }
         s
     }
-    /// Rival governments, most pressing first: players, enemies, allies, then other regions.
+    /// The governments that matter now: at war, bound by a treaty, asking for something, run by
+    /// a person or hostile. The diplomacy screen lists all of them.
     fn ribbon(&self) -> String {
         let g = &self.g;
         let a = g.region;
         let d = &g.diplomacy;
-        let mut ids: Vec<usize> = (0..20).filter(|&b| b != a && g.active_region(b)).collect();
-        ids.sort_by_key(|&b| {
-            let rank = if d.at_war(a, b) {
-                0
-            } else if g.human(b) {
-                1
-            } else if matches!(self.tie(b), 2..=4) {
-                2
-            } else {
-                4
-            };
-            (rank, -d.opinion[b][a].abs())
-        });
-        let mut s = format!(
-            "<button class='leader more' data-action='open:diplomacy' title='Active coalitions' aria-label='Active coalitions'>{}<span class='tag'>Teams</span></button>",
-            icon("branch")
-        );
-        for &b in &ids {
+        let mut ids: Vec<(usize, usize)> = (0..20)
+            .filter(|&b| b != a && g.active_region(b))
+            .filter_map(|b| {
+                let rank = if d.at_war(a, b) {
+                    0
+                } else if d.pending(b, a).is_some() {
+                    1
+                } else if g.human(b) {
+                    2
+                } else if self.tie(b) != 7 {
+                    3
+                } else if d.opinion[b][a] <= ENEMY {
+                    4
+                } else {
+                    return None;
+                };
+                Some((rank, b))
+            })
+            .collect();
+        ids.sort_by_key(|&(rank, b)| (rank, -d.opinion[b][a].abs()));
+        let mut s = String::new();
+        for (_, b) in ids.into_iter().take(8) {
             let (key, label, _) = TIES[self.tie(b)];
             let v = d.opinion[b][a];
             let asks = d.pending(b, a).is_some();
-            let player = g.player(b);
-            let mut title = format!(
-                "{} · {} · {}",
-                self.leader(b),
-                crate::diplomacy::stance(v),
-                label
-            );
-            for t in self.ties(b) {
-                write!(title, " · {t}").unwrap()
+            let mut title = format!("{} · {}", self.leader(b), crate::diplomacy::stance(v));
+            if self.tie(b) != 7 {
+                write!(title, " · {label}").unwrap()
             }
             write!(
                 s,
-                "<button class='leader {key}{}' data-action='peer:{b}' title='{title}' aria-label='{title}'>{}<span class='tag {}'>{}</span>{}{}</button>",
+                "<button class='leader {key}{}' data-action='peer:{b}' title='{title}' aria-label='{title}'>{}{}{}</button>",
                 if v <= ENEMY { " hostile" } else { "" },
                 crest(b),
-                if player.is_some() {
-                    "name"
-                } else {
-                    super::council::tone(v)
-                },
-                player.map_or_else(||REGIONS[b].to_string(), |p| p.name.clone()),
                 if asks {
                     "<i class='asks' aria-hidden='true'></i>"
                 } else {
                     ""
                 },
-                match player {
+                match g.player(b) {
                     Some(p) => format!("<i class='seat{}'></i>", if p.online { " on" } else { "" }),
                     None => String::new(),
                 }
@@ -414,34 +410,34 @@ impl App {
         }
         s
     }
-    /// Lenses, after the Civilization VI minimap: one per mode with its own filters and key.
+    /// The map and its lenses. A lens shows its key only while it is on.
     fn lens_panel(&self) -> String {
-        let mut s = String::from("<div class='options'>");
+        let mut s = String::new();
+        let mut choices = String::new();
         match self.layer {
             0 => {
-                s += "<button data-action='open:coalitions'>Coalitions</button>";
                 for (j, label) in ["Opinion", "Treaties"].iter().enumerate() {
                     write!(
-                        s,
+                        choices,
                         "<button data-action='lens:{j}' aria-pressed='{}'>{label}</button>",
                         self.lens == j
                     )
                     .unwrap()
                 }
                 if self.lens == 0 {
-                    s += "<span class='key political-key'><small>Hostile</small><i></i><small>Supportive</small></span>"
+                    choices += "<span class='key political-key'><small>Hostile</small><i></i><small>Friendly</small></span>"
                 } else {
-                    s += "<span class='key ties'>";
+                    choices += "<span class='key ties'>";
                     for &(key, label, _) in &TIES[..7] {
-                        write!(s, "<span><i class='{key}'></i>{label}</span>").unwrap()
+                        write!(choices, "<span><i class='{key}'></i>{label}</span>").unwrap()
                     }
-                    s += "</span>"
+                    choices += "</span>"
                 }
             }
             1 => {
                 for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Wood"), (2, "Stone")] {
                     write!(
-                        s,
+                        choices,
                         "<button data-action='goods:{j}' aria-pressed='{}'>{label}</button>",
                         self.goods.unwrap_or(3) == j
                     )
@@ -449,17 +445,21 @@ impl App {
                 }
             }
             2 => {
-                s += "<span class='key'>Happiness <small>0</small><i></i><small>100%</small></span>"
+                choices +=
+                    "<span class='key'><small>Unhappy</small><i></i><small>Happy</small></span>"
             }
-            _ => s += "<span class='key'>Select a city or road intersection</span>",
+            _ => {}
         }
-        s += "</div><nav class='lenses' aria-label='Map lens'>";
-        for (i, (key, label)) in LENSES.iter().enumerate() {
+        if !choices.is_empty() {
+            write!(s, "<div class='options'>{choices}</div>").unwrap()
+        }
+        s += "<nav class='lenses' aria-label='Map lens'>";
+        for (k, (layer, key, label)) in LENSES.iter().enumerate() {
             write!(
                 s,
-                "<button data-action='mode:{i}' aria-pressed='{}' title='{label} lens ({})'>{}<span>{label}</span></button>",
-                i == self.layer,
-                i + 1,
+                "<button data-action='mode:{layer}' aria-pressed='{}' title='{label} ({})'>{}<span>{label}</span></button>",
+                *layer == self.layer,
+                k + 1,
                 icon(key)
             )
             .unwrap()
@@ -470,29 +470,10 @@ impl App {
     /// The one button for what needs doing next: answer a deal, or run the clock.
     fn action(&self) -> String {
         let g = &self.g;
-        let r = g.region;
-        let incoming = g
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.offer.to == r)
-            .count();
-        let (class, act, k, label, detail) = if g.victory.finished() {
-            (
-                "finish",
-                "open:result",
-                "trophy",
-                "Campaign over".into(),
-                "View result".into(),
-            )
-        } else if incoming > 0 {
-            (
-                "ask",
-                "open:proposals",
-                "deal",
-                "Answer proposal".to_owned(),
-                format!("{incoming} waiting"),
-            )
+        let (class, act, k, label) = if g.victory.finished() {
+            ("finish", "open:result", "trophy", "See the result".into())
+        } else if self.asked() > 0 {
+            ("ask", "open:proposals", "deal", "Answer a proposal".into())
         } else if self.portal {
             return String::new();
         } else if !self.host() {
@@ -501,40 +482,75 @@ impl App {
                 "open:time",
                 "clock",
                 if g.speed == 0 {
-                    "Paused".into()
+                    "Paused by the host".into()
                 } else {
-                    format!("Running {}×", g.speed)
+                    format!("Running at {}×", g.speed)
                 },
-                "The host runs the clock".into(),
             )
         } else if g.speed == 0 {
-            (
-                "run",
-                "play",
-                "play",
-                "Play".into(),
-                "Paused · Space".into(),
-            )
+            ("run", "play", "play", "Play".to_owned())
         } else {
-            (
-                "pause",
-                "play",
-                "pause",
-                "Pause".into(),
-                format!("{}× · Space", g.speed),
-            )
+            ("pause", "play", "pause", "Pause".into())
         };
-        let mut s = format!(
-            "<button class='act {class}' data-action='{act}' title='{label}'><span class='plate'><b>{label}</b><small>{detail}</small></span><span class='ring'>{}</span></button>",
-            icon(k)
-        );
+        let mut s = String::new();
         if self.host() && !g.victory.finished() {
-            s += &button("next", "fast", "Next event (N)", "only next")
+            s += "<div class='speeds' role='group' aria-label='Speed'>";
+            for v in [1, 5, 20, 100] {
+                write!(
+                    s,
+                    "<button data-action='speed:{v}' aria-pressed='{}' title='{}'>{v}×</button>",
+                    g.speed == v,
+                    if v == 1 {
+                        "One game hour in 6 seconds".into()
+                    } else {
+                        format!("{v} times as fast")
+                    }
+                )
+                .unwrap()
+            }
+            s += &button("next", "fast", "Skip to the next event (N)", "only next");
+            s += "</div>"
         }
+        write!(
+            s,
+            "<button class='act {class}' data-action='{act}' title='{label}{}' aria-label='{label}'><span class='plate'>{label}</span><span class='ring'>{}</span></button>",
+            if act == "play" { " (Space)" } else { "" },
+            icon(k)
+        )
+        .unwrap();
         s
     }
+    /// The next own town whose workers have nothing to do.
+    pub fn idle_town(&self) -> Option<usize> {
+        let n = self.w.places.len();
+        (1..=n)
+            .map(|k| (self.selected + k) % n)
+            .find(|&i| self.g.owns(i) && self.g.camps[i].idle() > 0)
+    }
+    /// What the player may have overlooked, then the news.
     fn notes_view(&self) -> String {
+        let g = &self.g;
         let mut s = String::new();
+        let own = || (0..self.w.places.len()).filter(|&i| g.owns(i));
+        if let Some(i) = own().find(|&i| g.forecast_stock(i, 0) < 0) {
+            write!(
+                s,
+                "<button class='todo ask' data-action='trade-food:{i}'>{}{} needs food</button>",
+                icon("food"),
+                self.w.places[i].city()
+            )
+            .unwrap()
+        }
+        let idle: u32 = own().map(|i| g.camps[i].idle()).sum();
+        if idle > 0 {
+            write!(
+                s,
+                "<button class='todo' data-action='idle'>{}{idle} idle worker{}</button>",
+                icon("people"),
+                if idle == 1 { "" } else { "s" }
+            )
+            .unwrap()
+        }
         for (k, e) in self.notes.iter().enumerate().take(4) {
             write!(
                 s,

@@ -477,43 +477,61 @@ impl App {
         s += &button(&format!("peer:{b}"), "close", "Back", "secondary");
         s
     }
-    /// What an attack on government `b` means now, for the army panel and the march plan.
-    pub fn war_line(&self, b: usize) -> String {
+    /// Every government, the ones that matter most first, then the coalitions.
+    pub fn diplomacy_screen(&self) -> String {
         let g = &self.g;
-        let a = g.region;
-        if a == b {
-            return String::new();
-        }
-        if let Some(w) = g.diplomacy.war(a, b) {
-            format!(
-                "<button class='policy war' data-action='peer:{b}'><div><b>At war with {}</b><small>{} · war score {:+}</small></div>{}</button>",
-                REGIONS[b],
-                w.cause.title(),
-                w.score_for(a),
-                icon("right")
+        let r = g.region;
+        let d = &g.diplomacy;
+        let asks = d.proposals.iter().filter(|p| p.offer.to == r).count();
+        let mut s = String::new();
+        if asks > 0 {
+            s += &button(
+                "open:proposals",
+                "deal",
+                &format!("Answer {asks} proposal{}", if asks == 1 { "" } else { "s" }),
+                "primary",
             )
-        } else if let Err(why) = g.hostility_check(a, b) {
-            format!("<p class='missing'>Protected · {why}</p>")
-        } else {
-            let c = g.casus_belli(&self.w, a, b);
-            let allies = g.war_allies(a, b);
-            format!(
-                "<p class='shortage'>An attack declares war · {}{}</p>",
-                c.title(),
-                if allies.is_empty() {
+        }
+        let mut list: Vec<usize> = (0..20).filter(|&b| b != r && g.active_region(b)).collect();
+        list.sort_by_key(|&b| (self.tie(b), std::cmp::Reverse(d.opinion[b][r].abs())));
+        s += "<div class='ranks governments'>";
+        for b in list {
+            let (key, label, _) = super::hud::TIES[self.tie(b)];
+            let v = d.opinion[b][r];
+            write!(
+                s,
+                "<button class='rank {key}' data-action='peer:{b}'>{}<div><b>{}</b><small>{}{}</small></div>{}{}</button>",
+                crest(b),
+                self.leader(b),
+                stance(v),
+                if key == "neutral" {
                     String::new()
                 } else {
-                    format!(
-                        " · {} join them",
-                        allies
-                            .iter()
-                            .map(|&c| REGIONS[c])
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                }
+                    format!(" · {label}")
+                },
+                council::score(v),
+                icon("right")
             )
+            .unwrap()
         }
+        s += "</div><h3>Coalitions</h3>";
+        s += &if g.network.coalitions.is_empty() {
+            button(
+                "open:coalitions",
+                "people",
+                "Found a coalition",
+                "secondary",
+            )
+        } else {
+            self.coalition_screen(false)
+                + &button(
+                    "open:coalitions",
+                    "people",
+                    "Manage coalitions",
+                    "secondary",
+                )
+        };
+        s
     }
     /// Governments ranked by score, after the Civilization VI world rankings.
     pub fn rankings_view(&self) -> String {

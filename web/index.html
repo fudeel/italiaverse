@@ -14,10 +14,11 @@
 <main id="map" aria-label="Campaign map of Italy"></main>
 
 <output id="orientation" aria-hidden="true"></output>
-<button class="map-toggle" id="tools-toggle" aria-expanded="false" aria-controls="launch">☰ Menu</button>
 <button class="map-toggle" id="region-toggle" aria-expanded="false" aria-controls="panel">Details</button>
-<button class="map-toggle" id="players-toggle" aria-expanded="false" aria-controls="ribbon">Players <span>⌄</span></button>
+<div id="rail">
 <nav id="launch" aria-label="Government screens"></nav>
+<button id="tools-toggle" aria-expanded="false" aria-controls="launch">More</button>
+</div>
 <nav id="ribbon" aria-label="Governments"></nav>
 <div id="minimap">
 <div id="dock">
@@ -33,6 +34,9 @@
   </svg>
 </button>
 <section id="zoom" aria-label="Map view"></section>
+<button id="view-toggle" aria-expanded="false" aria-controls="dock" title="Map view" aria-label="Map view">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
 </div>
 <section id="lens" aria-label="Map lens"></section>
 </div>

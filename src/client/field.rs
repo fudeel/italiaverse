@@ -4,6 +4,10 @@ impl App {
     pub fn reset_selection(&mut self) {
         self.placing = None;
         self.aim = None;
+        self.target = None;
+        self.column = None;
+        self.steering = false;
+        self.siege = None;
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;
@@ -31,10 +35,13 @@ impl App {
         self.node = None;
         self.redraw()
     }
+    /// Choose troops at the current place. An order in review keeps its destination.
     pub fn choose_force(&mut self, a: Army) {
+        let target = self.target;
         self.reset_selection();
         self.tab = 3;
         self.force = a;
+        self.target = target.filter(|_| count(a) > 0);
     }
     pub fn group_select(&mut self, r: usize) -> bool {
         let n = self.g.camps[self.selected].group(r);
@@ -50,89 +57,36 @@ impl App {
         self.tab = 2;
         true
     }
-    pub fn work_here(&self, r: usize) {
-        if let Some(source) = self.group {
-            send(Command::Workers {
-                from: self.selected,
-                to: self.selected,
-                source,
-                role: r,
-                amount: self.qty,
-            })
-        }
-    }
+    /// A click on a town: where selected troops or workers go, else the town to look at.
     pub fn destination(&mut self, i: usize) {
-        self.aim = None;
-        let from = self.selected;
-        if self.node.is_some() && count(self.force) > 0 {
-            return self.march_now(self.w.depot(i));
+        if self.source().is_some() {
+            return self.command(self.w.depot(i));
         }
-        if self.layer != 3 || from == i || self.group.is_none() && count(self.force) == 0 {
+        self.aim = None;
+        if self.layer != 3 || self.selected == i || self.group.is_none() {
             self.pick(i, false);
             return;
         }
-        if self.group.is_some() {
-            if !self.g.owns(i) {
-                notice("Workers need a friendly town hall");
-                return;
-            }
-            self.source = i;
-            self.open("transfer");
+        if !self.g.owns(i) {
+            notice("Workers need a town of yours");
             return;
         }
-        // Any province can be a target. The dialog shows the road route or the passage it needs.
-        let a = self.force;
-        self.pick(i, false);
-        self.source = from;
-        self.force = a;
-        self.mission = if self.g.owns(i) {
-            Mission::Transfer
-        } else {
-            Mission::Attack
-        };
-        self.open("send");
-        self.select_border();
-        self.frame_route()
+        send(Command::Workers {
+            from: self.selected,
+            to: i,
+            source: self.group.unwrap(),
+            role: IDLE,
+            amount: self.qty,
+        })
     }
-    /// Plan a march of the whole army in `from` against the selected province.
-    pub fn plan_from(&mut self, from: usize) {
-        if from == self.selected || self.g.provinces[from].troops == 0 {
-            notice("No troops there");
-            return;
-        }
-        self.aim = None;
-        self.source = from;
-        self.force = self.g.camps[from].army;
-        self.mission = if self.g.owns(self.selected) {
-            Mission::Transfer
-        } else {
-            Mission::Attack
-        };
-        self.open("send");
-        self.redraw();
-        self.frame_route()
-    }
-    /// A march plan is open and docked beside the map.
-    pub fn planning(&self) -> bool {
-        self.dialog == "send" && self.mission.armed()
-    }
-    /// While planning, a click on the map moves the target there and redraws the whole road.
-    pub fn retarget(&mut self, i: usize) {
-        if i == self.source || i == self.selected {
-            return;
-        }
-        self.selected = i;
-        self.mission = if self.g.owns(i) {
-            Mission::Transfer
-        } else {
-            Mission::Attack
-        };
-        self.confirming = false;
-        self.dialog_view();
-        self.tools();
-        self.panel();
-        self.select_border();
-        self.frame_route()
+    /// Attack or reach the town on the panel with the army of another town.
+    pub fn send_from(&mut self, from: usize) {
+        let to = self.w.depot(self.selected);
+        self.layer = 3;
+        self.pick(from, false);
+        self.choose_force(self.g.camps[from].army);
+        self.command(to);
+        self.redraw()
     }
     pub fn interact(&mut self, key: &str, i: usize, _x: f32, _y: f32) {
         if self.layer != 3 {
@@ -142,14 +96,16 @@ impl App {
             if !self.g.owns(i) {
                 return;
             }
-            if self.selected != i || self.node.is_some() || !self.show {
-                self.pick(i, false)
-            }
             if key == "soldiers" {
-                if count(self.force) == 0 {
-                    self.choose_force(self.g.camps[i].army)
+                // A click on another army while reviewing an order sends that army instead.
+                let target = self.target;
+                if self.selected != i || self.node.is_some() || count(self.force) == 0 {
+                    self.pick(i, false);
+                    self.choose_force(self.g.camps[i].army);
+                    self.target = target
                 }
             } else {
+                self.pick(i, false);
                 self.tab = 2;
                 self.reset_selection();
                 if self.g.camps[i].idle() > 0 {
@@ -183,7 +139,6 @@ impl App {
                         self.tab = 2
                     }
                 }
-                "work" => return self.work_here(i),
                 "more" | "fewer" | "whole" => {
                     if let Some(r) = self.group {
                         let max = c.group(r);
@@ -194,22 +149,12 @@ impl App {
                         }
                     }
                 }
-                "relocate" => {
-                    if let Some(source) = self.group {
-                        return send(Command::Workers {
-                            from: id,
-                            to: self.source,
-                            source,
-                            role: IDLE,
-                            amount: self.qty,
-                        });
-                    }
-                }
                 _ => return,
             }
         }
         self.redraw()
     }
+    /// Troops or workers dragged onto the map take the order at the drop.
     pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
         self.aim = None;
         if self.layer != 3 {
@@ -225,36 +170,24 @@ impl App {
         };
         let n = parts(origin);
         let j = parts(target);
-        let key = origin.split(':').next().unwrap();
-        if key == "station" {
-            if self.node != Some(n) || count(self.force) == 0 {
-                self.reset_selection();
-                self.select_action(key, "", n);
+        match origin.split(':').next().unwrap() {
+            "station" => {
+                if self.node != Some(n) || count(self.force) == 0 {
+                    self.deselect();
+                    self.select_action("station", "", n);
+                }
             }
-        } else if key == "group" {
-            if !self.group_select(n) {
-                return;
+            "column" => {
+                if self.column != Some(n as u32) {
+                    self.select_column(n as u32)
+                }
             }
-        } else if key == "unit" {
-            if self.force[n] == 0 {
-                let mut a = [0; 3];
-                a[n] = self.g.camps[self.selected].army[n];
-                self.choose_force(a)
-            }
-        } else {
-            self.interact(key, n, x, y)
+            key => self.interact(key, n, x, y),
         }
-        self.redraw();
-        if target.starts_with("node:") && count(self.force) > 0 {
-            self.march_now(j)
-        } else if target.starts_with("pick:") && (self.group.is_some() || count(self.force) > 0) {
+        if target.starts_with("node:") {
+            self.command(j)
+        } else if target.starts_with("pick:") {
             self.destination(j)
-        } else if self.group.is_some() {
-            if target.starts_with("work:") {
-                self.work_here(j)
-            } else {
-                notice("Drop workers on a resource, plot or town hall")
-            }
         }
     }
 }

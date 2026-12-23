@@ -163,7 +163,7 @@ impl App {
         let a = g.region;
         let b = self.peer;
         if b == a || !g.active_region(b) {
-            return self.coalition_screen(false);
+            return self.diplomacy_screen();
         }
         let d = &g.diplomacy;
         let mut s = self.envoy(b);
@@ -188,10 +188,10 @@ impl App {
                 )
                 .unwrap();
             }
-            s += "</div><small class='footnote'>You set your stance. Mutual support counts toward diplomacy. Opposing a partner ends its trade pact.</small>";
+            s += "</div><small class='footnote'>Mutual support helps the diplomatic victory. Opposing a partner ends your trade pact.</small>";
         }
         if g.human(b) {
-            s += "<p class='tip'>This player chooses their own stance. Use Make a deal to agree on a trade pact before exchanging goods.</p>";
+            s += "<p class='tip'>A player. Make a deal to trade with them.</p>";
         }
         let freight = g
             .trade
@@ -200,7 +200,7 @@ impl App {
             .filter(|s| s.visible(a) && s.visible(b))
             .count();
         if freight > 0 {
-            write!(s,"<button class='freight-row' data-action='open:routes'>{}<span><b>Shipments in transit · {freight}</b><small>Goods and payments already on the way will arrive even under an embargo.</small></span>{}</button>",fleet::vehicle(3),icon("right")).unwrap()
+            write!(s,"<button class='freight-row' data-action='open:routes'>{}<span><b>Shipments in transit · {freight}</b><small>They arrive even under an embargo</small></span>{}</button>",fleet::vehicle(3),icon("right")).unwrap()
         }
 
         s += &self.passage_ties(b);
@@ -220,21 +220,15 @@ impl App {
             .passage
             .iter()
             .any(|p| p.owner == a && p.guest == b && p.until > g.now);
-        let revoke = granted.then_some((
-            "revoke",
-            Policy::Revoke,
-            "Close your local areas to their troops and cargo",
-        ));
+        let revoke = granted.then_some(("revoke", Policy::Revoke, "Close your roads to them"));
         let (gold, influence) = Policy::Visit.cost();
-        let visit = format!(
-            "Send {gold} gold and spend {influence} influence · computer opinion +20 · once per 24h"
-        );
+        let visit = format!("{gold} gold and {influence} influence · opinion +20 · once a day");
         let pact = format!(
-            "{} influence · no duties, +12 gold per day each",
+            "{} influence · no duties, +12 gold a day for both",
             Policy::Pact.cost().1
         );
         let embargo = format!(
-            "{} influence · stop future dispatches and end pacts",
+            "{} influence · no more trade with them",
             Policy::Embargo.cost().1
         );
         for (key, k, description) in [
@@ -263,7 +257,7 @@ impl App {
             let reason = g.policy_check(b, k).err();
             write!(s,"<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},k.title(),reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
         }
-        s += &button("open:diplomacy", "branch", "Active coalitions", "secondary");
+        s += &button("open:diplomacy", "branch", "All governments", "secondary");
         s
     }
     pub fn policy(&mut self, key: &str) {

@@ -282,6 +282,34 @@ impl Game {
         self.note("swords", msg, Some(p));
         Ok(())
     }
+    /// Call all troops at rest to one place. Those without an open road stay where they are.
+    pub(crate) fn gather(&mut self, w: &World, to: usize) -> Outcome {
+        let r = self.region;
+        if to >= w.areas.len() || self.military_owner(w, to) != r {
+            return Err("Choose a place you control".into());
+        }
+        let garrisons = (0..self.provinces.len())
+            .filter(|&i| self.owns(i))
+            .map(|i| w.depot(i));
+        let posts = self.network.nodes.keys().copied();
+        let mut sent = 0;
+        for a in garrisons.chain(posts).collect::<Vec<_>>() {
+            let army = self.at_node(w, a);
+            if a != to
+                && count(army) > 0
+                && self.military_owner(w, a) == r
+                && self.road_march(w, [a, to], army, false, false).is_ok()
+            {
+                sent += 1
+            }
+        }
+        if sent == 0 {
+            return Err("No other troops can come here".into());
+        }
+        let msg = format!("Troops gather at {}", w.areas[to].name);
+        self.note("flag", msg, Some(w.areas[to].province));
+        Ok(())
+    }
     /// Lift a siege. The troops march back to the nearest place they hold.
     pub(crate) fn withdraw(&mut self, w: &World, province: usize) -> Outcome {
         let r = self.region;

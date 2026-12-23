@@ -1,4 +1,8 @@
 use std::fmt::Write;
+/// Icons of the goods, in the order of the catalog.
+pub const GOOD_ICONS: [&str; 8] = [
+    "food", "wood", "stone", "oil", "iron", "bullion", "chip", "silicon",
+];
 pub fn icon(id: &str) -> String {
     format!(
         r##"<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-{id}"/></svg>"##
@@ -75,6 +79,54 @@ pub fn definitions() -> String {
         (
             "keys",
             r#"<rect x="1" y="6" width="22" height="13" rx="2"/><path d="M5 10H6M9 10H10M13 10H14M18 10H19M7 15H17"/>"#,
+        ),
+        (
+            "food",
+            r##"<path stroke="#f2cf63" d="M12 22V8"/><path fill="#f2cf63" stroke="none" d="M12 9Q8 6 12 1Q16 6 12 9ZM11 14Q5 13 5 7Q11 8 11 14ZM13 14Q19 13 19 7Q13 8 13 14ZM11 20Q5 19 5 13Q11 14 11 20ZM13 20Q19 19 19 13Q13 14 13 20Z"/>"##,
+        ),
+        (
+            "wood",
+            r##"<path fill="#a8703f" stroke="none" d="M5 6H19V18H5Z"/><ellipse cx="19" cy="12" rx="3" ry="6" fill="#e3b27c" stroke="none"/><ellipse cx="19" cy="12" rx="1.3" ry="2.8" fill="none" stroke="#a8703f"/><path stroke="#7d4f28" d="M5 10H13M3 14H11"/><ellipse cx="5" cy="12" rx="3" ry="6" fill="#a8703f" stroke="none"/>"##,
+        ),
+        (
+            "stone",
+            r##"<path fill="#aab6c1" stroke="none" d="M3 19L5 10L11 5L18 7L22 15L20 20H6Z"/><path fill="#d5dde4" stroke="none" d="M11 5L18 7L14 12L5 10Z"/>"##,
+        ),
+        (
+            "oil",
+            r##"<path fill="#8b7bd8" stroke="none" d="M12 2Q20 12 19 16A7 7 0 0 1 5 16Q4 12 12 2Z"/><path stroke="#d9d2ff" d="M9 16A3.5 3.5 0 0 0 12 19"/>"##,
+        ),
+        (
+            "iron",
+            r##"<path fill="#8fa3b8" stroke="none" d="M6 8H18L22 19H2Z"/><path fill="#c9d6e2" stroke="none" d="M7 5H17L18 8H6Z"/>"##,
+        ),
+        (
+            "bullion",
+            r##"<path fill="#f0b93c" stroke="none" d="M8 4H16L18 11H6ZM3 13H10L12 20H1ZM14 13H21L23 20H12Z"/>"##,
+        ),
+        (
+            "chip",
+            r##"<path stroke="#5fd6b8" d="M8 2V22M12 2V22M16 2V22M2 8H22M2 12H22M2 16H22"/><rect x="5" y="5" width="14" height="14" rx="2" fill="#1c7a66" stroke="#5fd6b8"/>"##,
+        ),
+        (
+            "silicon",
+            r##"<path fill="#7cc7f5" stroke="none" d="M12 1L20 9L12 23L4 9Z"/><path fill="#cfeeff" stroke="none" d="M12 1L15 9L12 23L4 9Z"/>"##,
+        ),
+        (
+            "token",
+            r##"<circle cx="12" cy="12" r="10" fill="#7a5cf0" stroke="#cabfff"/><path fill="#fff" stroke="none" d="M12 6L14 10L18 12L14 14L12 18L10 14L6 12L10 10Z"/>"##,
+        ),
+        (
+            "stop",
+            r#"<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/>"#,
+        ),
+        (
+            "more",
+            r#"<path stroke-width="3.4" d="M5 12H5.1M12 12H12.1M19 12H19.1"/>"#,
+        ),
+        (
+            "eye",
+            r#"<path d="M1 12Q12 0 23 12Q12 24 1 12Z"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/>"#,
         ),
         ("chev", r#"<path d="M6 9L12 15L18 9"/>"#),
         ("right", r#"<path d="M9 6L15 12L9 18"/>"#),

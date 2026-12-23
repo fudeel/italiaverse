@@ -121,6 +121,9 @@ pub enum RoadOrder {
         to: usize,
         army: Army,
         attack: bool,
+        /// Cross closed areas anyway. Their owners turn hostile at dispatch.
+        #[serde(default)]
+        trespass: bool,
     },
 }
 impl World {
@@ -346,7 +349,8 @@ impl Game {
                 to,
                 army,
                 attack,
-            } => return self.road_march(w, *from, *to, *army, *attack),
+                trespass,
+            } => return self.road_march(w, [*from, *to], *army, *attack, *trespass),
         };
         if !w.junction(a) || self.area_owner(w, a) != r {
             return Err("Select your own road intersection".into());
@@ -434,7 +438,14 @@ impl Game {
         }
         (trip, closed)
     }
-    fn road_march(&mut self, w: &World, a: usize, b: usize, army: Army, attack: bool) -> Result {
+    pub(crate) fn road_march(
+        &mut self,
+        w: &World,
+        [a, b]: [usize; 2],
+        army: Army,
+        attack: bool,
+        trespass: bool,
+    ) -> Result {
         let r = self.region;
         for node in [a, b] {
             if w.areas
@@ -467,12 +478,12 @@ impl Game {
             return Err("Garrison full".into());
         }
         let (trip, closed) = self.road_route(w, a, b);
-        if !closed.is_empty() {
+        if !trespass && !closed.is_empty() {
             return Err(format!("Passage needed · {}", self.closure(w, &closed)));
         }
         self.pay(self.scale.mission_cost(kind, count(army)))?;
-        if attack {
-            self.aggression(w, r, Some(defender), &[], to)
+        if attack || !closed.is_empty() {
+            self.aggression(w, r, attack.then_some(defender), &closed, to)
         }
         if w.junction(a) {
             let n = self.network.nodes.get_mut(&a).unwrap();

@@ -58,7 +58,7 @@ impl App {
             },
             number(g.regions[r].power)
         );
-        s += "<p class='council-intro'>Your government determines which policies you can use across your region. The regional council has one economic, one military and one diplomatic slot. It has no automatic bonus.</p><h3>1 · Choose a government</h3><div class='polities'>";
+        s += "<h3>Government</h3><div class='polities'>";
         for (k, f) in FORMS.iter().enumerate() {
             let mut slots = String::new();
             for (kind, n) in SLOTS.iter().zip(f.slots()) {
@@ -73,24 +73,9 @@ impl App {
                 }
             }
             let locked = land < f.provinces();
-            let limit = match f {
-                Form::Council => "No flexible slot",
-                Form::Republic => "Military cards need the wildcard",
-                Form::Federation => "No flexible slot",
-                Form::Junta => "Diplomatic cards need the wildcard",
-                Form::Technocracy => "No automatic bonus",
-            };
-            let capacity = SLOTS
-                .iter()
-                .zip(f.slots())
-                .filter(|(_, n)| *n > 0)
-                .map(|(slot, n)| format!("{n} {}", slot.title()))
-                .collect::<Vec<_>>()
-                .join(" · ");
-
             write!(
                 s,
-                "<button class='polity' data-action='regime:{k}' aria-pressed='{}' {}><b>{}</b><span class='pips'>{slots}</span><small class='benefit'>{}</small><small>{capacity}</small><small class='tradeoff'>{limit}</small>{}</button>",
+                "<button class='polity' data-action='regime:{k}' aria-pressed='{}' {}><b>{}</b><span class='pips'>{slots}</span><small class='benefit'>{}</small>{}</button>",
                 *f == form,
                 if locked { "disabled" } else { "" },
                 f.title(),
@@ -105,7 +90,7 @@ impl App {
             )
             .unwrap()
         }
-        write!(s,"</div><div class='slot-link'>{} ↓ {} slots</div><h3>2 · Fill your slots</h3><p class='tip'>Select a card to fill its matching slot. Wildcards accept any field. Tap a filled slot to free it.</p><div class='slots'>",form.title(),form.slots().iter().sum::<usize>()).unwrap();
+        s += "</div><h3>Policies</h3><div class='slots'>";
         for (kind, card) in layout(form, &cards) {
             match card {
                 Some(c) => write!(
@@ -119,7 +104,7 @@ impl App {
                 ),
                 None => write!(
                     s,
-                    "<div class='slot {} vacant'>{}<b>{} slot</b><small>Choose a card below</small></div>",
+                    "<div class='slot {} vacant'>{}<b>{} slot</b><small>Free</small></div>",
                     slot_class(kind),
                     icon(kind.icon()),
                     kind.title()
@@ -129,7 +114,7 @@ impl App {
         }
         s += "</div>";
         for kind in &SLOTS[..3] {
-            write!(s, "<h3>{} cards</h3><div class='cards'>", kind.title()).unwrap();
+            write!(s, "<h3>{}</h3><div class='cards'>", kind.title()).unwrap();
             for (k, c) in CARDS.iter().enumerate().filter(|(_, c)| c.slot() == *kind) {
                 let on = cards.contains(c);
                 let room = on || fits(form, &[cards.as_slice(), &[*c]].concat());
@@ -150,7 +135,10 @@ impl App {
             }
             s += "</div>";
         }
-        s += "<h3>3 · Review regional effects</h3><section class='reform-impact'>";
+        if self.reform.is_none() {
+            return s;
+        }
+        s += "<h3>What changes</h3><section class='reform-impact'>";
         let a = g.mods(r);
         let b = Game::modifiers(form, &cards);
         let mut changed = false;
@@ -204,7 +192,7 @@ impl App {
             }
         }
         if !changed {
-            s += "<small>No change to current bonuses.</small>";
+            s += "<small>Nothing yet</small>";
         }
         for c in gov.cards.iter().filter(|c| !cards.contains(c)) {
             write!(
@@ -226,7 +214,7 @@ impl App {
         match &check {
             Ok(cost) => write!(
                 s,
-                "<p class='tip'>Costs <b>{cost} influence</b> · a new form costs 60 and each new card 10. A new form waits {} days before the next.</p>",
+                "<p class='tip'>Costs <b>{cost} influence</b>. A new government lasts at least {} days.</p>",
                 crate::politics::FORM_DAYS
             )
             .unwrap(),

@@ -66,6 +66,8 @@ async function state(cmd) {
   return JSON.parse(data);
 }
 const overlay = () => html.get("overlay");
+// The red button of the order in review: Attack, or Attack anyway across closed land.
+const confirmOrder = () => action(html.get("panel").match(/class='danger' data-action='(launch|trespass)'/)[1]);
 try {
   copyFileSync(join("target", "release", exe), hostPath);
   mkdirSync(join(dir,"data"));
@@ -230,6 +232,8 @@ try {
   const site = html.get("panel").match(/data-action='(node:\d+)'/)[1];
   send(site);
   const build = "place-at:"+site.slice(5);
+  assert.match(html.get("panel"),/site:warehouse/);
+  send("deselect");send("pick:"+aosta);
   assert.match(html.get("panel"),/place:warehouse/);
   submitted=null;
   send("place:warehouse");
@@ -264,7 +268,7 @@ try {
   const spyTarget=reset.provinces.findIndex(p=>p.owner===11);
   send("mode:3");
   send("pick:"+spyTarget);
-  assert.match(html.get("panel"),/Scout unit types/);
+  assert.match(html.get("panel"),/Send spy/);
   assert.deepEqual(completed.camps[spyTarget].army,[0,0,0]);
   send("mode:0");
   send("pick:"+spyTarget);
@@ -303,12 +307,13 @@ try {
   assert.equal(action("order:aid").Send.kind,"Aid");
   assert.equal(overlay(),"");
   assert.doesNotMatch(html.get("launch"),/open:ledger|open:army|Forces/);
-  send("open:diplomacy");assert.match(overlay(),/No active coalitions/);
+  send("open:diplomacy");assert.match(overlay(),/Found a coalition/);
+  assert.equal(overlay().match(/data-action='peer:/g).length,19);
   send("open:coalitions");assert.match(overlay(),/Make a coalition/);
   send("open:research");assert.match(overlay(),/gold invested/);
   assert.doesNotMatch(overlay(),/48h per project/);
   assert.match(overlay(),/Custom Ballistics/);
-  send("open:government");assert.match(overlay(),/Fill your slots/);
+  send("open:government");assert.match(overlay(),/Economic slot/);
   send("open:");send("mode:3");
   for (const [width,height] of [[1200,800],[390,844]]){
     send("resize",width,height);
@@ -318,7 +323,7 @@ try {
     send("radial:pick:"+aosta);
     assert.equal(html.get("radial"),"");
     send("pick:"+aosta);
-    assert.match(html.get("panel"),/Building on plot/);
+    assert.match(html.get("panel"),/plots free/);
     const node=html.get("panel").match(/data-action='(node:\d+)'/)[1];
     send("radial:"+node);
     assert.equal(html.get("radial"),"");
@@ -330,25 +335,37 @@ try {
     send("soldiers:"+aosta);
     assert.equal(attrs.get("game.data-inspector"),"units");
     assert.match(html.get("panel"),/unit-step/);
-    assert.doesNotMatch(html.get("panel"),/Building on plot/);
+    assert.doesNotMatch(html.get("panel"),/plots free/);
     send("choose:0:2");
     send("radial:"+foreign);
     assert.match(html.get("radial"),/class='move'[^>]*disabled/);
     const attack=html.get("radial").match(/class='attack' data-action='(march-now:\d+)'/)[1];
-    assert.deepEqual(action(attack).March.army,[2,5,5]);
+    // An attack waits for one confirmation on the card of the same army.
+    submitted=null;
+    send(attack);
+    assert.equal(submitted,null);
+    assert.match(html.get("panel"),/This declares war on Lazio/);
+    const order=confirmOrder().Junction.March;
+    assert.deepEqual(order.army,[2,5,5]);
+    assert.equal(order.attack,true);
     assert.equal(overlay(),"");
+    send("call-off");
     send("aim:soldiers:"+aosta+"|"+node);
     assert.ok(html.get("route").includes("data-destination='"+node.slice(5)+"'"));
     assert.match(html.get("route"),/tracked-path/);
     send("radial:"+node);
     const move=html.get("radial").match(/class='move' data-action='(march-now:\d+)'/)[1];
-    assert.equal(action(move).Junction.March.to,Number(node.slice(5)));
+    const march=action(move).Junction.March;
+    assert.equal(march.to,Number(node.slice(5)));
     for(let k=0;k<8;k++)send("in");
     const foreignJunction=html.get("labels").match(new RegExp('data-drop="(node:\\d+)" data-province="'+foreign+'"'))[1];
     send("aim:soldiers:"+aosta+"|"+foreignJunction);
     assert.ok(html.get("route").includes("data-destination='"+foreignJunction.slice(5)+"'"));
     assert.doesNotMatch(html.get("route"),/to occupy|falls in|battle lost/);
-    const pointAttack=action(foreignJunction).Junction.March;
+    submitted=null;
+    send(foreignJunction);
+    assert.equal(submitted,null);
+    const pointAttack=action("key:Enter").Junction.March;
     assert.equal(pointAttack.to,Number(foreignJunction.slice(5)));
     assert.equal(pointAttack.attack,true);
     send("deselect");send("pick:"+aosta);
@@ -362,9 +379,30 @@ try {
     assert.equal(placement.kind,"Tower");
     send("deselect");send(node);
     assert.match(html.get("panel"),/Warehouse/);
-    assert.match(html.get("panel"),/213 gold/);
-    send("marketplace");assert.match(html.get("panel"),/Buy pool/);
+    assert.match(html.get("panel"),/>213</);
+    assert.deepEqual(action("site:warehouse").Junction.Build,[Number(node.slice(5)),"warehouse"]);
+    send("marketplace");send("pool:3");assert.match(html.get("panel"),/Buy oil/i);
     assert.deepEqual(action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}').Trade.Sell,{province:aosta,good:3,qty:7,unit:6});
+    // A column on the road can be selected, redirected and called back.
+    const marching=await state({Junction:{March:march}});
+    const column=marching.orders.at(-1).id;
+    send("mode:3");
+    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
+    send("column:"+column);
+    assert.equal(attrs.get("game.data-inspector"),"units");
+    assert.equal(attrs.get("game.data-armed"),"column:"+column);
+    assert.equal(action("pick:"+aosta).Redirect.id,column);
+    submitted=null;
+    send("pick:"+foreign);
+    assert.equal(submitted,null);
+    assert.equal(confirmOrder().Redirect.attack,true);
+    send("key:Escape");
+    assert.equal(attrs.get("game.data-armed"),"column:"+column);
+    const recalled=await state(action("key:s"));
+    assert.ok(recalled.orders.every(o=>o.id!==column));
+    assert.deepEqual(recalled.camps[aosta].army,later.camps[aosta].army);
+    send("deselect");
+    assert.equal(attrs.get("game.data-armed"),"");
     // A barracks shares one junction with a working warehouse.
     const campus=structuredClone(ready);
     const area=Number(site.slice(5));

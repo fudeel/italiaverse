@@ -124,44 +124,14 @@ impl App {
             notice("You need a city to send a mission")
         }
     }
-    pub fn march_now(&self, to: usize) {
-        let from = self.node.unwrap_or_else(|| self.w.depot(self.selected));
-        if from == to || count(self.force) == 0 {
-            return;
-        }
-        let p = self.w.areas[to].province;
-        let attack = self.g.military_owner(&self.w, to) != self.g.region;
-        if self.w.junction(from) || self.w.junction(to) {
-            send(Command::Junction(RoadOrder::March {
-                from,
-                to,
-                army: self.force,
-                attack,
-            }))
-        } else {
-            send(Command::March {
-                from: self.selected,
-                to: p,
-                kind: if attack {
-                    Mission::Attack
-                } else {
-                    Mission::Transfer
-                },
-                army: self.force,
-                trespass: false,
-            })
-        }
-    }
     pub fn select_action(&mut self, cmd: &str, data: &str, id: usize) {
         match cmd {
             "station" | "node" | "inspect-node" if self.w.junction(id) => {
                 let i = self.w.areas[id].province;
-                if (cmd == "node" || cmd == "station" && self.node != Some(id))
-                    && self.layer == 3
-                    && count(self.force) > 0
-                {
-                    return self.march_now(id);
+                if cmd == "node" && self.source().is_some() {
+                    return self.command(id);
                 }
+                let target = self.target;
                 if cmd == "inspect-node" && !matches!(self.layer, 1 | 3) {
                     self.layer = 3;
                 }
@@ -169,10 +139,11 @@ impl App {
                 self.node = Some(id);
                 if cmd == "station" && self.controls_source() {
                     self.layer = 3;
-                    self.choose_force(self.available_units())
+                    self.choose_force(self.available_units());
+                    self.target = target
                 }
             }
-            "march-now" if id < self.w.areas.len() => return self.march_now(id),
+            "march-now" if id < self.w.areas.len() => return self.command(id),
             "marketplace" => {
                 self.mode(1);
                 self.economy_tab = 3;
@@ -193,7 +164,7 @@ impl App {
                     && u < 3
                 {
                     self.force[u] = n.min(self.available_units()[u]);
-                    if count(self.force) == 0 {
+                    if count(self.force) == 0 && self.target.is_none() {
                         self.deselect()
                     }
                 }
@@ -272,22 +243,6 @@ impl App {
         }
         self.redraw()
     }
-    pub fn unit_card(&self) -> String {
-        let army = self.available_units();
-        let name = self.node.map_or_else(
-            || self.w.places[self.selected].city().to_string(),
-            |a| self.w.areas[a].name.clone(),
-        );
-        let mut s = format!(
-            "<div class='oprow'><b>{name}</b><strong id='chosen'>{} selected</strong><button data-action='deselect' aria-label='Deselect'>×</button></div>",
-            count(self.force)
-        );
-        for (u, n) in army.into_iter().enumerate().filter(|(_, n)| *n > 0) {
-            let v = self.force[u];
-            write!(s,"<div class='unit-step'>{}<label for='amount{u}'>{}<small>Lv {} · {n} ready</small></label><button aria-label='Remove {}' data-action='choose:{u}:{}'>−</button><input id='amount{u}' data-live='amount{u}' value='{v}' type='number' min='0' max='{n}'><button aria-label='Add {}' data-action='choose:{u}:{}'>+</button></div>",barracks::model(MODELS[u]),UNITS[u],self.g.levels[self.g.region][u],UNITS[u],v.saturating_sub(1),UNITS[u],v+1).unwrap()
-        }
-        s + "<div class='oprow'><small>Hold a destination for orders</small><button data-action='portion:50'>Half</button><button data-action='portion:100'>All</button></div>"
-    }
     pub fn radial_menu(&self, data: &str) -> String {
         let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
         let (id, extra) = key.split_once(':').unwrap_or((key, ""));
@@ -303,25 +258,19 @@ impl App {
             return String::new();
         };
         let mut s = String::new();
-        if self.layer == 3 && count(self.force) > 0 && self.controls_source() {
-            let own = self.g.military_owner(&self.w, a) == self.g.region;
-            let away = self.node.unwrap_or_else(|| self.w.depot(self.selected)) != a;
+        if let Some(source) = self.source() {
+            let plan = self.plan_from(source, a);
+            let attack = plan.as_ref().is_some_and(|p| p.attack);
             let cmd = format!("march-now:{a}");
-            s += &wheel_action("move", &cmd, "Move", own && away);
-            s += &wheel_action("attack", &cmd, "Attack", !own);
+            s += &wheel_action("move", &cmd, "Move", plan.is_some() && !attack);
+            s += &wheel_action("attack", &cmd, "Attack", attack);
             if node {
                 s += &wheel_action("inspect", &format!("inspect-node:{a}"), "Inspect", true);
             } else {
                 s += &wheel_action("inspect", &format!("quick:inspect:{id}"), "City", true);
             }
             s += &wheel_action("clear", "deselect", "Deselect", true);
-            write!(
-                s,
-                "<span><b>{}</b> · {} troops</span>",
-                self.w.areas[a].name,
-                count(self.force)
-            )
-            .unwrap();
+            write!(s, "<span><b>{}</b></span>", self.place(a)).unwrap();
         } else if node && self.g.controls_site(&self.w, a) {
             s = self.site_wheel(a, extra, kind == "confirm");
         }

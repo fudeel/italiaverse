@@ -62,7 +62,7 @@ impl App {
                 "Admin controls".into()
             }
             "governments" | "diplomacy" => {
-                s += &self.coalition_screen(false);
+                s += &self.diplomacy_screen();
                 "Diplomacy".into()
             }
             "relations" => {
@@ -232,9 +232,9 @@ impl App {
                 s += &item(
                     "open:orders",
                     "scroll",
-                    "Active orders",
+                    "Under way",
                     "Travel, training and construction",
-                    &self.pending().to_string(),
+                    &self.under_way().len().to_string(),
                 );
                 s += &item(
                     "open:log",
@@ -368,239 +368,17 @@ impl App {
                 }
                 "Simulation clock".into()
             }
-            "orders" | "active" => {
-                let all = self.dialog == "orders";
-                if g.next_event().is_none() {
-                    s += "<p class='tip'>Nothing under way</p>"
-                } else {
-                    let mut rows = Vec::new();
-                    for (n, c) in g.camps.iter().enumerate() {
-                        if !all && (self.layer != 3 || !g.owns(n)) {
-                            continue;
-                        }
-                        for (i, j) in c.queue.iter().enumerate() {
-                            let act = if g.owns(n) { "campgo" } else { "go" };
-                            let eta = c.eta(i);
-                            let mut detail = self.w.places[n].city().to_owned();
-                            if matches!(j.task, Task::Train(_))
-                                && let Some(to) = c.rally
-                            {
-                                write!(detail, " · Rally in {}", self.w.places[to].city()).unwrap()
-                            }
-                            rows.push((
-                                eta,
-                                item(
-                                    &format!("{act}:{n}"),
-                                    "clock",
-                                    &j.task.label(c, g.scale),
-                                    &detail,
-                                    &duration(eta),
-                                ),
-                            ))
-                        }
-                    }
-                    if all || self.layer == 0 {
-                        for m in g
-                            .network
-                            .spies
-                            .iter()
-                            .filter(|m| m.region == r && m.report.is_none())
-                        {
-                            let eta = m.end - g.now;
-                            rows.push((
-                                eta,
-                                item(
-                                    &format!("spy-go:{}", m.target),
-                                    "search",
-                                    m.op.title(),
-                                    self.w.places[m.target].city(),
-                                    &duration(eta),
-                                ),
-                            ));
-                        }
-                    }
-                    if all || matches!(self.layer, 1 | 3) {
-                        for (&a, n) in &g.network.nodes {
-                            if let Some(job) = &n.job
-                                && g.owns(n.province)
-                            {
-                                let left = job.end - g.now;
-                                rows.push((
-                                    left,
-                                    item(
-                                        &format!("inspect-node:{a}"),
-                                        "clock",
-                                        &format!("Build {}", job.id),
-                                        &self.w.areas[a].name,
-                                        &duration(left),
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                    if all || self.layer == 1 {
-                        for load in &g.network.commerce.loads {
-                            let left = load.end - g.now;
-                            let o = &load.terms;
-                            let a = if r == load.sender { load.from } else { o.to };
-                            rows.push((
-                                left,
-                                item(
-                                    &format!("inspect-node:{a}"),
-                                    "truck",
-                                    &format!("{} {}", o.qty, crate::catalog::GOODS[o.good]),
-                                    &format!(
-                                        "{} to {}",
-                                        self.w.areas[load.from].name, self.w.areas[o.to].name
-                                    ),
-                                    &duration(left),
-                                ),
-                            ));
-                        }
-                    }
-                    for o in &g.orders {
-                        if !all
-                            && (!matches!(self.layer, 0 | 3)
-                                || o.kind.armed() != (self.layer == 3)
-                                || !(o.region == r || g.owns(o.to)))
-                        {
-                            continue;
-                        }
-                        let route = format!("{} · {}", self.order_route(o), REGIONS[o.region]);
-                        let detail = if o.kind.armed() {
-                            format!("{route}<br>{}", roster(o.army, g.levels[o.region]))
-                        } else {
-                            route
-                        };
-                        rows.push((
-                            o.end - g.now,
-                            item(
-                                &o.junction.map_or_else(
-                                    || format!("go:{}", o.to),
-                                    |a| format!("inspect-node:{a}"),
-                                ),
-                                o.kind.icon(),
-                                &if o.kind.armed() {
-                                    format!("{} · {} troops", o.kind.title(), number(o.men as i64))
-                                } else {
-                                    o.kind.title().into()
-                                },
-                                &detail,
-                                &duration(o.end - g.now),
-                            ),
-                        ))
-                    }
-                    for siege in &g.sieges {
-                        if !all
-                            && (!matches!(self.layer, 0 | 3)
-                                || !(siege.region == r || g.owns(siege.province)))
-                        {
-                            continue;
-                        }
-                        let (title, detail) = self.siege_text(siege);
-                        rows.push((
-                            siege.until - g.now,
-                            item(
-                                &format!("go:{}", siege.province),
-                                if siege.fighting { "swords" } else { "flag" },
-                                &title,
-                                &format!(
-                                    "{} · {detail}<br>{}",
-                                    self.w.places[siege.province].city(),
-                                    roster(siege.army, g.levels[siege.region])
-                                ),
-                                &duration(siege.until - g.now),
-                            ),
-                        ))
-                    }
-                    for a in &g.parties {
-                        if !all && (self.layer != 3 || a.region != r) {
-                            continue;
-                        }
-                        rows.push((
-                            a.end - g.now,
-                            item(
-                                &format!("go:{}", a.to),
-                                "people",
-                                &format!("{} workers", a.amount),
-                                self.w.places[a.to].city(),
-                                &duration(a.end - g.now),
-                            ),
-                        ))
-                    }
-                    for (n, p) in g.provinces.iter().enumerate() {
-                        for (mode, k, t) in [
-                            (1, "Market hall", p.civic.market_end),
-                            (2, "Public fountains", p.civic.water_end),
-                        ] {
-                            if let Some(t) = t
-                                && (all || self.layer == mode && g.owns(n))
-                            {
-                                rows.push((
-                                    t - g.now,
-                                    item(
-                                        &format!("go:{n}"),
-                                        "clock",
-                                        k,
-                                        self.w.places[n].city(),
-                                        &duration(t - g.now),
-                                    ),
-                                ))
-                            }
-                        }
-                    }
-                    if all || self.layer == 1 {
-                        for cargo in g.trade.shipments.iter().filter(|a| a.visible(g.region)) {
-                            let (a, b) = cargo.deal.endpoints();
-                            let left = cargo.end - g.now;
-                            rows.push((
-                                left,
-                                item(
-                                    &format!("track:{}", cargo.id),
-                                    "truck",
-                                    &format!("{} {}", cargo.deal.amount, SUPPLIES[cargo.deal.good]),
-                                    &format!(
-                                        "{} → {}",
-                                        self.w.places[a].city(),
-                                        self.w.places[b].city()
-                                    ),
-                                    &duration(left),
-                                ),
-                            ))
-                        }
-                        let routes = self.routes(all, false);
-                        if !routes.is_empty() {
-                            rows.push((1440 - g.now % 1440, routes))
-                        }
-                    }
-                    rows.sort_by_key(|row| row.0);
-                    if self.host()
-                        && let Some((dt, _)) = rows.first()
-                    {
-                        s += &button(
-                            &format!("jump:{dt}"),
-                            "fast",
-                            "Skip to next event",
-                            "primary",
-                        )
-                    } else if rows.is_empty() {
-                        s += "<p class='tip'>Nothing under way here</p>"
-                    }
-                    for (_, row) in rows {
-                        s += &row;
-                    }
+            "orders" => {
+                let rows = self.under_way();
+                if rows.is_empty() {
+                    s +=
+                        "<p class='tip'>Nothing under way. Train troops, build or send an army.</p>"
                 }
-                if all {
-                    "Active orders"
-                } else {
-                    [
-                        "Political missions",
-                        "Economic projects",
-                        "Local services",
-                        "Region orders",
-                    ][self.layer]
+                for (_, row) in rows {
+                    s += &row
                 }
-                .into()
+                s += &self.routes(false, false);
+                "Under way".into()
             }
             "log" => {
                 for e in &g.log {
@@ -613,21 +391,6 @@ impl App {
                     )
                 }
                 "Event log".into()
-            }
-            "transfer" => {
-                let to = self.source;
-                let room = g.worker_room(to);
-                write!(s,"<div class='brief'><div class='line'><b>{} workers</b><span>{}</span></div><small>{} → {} · {room} free places · arrive idle</small></div>",self.qty,duration(g.rules.travel(Mission::Transfer,&self.w,id,to)),self.w.places[id].city(),self.w.places[to].city()).unwrap();
-                if room >= self.qty && self.qty > 0 && g.owns(to) {
-                    s += &button("relocate", "people", "Send workers", "primary")
-                } else {
-                    s += "<p class='missing'>Not enough room there</p>"
-                }
-                "Move workers".into()
-            }
-            "send" => {
-                s += &self.dispatch();
-                return self.show_dialog(self.plan_title(), s);
             }
             "wellbeing" | "nation" | "economy" | "peace" | "find" => {
                 let mode = self.dialog.as_str();
@@ -705,40 +468,32 @@ impl App {
                 s += "<div class='keys'>";
                 for (k, what) in [
                     ("Space", "Play or pause"),
-                    ("N", "Skip to next event"),
-                    ("1–4", "Political, Economy, Happiness, Region"),
-                    ("A", "Select all troops here"),
-                    ("Esc", "Cancel or go back"),
+                    ("N", "Skip to the next event"),
+                    ("Click", "Select troops, then where they go"),
+                    ("Right click", "Send the selected troops"),
+                    ("Hold", "More orders on touch screens"),
+                    ("S", "Stop the selected troops"),
                     ("Enter", "Confirm an attack"),
-                    ("H", "Home province"),
+                    ("Esc", "Cancel or deselect"),
+                    ("A", "Select all troops here"),
+                    ("1–4", "Map, relations, economy, happiness"),
+                    ("H", "Your capital"),
                     ("F", "Fit Italy"),
-                    ("+ −", "Zoom"),
-                    ("Shift + drag", "Orbit and tilt the terrain"),
-                    ("Q / E", "Rotate the map"),
-                    ("R", "Reset north and elevation"),
-                    ("T", "Natural terrain colors"),
-                    ("L", "Event log"),
-                    ("G", "Government"),
-                    ("B", "Research"),
-                    ("D", "Diplomacy"),
-                    ("W", "World rankings"),
-                    ("V", "Victory paths and science program"),
-                    ("?", "This sheet"),
+                    ("Scroll", "Zoom"),
+                    ("Shift + drag", "Turn and tilt the map"),
+                    ("Q E R", "Turn the map, face north"),
+                    ("G D B", "Government, diplomacy, research"),
+                    ("M V W", "Trade, victory, rankings"),
+                    ("L", "History"),
                 ] {
                     if self.portal && matches!(k, "Space" | "N") {
                         continue;
                     }
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
                 }
-                s += "</div><h3>";
-                s += [
-                    "Political</h3><p>Choose a foreign province to send a mission directly. Use Coalitions to apply or invite players.</p>",
-                    "Economy</h3><p>Open Market to sell and buy resources. Select an intersection to build a warehouse and arrange deliveries with partners.</p>",
-                    "Happiness</h3><p>Happiness moves one point a day toward its target. Relief helps today, fountains for good.</p>",
-                    "Region</h3><p>Choose a city for construction, workers and training. Choose an intersection to place defenses or a warehouse. Select troops, adjust the numbers and hold a destination. Move and Attack issue the order immediately.</p>",
-                ][self.layer];
-                s += "<p class='tip'>Drag to pan, pinch or scroll to zoom. Select troops and hold a destination to open orders. Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
-                "Controls".into()
+                s += "</div><h3>How to win</h3><p>Grow your towns, train an army and take the provinces around you. Watch happiness, because unhappy towns pay less and can leave you. Open Victory to choose a goal.</p>";
+                s += "<p class='tip'>Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
+                "Help".into()
             }
             _ => {
                 html("overlay", "");
@@ -747,6 +502,131 @@ impl App {
             }
         };
         self.show_dialog(title, s)
+    }
+    /// Everything on its way that concerns the player, soonest first. Troops and sieges open
+    /// their card on the map, where they can be stopped.
+    pub fn under_way(&self) -> Vec<(i64, String)> {
+        let g = &self.g;
+        let r = g.region;
+        let city = |i: usize| self.w.places[i].city();
+        let mut rows = Vec::new();
+        let mut add = |action: String, k: &str, title: &str, detail: &str, end: i64| {
+            let left = end - g.now;
+            rows.push((left, item(&action, k, title, detail, &duration(left))))
+        };
+        for o in &g.orders {
+            let own = o.region == r;
+            if own || o.kind.armed() && o.defender == Some(r) {
+                let title = if o.kind.armed() {
+                    format!("{} · {} troops", o.kind.title(), number(o.men as i64))
+                } else {
+                    o.kind.title().into()
+                };
+                let mut detail = self.order_route(o);
+                if !own {
+                    detail += &format!(" · {}", REGIONS[o.region])
+                }
+                add(
+                    format!("column:{}", o.id),
+                    o.kind.icon(),
+                    &title,
+                    &detail,
+                    o.end,
+                )
+            }
+        }
+        for siege in &g.sieges {
+            if [siege.region, siege.defender].contains(&r) {
+                let (title, detail) = self.siege_text(siege);
+                add(
+                    format!("siege:{}", siege.province),
+                    if siege.fighting { "swords" } else { "flag" },
+                    &format!("{} · {title}", city(siege.province)),
+                    &detail,
+                    siege.until,
+                )
+            }
+        }
+        for (n, c) in g.camps.iter().enumerate().filter(|(n, _)| g.owns(*n)) {
+            for (i, j) in c.queue.iter().enumerate() {
+                add(
+                    format!("campgo:{n}"),
+                    "clock",
+                    &j.task.label(c, g.scale),
+                    city(n),
+                    g.now + c.eta(i),
+                )
+            }
+        }
+        for m in &g.network.spies {
+            if m.region == r && m.report.is_none() {
+                add(
+                    format!("spy-go:{}", m.target),
+                    "search",
+                    m.op.title(),
+                    city(m.target),
+                    m.end,
+                )
+            }
+        }
+        for (&a, n) in &g.network.nodes {
+            if let Some(job) = &n.job
+                && g.owns(n.province)
+            {
+                add(
+                    format!("inspect-node:{a}"),
+                    "clock",
+                    &region::title_case(&job.id),
+                    &self.w.areas[a].name,
+                    job.end,
+                )
+            }
+        }
+        for p in g.parties.iter().filter(|p| p.region == r) {
+            add(
+                format!("go:{}", p.to),
+                "people",
+                &format!("{} workers", p.amount),
+                city(p.to),
+                p.end,
+            )
+        }
+        for (n, p) in g.provinces.iter().enumerate().filter(|(n, _)| g.owns(*n)) {
+            for (name, end) in [
+                ("Market hall", p.civic.market_end),
+                ("Public fountains", p.civic.water_end),
+            ] {
+                if let Some(end) = end {
+                    add(format!("go:{n}"), "clock", name, city(n), end)
+                }
+            }
+        }
+        for load in &g.network.commerce.loads {
+            let o = &load.terms;
+            let a = if r == load.sender { load.from } else { o.to };
+            add(
+                format!("inspect-node:{a}"),
+                "truck",
+                &format!("{} {}", o.qty, crate::catalog::GOODS[o.good]),
+                &format!(
+                    "{} to {}",
+                    self.w.areas[load.from].name, self.w.areas[o.to].name
+                ),
+                load.end,
+            )
+        }
+        for cargo in g.trade.shipments.iter().filter(|s| s.visible(r)) {
+            let (a, b) = cargo.deal.endpoints();
+            add(
+                format!("track:{}", cargo.id),
+                "truck",
+                &format!("{} {}", cargo.deal.amount, SUPPLIES[cargo.deal.good]),
+                &format!("{} → {}", city(a), city(b)),
+                cargo.end,
+            )
+        }
+        rows.sort_by_key(|row| row.0);
+        rows
     }
     /// Mount a dialog. Route planners dock over the inspector so the whole road stays in view.
     fn show_dialog(&self, title: String, s: String) {
