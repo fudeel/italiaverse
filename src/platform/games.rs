@@ -31,6 +31,8 @@ pub(super) fn decode(s: &str, w: &World) -> Result<Game> {
     if g.version != versalis::game::SAVE_VERSION {
         g.migrate(w).map_err(|_| Error::internal())?;
     }
+    // Numbers given to orders are not a new save version.
+    g.number_orders();
     Ok(g)
 }
 pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {

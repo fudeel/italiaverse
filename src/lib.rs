@@ -11,6 +11,7 @@ pub mod geo;
 pub mod lobby;
 pub mod logistics;
 pub mod network;
+pub mod orders;
 pub mod passage;
 pub mod politics;
 pub mod shipping;

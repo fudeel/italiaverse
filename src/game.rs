@@ -180,6 +180,9 @@ impl Mission {
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Order {
+    /// Names the order while it is under way.
+    #[serde(default)]
+    pub id: u32,
     pub region: usize,
     #[serde(default)]
     pub defender: Option<usize>,
@@ -333,6 +336,24 @@ pub enum Command {
         /// Cross closed areas anyway. Their owners turn hostile at dispatch.
         #[serde(default)]
         trespass: bool,
+    },
+    /// Stop a marching column at the nearest place it may stand, or call envoys back.
+    Halt(u32),
+    /// Send a marching column to another local area.
+    Redirect {
+        id: u32,
+        to: usize,
+        attack: bool,
+        #[serde(default)]
+        trespass: bool,
+    },
+    /// Lift the siege of a province.
+    Withdraw(usize),
+    /// Turn travelling workers around.
+    Recall {
+        from: usize,
+        to: usize,
+        end: i64,
     },
     Invest(usize),
     Tax(usize, u32),
@@ -714,6 +735,15 @@ impl Game {
                 check(kind.armed(), "Choose a military mission")?;
                 self.march(w, from, to, kind, army, trespass)?
             }
+            Halt(id) => self.halt(w, id)?,
+            Redirect {
+                id,
+                to,
+                attack,
+                trespass,
+            } => self.redirect(w, id, to, attack, trespass)?,
+            Withdraw(i) => self.withdraw(w, i)?,
+            Recall { from, to, end } => self.recall(from, to, end)?,
             Invest(id) | Tax(id, _) => {
                 check(self.owns(id), "Select a province you control")?;
                 let name = w.places[id].city();
@@ -893,12 +923,8 @@ impl Game {
                 format!("{name} already joined {}", REGIONS[r])
             }
         } else if o.kind == Mission::Transfer {
-            if self.provinces[o.from].owner == r {
-                self.add_army(o.from, o.army);
-                format!("Transfer to {name} turned back")
-            } else {
-                format!("Transfer to {name} intercepted")
-            }
+            self.retreat(r, o.from, o.army);
+            format!("Transfer to {name} turned back")
         } else {
             let gain = self.mission_gain(o.to, r, o.kind);
             self.mission_relations(r, owner, o.kind);

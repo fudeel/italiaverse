@@ -431,6 +431,7 @@ impl Game {
             }
         }
         self.version = crate::game::SAVE_VERSION;
+        self.number_orders();
         if self.camps.len() != self.provinces.len()
             || self
                 .camps
@@ -956,12 +957,27 @@ impl Game {
         } else {
             self.provinces[from].owner
         };
+        self.column(w, region, [from, to], kind, army, trip, junction)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn column(
+        &mut self,
+        w: &World,
+        region: usize,
+        [from, to]: [usize; 2],
+        kind: Mission,
+        army: Army,
+        trip: Option<Trip>,
+        junction: Option<usize>,
+    ) {
         let base = trip.as_ref().map_or_else(
             || self.rules.travel(kind, w, from, to),
             |t| self.rules.marching(t),
         );
         let end = self.now + self.march_time(region, base, army);
+        let id = self.network.key();
         self.orders.push(crate::game::Order {
+            id,
             region,
             junction,
             defender: (kind == Mission::Attack)
