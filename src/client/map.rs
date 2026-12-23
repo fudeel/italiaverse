@@ -913,7 +913,8 @@ impl App {
         let chosen = self.column == Some(o.id);
         if own || threat || chosen {
             let width = if chosen { 3.6 } else { 2.4 };
-            let [bed, lane] = if o.trip.is_some() {
+            // The scene lays roads on the ground. The selected column's stays on top of it.
+            let [bed, lane] = if o.trip.is_some() && !chosen {
                 ["class='march'", "class='march lane'"]
             } else {
                 [""; 2]
@@ -1095,7 +1096,10 @@ impl App {
                 ""
             };
             let deposit = resource
-                .filter(|_| !placing && sites.is_empty() && (z > 3. || city))
+                .filter(|_| {
+                    let near = z > 3. && (self.g.owns(area.province) || self.layer == 1);
+                    !placing && sites.is_empty() && (near || city)
+                })
                 .map_or(String::new(), |k| {
                     format!(
                         r##"<use class="good" href="#i-{}" x="-6.5" y="-6.5" width="13" height="13"/>"##,
