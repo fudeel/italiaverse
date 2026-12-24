@@ -1,5 +1,6 @@
 pub mod areas;
 pub mod camp;
+pub mod comuni;
 pub mod diplomacy;
 pub mod economy;
 pub mod field;

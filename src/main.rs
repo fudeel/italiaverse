@@ -14,6 +14,7 @@ use versalis::{
     geo::World,
 };
 const MAP: &str = include_str!("../data/italy.topo.json");
+const COMUNI: &str = include_str!("../data/comuni.topo.json");
 const SAVE: &str = "saves/admin.json";
 const PLAYERS: &str = "saves/players.json";
 const PORT: u16 = 8080;
@@ -291,6 +292,7 @@ fn handle(mut req: Request, g: &mut Game, lobby: &mut Lobby, w: &World, wasm: &[
         "/style.css" => ("text/css", include_bytes!("../web/style.css")),
         "/game.wasm" => ("application/wasm", wasm),
         "/api/map" => ("application/json", MAP.as_bytes()),
+        "/api/comuni" => ("application/json", COMUNI.as_bytes()),
         "/api/game" => {
             return match seat {
                 Some(r) => reply(req, 200, "application/json", &lobby.view(g, r)),

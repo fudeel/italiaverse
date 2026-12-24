@@ -32,6 +32,15 @@ float random2d(vec2 p) {
     a += dot(a,a.yzx+33.33);
     return fract((a.x+a.y)*a.z);
 }
+float height(vec2 p) {
+    vec3 land = sampleMap(p);
+    return land.g==0. ? -min(3.2,land.b*220.) : land.r*18.;
+}
+// Heights blend bilinearly between texels, so close-ups stay smooth.
+float relief(vec2 p) {
+    vec2 b = floor(p), f = p-b;
+    return mix(mix(height(b),height(b+vec2(1,0)),f.x),mix(height(b+vec2(0,1)),height(b+1.),f.x),f.y);
+}
 float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f*f*(3.-2.*f);
@@ -45,15 +54,14 @@ ${camera}
 ${surface}
 uniform vec3 grid; // first corner and spacing of a camera-sized patch
 uniform int columns;
+uniform float lift; // relief kept at the screen height of a middle zoom
 out vec3 pos;
 void main(){
     vec2 p = grid.xy + grid.z*vec2(gl_VertexID%columns,gl_VertexID/columns);
-    vec3 land = sampleMap(p);
-    float h = land.r*18.;
-    if (land.g==0.) h = -min(3.2,land.b*220.);
+    float h = relief(p);
     if (local) h = 2.7*noise(p*.035)+4.*noise(p*.011);
     pos = vec3(p.x,h,p.y);
-    gl_Position = project(world(pos));
+    gl_Position = project(world(vec3(p.x,h*lift,p.y)));
 }`;
 
 export const groundFragment = `#version 300 es
@@ -84,8 +92,28 @@ void main() {
     vec3 normal = normalize(cross(dFdx(pos),dFdy(pos)));
     if(normal.y < 0.) normal *= -1.;
     vec2 p = pos.xz;
-    vec3 data = sampleMap(p);
-    float grain = random2d(floor(p*2.))-.5;
+    // Close up, the slope of the blended heights replaces the facets of the grid.
+    float close = local ? 0. : smoothstep(4.,9.,frame.z);
+    if(close > 0.) {
+        vec2 e = vec2(.5,0.);
+        vec3 field = normalize(vec3(relief(p-e.xy)-relief(p+e.xy),1.,relief(p-e.yx)-relief(p+e.yx)));
+        normal = normalize(mix(normal,field,close));
+    }
+    // Of the four texels around p, the province holding most of the bilinear weight wins, so
+    // borders and coasts trace smooth curves however close the camera comes.
+    vec2 b = floor(p), f = p-b;
+    vec3 texel[4] = vec3[4](sampleMap(b),sampleMap(b+vec2(1,0)),sampleMap(b+vec2(0,1)),sampleMap(b+1.));
+    float weight[4] = float[4]((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);
+    vec3 data = texel[0];
+    float most = -1.;
+    for(int i=0;i<4;i++){
+        float sum = 0., paper = 0.;
+        for(int j=0;j<4;j++) if(texel[j].g==texel[i].g) {sum += weight[j]; paper += weight[j]*texel[j].b;}
+        // Grain and soundings blend within the winning province only.
+        if(sum>most){most=sum;data=vec3(texel[i].rg,paper/sum);}
+    }
+    // The paper grain keeps to a few screen pixels at every zoom.
+    float grain = random2d(floor(p*2.*exp2(floor(log2(max(1.,frame.z*.25))))))-.5;
     float diffuse = max(0.,dot(normal,vec3(-.58,.72,-.38)));
     vec3 rgb;
     if(local) {
@@ -132,11 +160,13 @@ export function patch(gl, shader) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);
   let columns=0,rows=0;
   return view => {
-    const {w,h,zoom,pitch,c,s,left,top,local} = view;
+    const {w,h,zoom,pitch,c,s,left,top,local,lift} = view;
     const dx=w/zoom, dy=h/(zoom*pitch), cx=left+dx/2, cy=top/pitch+dy/2;
     const width=Math.abs(dx*c)+Math.abs(dy*s)+80;
     const height=Math.abs(dx*s)+Math.abs(dy*c)+80;
-    const spacing=local ? 16 : Math.max(1,Math.ceil(Math.sqrt(width*height/120000)));
+    // Close up the grid divides texels in halves or quarters, so vertices stay on a nested grid.
+    const ideal=Math.sqrt(width*height/120000);
+    const spacing=local ? 16 : ideal>=1 ? Math.ceil(ideal) : Math.max(.25,2**Math.ceil(Math.log2(ideal)));
     const nx=Math.ceil(width/spacing)+3, ny=Math.ceil(height/spacing)+3;
     gl.bindVertexArray(vao);
     if (nx>columns || ny>rows || nx*ny<columns*rows/2) {
@@ -152,6 +182,7 @@ export function patch(gl, shader) {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     }
     gl.uniform1i(shader.columns,columns);
+    gl.uniform1f(shader.lift,lift);
     gl.uniform3f(shader.grid,
       Math.floor((cx*c+cy*s)/spacing-columns/2)*spacing,
       Math.floor((cy*c-cx*s)/spacing-rows/2)*spacing,spacing);

@@ -105,7 +105,9 @@ function viewState(stage) {
     const hex=parseInt(use.getAttribute("fill").slice(1),16);
     palette.set([(hex>>16)/255,(hex>>8&255)/255,(hex&255)/255],id*3);
   }
+  // Past a middle zoom, hills keep their screen height so the flat overlays stay close to them.
   return {local,w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),palette,
+    lift:Math.min(1,7/zoom),detail:Number(stage.dataset.detail),
     left:local?0:x,top:local?0:y,night:el("weather").dataset.night==="true",
     fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
     natural:stage.dataset.natural==="true"};
@@ -186,7 +188,7 @@ function makeModels(gl,meshes) {
 }
 
 function addTerrainDetails(objects,view,scatter) {
-  const {w,h,local,left,top,zoom,pitch,c,s,yaw}=view;
+  const {w,h,local,left,top,zoom,pitch,c,s,yaw,lift,detail}=view;
   if(local){
     // Leave the interactive work sites clear. Frame the camp with trees.
     for(let i=0;i<145;i++) {
@@ -198,12 +200,13 @@ function addTerrainDetails(objects,view,scatter) {
     return;
   }
   if(zoom<1.25)return;
-  objects.add("roads",0,0,0,1,0);
+  // Among the comuni the road ribbons would grow wider than towns. The atlas draws thin roads.
+  if(detail<3)objects.add("roads",0,0,0,1,0);
   for(const a of scatter) {
     const x=(a.x*c-a.z*s-left)*zoom;
     const y=((a.x*s+a.z*c)*pitch-top)*zoom;
     if(x < -50 || x>w+50 || y < -50 || y>h+110)continue;
-    objects.add(a.type,x,a.h*zoom,y/pitch,a.size*zoom,a.angle+yaw);
+    objects.add(a.type,x,a.h*zoom*lift,y/pitch,a.size*Math.min(zoom,9),a.angle+yaw);
   }
 }
 

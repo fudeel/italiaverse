@@ -354,9 +354,26 @@ impl App {
             } else {
                 ("Closed".into(), "negative")
             };
+            // Once the municipalities load, each area lists the comuni it groups.
+            let mut towns: Vec<&str> = self
+                .w
+                .comuni
+                .iter()
+                .filter(|c| c.area == a)
+                .map(|c| c.name.as_str())
+                .collect();
+            towns.sort_unstable();
+            let towns = match towns.len() {
+                0 => String::new(),
+                1 => format!("<small>{}</small>", towns[0]),
+                n => format!(
+                    "<small title='{}'>{n} comuni</small>",
+                    towns.join(", ").replace('\'', "&#39;")
+                ),
+            };
             write!(
                 s,
-                "<div class='datum'><span>{}</span><b class='{class}'>{status}</b></div>",
+                "<div class='datum'><span>{}{towns}</span><b class='{class}'>{status}</b></div>",
                 self.w.areas[a].name
             )
             .unwrap()

@@ -7,6 +7,10 @@ pub const PALETTE: [&str; 20] = [
     "#dfaf57", "#a299ce", "#7ab0c9", "#349971", "#d57966", "#afc77a", "#e2b85c", "#85b2a1",
     "#c297b8", "#bb7967", "#c19ac7", "#82b6a2",
 ];
+/// Deepest zoom, in screen pixels per map unit (about one kilometre).
+pub const DEEPEST: f32 = 32.;
+/// From this zoom the map shows municipal borders, names and hover targets.
+pub const TOWNS: f32 = 6.;
 fn path(points: &[Point], close: bool) -> String {
     let mut d = String::new();
     for (i, (x, y)) in points.iter().enumerate() {
@@ -52,9 +56,12 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
+    // Voronoi cells stand in for the local areas until the municipalities arrive.
+    s += r#"<g id="shapes">"#;
     for (k, a) in w.areas.iter().enumerate() {
         write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
     }
+    s += "</g>";
     for (key, hue) in [
         ("granted", "#7dffc4"),
         ("closed", "#ff6b6b"),
@@ -106,10 +113,53 @@ pub fn init(w: &World) {
             if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="townlines"></g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
+}
+/// Each local area becomes the union of its comuni: the hatches of passage, occupation and
+/// closed roads, and the dashed district lines, follow municipal borders from now on. Every
+/// comune gets a hover target that picks and receives drops for its province.
+pub fn municipalities(w: &World) {
+    let mut shapes = String::new();
+    for k in 0..w.areas.len() {
+        let d: String = w.outline(k).iter().map(|r| path(r, true)).collect();
+        write!(shapes, r#"<path id="a{k}" d="{d}"/>"#).unwrap()
+    }
+    html("shapes", &shapes);
+    let (mut districts, mut towns) = (
+        vec![String::new(); w.places.len()],
+        vec![String::new(); w.places.len()],
+    );
+    for arc in &w.comune_arcs {
+        let [a, b] = arc.sides[..] else { continue };
+        let (a, b) = (&w.comuni[a], &w.comuni[b]);
+        if a.province == b.province {
+            let lines = if a.area == b.area {
+                &mut towns
+            } else {
+                &mut districts
+            };
+            lines[a.province] += &path(&arc.points, false)
+        }
+    }
+    let join = |lines: Vec<String>| -> String {
+        lines
+            .iter()
+            .filter(|d| !d.is_empty())
+            .map(|d| format!(r#"<path d="{d}"/>"#))
+            .collect()
+    };
+    html("districts", &join(districts));
+    html("townlines", &join(towns));
+    let mut hits = String::new();
+    for (j, c) in w.comuni.iter().enumerate() {
+        let d: String = w.comune_shape(j).iter().map(|r| path(r, true)).collect();
+        let p = c.province;
+        write!(hits,r#"<path d="{d}" data-action="pick:{p}" data-drop="pick:{p}"><title>{} · {} · {} ({})</title></path>"#,c.name,w.areas[c.area].name,w.places[p].name,REGIONS[w.places[p].region]).unwrap()
+    }
+    html("comuni", &hits)
 }
 impl App {
     pub fn pitch(&self) -> f32 {
@@ -193,7 +243,9 @@ impl App {
         attr("atlas", "viewBox", &frame);
         attr("weather", "viewBox", &frame);
         self.fx_scale();
-        let detail = if z >= 3.2 {
+        let detail = if z >= TOWNS {
+            "3"
+        } else if z >= 3.2 {
             "2"
         } else if z >= 1.25 {
             "1"
@@ -229,7 +281,7 @@ impl App {
         self.center.1 -= 10.;
     }
     pub fn zoom(&mut self, factor: f32, x: f32, y: f32) {
-        let z = (self.scale * factor).clamp(self.min_scale(), 7.);
+        let z = (self.scale * factor).clamp(self.min_scale(), DEEPEST);
         let q = 1. / self.scale - 1. / z;
         self.center.0 += (x - self.width * self.anchor()) * q;
         self.center.1 += (y - self.height * self.mid()) * q;
@@ -368,7 +420,50 @@ impl App {
             )
             .unwrap();
         }
+        if z >= TOWNS {
+            // Comuni in and around the view, larger ones first. A comune whose name would
+            // spill far over its borders stays unnamed until the camera comes closer.
+            let (fw, fh) = (self.width / z, self.height / z);
+            let (cx, cy) = self.center;
+            self.named.set(self.center);
+            let mut near: Vec<(usize, Point)> = (0..self.w.comuni.len())
+                .map(|j| (j, self.project(self.w.comuni[j].label)))
+                .filter(|&(_, (x, y))| (x - cx).abs() < fw && (y - cy).abs() < fh)
+                .collect();
+            near.sort_by(|a, b| self.w.comuni[b.0].size.total_cmp(&self.w.comuni[a.0].size));
+            for (j, (x, y)) in near.into_iter().take(500) {
+                let c = &self.w.comuni[j];
+                let width = c.name.chars().count() as f32 * 5.4 + 6.;
+                let (tx, ty) = (x * z, y * z);
+                if c.size.sqrt() * z < width * 0.55
+                    || boxes.iter().any(|&(a, b, w, h)| {
+                        (a - tx).abs() < (w + width) * 0.5 && (b - ty).abs() < (h + 13.) * 0.5
+                    })
+                {
+                    continue;
+                }
+                boxes.push((tx, ty, width, 13.));
+                write!(
+                    names,
+                    r#"<text class="comune" transform="translate({x} {y}) scale({})" y="3.5">{}</text>"#,
+                    1. / z,
+                    c.name
+                )
+                .unwrap();
+            }
+        }
         html("areanames", &names)
+    }
+    /// Panning far enough brings new comuni into view, so their names are laid out again.
+    pub fn pan_names(&self) {
+        let (x, y) = self.named.get();
+        let z = self.scale;
+        if z >= TOWNS
+            && ((self.center.0 - x).abs() > self.width / z * 0.4
+                || (self.center.1 - y).abs() > self.height / z * 0.4)
+        {
+            self.labels()
+        }
     }
     fn strategic_labels(&self) {
         let home = self.g.home(&self.w);

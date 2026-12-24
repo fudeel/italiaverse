@@ -112,7 +112,16 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 pay: None,
                 notes: vec![],
                 name: "Player".into(),
+                named: Default::default(),
             });
+        } else if let Some(data) = s.strip_prefix("comuni:")
+            && let Some(a) = app.as_mut()
+        {
+            a.w.municipalities(data);
+            map::municipalities(&a.w);
+            if a.initialized {
+                a.labels()
+            }
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
         }
@@ -121,6 +130,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
 struct App {
     w: World,
     g: Game,
+    /// Camera center when the comune names were last laid out.
+    named: std::cell::Cell<Point>,
     selected: usize,
     show: bool,
     initialized: bool,
@@ -562,7 +573,10 @@ impl App {
             "pan" => {
                 self.center.0 -= x / self.scale;
                 self.center.1 -= y / self.scale;
-                self.view()
+                self.view();
+                if self.initialized {
+                    self.pan_names()
+                }
             }
             "orbit" => self.orbit(x, y),
             "north" => self.orbit(-self.bearing, 41. - self.elevation),

@@ -126,6 +126,8 @@ try {
   await request();
   startScene(meshes);
   el("load").remove();
+  // Municipalities arrive after the first frame. They refine the local areas when they land.
+  fetch("/api/comuni").then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>send("comuni:"+t)).catch(e=>console.warn("No municipalities",e));
   // Avoid replacing a pressed button before its click event is delivered.
   setInterval(()=>{if(!document.hidden && !drag && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
@@ -176,7 +178,11 @@ try {
     const rect=(el("ground")||map).getBoundingClientRect();
     return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height];
   };
-  const landing=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
+  // A comune passes drops to its province, which lights up as the destination.
+  const landing=e=>{
+    const spot=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-drop]");
+    return spot?.closest("#comuni")?el("provinces").querySelector(`[data-drop="${spot.dataset.drop}"]`)||spot:spot;
+  };
   const touches=new Map();
   function pinch(){
     const [a,b]=touches.values(),rect=map.getBoundingClientRect();
