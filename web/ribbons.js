@@ -44,10 +44,18 @@ export function divide(points,step) {
 }
 
 // Vertices: position, sideways direction with mitre, side, distance, half width.
-function strip(out,points,height,width,seed) {
+function strip(out,points,height,width,seed,level=0) {
   const closed=Math.hypot(points[0][0]-points.at(-1)[0],points[0][1]-points.at(-1)[1])<.01;
   const dir=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l]};
   let along=seed*40;
+  // A broad border passes evenly over sharp peaks instead of jumping up and down with them.
+  const tops=points.map(p=>height(p[0],p[1]));
+  const top=i=>{
+    if(!level)return tops[i];
+    let sum=0,n=0;
+    for(let k=Math.max(0,i-level);k<=Math.min(tops.length-1,i+level);k++){const w=level+1-Math.abs(k-i);sum+=w*tops[k];n+=w}
+    return sum/n;
+  };
   const rows=points.map((p,i)=>{
     const last=points.length-1;
     const before=i?dir(points[i-1],p):closed?dir(points[last-1],p):null;
@@ -58,7 +66,7 @@ function strip(out,points,height,width,seed) {
     nx/=l;nz/=l;
     const mitre=Math.min(1.8,1/Math.max(.3,-nx*b[1]+nz*b[0]));
     if(i)along+=Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1]);
-    return [p[0],height(p[0],p[1]),p[1],nx*mitre,nz*mitre,along,typeof width==="function"?width(i):width];
+    return [p[0],top(i),p[1],nx*mitre,nz*mitre,along,typeof width==="function"?width(i):width];
   });
   for(let i=1;i<rows.length;i++) {
     const [a,b]=[rows[i-1],rows[i]];
@@ -144,7 +152,7 @@ export function ribbons(gl) {
   return {shader,
     set(name,runs,height,{style,width,pixels=0,ink=[1,1,1,1],widths,step=3}) {
       const vertices=[];
-      runs.forEach((points,i)=>strip(vertices,widths?points:divide(points,step),height,widths?k=>widths[i][k]:1,hash(i,3)));
+      runs.forEach((points,i)=>strip(vertices,widths?points:divide(points,step),height,widths?k=>widths[i][k]:1,hash(i,3),style===STYLE.region?5:0));
       let set=sets.get(name);
       if(!set) {
         set={vao:gl.createVertexArray(),buffer:gl.createBuffer()};

@@ -273,10 +273,32 @@ try {
     if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","a","b","c","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
+  // Borders move step by step while land changes hands. Rust says when they have arrived.
+  let growing=0;
+  new MutationObserver(()=>{
+    clearInterval(growing);
+    if(stage.dataset.growing==="true")growing=setInterval(()=>{if(!drag)send("grow")},150);
+  }).observe(stage,{attributes:true,attributeFilter:["data-growing"]});
   el("terrain").addEventListener("click",()=>{
     const natural=stage.dataset.natural!=="true";
     stage.dataset.natural=natural;
     el("terrain").setAttribute("aria-pressed",natural);
+  });
+  // Rain, snow, fog and clouds cost a small device the most, so they have a switch of their own
+  // and the browser remembers it.
+  const SKY="Garibaldi-weather",sky=el("sky-toggle");
+  const showSky=on=>{
+    stage.dataset.sky=on?"on":"off";
+    sky.setAttribute("aria-checked",on);
+  };
+  let saved=null;
+  try{saved=localStorage.getItem(SKY)}catch{}
+  showSky(saved!=="off");
+  sky.addEventListener("click",()=>{
+    const on=stage.dataset.sky==="off";
+    showSky(on);
+    notify(on?"3D weather on":"3D weather off · it still affects your troops");
+    try{localStorage.setItem(SKY,on?"on":"off")}catch{}
   });
   const orient=()=>{
     const pitch=Math.asin(Number(stage.dataset.pitch))*180/Math.PI;

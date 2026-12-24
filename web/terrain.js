@@ -150,6 +150,7 @@ export function ground(gl,map) {
     uniform float bold;         // the Region view colors the land up to its borders
     uniform float dusk;         // land abroad is never brighter than Italy out of sight
     uniform float winter;
+    uniform float overcast;     // shadows of passing clouds, unless the player turned them off
     out vec4 color;
     void main() {
       if(shadow) return;
@@ -165,7 +166,7 @@ export function ground(gl,map) {
       base = mix(base,claim*(.36+.98*grey),hold);
       float line = mix(150.,108.,winter)+22.*(noise(spot*.05)-.5);
       base = mix(base,vec3(.93,.955,1.)*mix(1.,.80,foreign),step(line+55.*foreign,paint.a*255.)*(1.-.35*hold));
-      float clouds = smoothstep(.50,.72,noise(spot*.013+vec2(.021,.012)*time)*.7+.3*noise(spot*.04+vec2(.03,.01)*time));
+      float clouds = overcast<.5 ? 0. : smoothstep(.50,.72,noise(spot*.013+vec2(.021,.012)*time)*.7+.3*noise(spot*.04+vec2(.03,.01)*time));
       // Ranges abroad keep softer facets: they are the backdrop.
       vec3 facet = normalize(mix(normal,vec3(0.,1.,0.),.3*foreign));
       float open = sunlit(at,facet)*(1.-.42*clouds);
@@ -295,33 +296,58 @@ export function water(gl) {
 
 // The color of every province, a glow along the frontiers and the land out of sight, drawn
 // from above. They only change with the game, the mode or the lens, never with the camera.
+// When a border moves, only the land around it is painted again.
 export function territory(gl,el) {
-  const box=[-460,-520,930,1190],scale=2;
-  const make=(unit,scale,options)=>{
-    const canvas=document.createElement("canvas");
-    canvas.width=box[2]*scale;
-    canvas.height=box[3]*scale;
+  const box=[-460,-520,930,1190];
+  const texture=(unit,scale,format)=>{
     gl.activeTexture(unit);
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D,1,format,box[2]*scale,box[3]*scale);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
-    return canvas.getContext("2d",options);
   };
-  const map=make(gl.TEXTURE2,scale),glow=make(gl.TEXTURE5,scale);
-  const shroud=make(gl.TEXTURE6,1,{willReadFrequently:true});
-  const send=(unit,{canvas},format)=>{
+  // The glow is soft, so it needs fewer pixels than the edges of the provinces.
+  const COLORS=2,GLOW=1;
+  texture(gl.TEXTURE2,COLORS,gl.RGB8);
+  texture(gl.TEXTURE5,GLOW,gl.R8);
+  texture(gl.TEXTURE6,1,gl.R8);
+  const sheet=document.createElement("canvas"),pen=sheet.getContext("2d");
+  const shroud=Object.assign(document.createElement("canvas"),{width:box[2],height:box[3]}).getContext("2d",{willReadFrequently:true});
+  const send=(unit,format,canvas,x=0,z=0)=>{
     gl.activeTexture(unit);
-    gl.texImage2D(gl.TEXTURE_2D,0,...format,gl.UNSIGNED_BYTE,canvas);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,x,z,format,gl.UNSIGNED_BYTE,canvas);
     gl.activeTexture(gl.TEXTURE0);
   };
+  // Paint one part of the map, given in whole map units, into a texture.
+  const render=(unit,scale,format,[x,z,w,h],draw)=>{
+    sheet.width=w*scale;
+    sheet.height=h*scale;
+    pen.setTransform(scale,0,0,scale,-x*scale,-z*scale);
+    draw();
+    send(unit,format,sheet,(x-box[0])*scale,(z-box[1])*scale);
+  };
+  // The box around outlines that came or went between two lists, or nothing if they agree.
+  const changed=(before,after,margin)=>{
+    const old=new Set(before),now=new Set(after);
+    let [l,t,r,b]=[Infinity,Infinity,-Infinity,-Infinity];
+    for(const shape of [...before.filter(a=>!now.has(a)),...after.filter(a=>!old.has(a))])
+      for(const [,x,z] of shape.slice(shape.indexOf("|")).matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)) {
+        l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,z);b=Math.max(b,z);
+      }
+    if(l>r)return null;
+    l=Math.max(box[0],Math.floor(l-margin));t=Math.max(box[1],Math.floor(t-margin));
+    r=Math.min(box[0]+box[2],Math.ceil(r+margin));b=Math.min(box[1]+box[3],Math.ceil(b+margin));
+    return r>l&&b>t?[l,t,r-l,b-t]:null;
+  };
   const paths=new Map();
+  const outline=id=>el(id)?.getAttribute("d")??"";
   const path=id=>{
-    if(!paths.has(id))paths.set(id,new Path2D(el(id)?.getAttribute("d")??""));
+    if(!paths.has(id))paths.set(id,new Path2D(outline(id)));
     return paths.get(id);
   };
-  let fills,lines,sight,shade;
+  let sight,shade;
   const conceal=()=>{
     const stamp=(el("veil")._html??"")+"|"+(el("seen")._html??"");
     if(sight===stamp)return;
@@ -344,7 +370,7 @@ export function territory(gl,el) {
         shroud.restore();
       }
     }
-    send(gl.TEXTURE6,shroud,[gl.R8,gl.RED]);
+    send(gl.TEXTURE6,gl.RED,shroud.canvas);
     shade=el("veil").firstChild&&shroud.getImageData(0,0,box[2],box[3]).data;
   };
   // Whether a point of the map lies out of sight.
@@ -352,58 +378,66 @@ export function territory(gl,el) {
     const i=Math.round(x-box[0]),j=Math.round(z-box[1]);
     return !!shade&&i>=0&&j>=0&&i<box[2]&&j<box[3]&&shade[4*(j*box[2]+i)]>127;
   };
-  return {box,dark,update() {
-    conceal();
-    const land=el("provinces"),borders=el("borders"),seized=el("occupied");
-    const paint=Array.from(land.children,use=>use.getAttribute("fill")).join()+(seized._html??"");
-    if(paint===fills && borders._html===lines)return;
-    if(borders._html!==lines) {
-      // Overlapping strokes fade the glow inland from each frontier.
-      glow.setTransform(1,0,0,1,0,0);
-      glow.fillStyle="#000";
-      glow.globalCompositeOperation="source-over";
-      glow.globalAlpha=1;
-      glow.fillRect(0,0,glow.canvas.width,glow.canvas.height);
-      glow.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
-      glow.globalCompositeOperation="lighter";
-      glow.lineJoin=glow.lineCap="round";
-      glow.strokeStyle="#fff";
-      for(const node of borders.children) {
-        if(!node.dataset.rank)continue;
-        const own=node.dataset.rank==="2",edge=new Path2D(node.getAttribute("d"));
-        const bold=document.body.dataset.mode==="3";
-        for(const width of bold?[24,18,12.5,8,4]:own?[15,11,7.5,4.5,2]:[8,5,2.4]) {
-          glow.globalAlpha=own||bold?.18:.17;
-          glow.lineWidth=width;
-          glow.stroke(edge);
-        }
+  const glow=()=>{
+    pen.fillStyle="#000";
+    pen.fillRect(...box);
+    // Overlapping strokes fade the glow inland from each frontier.
+    pen.globalCompositeOperation="lighter";
+    pen.lineJoin=pen.lineCap="round";
+    pen.strokeStyle="#fff";
+    const bold=document.body.dataset.mode==="3";
+    for(const node of el("borders").children) {
+      if(!node.dataset.rank)continue;
+      const own=node.dataset.rank==="2",edge=new Path2D(node.getAttribute("d"));
+      for(const width of bold?[24,18,12.5,8,4]:own?[15,11,7.5,4.5,2]:[8,5,2.4]) {
+        pen.globalAlpha=own||bold?.18:.17;
+        pen.lineWidth=width;
+        pen.stroke(edge);
       }
-      send(gl.TEXTURE5,glow,[gl.R8,gl.RED]);
-      lines=borders._html;
     }
-    if(paint===fills)return;
-    map.setTransform(scale,0,0,scale,-box[0]*scale,-box[1]*scale);
-    map.globalCompositeOperation="source-over";
-    map.fillStyle="#8a8f7c";
-    map.fillRect(...box);
-    map.lineWidth=1.2;
-    for(const use of land.children) {
-      const shape=path(use.getAttribute("href").slice(1));
-      map.fillStyle=map.strokeStyle=use.getAttribute("fill");
-      map.fill(shape,"evenodd");
+  };
+  const colors=()=>{
+    pen.fillStyle="#8a8f7c";
+    pen.fillRect(...box);
+    for(const use of el("provinces").children) {
+      pen.fillStyle=use.getAttribute("fill");
+      pen.fill(path(use.getAttribute("href").slice(1)),"evenodd");
     }
-    // Areas under occupation take the color of the invader, up to the province border.
-    for(const use of seized.children) {
+    // Areas under occupation take the color of the invader, up to the province border. The
+    // land behind a moving border has it in full, so nothing jumps when the seat falls.
+    for(const use of el("occupied").children) {
+      const gain=use.classList.contains("gain");
       const hue=use.getAttribute("fill"),province=use.getAttribute("clip-path")?.match(/#c(\d+)/)?.[1];
       if(!province || !hue.startsWith("#"))continue;
-      map.save();
-      map.clip(path("p"+province),"evenodd");
-      map.globalAlpha=use.classList.contains("contested")?.45:.9;
-      map.fillStyle=hue;
-      map.fill(path(use.getAttribute("href").slice(1)));
-      map.restore();
+      pen.save();
+      pen.clip(path("p"+province),"evenodd");
+      pen.globalAlpha=gain?1:use.classList.contains("contested")?.45:.9;
+      pen.fillStyle=hue;
+      pen.fill(gain?new Path2D(use.getAttribute("d")):path(use.getAttribute("href").slice(1)),"evenodd");
+      pen.restore();
     }
-    send(gl.TEXTURE2,map,[gl.RGB,gl.RGB]);
-    fills=paint;
+  };
+  let lines,rims=[],mode,paint,fills=[];
+  return {box,dark,update() {
+    conceal();
+    const now=document.body.dataset.mode,fresh=mode!==now;
+    mode=now;
+    if(fresh||el("borders")._html!==lines) {
+      lines=el("borders")._html;
+      const next=Array.from(el("borders").querySelectorAll("[data-rank]")).flatMap(node=>
+        node.getAttribute("d").split("M").slice(1).map(run=>node.dataset.rank+"|"+run));
+      const area=fresh?box:changed(rims,next,14);
+      if(area)render(gl.TEXTURE5,GLOW,gl.RED,area,glow);
+      rims=next;
+    }
+    const land=Array.from(el("provinces").children,use=>use.getAttribute("fill")+use.getAttribute("href"));
+    const stamp=land.join()+(el("occupied")._html??"");
+    if(!fresh&&paint===stamp)return;
+    paint=stamp;
+    const next=[...land.map(a=>a+"|"+outline(a.slice(a.indexOf("#p")+1))),...Array.from(el("occupied").children,
+      use=>(use.getAttribute("fill")??"")+use.classList+"|"+(use.getAttribute("d")??outline(use.getAttribute("href").slice(1))))];
+    const area=fresh?box:changed(fills,next,2);
+    if(area)render(gl.TEXTURE2,COLORS,gl.RGB,area,colors);
+    fills=next;
   }};
 }

@@ -18,7 +18,7 @@ function viewState(stage) {
   const pitch=Number(stage.dataset.pitch);
   const yaw=Number(stage.dataset.bearing)*rad;
   return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),left:x,top:y,
-    fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
+    fx:el("map").dataset.fx==="on",sky:stage.dataset.sky!=="off",follow:stage.dataset.follow==="true",
     natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode};
 }
 
@@ -225,7 +225,7 @@ function renderer(gl,meshes,image,quality) {
       gl.uniform3fv(shader.skylight,sky_.skylight);
       gl.uniform4f(shader.reach,...reach);
       gl.uniform1i(shader.shade,3);
-      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform1f(shader.dusk,view.natural?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform1f(shader.dusk,view.natural?0:1);gl.uniform1f(shader.overcast,view.sky?1:0);gl.uniform4f(shader.tintFrame,...claims.box)}
       if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claims.box)}
       if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:({3:.86,4:1.5})[view.strategic]||1);
     };
@@ -400,7 +400,7 @@ export async function startScene(meshes) {
       }
     }
     new MutationObserver(refresh).observe(el("map"),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-clock","data-fog"]});
-    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building"]});
+    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building","data-sky"]});
     new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);

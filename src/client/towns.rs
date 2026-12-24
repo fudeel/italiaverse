@@ -51,6 +51,7 @@ impl App {
             .map(|(k, d)| format!(r#"<path id="a{k}" d="{d}"/>"#))
             .collect();
         html("shapes", &defs);
+        self.follow_borders(true);
         targets(&self.w);
     }
     /// Whether a point of the screen-aligned map lies in the view or the margin around it.

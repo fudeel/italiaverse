@@ -162,7 +162,7 @@ export function wildlife(map,roads,lanes,buoys,volcanoes,towns) {
       const p=at(x,y,z);
       if(inside(view,p,size*zoom*14+20))pieces.add(name,...p,size*zoom,angle+yaw,more);
     };
-    for(const [i,cloud] of clouds.entries()) {
+    if(view.sky)for(const [i,cloud] of clouds.entries()) {
       const x=((cloud.x+950+t*cloud.speed)%1900)-950;
       // Clouds keep to the open sea and thin out as the camera comes down.
       const size=cloud.size*smooth(-10,-48,map.shore(x,cloud.z))*smooth(2.7,1.7,zoom)*smooth(.35,.7,zoom+.2);
@@ -230,7 +230,7 @@ export function mist(view,el) {
     near(node,(x,y)=>banks.push({x,y,seed:i*1.9,hue:[.50,.45,.36],alpha:.085*thin}));
   for(const [i,node] of document.querySelectorAll("#fumes .smoulder").entries())
     near(node,(x,y)=>embers.push({x,y,seed:i*.37%1}));
-  for(const [i,node] of document.querySelectorAll("#showers>[data-size]").entries())
+  if(view.sky)for(const [i,node] of document.querySelectorAll("#showers>[data-size]").entries())
     near(node,(x,y)=>showers.push({x,y,kind:node.dataset.sky,seed:hash(i,3),
       reach:Number(node.dataset.size)*1.15*view.zoom}));
   return {banks,embers,showers};

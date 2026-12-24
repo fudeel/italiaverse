@@ -3,7 +3,10 @@
 //! army works sit under smog. The textures come from the renderer in `models.rs`. The markup
 //! depends only on slow state, never on the minute, so the browser keeps every animation
 //! running between updates.
-use super::{App, attr, html, map::PALETTE};
+use super::{
+    App, attr, html,
+    map::{PALETTE, path},
+};
 use crate::areas::contains;
 use crate::geo::{Point, World, distance, project};
 use crate::weather::Weather;
@@ -132,12 +135,39 @@ impl App {
             },
         );
     }
+    /// The attacker's color marks occupied areas. In the Region view all the land behind a
+    /// moving border has the color of whoever holds it.
+    pub fn occupation(&self) {
+        let mut occupied = String::new();
+        if self.layer == 3 {
+            for ((p, r), group) in self.frontier.borrow().gains(&self.w, &self.g) {
+                let land = self.w.union(group.iter().map(|&j| &self.w.comuni[j]));
+                let d: String = land.iter().map(|ring| path(ring, true)).collect();
+                write!(occupied,r##"<path class="gain" d="{d}" clip-path="url(#c{p})" fill="{}" fill-rule="evenodd"/>"##,PALETTE[r]).unwrap()
+            }
+        }
+        for s in &self.g.sieges {
+            let hue = PALETTE[s.region];
+            let p = s.province;
+            for &a in &s.path[..s.taken] {
+                // A harbor has no land to color.
+                if self.w.land(a) {
+                    write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap()
+                }
+            }
+            // Troops that land fight for the town behind the harbor.
+            let a = s.area();
+            let ground = if self.w.land(a) { a } else { self.w.depot(p) };
+            write!(occupied,r##"<use class="contested" href="#a{ground}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap()
+        }
+        html("occupied", &occupied)
+    }
     /// Rebuild the occupied areas, scenery and weather. Unchanged markup is left in place.
     pub fn atmosphere(&self) {
         attr("map", "data-fx", if self.effects { "on" } else { "off" });
         self.weather_clock();
-        let (mut scenery, mut fog, mut fumes, mut sparks, mut occupied) = (
-            String::new(),
+        self.occupation();
+        let (mut scenery, mut fog, mut fumes, mut sparks) = (
             String::new(),
             String::new(),
             String::new(),
@@ -252,22 +282,13 @@ impl App {
                 beside(&mut fumes, seat, (-86., 4.), &stacks);
             }
         }
-        // Battles: the attacker's color marks occupied areas, smoke rises where they fight.
+        // Smoke rises where armies fight and where they passed.
         for (n, s) in self.g.sieges.iter().enumerate() {
-            let hue = PALETTE[s.region];
-            let p = s.province;
             for &a in &s.path[..s.taken] {
-                // A harbor has no land to color.
-                if self.w.land(a) {
-                    write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap()
-                }
                 let (x, y) = self.spot(a);
                 write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
-            // Troops that land fight for the town behind the harbor.
-            let ground = if self.w.land(a) { a } else { self.w.depot(p) };
-            write!(occupied,r##"<use class="contested" href="#a{ground}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();
             let (x, y) = self.spot(a);
             let seed = n as u64 * 7919 + a as u64;
             write!(
@@ -297,7 +318,6 @@ impl App {
             }
             fumes += "</g></g>";
         }
-        html("occupied", &occupied);
         html("scenery", &scenery);
         html("fog", &fog);
         html("showers", &showers);

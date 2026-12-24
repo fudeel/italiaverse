@@ -268,9 +268,9 @@ impl App {
                 self.inclined,
                 if self.inclined { "3D" } else { "2D" }
             ) + &format!(
-                "<button data-action='effects' title='Weather and effects' aria-label='Weather and effects' aria-pressed='{}'>{}</button>",
+                "<button data-action='effects' title='All effects and animation' aria-label='All effects and animation' aria-pressed='{}'>{}</button>",
                 self.effects,
-                icon("cloud")
+                icon("layers")
             ) + &button("out", "minus", "Zoom out (−)", "only")
                 + &button("fit", "map", "Fit Italy (F)", "only")
                 + &button("in", "plus", "Zoom in (+)", "only")

@@ -274,6 +274,16 @@ body[data-mode]{--accent:#f0c987}
 :is(#compass,#terrain,#view-toggle,#zoom button):hover{background:#ffffff1a}
 :is(#terrain,#zoom button)[aria-pressed=true],#view-toggle[aria-expanded=true]{color:var(--ring)}
 #zoom{align-items:center}
+/* The switch for the 3D weather, also on phones, where it helps most. */
+#sky-toggle{height:36px;padding:0 12px 0 10px;gap:8px;border-radius:14px;background:var(--glass);border:1px solid #ffffff1c;box-shadow:var(--plate);font:650 12px DM;color:#deebf6}
+#sky-toggle svg{width:20px;height:20px}
+#sky-toggle .rain{stroke:#7fc0ff}
+#sky-toggle i{position:relative;width:26px;height:15px;border-radius:8px;background:#2a8a68;transition:background-color .15s}
+#sky-toggle i:after{content:"";position:absolute;top:2px;left:13px;width:11px;height:11px;border-radius:50%;background:#fff;transition:left .15s}
+#sky-toggle[aria-checked=false]{color:#a9bdcf}
+#sky-toggle[aria-checked=false] i{background:#46586a}
+#sky-toggle[aria-checked=false] i:after{left:2px}
+#sky-toggle[aria-checked=false] .rain,#sky-toggle[aria-checked=true] .slash{display:none}
 #stage[data-tilt=false] #compass,#stage:not([data-scene]) #terrain{display:none}
 #orientation{left:var(--edge);right:auto;bottom:calc(var(--edge) + 150px)}
 #lens{overflow:hidden;width:max-content;max-width:100%}
@@ -491,6 +501,9 @@ body[data-mode]{--accent:#f0c987}
  #stage .act .ring .ico{width:22px;height:22px}
  .act .plate{display:none}
  #dock,#stage #hint{display:none}
+ #sky-toggle{justify-self:end;height:40px}
+ #sky-toggle i{display:none}
+ #game[data-inspector]:not([data-inspector=closed]) #sky-toggle{display:none}
  #stage #minimap{left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + env(safe-area-inset-bottom));width:min(100% - 2 * var(--edge),430px)}
  #lens{width:100%}
  #lens .options{justify-content:center;padding:4px}

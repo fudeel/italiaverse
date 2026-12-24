@@ -384,10 +384,29 @@ impl App {
             }
         }
         html("passage", &rights);
+        self.borders();
+        self.veil();
+        let sizes: Vec<String> = self
+            .g
+            .provinces
+            .iter()
+            .map(|p| p.population.min(10).to_string())
+            .collect();
+        attr("world", "data-towns", &sizes.join(","));
+    }
+    /// The coast and the borders between governments, where `Frontier` shows them now.
+    pub fn borders(&self) {
         let mut lines = [String::new(), String::new(), String::new()];
+        let mut frontier = self.frontier.borrow_mut();
+        let ready = frontier.ready();
+        if ready {
+            for line in frontier.lines(&self.w, self.g.region) {
+                lines[1 + usize::from(line.own)] += &path(&line.points, false)
+            }
+        }
         for arc in &self.w.arcs {
             let a = &arc.sides;
-            if a.is_empty() {
+            if a.is_empty() || ready && a.len() == 2 {
                 continue;
             }
             if a.len() == 2 && self.g.provinces[a[0]].owner == self.g.provinces[a[1]].owner {
@@ -415,15 +434,32 @@ impl App {
             let (width, color) = (widths[i], colors[i]);
             write!(b,r##"<path d="{line}" stroke="#102c41" stroke-width="{width}"/><path data-rank="{i}" d="{line}" stroke="{color}" stroke-width="{}"/>"##,width*0.43).unwrap()
         }
-        html("borders", &b);
-        self.veil();
-        let sizes: Vec<String> = self
-            .g
-            .provinces
-            .iter()
-            .map(|p| p.population.min(10).to_string())
-            .collect();
-        attr("world", "data-towns", &sizes.join(","));
+        html("borders", &b)
+    }
+    /// Let the borders follow the troops. `jump` shows them in place at once.
+    pub fn follow_borders(&self, jump: bool) {
+        if self.w.comuni.is_empty() {
+            return;
+        }
+        let moving = {
+            let mut frontier = self.frontier.borrow_mut();
+            if jump || !frontier.ready() {
+                frontier.settle(&self.w, &self.g)
+            }
+            frontier.moving(&self.w, &self.g)
+        };
+        attr(
+            "stage",
+            "data-growing",
+            if moving { "true" } else { "false" },
+        )
+    }
+    /// One step of the borders on their way. The bridge asks for the next while some are left.
+    pub fn grow(&self) {
+        self.frontier.borrow_mut().advance(&self.w, &self.g);
+        self.follow_borders(false);
+        self.borders();
+        self.occupation()
     }
     /// Whether the map shows what stands in a local area. Every view follows the same sight.
     /// The views that compare whole provinces keep the names of towns in the dark, dimmed.

@@ -134,6 +134,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 building: None,
                 peek: None,
                 shapes,
+                frontier: Default::default(),
                 named: Default::default(),
                 steering: false,
                 launched: false,
@@ -208,6 +209,8 @@ struct App {
     peek: Option<peek::Peek>,
     /// Outline of every local area as SVG path data, from its comuni once they load.
     shapes: Vec<String>,
+    /// Where the borders of the regions stand on the map, a little behind the news.
+    frontier: std::cell::RefCell<crate::frontier::Frontier>,
     /// Camera center when the comune names were last laid out.
     named: std::cell::Cell<Point>,
     /// The selected column goes to the next place clicked.
@@ -379,6 +382,7 @@ impl App {
         };
         self.g = g;
         self.sight = sight;
+        self.follow_borders(switching);
         if switching {
             self.placing = None;
             self.tracking = None;
@@ -773,6 +777,7 @@ impl App {
                 }
             }
             "peek" => self.peek_at(data),
+            "grow" => self.grow(),
             "gather" if id < self.w.places.len() => send(Command::Gather(self.w.depot(id))),
             "muster" => send(Command::Gather(id)),
             "site" => {
@@ -905,9 +910,9 @@ impl App {
                 self.tools();
                 self.atmosphere();
                 notice(if self.effects {
-                    "Weather and effects on"
+                    "Effects and animation on"
                 } else {
-                    "Weather and effects off"
+                    "Effects and animation off"
                 })
             }
             "tilt" => {

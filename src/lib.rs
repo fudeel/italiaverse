@@ -8,6 +8,7 @@ pub mod diplomacy;
 pub mod economy;
 pub mod espionage;
 pub mod field;
+pub mod frontier;
 pub mod game;
 pub mod geo;
 pub mod harbor;

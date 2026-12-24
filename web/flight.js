@@ -300,7 +300,7 @@ function theatre(gl,{meshes,image,topo,places,streams,roads,lanes},quality,stops
         gl.uniform3fv(shader.skylight,sky.skylight);
         gl.uniform4f(shader.reach,w,h/pitch,Math.max(60,20*zoom),Math.max(190,44*zoom));
         gl.uniform1i(shader.shade,3);
-        if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,1-near("region"));gl.uniform1f(shader.bold,.7*near("region"));gl.uniform1f(shader.dusk,.7*near("region"));gl.uniform4f(shader.tintFrame,...claim.box)}
+        if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,1-near("region"));gl.uniform1f(shader.bold,.7*near("region"));gl.uniform1f(shader.dusk,.7*near("region"));gl.uniform1f(shader.overcast,1);gl.uniform4f(shader.tintFrame,...claim.box)}
         if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claim.box)}
         if(shader.politics)gl.uniform1f(shader.politics,view.tint);
       };
