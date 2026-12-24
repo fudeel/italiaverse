@@ -1,26 +1,34 @@
 // What every page outside the map shares: the crest, icons, dates, dialogs and calls to the host.
+import {t,number,language,locale,switcher} from "./text.js";
+export {t,number,count,locale,switcher} from "./text.js";
 export const $=(selector,root=document)=>root.querySelector(selector);
 export const $$=(selector,root=document)=>[...root.querySelectorAll(selector)];
 export const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-export const money=cents=>"€"+(cents/100).toFixed(2);
-export const number=n=>Number(n).toLocaleString("en-GB");
-export const count=(n,one,many=one+"s")=>number(n)+" "+(n===1?one:many);
-export const date=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
-export const gameDate=m=>new Date(Date.UTC(2026,0,1,0,m)).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-export const gameTime=m=>gameDate(m)+", "+String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+export const money=(cents,digits=2)=>(cents/100).toLocaleString(locale,{style:"currency",currency:"EUR",minimumFractionDigits:digits,maximumFractionDigits:digits,useGrouping:"always"});
+const DAY={day:"numeric",month:"short"};
+export const date=s=>new Date(s*1000).toLocaleDateString(locale,{...DAY,year:"numeric"});
+const calendar=(m,parts)=>new Date(Date.UTC(2026,0,1,0,m)).toLocaleDateString(locale,{...parts,timeZone:"UTC"});
+export const gameDay=m=>calendar(m,DAY);
+export const gameYear=m=>calendar(m,{year:"numeric"});
+export const gameDate=m=>calendar(m,{...DAY,year:"numeric"});
+export const gameTime=m=>t("pages.date_time",gameDate(m),String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0"));
 // How long a day in the game takes at a clock speed, in game minutes a second.
-export function dayLength(pace) {
-  const s=Math.round(1440/pace);
-  return s>=3600?count(s/3600,"hour"):+(s/60).toFixed(1)+" minutes";
+export function dayLength(pace,short=false) {
+  const s=Math.round(1440/pace),hours=s>=3600,n=number(hours?s/3600:+(s/60).toFixed(1));
+  if(short)return hours?t("pages.hours_short",n):t("pages.minutes_short",n);
+  return hours?t("pages.hours",n):t("pages.minutes",n);
 }
+export const pacing=pace=>t("pages.day_takes",dayLength(pace));
 export const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
 export const play=id=>"/game/play?id="+id;
 export const calm=matchMedia("(prefers-reduced-motion: reduce)");
-export function ago(t) {
-  if(!t)return "never";
-  const s=Math.max(0,Date.now()/1000-t);
-  for(const [unit,n] of [["day",86400],["hour",3600],["minute",60]])if(s>=n)return s>=30*86400?date(t):count(Math.floor(s/n),unit)+" ago";
-  return "just now";
+export function ago(time) {
+  if(!time)return t("pages.never");
+  const s=Math.max(0,Date.now()/1000-time);
+  if(s>=30*86400)return date(time);
+  if(s>=86400)return t("pages.days_ago",Math.floor(s/86400));
+  if(s>=3600)return t("pages.hours_ago",Math.floor(s/3600));
+  return s>=60?t("pages.minutes_ago",Math.floor(s/60)):t("pages.just_now");
 }
 
 const paths={
@@ -52,11 +60,19 @@ ${[1,-1].map(s=>`<g transform="translate(${s===1?0:54}) scale(${s} 1)" fill="cur
 <path d="M30 50 Q-3 39 11 15" fill="none" stroke="currentColor" stroke-width="1.5"/>
 ${[[-1,0],[1,1],[2,2],[4,3],[7,4],[12,5]].map(([x,i])=>`<path transform="translate(${8+x+(i-2)**2*.38} ${20+5*i}) rotate(${-8-13*i})" d="M0 5Q-6 0-5-6Q1-3 0 5"/>`).join("")}</g>`).join("")}
 </svg>`;
-export const logo=(href="/",clip)=>`<a class="brand" href="${href}" aria-label="Garibaldi home">${crest(clip)}<span>Garibaldi</span></a>`;
+export const logo=(href="/",clip)=>`<a class="brand" href="${href}" aria-label="${t("pages.home")}">${crest(clip)}<span>Garibaldi</span></a>`;
 
+// The choice of a language in a header, which has room for its code only.
+export function tongue(root) {
+  const box=document.createElement("label");
+  box.className="tongue";
+  box.innerHTML=`${icon("globe")}<span>${language.toUpperCase()}</span>`;
+  switcher(box);
+  root.prepend(box);
+}
 // Links that an administrator can set, with the source of the map.
-export const foot=s=>`${logo("/","seal")}<span>${[["Terms",s.terms],["Privacy",s.privacy],["Support",s.support]].filter(([,url])=>url)
-  .map(([name,url])=>`<a href="${esc(url.includes("@")&&!url.includes(":")?"mailto:"+url:url)}">${name}</a>`).join("")}<small>Map data © ISTAT 2026 · CC BY 4.0</small></span>`;
+export const foot=s=>`${logo("/","seal")}<span>${[[t("pages.terms"),s.terms],[t("pages.privacy"),s.privacy],[t("pages.support"),s.support]].filter(([,url])=>url)
+  .map(([name,url])=>`<a href="${esc(url.includes("@")&&!url.includes(":")?"mailto:"+url:url)}">${name}</a>`).join("")}<small>${t("pages.map_data")}</small></span>`;
 
 let timer;
 export function message(text) {
@@ -67,7 +83,7 @@ export function message(text) {
 // A question in a dialog. `fields` is optional HTML for a form, and its values are the answer.
 export function ask(title,body,button,{fields="",danger=false}={}) {
   const dialog=$("#confirm");
-  dialog.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2>${body?`<p>${esc(body)}</p>`:""}${fields}<div class="line"><button class="ghost" value="cancel" formnovalidate>Cancel</button><button class="${danger?"danger":"gold"}" value="ok">${esc(button)}</button></div></form>`;
+  dialog.innerHTML=`<form method="dialog"><h2>${esc(title)}</h2>${body?`<p>${esc(body)}</p>`:""}${fields}<div class="line"><button class="ghost" value="cancel" formnovalidate>${t("word.cancel")}</button><button class="${danger?"danger":"gold"}" value="ok">${esc(button)}</button></div></form>`;
   dialog.returnValue="";
   dialog.showModal();
   $("input,textarea,select",dialog)?.focus();
@@ -82,7 +98,7 @@ export function ask(title,body,button,{fields="",danger=false}={}) {
 export async function api(name,data) {
   const res=await fetch("/api/"+name,data?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}:{});
   const payload=await res.json().catch(()=>({}));
-  if(!res.ok)throw Object.assign(Error(payload.error||"Please try again."),{status:res.status});
+  if(!res.ok)throw Object.assign(Error(payload.error||t("pages.try_again")),{status:res.status});
   return payload;
 }
 export function submit(id,action) {
@@ -109,7 +125,7 @@ export function actions(selector,handler,root=document) {
 }
 export async function copy(text,done) {
   try{await navigator.clipboard.writeText(text);message(done);}
-  catch{await ask("Copy this",text,"Done");}
+  catch{await ask(t("pages.copy_this"),text,t("pages.done"));}
 }
 export const input=(label,name,type="text",extra="")=>`<label>${label}<input required name="${name}" type="${type}" ${extra}></label>`;
 export const button=(label,look="gold")=>`<div role="alert" class="error"></div><button class="${look}" type="submit">${label}</button>`;

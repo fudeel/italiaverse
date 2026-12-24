@@ -215,7 +215,7 @@ impl Game {
                 self.schedule(&mut s)
             }
             self.sieges[k] = s;
-            let msg = format!("{} troops joined the siege of {name}", number(o.men as i64));
+            let msg = t!("siege.troops_joined_siege", number(o.men as i64), name);
             return self.record("swords", msg, Some(to));
         }
         // Marches sent before version 7 reach the seat itself.
@@ -242,22 +242,27 @@ impl Game {
         let defender = s.defender;
         let msg = if s.fighting {
             format!(
-                "Battle for {name} · {} attack {} defenders",
-                REGIONS[s.region],
-                number(self.provinces[to].troops as i64)
+                "{} · {}",
+                t!("siege.battle", name),
+                t!(
+                    "siege.attack_defenders",
+                    REGIONS[s.region],
+                    number(self.provinces[to].troops as i64)
+                )
             )
         } else if s.waiting() {
             self.scar(to, s.region);
             format!(
-                "{} vehicles reached undefended {name} · only troops on foot can occupy it",
-                REGIONS[s.region]
+                "{} · {}",
+                t!("siege.vehicles_reached_undefended", REGIONS[s.region], name),
+                t!("siege.only_troops_foot_can")
             )
         } else {
             self.scar(to, s.region);
             format!(
-                "{} entered undefended {name} · {} to occupy",
-                REGIONS[s.region],
-                crate::passage::plural(s.path.len(), "area")
+                "{} · {}",
+                t!("siege.entered_undefended", REGIONS[s.region], name),
+                t!("siege.occupy", t!("count.areas", s.path.len()))
             )
         };
         let attacker = s.region;
@@ -273,8 +278,9 @@ impl Game {
                 let mut s = s.clone();
                 self.schedule(&mut s);
                 let msg = format!(
-                    "Defenders reached {} · the battle resumes",
-                    w.places[s.province].city()
+                    "{} · {}",
+                    t!("siege.defenders_reached", w.places[s.province].city()),
+                    t!("siege.battle_resumes")
                 );
                 self.record("swords", msg, Some(s.province));
                 self.sieges[k] = s;
@@ -307,9 +313,10 @@ impl Game {
         let owner = self.provinces[to].owner;
         if owner == s.region {
             self.add_army(to, s.army);
-            let msg = format!(
-                "{} besiegers joined the garrison of {name}",
-                number(s.men() as i64)
+            let msg = t!(
+                "siege.besiegers_joined_garrison",
+                number(s.men() as i64),
+                name
             );
             self.record("flag", msg, Some(to));
             return None;
@@ -318,7 +325,7 @@ impl Game {
             // A new owner protected by a truce or a treaty ends the siege.
             if let Err(why) = self.hostility_check(s.region, owner) {
                 self.retreat(s.region, s.from, s.army);
-                let msg = format!("Siege of {name} lifted · {why}");
+                let msg = format!("{} · {why}", t!("orders.siege_lifted", name));
                 self.record_to("flag", msg, Some(to), &[s.region]);
                 return None;
             }
@@ -331,23 +338,21 @@ impl Game {
             if !result.won() {
                 self.set_army(to, result.survivors);
                 self.war_score(owner, s.region, crate::treaty::BATTLE_SCORE);
-                let msg = format!("{name} repelled an attack");
+                let msg = t!("siege.repelled_attack", name);
                 self.record_to("swords", msg, Some(to), &[owner, s.region]);
                 return None;
             }
             self.set_army(to, Army::default());
             s.army = result.survivors;
             self.war_score(s.region, owner, crate::treaty::BATTLE_SCORE);
-            let msg = format!(
-                "{} won the battle for {name} · {} troops left{}",
-                REGIONS[s.region],
-                number(s.men() as i64),
-                if humans(s.army) == 0 {
-                    " · only troops on foot can occupy it"
-                } else {
-                    ""
-                }
+            let mut msg = format!(
+                "{} · {}",
+                t!("siege.won_battle", REGIONS[s.region], name),
+                t!("siege.troops_left", number(s.men() as i64))
             );
+            if humans(s.army) == 0 {
+                msg += &format!(" · {}", t!("siege.only_troops_foot_can"))
+            }
             self.record_to("swords", msg, Some(to), &[owner, s.region]);
             self.schedule(&mut s);
             return Some(s);
@@ -359,11 +364,13 @@ impl Game {
         s.taken += 1;
         if s.taken < s.path.len() {
             let msg = format!(
-                "{} occupied {} · {} of {} areas of {name}",
-                REGIONS[s.region],
-                w.areas[s.path[s.taken - 1]].name,
-                s.taken,
-                s.path.len()
+                "{} · {}",
+                t!(
+                    "siege.occupied",
+                    REGIONS[s.region],
+                    w.areas[s.path[s.taken - 1]].name
+                ),
+                t!("siege.areas", s.taken, s.path.len(), name)
             );
             self.record("flag", msg, Some(to));
             self.schedule(&mut s);
@@ -375,7 +382,7 @@ impl Game {
         self.add_army(to, s.army);
         self.record_to(
             "flag",
-            format!("{} captured {name}", REGIONS[s.region]),
+            t!("siege.captured", REGIONS[s.region], name),
             Some(to),
             &[owner, s.region],
         );

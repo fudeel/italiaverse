@@ -33,7 +33,7 @@ pub(super) fn region(v: &Value) -> Result<usize> {
         .as_u64()
         .filter(|&r| r < 20)
         .map(|r| r as usize)
-        .ok_or_else(|| Error::invalid("Choose a region."))
+        .ok_or_else(|| Error::invalid(t!("games.choose_region")))
 }
 pub(super) fn state(g: &Game) -> Result<String> {
     serde_json::to_string(g).map_err(|_| Error::internal())
@@ -142,22 +142,19 @@ pub(super) fn join(
             |r| r.get(0),
         )
         .optional()?
-        .ok_or_else(|| Error(404, "Invite invalid or campaign closed.".into()))?;
+        .ok_or_else(|| Error(404, t!("games.invite_invalid_or_campaign").into()))?;
     if exists(
         &tx,
         "SELECT 1 FROM seats WHERE campaign_id=?1 AND account_id=?2",
         params![id, u.id],
     )? {
-        return Err(Error(
-            409,
-            "This campaign is already on your dashboard.".into(),
-        ));
+        return Err(Error(409, t!("games.campaign_already_dashboard").into()));
     }
     let mut room = rooms::Room::open(&tx, w, &id)?;
     room.save(&tx)?;
     if room.game.victory.finished() {
         tx.commit()?;
-        return Err(Error::invalid("Campaign ended."));
+        return Err(Error::invalid(t!("games.campaign_ended")));
     }
     let free = room.vacant(&tx)?;
     if !claim {
@@ -170,9 +167,9 @@ pub(super) fn join(
     let r = region(v)?;
     if !free.contains(&r) {
         let why = if free.is_empty() {
-            "This game takes no more players."
+            t!("games.game_takes_no_more")
         } else {
-            "That seat is taken. Choose another region."
+            t!("games.seat_taken_choose_another")
         };
         return Err(Error(409, why.into()));
     }
@@ -184,7 +181,7 @@ pub(super) fn join(
 pub(super) fn archive(db: &Connection, u: &User, v: &Value) -> Result<Value> {
     let archived = v["archived"]
         .as_bool()
-        .ok_or_else(|| Error::invalid("Missing archive choice."))?;
+        .ok_or_else(|| Error::invalid(t!("games.missing_archive_choice")))?;
 
     let id = field(v, "id")?;
     if !exists(
@@ -263,6 +260,7 @@ pub(super) fn play(
     cfg: &Config,
     path: &str,
     v: &Value,
+    reader: &Language,
 ) -> Result<Value> {
     let id = field(v, "id")?;
     let tx = transaction(db)?;
@@ -282,11 +280,11 @@ pub(super) fn play(
     let home = g.region;
     g.region = r;
     if path != "/api/state" && (!g.active_region(r) || g.victory.finished()) {
-        return Err(Error::invalid("This region can no longer issue orders."));
+        return Err(Error::invalid(t!("games.region_can_no_longer")));
     }
     if path == "/api/order" {
         let cmd: Command = serde_json::from_value(v["command"].clone())
-            .map_err(|_| Error::invalid("Invalid command."))?;
+            .map_err(|_| Error::invalid(t!("games.invalid_command")))?;
         if crate::admin_only(&cmd) || matches!(cmd, Command::Switch(_) | Command::Join { .. }) {
             return Err(Error::denied());
         }
@@ -314,6 +312,7 @@ pub(super) fn play(
             }
         }
     }
+    view.read(reader);
     let balance = billing::balance(&tx, cfg, &u.id)?;
     tx.commit()?;
     // Send lossless JSON through the JS bridge (permanent treaties use i64::MAX).

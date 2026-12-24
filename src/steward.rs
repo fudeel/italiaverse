@@ -3,7 +3,7 @@
 //! rules accept, as if the players had reached it themselves.
 use crate::{
     camp::{Army, Building, Kind, LIMIT, Levels, MAX_STOCK, MAX_WORKERS, PLOTS, Task},
-    catalog::{Stock, TREE, item},
+    catalog::{GOODS, Stock, TREE, good, item, known},
     field::Project,
     game::{Game, MAX_FUNDS, MAX_MEN, number},
     geo::{REGIONS, World},
@@ -73,9 +73,7 @@ pub fn plain(s: &str) -> Result<String> {
     if !(1..=MAX_NOTICE).contains(&s.chars().count())
         || s.chars().any(|c| c.is_control() || "<>&".contains(c))
     {
-        return Err(format!(
-            "Write 1 to {MAX_NOTICE} characters without <, > or &"
-        ));
+        return Err(t!("steward.write_1_characters_without", MAX_NOTICE));
     }
     Ok(s.replace('\'', "’").replace('"', "”"))
 }
@@ -85,7 +83,7 @@ fn within(ok: bool, msg: &str) -> Result {
 fn governments(regions: &[usize]) -> Result {
     within(
         !regions.is_empty() && regions.iter().all(|&r| r < REGIONS.len()),
-        "Choose a region",
+        t!("steward.choose_region"),
     )
 }
 
@@ -132,7 +130,12 @@ impl Game {
             Order::Notice(regions, text) => {
                 governments(&regions)?;
                 let text = plain(&text)?;
-                self.whisper("horn", format!("Administrator · {text}"), None, &regions);
+                self.whisper(
+                    "horn",
+                    format!("{} · {text}", t!("steward.administrator")),
+                    None,
+                    &regions,
+                );
                 Ok(())
             }
         }
@@ -141,28 +144,34 @@ impl Game {
         governments(&[r])?;
         within(
             (0..=self.trade.gold_limit(r)).contains(&h.gold) && (0..=MAX_FUNDS).contains(&h.power),
-            "Limit is 1 billion including incoming gold",
+            t!("game.limit_1_billion_including"),
         )?;
         within(
             h.reserve
                 .iter()
                 .chain([&h.tokens])
                 .all(|v| (0..=MAX_GOODS).contains(v)),
-            "Goods and tokens go up to 1 million",
+            t!("steward.goods_tokens_go_up"),
         )?;
         within(
             h.levels.iter().all(|v| (1..=LIMIT).contains(v)),
-            "Unit levels go from 1 to 3",
+            t!("steward.unit_levels_go_from"),
         )?;
         let mut done: Vec<String> = vec![];
         for t in TREE.iter().filter(|t| h.research.contains(&t.id)) {
             if let Some(id) = t.requires.iter().find(|id| !h.research.contains(id)) {
-                let first = TREE.iter().find(|t| t.id == *id).map_or("", |t| &t.name);
-                return Err(format!("{} needs {first} first", t.name));
+                let first = TREE
+                    .iter()
+                    .find(|t| t.id == *id)
+                    .map_or("", |t| known(&t.name));
+                return Err(t!("steward.needs_first", known(&t.name), first));
             }
             done.push(t.id.clone());
         }
-        within(done.len() == h.research.len(), "Unknown research project")?;
+        within(
+            done.len() == h.research.len(),
+            t!("steward.unknown_research_project"),
+        )?;
         (self.regions[r].gold, self.regions[r].power) = (h.gold, h.power);
         self.levels[r] = h.levels;
         let d = &mut self.network.regions[r];
@@ -179,22 +188,22 @@ impl Game {
             }
         }
         d.completed = done;
-        let msg = format!("An administrator updated the reserves of {}", REGIONS[r]);
+        let msg = t!("steward.administrator_updated_reserves", REGIONS[r]);
         self.whisper("settings", msg, None, &[r]);
         Ok(())
     }
     fn settle_province(&mut self, w: &World, i: usize, e: Estate) -> Result {
-        within(i < self.provinces.len(), "Unknown province")?;
+        within(i < self.provinces.len(), t!("game.unknown_province"))?;
         governments(&[e.owner])?;
         within(
             [e.happiness, e.jobs, e.wealth, e.taxes]
                 .iter()
                 .all(|&v| v <= 100),
-            "Percentages go from 0 to 100",
+            t!("steward.percentages_go_from_0"),
         )?;
         within(
             (1..=self.scale.population_limit()).contains(&e.population),
-            "Population outside the allowed range",
+            t!("steward.population_outside_allowed_range"),
         )?;
         let moved = e.owner != self.provinces[i].owner;
         let training = if moved {
@@ -205,17 +214,17 @@ impl Game {
         let men: u64 = e.army.iter().map(|&n| u64::from(n)).sum();
         within(
             men + u64::from(training) <= u64::from(MAX_MEN),
-            "The garrison is too large",
+            t!("steward.garrison_too_large"),
         )?;
         within(
             e.stores.iter().all(|v| (0..=MAX_STOCK).contains(v)),
-            "A town stores up to 9,999 of each good",
+            t!("steward.town_stores_up_9"),
         )?;
         for (slot, b) in e.plots.iter().enumerate() {
             let Some(b) = b else { continue };
             within(
                 (1..=LIMIT).contains(&b.level),
-                "Building levels go from 1 to 3",
+                t!("steward.building_levels_go_from"),
             )?;
             within(
                 b.kind == Kind::Tower
@@ -223,34 +232,31 @@ impl Game {
                         .iter()
                         .flatten()
                         .any(|other| other.kind == b.kind),
-                "Only radar posts can stand twice in a province",
+                t!("steward.only_radar_posts_can"),
             )?;
         }
         within(
             e.warehouse || e.trucks == 0,
-            "Trucks need a warehouse in town",
+            t!("steward.trucks_need_warehouse_town"),
         )?;
-        within(e.trucks <= MAX_TRUCKS, "A warehouse keeps up to 10 trucks")?;
-        within(e.port || e.ships == 0, "Siege ships need a port")?;
+        within(e.trucks <= MAX_TRUCKS, t!("steward.warehouse_keeps_up_10"))?;
+        within(e.port || e.ships == 0, t!("steward.siege_ships_need_port"))?;
         within(
             !e.port || w.places[i].harbor.is_some(),
-            "This city has no harbor",
+            t!("steward.city_has_no_harbor"),
         )?;
         let before = self.estate(w, i);
         within(
             e.warehouse || !before.warehouse || self.warehouse_idle(w, i),
-            "Goods or trucks of this warehouse are still in use",
+            t!("steward.goods_or_trucks_warehouse"),
         )?;
         if !moved {
             within(
                 e.trucks >= self.trucks_out(i),
-                "Some of these trucks are on the road",
+                t!("steward.some_these_trucks_road"),
             )?;
             let away = self.fleet(i) - before.ships;
-            within(
-                e.ships + away <= MAX_SHIPS,
-                "A port holds up to 5 siege ships, with those at sea",
-            )?;
+            within(e.ships + away <= MAX_SHIPS, t!("steward.port_holds_up_5"))?;
         }
         let arriving = if moved {
             0
@@ -260,7 +266,7 @@ impl Game {
         };
         within(
             e.workers + arriving <= MAX_WORKERS,
-            "A province has room for 24 workers, with those on the way",
+            t!("steward.province_has_room_24"),
         )?;
         if moved {
             self.change_owner(i, e.owner);
@@ -292,7 +298,7 @@ impl Game {
         } else if before.port {
             self.harbors.ports.remove(&i);
         }
-        let msg = format!("An administrator updated {}", w.places[i].city());
+        let msg = t!("steward.administrator_updated", w.places[i].city());
         self.whisper("settings", msg, Some(i), &[e.owner]);
         self.check_unification();
         Ok(())
@@ -372,24 +378,20 @@ impl Game {
     }
     fn gift(&mut self, regions: &[usize], parcel: Parcel) -> Result {
         governments(regions)?;
-        let goods: Vec<_> = parcel
-            .goods
-            .into_iter()
-            .zip(crate::catalog::GOODS)
-            .collect();
+        let goods: Vec<_> = parcel.goods.into_iter().zip((0..GOODS).map(good)).collect();
         let items: Vec<_> = [
-            (parcel.gold, "gold"),
-            (parcel.power, "influence"),
-            (parcel.tokens, "tokens"),
+            (parcel.gold, t!("word.gold")),
+            (parcel.power, t!("word.influence")),
+            (parcel.tokens, t!("word.tokens")),
         ]
         .into_iter()
         .chain(goods)
         .filter(|(n, _)| *n != 0)
         .collect();
-        within(!items.is_empty(), "Choose what to send")?;
+        within(!items.is_empty(), t!("steward.choose_what_send"))?;
         within(
             items.iter().all(|(n, _)| (1..=MAX_GOODS).contains(n)),
-            "Send up to 1 million of each",
+            t!("steward.send_up_1_million"),
         )?;
         for &r in regions {
             let limit = self.trade.gold_limit(r);
@@ -404,12 +406,12 @@ impl Game {
         }
         let list = items
             .iter()
-            .map(|(n, name)| format!("+{} {}", number(*n), name.to_lowercase()))
+            .map(|(n, name)| format!("+{} {}", number(*n), t!("word.lower", name)))
             .collect::<Vec<_>>()
             .join(", ");
         self.whisper(
             "coins",
-            format!("The administrator sent you {list}"),
+            t!("steward.administrator_sent_you", list),
             None,
             regions,
         );

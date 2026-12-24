@@ -1,4 +1,4 @@
-use super::{App, art, attr, html, models, works::Building};
+use super::{App, art, attr, good, html, models, works::Building};
 use crate::camp::{MODELS, SCHOOL, main_unit};
 use crate::{
     areas::{Ground, Way},
@@ -137,7 +137,7 @@ pub fn init(w: &World) {
         ("closed", "#ff6b6b"),
         ("seized", "#fff3d6"),
     ] {
-        write!(s,r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
+        write!(s, r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
     // The local areas in sight, filled in by `veil`.
     s += r##"<clipPath id="seen"></clipPath><pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
@@ -183,9 +183,9 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s, r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
-    write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
+    write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##, models::sprites()).unwrap();
     html("map", &s)
 }
 /// Marks the player's own troops, which light up in another color under the pointer.
@@ -342,7 +342,7 @@ impl App {
             let mut title = format!("{} · {}", self.w.places[i].name, REGIONS[p.owner]);
             let color = match self.layer {
                 0 if self.lens == 1 => {
-                    let (_, label, color) = super::hud::TIES[self.tie(p.owner)];
+                    let (_, label, color) = super::hud::all_ties()[self.tie(p.owner)];
                     write!(title, " · {label}").unwrap();
                     color
                 }
@@ -350,20 +350,29 @@ impl App {
                     let v = self.g.approval(i, self.g.region);
                     write!(
                         title,
-                        " · {} toward {} ({v:+})",
+                        " · {} {}",
                         if self.g.owns(i) {
                             super::council::mood(v)
                         } else {
                             crate::diplomacy::stance(v)
                         },
-                        REGIONS[self.g.region]
+                        t!(
+                            "map.toward",
+                            REGIONS[self.g.region],
+                            format_args!("{:+}", v)
+                        )
                     )
                     .unwrap();
                     opinion_color(v)
                 }
                 1 if let Some(k) = self.goods => {
                     let v = self.g.daily_net(&self.w, i, k);
-                    write!(title, " · {} {v:+} a day", crate::catalog::GOODS[k]).unwrap();
+                    write!(
+                        title,
+                        " · {}",
+                        t!("map.day", good(k), format_args!("{:+}", v))
+                    )
+                    .unwrap();
                     opinion_color(v.clamp(-100, 100) as i16)
                 }
                 1 => hue(p.wealth),
@@ -375,7 +384,7 @@ impl App {
                 2 => hue(p.happiness),
                 _ => PALETTE[p.owner],
             };
-            write!(s,r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
+            write!(s, r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
         }
         html("provinces", &s);
         let mut rights = String::new();
@@ -383,7 +392,7 @@ impl App {
             for p in &self.g.diplomacy.passage {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
                     let i = self.w.areas[p.area].province;
-                    write!(rights,r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · passage until {}</title></use>"##,p.area,self.w.areas[p.area].name,super::date(p.until)).unwrap()
+                    write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(p.until))).unwrap()
                 }
             }
         }
@@ -436,7 +445,7 @@ impl App {
         let mut b = String::new();
         for (i, line) in lines.iter().enumerate() {
             let (width, color) = (widths[i], colors[i]);
-            write!(b,r##"<path d="{line}" stroke="#102c41" stroke-width="{width}"/><path data-rank="{i}" d="{line}" stroke="{color}" stroke-width="{}"/>"##,width*0.43).unwrap()
+            write!(b, r##"<path d="{line}" stroke="#102c41" stroke-width="{width}"/><path data-rank="{i}" d="{line}" stroke="{color}" stroke-width="{}"/>"##, width*0.43).unwrap()
         }
         html("borders", &b)
     }
@@ -519,12 +528,12 @@ impl App {
                     open
                 } {
                     let hue = if self.g.owns(j) { "#9af0ca" } else { "#ff9b80" };
-                    write!(s,r##"<use href="#p{j}" stroke="{hue}" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-dasharray="6 3" fill="{hue}" fill-opacity=".17"/>"##).unwrap()
+                    write!(s, r##"<use href="#p{j}" stroke="{hue}" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-dasharray="6 3" fill="{hue}" fill-opacity=".17"/>"##).unwrap()
                 }
             }
         }
         if self.show && self.node.is_none() {
-            write!(s,r##"<use href="#p{i}" stroke="#ffffff" stroke-width="2.6" fill="#bffffb" fill-opacity=".12"/>"##).unwrap()
+            write!(s, r##"<use href="#p{i}" stroke="#ffffff" stroke-width="2.6" fill="#bffffb" fill-opacity=".12"/>"##).unwrap()
         }
         html("selection", &s)
     }
@@ -665,7 +674,7 @@ impl App {
             }
             if crowded || (z < 1.08 && !hub && !main) || (tracked.is_some() && z < 2.8 && !hub) {
                 if z > 0.85 || hub {
-                    write!(markers,r##"{group}<circle r="3" fill="#102841" stroke="{own}" stroke-width="1.3"/></g>"##).unwrap()
+                    write!(markers, r##"{group}<circle r="3" fill="#102841" stroke="{own}" stroke-width="1.3"/></g>"##).unwrap()
                 }
                 continue;
             }
@@ -684,7 +693,7 @@ impl App {
                 } else {
                     "bank"
                 };
-                write!(names,r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="building:town:{i}"/>"##,46.*size,15.*size).unwrap();
+                write!(names, r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="building:town:{i}"/>"##, 46.*size, 15.*size).unwrap();
             } else {
                 write!(
                     names,
@@ -694,7 +703,7 @@ impl App {
             }
             let border = if main { "#8cfff8" } else { "#d9f6ff66" };
             let fill = if main { "#06353f" } else { "#0d2134ea" };
-            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{star}{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17.-gap/2.}else{0.},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
+            write!(names, r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{star}{city}</text>"##, -width/2., if highlight{26}else{22}, if main{2}else{1}, if show_score{-17.-gap/2.}else{0.}, if highlight{24}else{21}, if highlight{14}else{12}).unwrap();
             if show_score {
                 let y = if highlight { 23 } else { 21 };
                 if let Some(k) = good {
@@ -832,10 +841,10 @@ impl App {
                 continue;
             }
             let dim = if lit { "" } else { " unseen" };
-            write!(s,r#"<g class="town{dim}" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
+            write!(s, r#"<g class="town{dim}" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
             if draw && town {
                 let model = settlement(p);
-                write!(s,r##"<ellipse rx="{}" ry="{}" fill="#39240b" opacity=".42"/><use href="#m{model}" transform="scale({scale})" class="model"/>"##,scale*55.,scale*17.).unwrap();
+                write!(s, r##"<ellipse rx="{}" ry="{}" fill="#39240b" opacity=".42"/><use href="#m{model}" transform="scale({scale})" class="model"/>"##, scale*55., scale*17.).unwrap();
             } else {
                 write!(
                     s,
@@ -847,7 +856,7 @@ impl App {
             if draw {
                 if main || i == home {
                     let w = tw + if seat { 23. } else { 10. };
-                    write!(s,r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#70d7ff" stroke-width="1.4"/>"##,-w/2.).unwrap();
+                    write!(s, r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#70d7ff" stroke-width="1.4"/>"##, -w/2.).unwrap();
                     if seat {
                         write!(
                             s,
@@ -877,7 +886,7 @@ impl App {
                 let value = format!("{}%", state.happiness);
                 let width = (value.len() as i32 * 7 + 14).max(43);
                 let dy = if town { -scale * 79. } else { 0. };
-                write!(s,r##"<g transform="translate(0 {dy})"><rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text></g>"##,-width/2).unwrap()
+                write!(s, r##"<g transform="translate(0 {dy})"><rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text></g>"##, -width/2).unwrap()
             }
             if draw && self.layer == 4 {
                 let dy = if town { -scale * 42. } else { 0. };
@@ -892,7 +901,7 @@ impl App {
                 && fits(x, y + 31. * k, 66. * k, 24. * k, main)
             {
                 let n = self.g.camps[i].idle();
-                write!(s,r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({k}) translate(0 32)"><title>Choose idle workers in {city}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-19 5) scale(.24)"/><text x="7" class="unitcount" y="4">{n} idle</text></g>"##).unwrap()
+                write!(s, r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({k}) translate(0 32)"><title>{}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-19 5) scale(.24)"/><text x="7" class="unitcount" y="4">{}</text></g>"##, t!("map.choose_idle_workers", city), t!("barracks.idle", n)).unwrap()
             }
             if self.layer == 3
                 && (main || mine || z >= 1.28)
@@ -979,7 +988,7 @@ impl App {
                         ("", "")
                     };
                     let side = ours(self.g.owns(i));
-                    write!(s,r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({a} {b}) scale({k})">{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##,-width/2).unwrap()
+                    write!(s, r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({a} {b}) scale({k})">{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##, -width/2).unwrap()
                 }
             }
         }
@@ -1031,7 +1040,7 @@ impl App {
         let (x, y) = self.at(a.from);
         let (u, v) = self.at(a.to);
         let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
-        write!(s,r##"<path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-peek="crew:{}:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##,a.to,a.from,a.to,x+(u-x)*t,y+(v-y)*t,1./self.scale,a.amount,super::duration(a.end-self.g.now)).unwrap()
+        write!(s, r##"<path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-peek="crew:{}:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##, a.to, a.from, a.to, x+(u-x)*t, y+(v-y)*t, 1./self.scale, a.amount, super::duration(a.end-self.g.now)).unwrap()
     }
     /// Whose march it is: a threat, an attack, the player's own or somebody else's.
     pub fn march_hue(&self, o: &Order) -> &'static str {
@@ -1098,7 +1107,7 @@ impl App {
             } else {
                 [""; 2]
             };
-            write!(s,r##"<path {bed} d="{line}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".7"/><path {lane} d="{line}" stroke="{color}" stroke-width="{width}" stroke-dasharray=".1 7"/><circle cx="{a}" cy="{b}" r="{}" fill="none" stroke="{color}" stroke-width="{}"/>"##,width+2.,7.*q,2.6*q).unwrap()
+            write!(s, r##"<path {bed} d="{line}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".7"/><path {lane} d="{line}" stroke="{color}" stroke-width="{width}" stroke-dasharray=".1 7"/><circle cx="{a}" cy="{b}" r="{}" fill="none" stroke="{color}" stroke-width="{}"/>"##, width+2., 7.*q, 2.6*q).unwrap()
         }
         let hue = PALETTE[o.region];
         let mut formation = String::new();
@@ -1117,7 +1126,7 @@ impl App {
                 .enumerate()
             {
                 let dx = if idx == 0 { -28 } else { 28 };
-                write!(formation,r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model aide" data-hue="{hue}" data-azimuth="{angle}"/>"##,MODELS[branch]).unwrap()
+                write!(formation, r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model aide" data-hue="{hue}" data-azimuth="{angle}"/>"##, MODELS[branch]).unwrap()
             }
             MODELS[u]
         } else {
@@ -1143,27 +1152,26 @@ impl App {
         } else {
             String::new()
         };
-        write!(s,r##"<g class="town column{side}{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,o.id,o.id,REGIONS[o.region],self.order_route(o),-width/2).unwrap()
+        write!(s, r##"<g class="town column{side}{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, o.id, o.id, REGIONS[o.region], self.order_route(o), -width/2).unwrap()
     }
     /// What a siege is doing, and who fights whom.
     pub fn siege_text(&self, siege: &crate::siege::Siege) -> (String, String) {
         let area = &self.w.areas[siege.area()].name;
         let title = if siege.fighting {
-            format!("Battle for {area}")
+            t!("siege.battle", area)
         } else if siege.waiting() {
-            format!("Vehicles at {area} wait for troops on foot")
+            t!("map.vehicles_at_wait_troops", area)
         } else {
             format!(
-                "Occupying {area} · {} of {}",
-                siege.taken + 1,
-                siege.path.len()
+                "{} · {}",
+                t!("map.occupying", area),
+                t!("word.of", siege.taken + 1, siege.path.len())
             )
         };
         let detail = format!(
-            "{} vs {} · {} troops",
-            REGIONS[siege.region],
-            REGIONS[siege.defender],
-            number(siege.men() as i64)
+            "{} · {}",
+            t!("map.vs", REGIONS[siege.region], REGIONS[siege.defender]),
+            t!("barracks.troops", number(siege.men() as i64))
         );
         (title, detail)
     }
@@ -1180,15 +1188,15 @@ impl App {
                 write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
             }
             let (x, y) = self.spot(*rest.last().unwrap());
-            write!(s,r##"<path class="march" d="{d}" stroke="#45301c" stroke-width="4"/><path class="march lane" d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##,4.*q).unwrap()
+            write!(s, r##"<path class="march" d="{d}" stroke="#45301c" stroke-width="4"/><path class="march lane" d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##, 4.*q).unwrap()
         }
         let (x, y) = self.spot(siege.area());
         let (title, detail) = self.siege_text(siege);
         let left = super::duration(siege.until - self.g.now);
         let label = if siege.fighting {
-            format!("Battle · {left}")
+            format!("{} · {left}", t!("map.battle"))
         } else if siege.waiting() {
-            "Needs infantry".into()
+            t!("map.needs_infantry").into()
         } else {
             format!("{}/{} · {left}", siege.taken + 1, siege.path.len())
         };
@@ -1204,7 +1212,7 @@ impl App {
         } else {
             ""
         };
-        write!(s,r##"<g class="town siege{side}{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,PALETTE[siege.defender],-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+        write!(s, r##"<g class="town siege{side}{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##, siege.fighting, PALETTE[siege.defender], -width/2, -width/2+2, width-4, -width/2+2).unwrap()
     }
 }
 
@@ -1268,19 +1276,19 @@ impl App {
             } else {
                 "building:port"
             };
-            write!(s,r##"<g class="town harbor{class}" data-battle="{}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##,self.attacked(i),1./self.scale).unwrap();
+            write!(s, r##"<g class="town harbor{class}" data-battle="{}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##, self.attacked(i), 1./self.scale).unwrap();
             if model.is_empty() {
                 let hue = if self.g.owns(i) { "#9fdcff" } else { "#8f9399" };
-                write!(s,r##"<circle r="11" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-anchor" x="-7" y="-7" width="14" height="14"/>"##).unwrap()
+                write!(s, r##"<circle r="11" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-anchor" x="-7" y="-7" width="14" height="14"/>"##).unwrap()
             } else {
-                write!(s,r##"<rect class="hit" x="-24" y="-32" width="48" height="42"/><use href="#m{model}" class="model" transform="scale(.46)" data-azimuth="{azimuth}"/>"##).unwrap()
+                write!(s, r##"<rect class="hit" x="-24" y="-32" width="48" height="42"/><use href="#m{model}" class="model" transform="scale(.46)" data-azimuth="{azimuth}"/>"##).unwrap()
             }
             if port.is_some_and(|p| p.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(19 4) scale(.3)"/>"##
             }
             let ships = port.map_or(0, |p| p.ships);
             if ships > 0 {
-                write!(s,r##"<g transform="translate(0 -42)"><rect x="-20" y="-10" width="40" height="18" rx="6" fill="#163952" stroke="#9fdcff"/><use class="good" href="#i-anchor" x="-15" y="-7.5" width="13" height="13"/><text x="8" y="3" class="unitcount">{ships}</text></g>"##).unwrap()
+                write!(s, r##"<g transform="translate(0 -42)"><rect x="-20" y="-10" width="40" height="18" rx="6" fill="#163952" stroke="#9fdcff"/><use class="good" href="#i-anchor" x="-15" y="-7.5" width="13" height="13"/><text x="8" y="3" class="unitcount">{ships}</text></g>"##).unwrap()
             }
             *s += "</g>"
         }
@@ -1319,7 +1327,7 @@ impl App {
                 let (u, v) = self.spot(k);
                 write!(line, "L{u} {v}").unwrap()
             }
-            write!(s,r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="2.4" stroke-dasharray=".1 7"/>"##).unwrap()
+            write!(s, r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="2.4" stroke-dasharray=".1 7"/>"##).unwrap()
         }
         let azimuth = (dy / self.pitch()).atan2(dx);
         let side = ours(own);
@@ -1334,14 +1342,14 @@ impl App {
         } else {
             format!(r#"data-travel="raid-{}""#, raid.id)
         };
-        write!(s,r##"<g class="town column{side}" data-action="building:port:{}" data-peek="raid:{}" {travel} data-running="{}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-26" y="-40" width="52" height="46"/>"##,raid.to,raid.id,self.g.speed>0,REGIONS[raid.region],self.raid_text(raid)).unwrap();
+        write!(s, r##"<g class="town column{side}" data-action="building:port:{}" data-peek="raid:{}" {travel} data-running="{}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-26" y="-40" width="52" height="46"/>"##, raid.to, raid.id, self.g.speed>0, REGIONS[raid.region], self.raid_text(raid)).unwrap();
         for (dx, dy) in [(0, 0), (-30, -14), (30, -16)]
             .into_iter()
             .take(raid.ships as usize)
         {
-            write!(s,r##"<use href="#msiegeship" class="model" transform="translate({dx} {dy}) scale(.5)" data-azimuth="{azimuth}"/>"##).unwrap()
+            write!(s, r##"<use href="#msiegeship" class="model" transform="translate({dx} {dy}) scale(.5)" data-azimuth="{azimuth}"/>"##).unwrap()
         }
-        write!(s,r##"<rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,-width/2).unwrap()
+        write!(s, r##"<rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, -width/2).unwrap()
     }
     /// The time left to a port that troops tear down.
     fn raze_markers(&self, s: &mut String) {
@@ -1356,7 +1364,7 @@ impl App {
             } else {
                 "#ff6b6b"
             };
-            write!(s,r##"<g class="town" data-action="building:port:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})"><rect x="{}" y="10" width="{width}" height="18" rx="9" fill="#24160f" stroke="{hue}"/><use class="good" href="#i-swords" x="{}" y="13" width="12" height="12"/><text x="8" class="unitcount" y="23">{label}</text></g>"##,1./self.scale,-width/2,7-width/2).unwrap()
+            write!(s, r##"<g class="town" data-action="building:port:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})"><rect x="{}" y="10" width="{width}" height="18" rx="9" fill="#24160f" stroke="{hue}"/><use class="good" href="#i-swords" x="{}" y="13" width="12" height="12"/><text x="8" class="unitcount" y="23">{label}</text></g>"##, 1./self.scale, -width/2, 7-width/2).unwrap()
         }
     }
 }
@@ -1404,7 +1412,7 @@ impl App {
             }
             let (x, y) = self.spot(a);
             let resource = self.w.deposit(a);
-            let label = resource.map_or("Road junction", |k| crate::catalog::GOODS[k]);
+            let label = resource.map_or(t!("map.road_junction"), |k| good(k));
             let hue = if placing {
                 if valid { "#7fffd0" } else { "#8f9399" }
             } else if selected {
@@ -1479,13 +1487,17 @@ impl App {
                 _ => "",
             };
             let side = ours(troops > 0 && self.g.military_owner(&self.w, a) == self.g.region);
-            write!(s,r##"<g class="town junction{side}{class}" data-site="{valid}" data-action="{action}:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" {peek} transform="translate({x} {y}) scale({})">{title}<circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##,area.province,1./z).unwrap();
+            write!(s, r##"<g class="town junction{side}{class}" data-site="{valid}" data-action="{action}:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" {peek} transform="translate({x} {y}) scale({})">{title}<circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage)
                 && let Some(site) = sites.first()
             {
                 let model = site.model();
-                let hint = if manage { " · Hold for orders" } else { "" };
+                let hint = if manage {
+                    format!(" · {}", t!("map.hold"))
+                } else {
+                    String::new()
+                };
                 let offset = if troops > 0 { -18 } else { 0 };
                 let (open, title) = if trade {
                     let key = format!("site:{a}:0");
@@ -1499,7 +1511,7 @@ impl App {
                         format!("<title>{}{hint}</title>", site.name()),
                     )
                 };
-                write!(s,r##"<g {open} transform="translate({offset} -10)">{title}<rect class="hit" x="-14" y="-24" width="28" height="31"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##).unwrap()
+                write!(s, r##"<g {open} transform="translate({offset} -10)">{title}<rect class="hit" x="-14" y="-24" width="28" height="31"/><use href="#m{model}" class="model" transform="scale(.32)"/></g>"##).unwrap()
             }
             if n.is_some_and(|n| n.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##
@@ -1513,8 +1525,8 @@ impl App {
                     String::new()
                 };
                 let army = n.map_or(crate::camp::Army::default(), |n| n.army);
-                write!(s,r##"<use href="#m{}" data-hue="{}" {} class="model" transform="translate(4 -4) scale(.42)"/>"##,MODELS[main_unit(army)],PALETTE[self.g.military_owner(&self.w, a)],squad(army)).unwrap();
-                write!(s,r##"<g data-action="{cmd}:{a}" {drag} transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
+                write!(s, r##"<use href="#m{}" data-hue="{}" {} class="model" transform="translate(4 -4) scale(.42)"/>"##, MODELS[main_unit(army)], PALETTE[self.g.military_owner(&self.w, a)], squad(army)).unwrap();
+                write!(s, r##"<g data-action="{cmd}:{a}" {drag} transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
             }
             *s += "</g>"
         }
@@ -1547,8 +1559,8 @@ impl App {
             } else {
                 load.terms.to
             };
-            write!(lines,r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-            write!(s,r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##,self.site_link(a),self.g.speed>0,x+(u-x)*f,y+(v-y)*f,1./self.scale,((v-y)/self.pitch()).atan2(u-x)).unwrap()
+            write!(lines, r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
+            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, ((v-y)/self.pitch()).atan2(u-x)).unwrap()
         }
     }
 }

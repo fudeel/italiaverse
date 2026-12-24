@@ -1,6 +1,7 @@
 //! Goods are quoted in whole units, but camp stores preserve fifths through every trade.
 use crate::{
-    camp::{Camp, MAX_STOCK, SUPPLIES},
+    camp::{Camp, MAX_STOCK},
+    catalog::{good, some_good},
     diplomacy::FRIEND,
     game::{Game, Province, Scale},
     geo::{REGIONS, World},
@@ -14,7 +15,14 @@ pub const LOT: i64 = 50;
 pub const MAX_LOTS: i64 = 10;
 pub const DELIVERIES: u8 = 7;
 pub const GOODWILL: i16 = 3;
-pub const PROGRAMS: [&str; 3] = ["Community kitchens", "Workshop grants", "Road repairs"];
+/// What a town does with its food, wood or stone.
+pub fn program(k: usize) -> &'static str {
+    [
+        t!("economy.program_food"),
+        t!("economy.program_wood"),
+        t!("economy.program_stone"),
+    ][k]
+}
 pub fn supply_cost(k: usize) -> i64 {
     crate::catalog::item(["food_program", "wood_program", "stone_program"][k]).materials()[k]
 }
@@ -112,17 +120,17 @@ impl Province {
 impl Game {
     pub fn supply_check(&self, i: usize, k: usize) -> Result<(), String> {
         if !self.owns(i) || k >= 3 {
-            return Err("Choose a local supply".into());
+            return Err(t!("economy.choose_local_supply").into());
         }
         let p = &self.provinces[i];
         if p.civic.supplied[k] == Some(self.now / 1440) {
-            return Err("Already funded today".into());
+            return Err(t!("economy.already_funded_today").into());
         }
         if [p.happiness, p.jobs, p.wealth][k] >= 100 {
-            return Err("Already at 100%".into());
+            return Err(t!("economy.already_at_100").into());
         }
         if self.camps[i].stores[k] < supply_cost(k) * 5 {
-            return Err(format!("Requires {} {}", supply_cost(k), SUPPLIES[k]));
+            return Err(t!("economy.requires", supply_cost(k), some_good(k)));
         }
         Ok(())
     }
@@ -140,11 +148,9 @@ impl Game {
         self.note(
             "bank",
             format!(
-                "{} in {} · {} {} used",
-                PROGRAMS[k],
-                w.places[i].city(),
-                supply_cost(k),
-                SUPPLIES[k]
+                "{} · {}",
+                t!("economy.in", program(k), w.places[i].city()),
+                t!("economy.used", supply_cost(k), some_good(k))
             ),
             Some(i),
         );
@@ -226,19 +232,19 @@ impl Game {
             || d.partner >= 20
             || d.good >= 3
         {
-            return Err("Choose two different provinces and a good".into());
+            return Err(t!("economy.choose_two_different_provinces").into());
         }
         if self.provinces[d.home].owner != d.region || self.provinces[d.other].owner != d.partner {
-            return Err("Control changed. Choose a new trading partner".into());
+            return Err(t!("economy.control_changed_choose_new").into());
         }
         if d.amount < LOT || d.amount > LOT * MAX_LOTS || d.amount % LOT != 0 {
-            return Err("Trade 50 to 500 units in lots of 50".into());
+            return Err(t!("economy.trade_50_500_units").into());
         }
         if d.partner != d.region
             && self.human(d.partner)
             && !self.diplomacy.pact(d.region, d.partner)
         {
-            return Err("Negotiate a trade pact with this player before exchanging goods.".into());
+            return Err(t!("economy.negotiate_trade_pact_player").into());
         }
         if let Some(reason) = self.diplomacy.block(d.region, d.partner) {
             return Err(reason.into());
@@ -253,41 +259,39 @@ impl Game {
         let inbound = self.trade.incoming(dst)[k];
         let room = (MAX_STOCK * 5 - self.camps[dst].stores[k]) / 5 - inbound;
         if self.trade.next_shipment == u32::MAX {
-            return Err("Shipment limit reached".into());
+            return Err(t!("economy.shipment_limit_reached").into());
         }
         if stock < d.amount {
-            return Err(format!("Only {stock} units available at origin"));
+            return Err(t!("economy.only_units_available_at", stock));
         }
         if room < d.amount {
-            return Err(format!("Only {room} spaces left at destination"));
+            return Err(t!("economy.only_spaces_left_at", room));
         }
         if !d.domestic() {
             let reserve = self.provinces[d.other].needs(d.other, self.scale)[k];
             if d.import && stock - d.amount < reserve / 5 {
-                return Err(format!("Seller keeps {} units in reserve", reserve / 5));
+                return Err(t!("economy.seller_keeps_units_reserve", reserve / 5));
             }
             if !d.import && self.camps[dst].stores[k] / 5 + inbound + d.amount > 2 * reserve {
-                return Err(
-                    "Buyer already has two days of supplies or this sale exceeds that limit".into(),
-                );
+                return Err(t!("economy.buyer_already_has_two").into());
             }
             let partner = self.regions[d.partner].gold + if d.import { q.value } else { -q.value };
             if partner > self.trade.gold_limit(d.partner) {
-                return Err("Partner treasury full".into());
+                return Err(t!("economy.partner_treasury_full").into());
             }
             if !d.import && partner < 100 {
-                return Err("Buyer needs to keep 100 gold in reserve".into());
+                return Err(t!("economy.buyer_needs_keep_100").into());
             }
         }
         if !d.domestic() && q.proceeds(d) <= 0 {
-            return Err("Freight exceeds the sale price".into());
+            return Err(t!("economy.freight_exceeds_sale_price").into());
         }
         let treasury = self.regions[d.region].gold + q.net(d);
         if treasury < 0 {
-            return Err("Not enough gold for this shipment".into());
+            return Err(t!("economy.not_enough_gold_shipment").into());
         }
         if treasury > self.trade.gold_limit(d.region) {
-            return Err("Your treasury is full".into());
+            return Err(t!("economy.treasury_full").into());
         }
         Ok(())
     }
@@ -360,11 +364,11 @@ impl Game {
         weekly: bool,
     ) -> Result<(), String> {
         if d.region != self.region {
-            return Err("Command region changed".into());
+            return Err(t!("economy.command_region_changed").into());
         }
         let q = self.quote(w, d)?;
         if q.net(d) != expected {
-            return Err("Price changed. Review the current quote".into());
+            return Err(t!("economy.price_changed_review_current").into());
         }
         let trip = self.cargo_route(w, d)?;
         let trucks = self.crew(w, d);
@@ -375,10 +379,10 @@ impl Game {
                 .iter()
                 .any(|r| r.deal.good == d.good && r.deal.endpoints() == d.endpoints())
             {
-                return Err("Already scheduled for this good and direction".into());
+                return Err(t!("economy.already_scheduled_good_direction").into());
             }
             let id = self.trade.next_id;
-            self.trade.next_id = id.checked_add(1).ok_or("Route limit reached")?;
+            self.trade.next_id = id.checked_add(1).ok_or(t!("economy.route_limit_reached"))?;
             self.trade.routes.push(Route {
                 id,
                 deal: d,
@@ -396,14 +400,15 @@ impl Game {
             .routes
             .iter()
             .position(|r| r.id == id && [r.deal.region, r.deal.partner].contains(&self.region))
-            .ok_or("No such route under your control")?;
+            .ok_or(t!("economy.no_such_route_under"))?;
         let r = self.trade.routes.remove(i);
         self.park(&r);
         self.whisper(
             "coins",
-            format!(
-                "{} cancelled a {} route",
-                REGIONS[self.region], SUPPLIES[r.deal.good]
+            t!(
+                "economy.cancelled_route",
+                REGIONS[self.region],
+                some_good(r.deal.good)
             ),
             Some(r.deal.home),
             &[r.deal.region, r.deal.partner],
@@ -416,7 +421,7 @@ impl Game {
                 self.park(&r);
                 self.record(
                     "coins",
-                    format!("{} route closed · {why}", SUPPLIES[r.deal.good]),
+                    format!("{} · {why}", t!("economy.route_closed", good(r.deal.good))),
                     Some(r.deal.home),
                 );
             } else {
@@ -438,9 +443,12 @@ impl Game {
                     self.record(
                         "coins",
                         format!(
-                            "{} route to {} ended · {why}",
-                            SUPPLIES[d.good],
-                            w.places[d.endpoints().1].city()
+                            "{} · {why}",
+                            t!(
+                                "economy.route_ended",
+                                good(d.good),
+                                w.places[d.endpoints().1].city()
+                            )
                         ),
                         Some(d.home),
                     );
@@ -455,9 +463,9 @@ impl Game {
             } else {
                 self.record(
                     "coins",
-                    format!(
-                        "{} contract fully dispatched in {}",
-                        SUPPLIES[d.good],
+                    t!(
+                        "economy.contract_fully_dispatched",
+                        good(d.good),
                         w.places[d.home].city()
                     ),
                     Some(d.home),

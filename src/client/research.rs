@@ -7,7 +7,7 @@ use super::{
     ui::button,
     *,
 };
-use crate::catalog::{BRANCH, Development, GOODS, TREE, Technology, item};
+use crate::catalog::{BRANCH, Development, TREE, Technology, item, known};
 use std::fmt::Write;
 
 /// Unit upgrades share the tab of this branch.
@@ -208,9 +208,10 @@ impl App {
         let branch = self.lab_branch();
         let choice = self.lab_choice(branch);
         let columns = columns(branch);
-        let mut s = String::from(
-            "<div class='lab'><section class='lab-main'><nav class='lab-tabs' aria-label='Research branches'>",
-        );
+        let mut s = String::from(&format!(
+            "<div class='lab'><section class='lab-main'><nav class='lab-tabs' aria-label='{}'>",
+            t!("research.research_branches")
+        ));
         for (k, b) in branches().into_iter().enumerate() {
             let ready = TREE
                 .iter()
@@ -220,10 +221,14 @@ impl App {
                 .count();
             write!(
                 s,
-                "<button data-action='lab:{k}' aria-pressed='{}'>{b}{}</button>",
+                "<button data-action='lab:{k}' aria-pressed='{}'>{}{}</button>",
                 b == branch,
+                known(b),
                 if ready > 0 {
-                    format!("<b class='badge' title='Projects you can fund'>{ready}</b>")
+                    format!(
+                        "<b class='badge' title='{}'>{ready}</b>",
+                        t!("research.projects_you_can_fund")
+                    )
                 } else {
                     String::new()
                 }
@@ -232,23 +237,25 @@ impl App {
         }
         write!(
             s,
-            "</nav><div class='lab-scroll' data-scroll id='lab-{}'><div class='lab-grid' style='--cols:{}'><div class='lab-head'><b>{}</b><small>gold invested</small></div>",
+            "</nav><div class='lab-scroll' data-scroll id='lab-{}'><div class='lab-grid' style='--cols:{}'><div class='lab-head'><b>{}</b><small>{}</small></div>",
             branch.replace(|c: char| !c.is_ascii_alphanumeric(), "-"),
             columns.len(),
-            number(d.invested)
+            number(d.invested),
+            t!("research.gold_invested")
         )
         .unwrap();
         for &(level, min) in &columns {
             let open = d.invested >= min;
             write!(
                 s,
-                "<div class='lab-head{}{}'><b>Level {level}</b><small>{}</small></div>",
+                "<div class='lab-head{}{}'><b>{}</b><small>{}</small></div>",
                 if open { " open" } else { "" },
                 if level == d.level() { " current" } else { "" },
+                t!("barracks.level", level),
                 if open {
-                    "Open".into()
+                    t!("research.stage_open").into()
                 } else {
-                    format!("{} gold to go", number(min - d.invested))
+                    t!("research.gold_go", number(min - d.invested))
                 }
             )
             .unwrap()
@@ -288,13 +295,20 @@ impl App {
                     let stage = self.stage(d, t);
                     let cost = item(&t.id).gold;
                     let note = match stage {
-                        Stage::Done => "Unlocked".into(),
+                        Stage::Done => t!("research.unlocked").into(),
                         Stage::Active => {
-                            format!("{}% funded", d.paid(&t.id) * 100 / cost.max(1))
+                            t!("research.funded", d.paid(&t.id) * 100 / cost.max(1))
                         }
-                        _ => format!("{} gold", number(cost)),
+                        _ => t!("treaty.gold", number(cost)),
                     };
-                    let html = node(&t.id, stage, choice == t.id, picture(t), &t.name, &note);
+                    let html = node(
+                        &t.id,
+                        stage,
+                        choice == t.id,
+                        picture(t),
+                        known(&t.name),
+                        &note,
+                    );
                     (t.level, html)
                 })
                 .collect();
@@ -305,14 +319,14 @@ impl App {
                 .count();
             row(
                 picture(t.steps[0]),
-                t.name,
-                &format!("{done} of {}", t.steps.len()),
+                known(t.name),
+                &t!("word.of", done, t.steps.len()),
                 cells,
             )
         }
         if branch == ARMY {
             for (u, now) in g.levels[g.region].into_iter().enumerate() {
-                let name = UNITS[u];
+                let name = unit(u);
                 let key = format!("unit:{u}");
                 let trained = !self.training_sites(u).is_empty();
                 let cells = (1..=LIMIT)
@@ -329,17 +343,17 @@ impl App {
                             stage,
                             choice == key && level == (now + 1).min(LIMIT),
                             MODELS[u],
-                            &format!("{name} Lv {level}"),
+                            &t!("camp.lv", name, level),
                             if level == 1 {
-                                "Base unit"
+                                t!("research.base_unit")
                             } else {
-                                "+25% strength"
+                                t!("research.strength")
                             },
                         );
                         (level as usize, html)
                     })
                     .collect();
-                row(MODELS[u], name, &format!("Level {now}"), cells)
+                row(MODELS[u], name, &t!("barracks.level", now), cells)
             }
         }
         s += "</div></div></section><aside class='lab-side'>";
@@ -354,7 +368,7 @@ impl App {
         s + "</aside></div>"
     }
     fn lab_progress(&self, d: &Development, choice: &str) -> String {
-        let mut s = String::from("<h3>In progress</h3>");
+        let mut s = String::from(&format!("<h3>{}</h3>", t!("research.progress")));
         let running: Vec<_> = TREE
             .iter()
             .filter(|t| d.paid(&t.id) > 0 && !d.completed.contains(&t.id))
@@ -362,8 +376,10 @@ impl App {
         if running.is_empty() {
             write!(
                 s,
-                "<div class='lab-job free'>{}<span><b>Nothing funded yet</b><small>Pick a glowing project</small></span></div>",
-                icon("star")
+                "<div class='lab-job free'>{}<span><b>{}</b><small>{}</small></span></div>",
+                icon("star"),
+                t!("research.nothing_funded_yet"),
+                t!("research.pick_glowing_project")
             )
             .unwrap()
         }
@@ -372,14 +388,13 @@ impl App {
             let paid = d.paid(&t.id);
             write!(
                 s,
-                "<button class='lab-job' data-action='study:{}' aria-pressed='{}'>{}<span><b>{}</b><span class='track'><i style='width:{}%'></i></span><small>{} / {} gold</small></span></button>",
+                "<button class='lab-job' data-action='study:{}' aria-pressed='{}'>{}<span><b>{}</b><span class='track'><i style='width:{}%'></i></span><small>{}</small></span></button>",
                 t.id,
                 t.id == choice,
                 model(picture(t)),
-                t.name,
+                known(&t.name),
                 paid * 100 / cost.max(1),
-                number(paid),
-                number(cost)
+                t!("market.gold", number(paid), number(cost))
             )
             .unwrap()
         }
@@ -404,17 +419,17 @@ impl App {
         let stage = self.stage(d, t);
         let mut s = Self::lab_card(
             picture(t),
-            &t.name,
-            &format!("{} · Level {}", t.branch, t.level),
+            known(&t.name),
+            &format!("{} · {}", known(&t.branch), t!("barracks.level", t.level)),
             &t.effects(),
         );
         if stage == Stage::Done {
-            return s + &need(true, "Unlocked for your whole region", None) + "</section>";
+            return s + &need(true, t!("research.unlocked_whole_region"), None) + "</section>";
         }
         if t.min_investment > 0 {
             s += &need(
                 d.invested >= t.min_investment,
-                &format!("{} gold invested in research", number(t.min_investment)),
+                &t!("research.gold_invested_research", number(t.min_investment)),
                 None,
             )
         }
@@ -423,12 +438,12 @@ impl App {
             .iter()
             .filter_map(|id| TREE.iter().find(|q| q.id == *id))
         {
-            s += &need(d.completed.contains(&q.id), &q.name, Some(&q.id))
+            s += &need(d.completed.contains(&q.id), known(&q.name), Some(&q.id))
         }
         s += "<div class='lab-prices'>";
-        s += &price("coins", "Gold", left, wallet.gold);
+        s += &price("coins", t!("word.gold"), left, wallet.gold);
         if p.power > 0 {
-            s += &price("crown", "Influence", p.power, wallet.power)
+            s += &price("crown", t!("word.influence"), p.power, wallet.power)
         }
         s += "</div>";
         if stage == Stage::Locked {
@@ -439,18 +454,21 @@ impl App {
         if part > 0 && part < left {
             s += &order(
                 Command::InvestTech(t.id.clone(), part, paid),
-                &format!("Pay {} gold", number(part)),
+                &t!("research.pay_gold", number(part)),
                 "secondary",
             )
         }
         if wallet.gold >= left && wallet.power >= p.power {
             s += &order(
                 Command::InvestTech(t.id.clone(), left, paid),
-                "Unlock now",
+                t!("research.unlock_now"),
                 "primary",
             )
         } else {
-            s += "<button type='button' class='primary' disabled>Unlock now</button>"
+            s += &format!(
+                "<button type='button' class='primary' disabled>{}</button>",
+                t!("research.unlock_now")
+            )
         }
         s + "</div></section>"
     }
@@ -471,12 +489,12 @@ impl App {
         let now = g.levels[g.region][u];
         let mut s = Self::lab_card(
             MODELS[u],
-            UNITS[u],
-            &format!("Level {now} of {LIMIT}"),
-            &["+25% strength per level, for every unit you have".into()],
+            unit(u),
+            &t!("research.level", now, LIMIT),
+            &[t!("research.25_strength_per_level").into()],
         );
         if now >= LIMIT {
-            return s + &need(true, "Highest level reached", None) + "</section>";
+            return s + &need(true, t!("research.highest_level_reached"), None) + "</section>";
         }
         let sites = self.training_sites(u);
         let ready = sites
@@ -484,22 +502,17 @@ impl App {
             .find(|&&(i, slot)| g.plan(i, Task::Research(slot)).is_ok());
         let Some(&(i, slot)) = ready.or(sites.first()) else {
             return s
-                + &need(false, &format!("Build a {} first", KINDS[u].name()), None)
+                + &need(false, &t!("research.build_first", KINDS[u].name()), None)
                 + "</section>";
         };
         let city = self.w.places[i].city();
-        s += &need(true, &format!("{} in {city}", KINDS[u].name()), None);
+        s += &need(true, &t!("economy.in", KINDS[u].name(), city), None);
         if let Ok((cost, industry, _)) = g.job_quote(i, Task::Research(slot)) {
             s += "<div class='lab-prices'>";
-            s += &price("coins", "Gold", cost.0, g.regions[g.region].gold);
+            s += &price("coins", t!("word.gold"), cost.0, g.regions[g.region].gold);
             let goods = [cost.1, cost.2, cost.3].into_iter().chain(industry);
             for (k, n) in goods.enumerate().filter(|(_, n)| *n > 0) {
-                s += &price(
-                    GOOD_ICONS[k],
-                    GOODS[k],
-                    n,
-                    g.available_stock(g.region, i, k),
-                )
+                s += &price(GOOD_ICONS[k], good(k), n, g.available_stock(g.region, i, k))
             }
             s += "</div>"
         }
@@ -508,7 +521,7 @@ impl App {
             Ok(_) => {
                 s += &order(
                     Command::UpgradeUnit(i, slot, now),
-                    &format!("Upgrade to level {}", now + 1),
+                    &t!("research.upgrade_level", now + 1),
                     "primary",
                 )
             }
@@ -517,7 +530,7 @@ impl App {
                 s += &button(
                     &format!("go:{i}"),
                     "focus",
-                    &format!("Go to {city}"),
+                    &t!("research.go", city),
                     "secondary",
                 )
             }

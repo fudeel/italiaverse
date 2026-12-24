@@ -1,3 +1,7 @@
+// First, because the other modules use its macro.
+#[macro_use]
+pub mod language;
+
 pub mod areas;
 pub mod camp;
 pub mod capital;

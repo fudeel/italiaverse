@@ -1,10 +1,13 @@
 //! Seats for online play. Each player commands one region. A region without a player is
 //! run by the AI, which answers deals and passage requests at once. Every player receives
 //! the shared world but only the events and proposals meant for them.
-use crate::{camp::Army, game::Game, geo::REGIONS};
+use crate::{camp::Army, game::Game, geo::REGIONS, language::Language};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 pub const MAX_NAME: usize = 20;
+/// The name of a player who deleted their account. It shows in the language of the reader.
+pub const FORMER: &str = "Former player";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Seat {
@@ -27,6 +30,19 @@ pub fn valid_name(s: &str) -> bool {
 }
 
 impl Game {
+    /// Put the events, the reports and the names into the language of whoever reads them.
+    pub fn read(&mut self, language: &Language) {
+        let events = self.log.iter_mut().map(|e| &mut e.message);
+        let reports = self.network.spies.iter_mut();
+        for text in events.chain(reports.filter_map(|s| s.report.as_mut())) {
+            if let Cow::Owned(read) = language.read(text) {
+                *text = read
+            }
+        }
+        for seat in self.players.iter_mut().filter(|s| s.name == FORMER) {
+            seat.name = language.word("lobby.former_player").into()
+        }
+    }
     pub fn human(&self, r: usize) -> bool {
         self.players.iter().any(|s| s.region == r)
     }
@@ -36,18 +52,16 @@ impl Game {
     /// Take command of a free region.
     pub fn seat(&mut self, region: usize, name: &str, host: bool) -> Result<(), String> {
         if region >= 20 {
-            return Err("Unknown region".into());
+            return Err(t!("game.unknown_region").into());
         }
         if !valid_name(name) {
-            return Err(format!(
-                "Use 1 to {MAX_NAME} letters, digits, spaces, dots or dashes"
-            ));
+            return Err(t!("lobby.use_1_letters_digits", MAX_NAME));
         }
         if !self.active_region(region) {
-            return Err(format!("{} holds no province", REGIONS[region]));
+            return Err(t!("lobby.holds_no_province", REGIONS[region]));
         }
         if self.human(region) {
-            return Err(format!("{} already has a player", REGIONS[region]));
+            return Err(t!("lobby.already_has_player", REGIONS[region]));
         }
         self.players.push(Seat {
             region,
@@ -57,7 +71,7 @@ impl Game {
         });
         self.record_to(
             "flag",
-            format!("{} took command of {}", name.trim(), REGIONS[region]),
+            t!("lobby.took_command", name.trim(), REGIONS[region]),
             None,
             &[region],
         );

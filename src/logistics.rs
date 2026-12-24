@@ -1,7 +1,7 @@
 //! Immediate public sales and private, routed warehouse deliveries.
 use crate::{
     camp::MAX_STOCK,
-    catalog::{GOODS, HOURS_48, PRICES},
+    catalog::{GOODS, HOURS_48, PRICES, some_good},
     game::Game,
     geo::{REGIONS, World},
     network::Result,
@@ -146,8 +146,8 @@ impl Commerce {
 const SURPLUS: i64 = 150;
 const PARCEL: i64 = 50;
 fn amount(k: usize, n: i64) -> Result {
-    if k >= GOODS.len() || !(1..=MAX_STOCK).contains(&n) {
-        return Err("Choose a resource and a positive quantity up to 9,999".into());
+    if k >= GOODS || !(1..=MAX_STOCK).contains(&n) {
+        return Err(t!("logistics.choose_resource_positive_quantity").into());
     }
     Ok(())
 }
@@ -169,7 +169,7 @@ impl Game {
     }
     fn depot_check(&self, w: &World, a: usize, r: usize) -> Result<usize> {
         if !self.network.nodes.get(&a).is_some_and(|n| n.warehouse) || self.area_owner(w, a) != r {
-            return Err("Select a completed warehouse you control".into());
+            return Err(t!("logistics.select_completed_warehouse_you").into());
         }
         Ok(w.areas[a].province)
     }
@@ -177,7 +177,7 @@ impl Game {
         if k < 3 && (self.camps[i].stores[k] + 4) / 5 + self.trade.incoming(i)[k] + n > MAX_STOCK
             || k >= 3 && self.network.regions[self.region].reserve[k] + n > MAX_STOCK
         {
-            return Err("Insufficient space. Move stock to a warehouse first".into());
+            return Err(t!("logistics.insufficient_space_move_stock").into());
         }
         Ok(())
     }
@@ -196,7 +196,7 @@ impl Game {
                     || !(1..=100_000).contains(&unit)
                     || self.available_stock(r, i, k) < qty
                 {
-                    return Err("Check ownership, quantity and unit price".into());
+                    return Err(t!("logistics.check_ownership_quantity_unit").into());
                 }
                 if self
                     .network
@@ -207,7 +207,7 @@ impl Game {
                     .count()
                     >= 100
                 {
-                    return Err("100 active listings".into());
+                    return Err(t!("logistics.100_active_listings").into());
                 }
                 self.take_stock(r, i, k, qty);
                 let id = self.network.key();
@@ -224,7 +224,7 @@ impl Game {
                 listings.sort_by_key(|l| (l.unit, l.id));
                 self.note(
                     "coins",
-                    format!("Listed {qty} {} for 48h", GOODS[k]),
+                    t!("logistics.listed_48h", qty, some_good(k)),
                     Some(i),
                 )
             }
@@ -239,17 +239,17 @@ impl Game {
                     .listings
                     .iter()
                     .position(|l| l.id == listing)
-                    .ok_or("Listing unavailable")?;
+                    .ok_or(t!("logistics.listing_unavailable"))?;
                 let l = &self.network.commerce.listings[idx];
                 let (k, b) = (l.good, l.seller);
                 amount(k, qty)?;
                 if !self.owns(i) || b == r || l.until <= self.now || qty > l.qty {
-                    return Err("Choose an available quantity from another seller".into());
+                    return Err(t!("logistics.choose_available_quantity_from").into());
                 }
                 self.check_room(i, k, qty)?;
                 let total = l.unit * qty;
                 if self.regions[b].gold + total > self.trade.gold_limit(b) {
-                    return Err("Seller treasury full".into());
+                    return Err(t!("logistics.seller_treasury_full").into());
                 }
                 self.pay((total, 0))?;
                 self.regions[b].gold += total;
@@ -261,9 +261,13 @@ impl Game {
                 }
                 self.whisper(
                     "coins",
-                    format!(
-                        "{} bought {qty} {} from {} for {total} gold",
-                        REGIONS[r], GOODS[k], REGIONS[b]
+                    t!(
+                        "logistics.bought_from_gold",
+                        REGIONS[r],
+                        qty,
+                        some_good(k),
+                        REGIONS[b],
+                        total
                     ),
                     Some(i),
                     &[b, r],
@@ -271,7 +275,7 @@ impl Game {
             }
             Claim(i, k) => {
                 if !self.owns(i) || k >= 3 {
-                    return Err("Choose a local reserve".into());
+                    return Err(t!("logistics.choose_local_reserve").into());
                 }
                 let qty = self.network.regions[r].reserve[k];
                 self.network.regions[r].reserve[k] = 0;
@@ -287,14 +291,14 @@ impl Game {
                 let i = self.depot_check(w, a, r)?;
                 if withdraw {
                     if self.network.nodes[&a].stock[k] < qty {
-                        return Err("Insufficient warehouse stock".into());
+                        return Err(t!("logistics.insufficient_warehouse_stock").into());
                     }
                     self.check_room(i, k, qty)?;
                     self.network.nodes.get_mut(&a).unwrap().stock[k] -= qty;
                     self.return_stock(r, i, k, qty)
                 } else {
                     if self.available_stock(r, i, k) < qty || self.storage_room(a) < qty {
-                        return Err("Check stock and available warehouse space".into());
+                        return Err(t!("logistics.check_stock_available_warehouse").into());
                     }
                     self.take_stock(r, i, k, qty);
                     self.network.nodes.get_mut(&a).unwrap().stock[k] += qty;
@@ -302,7 +306,7 @@ impl Game {
             }
             Apply(b) | Reply(b, _) | End(b) => {
                 if b >= 20 || r == b || !self.human(r) || !self.human(b) {
-                    return Err("Choose another player".into());
+                    return Err(t!("logistics.choose_another_player").into());
                 }
                 let c = &mut self.network.commerce;
                 let text = match order {
@@ -312,30 +316,25 @@ impl Game {
                             && !c.pending.contains(&[b, r]) =>
                     {
                         c.pending.push([r, b]);
-                        "requested cooperation"
+                        t!("logistics.cooperation_asked", REGIONS[r], REGIONS[b])
                     }
                     Reply(_, yes) if c.pending.contains(&[b, r]) => {
                         c.pending.retain(|p| *p != [b, r]);
                         if yes {
                             c.links.push([b, r]);
-                            "accepted cooperation"
+                            t!("logistics.cooperation_accepted", REGIONS[r], REGIONS[b])
                         } else {
-                            "declined cooperation"
+                            t!("logistics.cooperation_declined", REGIONS[r], REGIONS[b])
                         }
                     }
                     End(_) if c.linked(r, b) || c.pending.contains(&[r, b]) => {
                         c.links.retain(|p| !p.contains(&b) || !p.contains(&r));
                         c.pending.retain(|p| *p != [r, b]);
-                        "ended cooperation"
+                        t!("logistics.cooperation_ended", REGIONS[r], REGIONS[b])
                     }
-                    _ => return Err("Cooperation status changed".into()),
+                    _ => return Err(t!("logistics.cooperation_status_changed").into()),
                 };
-                self.whisper(
-                    "branch",
-                    format!("{} {text} · {}", REGIONS[r], REGIONS[b]),
-                    None,
-                    &[b, r],
-                )
+                self.whisper("branch", text, None, &[b, r])
             }
             Request {
                 to,
@@ -347,7 +346,7 @@ impl Game {
                 amount(good, qty)?;
                 let province = self.depot_check(w, to, r)?;
                 if !(0..=1_000_000).contains(&reward) || qty > self.storage_room(to) {
-                    return Err("Check reward and available storage".into());
+                    return Err(t!("logistics.check_reward_available_storage").into());
                 }
                 if self
                     .network
@@ -356,7 +355,7 @@ impl Game {
                     .iter()
                     .any(|o| o.to == to && o.good == good)
                 {
-                    return Err("Close the previous request for this resource".into());
+                    return Err(t!("logistics.close_previous_request_resource").into());
                 }
                 let id = self.network.key();
                 self.network.commerce.offers.push(Offer {
@@ -373,7 +372,7 @@ impl Game {
             Close(id) => {
                 let c = &mut self.network.commerce;
                 if !c.offers.iter().any(|o| o.id == id && o.receiver == r) {
-                    return Err("Unknown warehouse request".into());
+                    return Err(t!("logistics.unknown_warehouse_request").into());
                 }
                 c.offers.retain(|o| o.id != id);
                 c.routes.retain(|s| s.offer != id);
@@ -391,7 +390,7 @@ impl Game {
                         .iter()
                         .any(|s| s.offer == offer && s.from == from)
                 {
-                    return Err("Already scheduled".into());
+                    return Err(t!("logistics.already_scheduled").into());
                 }
                 self.ship(w, r, from, offer)?;
                 if frequency != Frequency::Once {
@@ -409,7 +408,7 @@ impl Game {
             Stop(id) => {
                 let c = &mut self.network.commerce;
                 if !c.routes.iter().any(|s| s.id == id && s.sender == r) {
-                    return Err("Unknown schedule".into());
+                    return Err(t!("logistics.unknown_schedule").into());
                 }
                 c.routes.retain(|s| s.id != id);
             }
@@ -468,18 +467,18 @@ impl Game {
             .iter()
             .find(|o| o.id == offer)
             .cloned()
-            .ok_or("Request closed")?;
+            .ok_or(t!("logistics.request_closed"))?;
         let b = o.receiver;
         self.depot_check(w, from, r)?;
         self.depot_check(w, o.to, b)?;
         if !self.cooperating(r, b) {
-            return Err("Cooperation required".into());
+            return Err(t!("logistics.cooperation_required").into());
         }
         if self.network.nodes[&from].stock[o.good] < o.qty {
-            return Err("Deposit the requested goods in this warehouse first".into());
+            return Err(t!("logistics.deposit_requested_goods_warehouse").into());
         }
         if self.storage_room(o.to) < o.qty {
-            return Err("Receiving warehouse full".into());
+            return Err(t!("logistics.receiving_warehouse_full").into());
         }
         let (trip, blocked) = w.path(
             from,
@@ -493,11 +492,15 @@ impl Game {
             ),
         );
         if !blocked.is_empty() {
-            return Err(format!("Passage needed · {}", self.closure(w, &blocked)));
+            return Err(format!(
+                "{} · {}",
+                t!("logistics.passage_needed"),
+                self.closure(w, &blocked)
+            ));
         }
         let funds = self.wallet(b, o.pay);
         if *funds < o.reward {
-            return Err("Receiver cannot fund this shipment".into());
+            return Err(t!("logistics.receiver_cannot_fund_shipment").into());
         }
         *funds -= o.reward;
         self.network.nodes.get_mut(&from).unwrap().stock[o.good] -= o.qty;
@@ -513,7 +516,11 @@ impl Game {
         });
         self.whisper(
             "truck",
-            format!("Shipment #{id} dispatched · payment reserved"),
+            format!(
+                "{} · {}",
+                t!("logistics.shipment_dispatched", id),
+                t!("logistics.payment_reserved")
+            ),
             Some(w.areas[from].province),
             &[r, b],
         );
@@ -528,7 +535,11 @@ impl Game {
                 }
                 self.whisper(
                     "coins",
-                    format!("Sale expired · {} {} returned", l.qty, GOODS[l.good]),
+                    format!(
+                        "{} · {}",
+                        t!("logistics.sale_expired"),
+                        t!("logistics.returned", l.qty, some_good(l.good))
+                    ),
                     None,
                     &[l.seller],
                 )
@@ -568,14 +579,14 @@ impl Game {
             self.whisper(
                 "truck",
                 format!(
-                    "Shipment #{} · {} {} · {}",
-                    load.id,
+                    "{} · {} {} · {}",
+                    t!("logistics.shipment", load.id),
                     o.qty,
-                    GOODS[o.good],
+                    some_good(o.good),
                     if ok {
-                        "delivered and paid"
+                        t!("logistics.delivered_paid")
                     } else {
-                        "returned and refunded"
+                        t!("logistics.returned_refunded")
                     }
                 ),
                 Some(o.province),
@@ -587,7 +598,7 @@ impl Game {
                 if let Err(why) = self.ship(w, s.sender, s.from, s.offer) {
                     self.whisper(
                         "truck",
-                        format!("Schedule #{} stopped · {why}", s.id),
+                        format!("{} · {why}", t!("logistics.schedule_stopped", s.id)),
                         None,
                         &[s.sender],
                     );

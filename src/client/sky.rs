@@ -67,11 +67,15 @@ impl App {
             icon(ICONS[sky as usize]),
             sky.name(),
             match change {
-                Some(t) => format!("Until {} · then {}", time(t), g.weather(i, t).name()),
-                None => "All day".into(),
+                Some(t) => format!(
+                    "{} · {}",
+                    t!("sky.until", time(t)),
+                    t!("sky.then", g.weather(i, t).name())
+                ),
+                None => t!("sky.all_day").into(),
             }
         );
-        s += "<div class='forecast' aria-label='Forecast'>";
+        s += &format!("<div class='forecast' aria-label='{}'>", t!("sky.forecast"));
         for k in 0..AHEAD {
             let t = first + k * SLOT;
             let w = g.weather(i, t);
@@ -81,16 +85,28 @@ impl App {
                 time(t),
                 w.name(),
                 ICONS[w as usize],
-                if k == 0 { "Now".into() } else { time(t) },
+                if k == 0 {
+                    t!("sky.now").into()
+                } else {
+                    time(t)
+                },
                 icon(ICONS[w as usize])
             )
             .unwrap()
         }
-        s += "</div><h3>What it does to troops</h3>";
+        s += &format!("</div><h3>{}</h3>", t!("sky.what_does_troops"));
         if sky == Weather::Clear {
-            s += "<p class='tip'>Nothing. Everyone marches and fights as usual.</p>"
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("sky.nothing_everyone_marches_fights")
+            )
         }
-        s += "<div class='sky-units'><span></span><small>March</small><small>Attack</small><small>Sight</small>";
+        s += &format!(
+            "<div class='sky-units'><span></span><small>{}</small><small>{}</small><small>{}</small>",
+            t!("command.march_2"),
+            t!("word.attack"),
+            t!("sky.sight")
+        );
         for u in 0..BRANCHES {
             let march = sky.march()[u] - 100;
             let force = sky.strength()[u] as i64 - 100;
@@ -98,26 +114,37 @@ impl App {
             write!(
                 s,
                 "<div title='{}'>{}<span>{}</span></div>{}{}<b class='{}'>{range}</b>",
-                if FOOT[u] { "On foot" } else { "Vehicle" },
+                if FOOT[u] {
+                    t!("sky.foot")
+                } else {
+                    t!("sky.vehicle")
+                },
                 barracks::model(MODELS[u]),
-                UNITS[u],
+                unit(u),
                 effect(march, march < 0),
                 effect(force, force > 0),
                 if range < fair { "negative" } else { "" }
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>For a march, + means more time. Sight counts the intersections ahead that troops see. Garrisons fight from shelter, so the weather never changes their defense.</p>";
+        s += &format!(
+            "</div><p class='tip'>{}</p>",
+            t!("sky.march_means_more_time")
+        );
         let missing: Vec<_> = (0..BRANCHES)
             .filter(|&u| u > 2 && !self.trains(g.region, u))
-            .map(|u| UNITS[u].to_lowercase())
+            .map(|u| t!("word.lower", unit(u)))
             .collect();
         if !missing.is_empty() {
             write!(
                 s,
-                "<button class='row' data-action='open:research'>{}<div><b>Troops for bad weather</b><small>Research unlocks {}</small></div>{}</button>",
+                "<button class='row' data-action='open:research'>{}<div><b>{}</b><small>{}</small></div>{}</button>",
                 icon("branch"),
-                missing.join(" and "),
+                t!("sky.troops_bad_weather"),
+                t!("sky.research_unlocks", missing
+.into_iter()
+.reduce(|a, b| t!("sky.and", a, b))
+.unwrap_or_default()),
                 icon("right")
             )
             .unwrap()

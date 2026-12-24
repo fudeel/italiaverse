@@ -1,25 +1,62 @@
 //! Shared catalogue with embedded defaults and optional server-side overrides. The host and the WASM client read the same definitions.
 use crate::{
     camp::{BRANCHES, Camp, Price, Task},
-    game::Game,
+    game::{Game, number},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 pub const HOURS_48: i64 = 2880;
-pub const GOODS: [&str; 8] = [
-    "Food",
-    "Wood",
-    "Stone",
-    "Oil",
-    "Iron",
-    "Gold bullion",
-    "Electronics",
-    "Silicon",
-];
+/// How many goods there are. Food, wood and stone, the first three, are the supplies of a town.
+pub const GOODS: usize = 8;
+/// The name of a good.
+pub fn good(k: usize) -> &'static str {
+    [
+        t!("good.food"),
+        t!("good.wood"),
+        t!("good.stone"),
+        t!("good.oil"),
+        t!("good.iron"),
+        t!("good.bullion"),
+        t!("good.electronics"),
+        t!("good.silicon"),
+    ][k]
+}
+/// Its name inside a sentence.
+pub fn some_good(k: usize) -> String {
+    t!("word.lower", good(k))
+}
+/// A name from the files in `data/`, in the language of the reader. A server can change these
+/// files, and names of its own stay as they are.
+pub fn known(name: &str) -> &str {
+    match name {
+        "Army" => t!("research.branch_army"),
+        "Industry" => t!("research.branch_industry"),
+        "Ground forces" => t!("research.track_ground"),
+        "Engineering" => t!("research.track_engineering"),
+        "Fortifications" => t!("research.track_fortifications"),
+        "Navy" => t!("research.track_navy"),
+        "Weather troops" => t!("research.track_weather"),
+        "Scouting" => t!("research.track_scouting"),
+        "Ballistics" => t!("research.ballistics"),
+        "Civil engineering" => t!("research.engineering"),
+        "Field fortifications" => t!("research.fortification"),
+        "Training logistics" => t!("research.logistics"),
+        "Naval gunnery" => t!("research.naval_gunnery"),
+        "All-weather training" => t!("research.weathercraft"),
+        "Field optics" => t!("research.optics"),
+        "Aerial reconnaissance" => t!("research.reconnaissance"),
+        "Factory automation" => t!("research.automation"),
+        "Amphibious engineering" => t!("research.amphibious"),
+        "Treasury grant" => t!("boost.treasury_grant"),
+        "Diplomatic support" => t!("boost.diplomatic_support"),
+        "Construction tokens" => t!("boost.construction_tokens"),
+        _ => name,
+    }
+}
 pub const BRANCH: [&str; BRANCHES] = ["infantry", "armor", "artillery", "rangers", "amphibians"];
 pub const BUILDINGS: [&str; 5] = ["barracks", "motor_pool", "arsenal", "radar", "bunker"];
-pub type Stock = [i64; 8];
+pub type Stock = [i64; GOODS];
 
 #[derive(Default, Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -248,26 +285,26 @@ impl Technology {
             .unlocks
             .iter()
             .map(|id| match id.as_str() {
-                "rangers" => "Unlocks rangers, at their best in bad weather".into(),
-                "amphibians" => "Unlocks amphibians, at their best in the rain".into(),
-                "siege_ship" => "Unlocks siege ships, which shell enemy ports".into(),
-                _ => format!("Unlocks {}", id.replace('_', " ")),
+                "rangers" => t!("catalog.unlocks_rangers_at_their").into(),
+                "amphibians" => t!("catalog.unlocks_amphibians_at_their").into(),
+                "siege_ship" => t!("catalog.unlocks_siege_ships_which").into(),
+                "artillery" => t!("catalog.unlocks_artillery").into(),
+                "bunker" => t!("catalog.unlocks_command_bunkers").into(),
+                "trap" => t!("catalog.unlocks_traps").into(),
+                _ => t!("catalog.unlocks", id.replace('_', " ")),
             })
             .collect();
         if self.build_pct > 0 {
-            list.push(format!("Building takes {}% less time", self.build_pct))
+            list.push(t!("catalog.building_takes_less_time", self.build_pct))
         }
         if self.train_pct > 0 {
-            list.push(format!("Training takes {}% less time", self.train_pct))
+            list.push(t!("catalog.training_takes_less_time", self.train_pct))
         }
-        for (who, n) in [
-            ("Troops", self.troop_sight),
-            ("Radar posts", self.tower_sight),
-        ] {
-            if n > 0 {
-                let s = if n == 1 { "" } else { "s" };
-                list.push(format!("{who} see {n} intersection{s} farther"))
-            }
+        if self.troop_sight > 0 {
+            list.push(t!("catalog.troop_sight", self.troop_sight))
+        }
+        if self.tower_sight > 0 {
+            list.push(t!("catalog.tower_sight", self.tower_sight))
         }
         list
     }
@@ -361,7 +398,7 @@ impl Task {
             Self::Build(_, k) => BUILDINGS[k as usize],
             Self::Improve(i) => BUILDINGS[c.building(i)?.kind as usize],
             Self::Train(_) | Self::Special(_) => {
-                BRANCH[self.recruit(c).ok_or("Select a training building")?]
+                BRANCH[self.recruit(c).ok_or(t!("camp.select_training_building"))?]
             }
             Self::Research(_) => "unit_upgrade",
             Self::Hire => "worker",
@@ -401,7 +438,11 @@ impl Development {
             .iter()
             .find(|t| t.unlocks.iter().any(|u| u == id) && !self.completed.contains(&t.id))
         {
-            return Err(format!("Requires {} · Research Lv {}", t.name, t.level));
+            return Err(format!(
+                "{} · {}",
+                t!("catalog.requires", known(&t.name)),
+                t!("catalog.research_lv", t.level)
+            ));
         }
         Ok(())
     }
@@ -421,39 +462,45 @@ impl Game {
         let r = self.region;
         let d = &self.network.regions[r];
         if d.completed.contains(&t.id) {
-            return Err("Completed".into());
+            return Err(t!("catalog.completed").into());
         }
         if d.invested < t.min_investment {
-            return Err(format!(
-                "Invest {} more gold to reach level {}",
+            return Err(t!(
+                "catalog.invest_more_gold_reach",
                 t.min_investment - d.invested,
                 t.level
             ));
         }
         for id in &t.requires {
             if !d.completed.contains(id) {
-                return Err(format!(
-                    "Requires {}",
-                    TREE.iter().find(|t| t.id == *id).unwrap().name
+                return Err(t!(
+                    "catalog.requires",
+                    known(&TREE.iter().find(|t| t.id == *id).unwrap().name)
                 ));
             }
         }
         Ok(())
     }
     pub fn study(&mut self, id: String) -> Result<(), String> {
-        let tech = TREE.iter().find(|t| t.id == id).ok_or("Unknown research")?;
+        let tech = TREE
+            .iter()
+            .find(|t| t.id == id)
+            .ok_or(t!("catalog.unknown_research"))?;
         let paid = self.network.regions[self.region].paid(&id);
         self.invest_tech(tech.id.clone(), (item(&id).gold - paid).max(0), paid)
     }
     pub fn invest_tech(&mut self, id: String, amount: i64, expected: i64) -> Result<(), String> {
-        let t = TREE.iter().find(|t| t.id == id).ok_or("Unknown research")?;
+        let t = TREE
+            .iter()
+            .find(|t| t.id == id)
+            .ok_or(t!("catalog.unknown_research"))?;
         self.study_check(t)?;
         let r = self.region;
         let price = item(&id);
         let paid = self.network.regions[r].paid(&id);
         let left = (price.gold - paid).max(0);
         if expected != paid || amount < 0 || amount > left || amount == 0 && left > 0 {
-            return Err("Review the current investment".into());
+            return Err(t!("catalog.review_current_investment").into());
         }
         let done = amount == left;
         self.pay((amount, if done { price.power } else { 0 }))?;
@@ -466,9 +513,9 @@ impl Game {
             d.funding.insert(id, paid + amount);
         }
         let message = if done {
-            format!("{} unlocked", t.name)
+            t!("catalog.unlocked", known(&t.name))
         } else {
-            format!("{amount} gold invested in {}", t.name)
+            t!("catalog.gold_invested", number(amount), known(&t.name))
         };
         self.whisper("star", message, None, &[r]);
         Ok(())
@@ -493,7 +540,7 @@ impl Game {
     }
     pub fn rush(&mut self, w: &crate::geo::World, i: usize, key: u32) -> Result<(), String> {
         if !self.owns(i) {
-            return Err("Select your own construction".into());
+            return Err(t!("catalog.select_own_construction").into());
         }
         let c = &self.camps[i];
         let j = c
@@ -501,7 +548,7 @@ impl Game {
             .iter()
             .find(|j| j.task.construction())
             .filter(|j| j.id == key)
-            .ok_or("Select the active construction")?;
+            .ok_or(t!("catalog.select_active_construction"))?;
         let cost = item(j.task.catalog_id(c)?).rush_tokens;
         self.spend_tokens(cost)?;
         self.camps[i]
@@ -516,7 +563,7 @@ impl Game {
     pub fn spend_tokens(&mut self, cost: i64) -> Result<(), String> {
         let d = &mut self.network.regions[self.region];
         if d.tokens < cost {
-            return Err("Not enough campaign tokens".into());
+            return Err(t!("catalog.not_enough_campaign_tokens").into());
         }
         d.tokens -= cost;
         Ok(())

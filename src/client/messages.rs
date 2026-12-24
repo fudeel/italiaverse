@@ -11,37 +11,6 @@ use std::fmt::Write;
 /// Milliseconds the button is held before the message leaves.
 const HOLD: u32 = 5000;
 
-pub const TITLE: &str = "Messages";
-
-/// Every other word of this screen, in one place.
-mod text {
-    use super::HOLD;
-    pub const WRITE: &str = "Message";
-    pub const ALONE: &str =
-        "No other player is in this game yet. Computer governments do not read messages.";
-    pub const FRESH: &str = "New";
-    pub const YOUR_TURN: &str = "Your turn to answer";
-    pub const WAITING: &str = "Waiting for their answer";
-    pub const START: &str = "No messages yet";
-    pub const PLACEHOLDER: &str = "Write your message";
-    pub const HOLDING: &str = "Keep holding";
-    pub const PLAYERS: &str = "Players";
-    pub fn first(name: &str) -> String {
-        format!("Write the first message to {name}. Only the two of you can read it.")
-    }
-    pub fn hold(gold: i64) -> String {
-        format!("Hold {} seconds to send · {gold} gold", HOLD / 1000)
-    }
-    pub fn early() -> String {
-        format!(
-            "Not sent. Hold the button or Enter for {} seconds.",
-            HOLD / 1000
-        )
-    }
-    pub fn rule(gold: i64) -> String {
-        format!("Each message costs {gold} gold. Then you wait for the answer.")
-    }
-}
 /// Words that another player typed, safe inside the page.
 fn safe(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -100,11 +69,11 @@ impl App {
     }
     pub fn messages_view(&self) -> String {
         if self.correspondents().is_empty() {
-            return format!("<p class='tip'>{}</p>", text::ALONE);
+            return format!("<p class='tip'>{}</p>", t!("messages.alone"));
         }
         format!(
             "<div class='mail'><nav id='mail-players' data-scroll aria-label='{}'>{}</nav><section><div id='mail-thread' role='log'>{}</div><div id='mail-writer'>{}</div></section></div>",
-            text::PLAYERS,
+            t!("word.players"),
             self.mail_players(),
             self.mail_thread(),
             self.mail_writer()
@@ -130,13 +99,13 @@ impl App {
         for b in self.correspondents() {
             let unread = g.unread(r, Some(b)) > 0;
             let state = if unread {
-                text::FRESH
+                t!("messages.fresh")
             } else if g.awaits_reply(r, b) {
-                text::WAITING
+                t!("messages.waiting")
             } else if g.awaits_reply(b, r) {
-                text::YOUR_TURN
+                t!("messages.your_turn")
             } else {
-                text::START
+                t!("messages.start")
             };
             let p = g.player(b).unwrap();
             write!(
@@ -172,7 +141,7 @@ impl App {
         }
         if g.conversation(g.region, b).next().is_none() {
             let name = g.player(b).map_or(REGIONS[b], |p| &p.name);
-            write!(s, "<p class='tip'>{}</p>", text::first(name)).unwrap()
+            write!(s, "<p class='tip'>{}</p>", t!("messages.first", name)).unwrap()
         }
         s + "</div>"
     }
@@ -192,13 +161,13 @@ impl App {
         }
         format!(
             "<form class='operations' id='message-{b}'><input type='hidden' name='form' value='message'><input type='hidden' name='to' value='{b}'><textarea name='text' rows='2' maxlength='{MAX_LENGTH}' required placeholder='{0}' aria-label='{0}'></textarea><button type='button' class='hold' data-hold='{HOLD}' data-early='{1}' {2}><i></i><span class='idle'>{3}</span><span class='busy'>{4}</span></button></form><small class='{5}'>{6}</small>",
-            text::PLACEHOLDER,
-            text::early(),
+            t!("messages.placeholder"),
+            t!("messages.early", HOLD / 1000),
             if check.is_err() { "disabled" } else { "" },
-            text::hold(price),
-            text::HOLDING,
+            t!("messages.hold", HOLD / 1000, price),
+            t!("messages.holding"),
             if check.is_err() { "missing" } else { "" },
-            check.err().unwrap_or_else(|| text::rule(price))
+            check.err().unwrap_or_else(|| t!("messages.rule", price))
         )
     }
     /// The way to the conversation from the card of a government that a player runs.
@@ -206,6 +175,11 @@ impl App {
         if !self.g.human(b) {
             return String::new();
         }
-        button(&format!("message:{b}"), "mail", text::WRITE, "secondary")
+        button(
+            &format!("message:{b}"),
+            "mail",
+            t!("messages.write"),
+            "secondary",
+        )
     }
 }

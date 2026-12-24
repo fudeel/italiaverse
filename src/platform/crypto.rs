@@ -1,8 +1,10 @@
 //! Tokens, password hashes and Stripe's signatures. The code is the same on every system and
 //! needs no library of the computer it runs on.
+
 use super::{Error, Result};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
+use versalis::t;
 
 pub fn random() -> String {
     let mut bytes = [0; 32];
@@ -31,10 +33,7 @@ const ROUNDS: u32 = 600_000;
 /// The hash of a password that somebody chose.
 pub fn password(value: &str) -> Result<String> {
     if value.chars().count() < 12 || value.len() > 512 {
-        return Err(Error(
-            422,
-            "Use at least 12 characters and at most 512 bytes.".into(),
-        ));
+        return Err(Error(422, t!("crypto.use_at_least_12").into()));
     }
     Ok(hash(value))
 }

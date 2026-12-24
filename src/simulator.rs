@@ -1,7 +1,7 @@
 //! The test simulation at /admin/game-simulation: one campaign of its own, apart from the games
 //! of the players, where administrators try anything. Everybody who can open it controls the
 //! clock and the tools. It runs on its own thread, so skipping a year holds up no player.
-use crate::{header, platform, reply};
+use crate::{header, platform, reader, reply, say};
 use std::{
     collections::{BTreeMap, HashMap},
     fs, io,
@@ -13,6 +13,8 @@ use tiny_http::{Method, Request};
 use versalis::{
     game::{Command, Game, SAVE_VERSION, Scale},
     geo::World,
+    language::{self, Language},
+    t,
 };
 
 const SAVE: &str = "saves/admin.json";
@@ -73,11 +75,12 @@ impl Seats {
             .unwrap()
     }
     /// The world from one seat, with who is online now.
-    fn view(&self, g: &Game, w: &World, r: usize) -> Vec<u8> {
+    fn view(&self, g: &Game, w: &World, r: usize, reader: &Language) -> Vec<u8> {
         let mut v = g.look(w, r);
         for s in &mut v.players {
             s.online = self.online(s.region);
         }
+        v.read(reader);
         serde_json::to_vec(&v).unwrap()
     }
 }
@@ -91,12 +94,13 @@ impl Simulator {
     }
     pub fn submit(&self, req: Request) {
         if let Err(mpsc::SendError(req)) = self.0.send(req) {
-            let text = b"The simulation stopped. Restart the server.";
-            reply(req, 503, "text/plain", text);
+            let text = t!("simulator.simulation_stopped_restart_server");
+            say(req, 503, text);
         }
     }
 }
 fn run(config: &Arc<platform::Config>, w: &World, requests: &mpsc::Receiver<Request>) {
+    language::speak_coded();
     let guard = platform::Guard::new(config.clone());
     let mut g = load(w);
     let mut seats = Seats::load(&g);
@@ -147,6 +151,7 @@ fn load(w: &World) -> Game {
         Some(Ok(g)) => g,
         // The players must not wait for a damaged test campaign.
         Some(Err(e)) => {
+            let e = language::current().read(&e);
             eprintln!("The simulation cannot open its save ({e}). It starts again.");
             let _ = fs::rename(SAVE, "saves/admin-damaged.json");
             Game::new(w, 11)
@@ -188,10 +193,10 @@ fn command(
     let mut next = g.clone();
     let Some(r) = seat else {
         let Command::Join { region, name } = cmd else {
-            return refuse(401, "Choose a region first");
+            return refuse(401, t!("simulator.choose_region_first"));
         };
         if !seats.free(g, region) {
-            return refuse(409, "Another browser commands that region. Choose another");
+            return refuse(409, t!("simulator.another_browser_commands_region"));
         }
         next.players.retain(|s| s.region != region);
         next.seat(region, &name, true).map_err(|e| (422, e))?;
@@ -202,13 +207,13 @@ fn command(
         return Ok((next, region));
     };
     match cmd {
-        Command::Join { .. } => refuse(409, "You already command a region"),
+        Command::Join { .. } => refuse(409, t!("simulator.you_already_command_region")),
         Command::Switch(n) => {
             if n == r {
-                return refuse(409, "You already command that region");
+                return refuse(409, t!("simulator.you_already_command_region_2"));
             }
             if !seats.free(g, n) {
-                return refuse(409, "Another browser commands that region");
+                return refuse(409, t!("simulator.another_browser_commands_region_2"));
             }
             let name = g.player(r).map_or("Host".into(), |s| s.name.clone());
             next.unseat(r);
@@ -247,8 +252,8 @@ fn handle(
     config: &platform::Config,
 ) {
     if !guard.admits(&req) {
-        let text = b"Sign in as an administrator to open the simulation.";
-        return reply(req, 403, "text/plain", text);
+        let text = t!("simulator.sign_as_administrator_open");
+        return say(req, 403, text);
     }
     let token = token(&req);
     let seat = token
@@ -263,35 +268,39 @@ fn handle(
     match (req.method(), order) {
         (Method::Get, false) => {
             return match seat {
-                Some(r) => reply(req, 200, "application/json", &seats.view(g, w, r)),
+                Some(r) => {
+                    let view = seats.view(g, w, r, reader(&req));
+                    reply(req, 200, "application/json", &view)
+                }
                 None => reply(req, 401, "application/json", &seats.lobby(g)),
             };
         }
         (Method::Post, true) => (),
-        _ => return reply(req, 405, "text/plain", b"Unsupported method"),
+        _ => return say(req, 405, t!("simulator.unsupported_method")),
     }
     if !platform::same_origin(&req, config)
         || header(&req, "Content-Type") != "application/json"
         || req.body_length().unwrap_or(16385) > 16384
     {
-        return reply(req, 403, "text/plain", b"JSON commands from this page only");
+        return say(req, 403, t!("simulator.json_commands_from_page"));
     }
     let Some(t) = token else {
-        return reply(req, 401, "text/plain", b"Reload the page to join");
+        return say(req, 401, t!("simulator.reload_page_join"));
     };
     let Ok(cmd) = serde_json::from_reader::<_, Command>(req.as_reader()) else {
-        return reply(req, 400, "text/plain", b"Invalid command");
+        return say(req, 400, t!("simulator.invalid_command"));
     };
     let (next, r) = match command(g, w, seats, &t, seat, cmd) {
         Ok(done) => done,
-        Err((code, e)) => return reply(req, code, "text/plain", e.as_bytes()),
+        Err((code, e)) => return say(req, code, &e),
     };
     if let Err(e) = save(&next) {
         eprintln!("Save failed: {e}");
-        return reply(req, 500, "text/plain", b"Save failed. Command rolled back.");
+        return say(req, 500, t!("simulator.save_failed_command_rolled"));
     }
     seats.tokens.retain(|_, s| next.human(*s));
     seats.save();
     *g = next;
-    reply(req, 200, "application/json", &seats.view(g, w, r))
+    let view = seats.view(g, w, r, reader(&req));
+    reply(req, 200, "application/json", &view)
 }

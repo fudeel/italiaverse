@@ -8,7 +8,7 @@ use crate::{
     game::{Game, Mission, Scale},
     geo::{FERRIES, REGIONS, World},
     network::{Construction, Result},
-    passage::{Travel, plural},
+    passage::Travel,
     shipping::Trip,
 };
 use serde::{Deserialize, Serialize};
@@ -198,13 +198,13 @@ impl Game {
         }
         let city = w.places[i].city();
         let why = if self.provinces[i].owner == r {
-            format!("Build a port in {city} first")
+            t!("harbor.build_port_first", city)
         } else if leaving {
-            "Troops go to sea only from a port of yours, of an ally or with open borders".into()
+            t!("harbor.troops_go_sea_only").into()
         } else if self.has_port(i) {
-            format!("The port of {city} still stands. Destroy it before you land")
+            t!("harbor.port_still_stands_destroy", city)
         } else {
-            format!("Attack {city} itself to land there")
+            t!("harbor.attack_itself_land_there", city)
         };
         Some((i, why))
     }
@@ -239,10 +239,7 @@ impl Game {
             return false;
         }
         self.retreat(o.region, o.from, o.army);
-        let msg = format!(
-            "The port of {} held off the landing. Troops returned.",
-            w.places[i].city()
-        );
+        let msg = t!("harbor.port_held_off_landing", w.places[i].city());
         self.record_to("shield", msg, Some(i), &[o.region, self.provinces[i].owner]);
         true
     }
@@ -259,27 +256,27 @@ impl Game {
     /// The price of a port or a siege ship, or why it cannot be built now.
     pub fn harbor_plan(&self, w: &World, i: usize, id: &str) -> Result<crate::catalog::Item> {
         if !self.owns(i) {
-            return Err("Select a province you control".into());
+            return Err(t!("harbor.select_province_you_control").into());
         }
         if w.places[i].harbor.is_none() {
-            return Err("Only a city close to the sea can have a port".into());
+            return Err(t!("harbor.only_city_close_sea").into());
         }
         let port = self.port(i);
         if port.is_some_and(|p| p.job.is_some()) {
-            return Err("Construction in progress".into());
+            return Err(t!("harbor.construction_progress").into());
         }
         let standing = self.has_port(i);
         match id {
-            "port" if standing => return Err("Already built".into()),
-            "siege_ship" if !standing => return Err("Build a port first".into()),
+            "port" if standing => return Err(t!("harbor.already_built").into()),
+            "siege_ship" if !standing => return Err(t!("harbor.build_port_first_2").into()),
             "siege_ship" if self.fleet(i) >= MAX_SHIPS => {
-                return Err(format!("A port holds {MAX_SHIPS} siege ships"));
+                return Err(t!("harbor.port_holds_siege_ships", MAX_SHIPS));
             }
             "port" | "siege_ship" => (),
-            _ => return Err("Unknown harbor work".into()),
+            _ => return Err(t!("harbor.unknown_harbor_work").into()),
         }
         if self.threatened(i) {
-            return Err("Drive the enemy away first".into());
+            return Err(t!("harbor.drive_enemy_away_first").into());
         }
         self.network.regions[self.region].check(id)?;
         let p = item(id);
@@ -316,18 +313,22 @@ impl Game {
     /// Troops ready to tear down an enemy port and the minutes they need.
     pub fn raze_plan(&self, w: &World, i: usize) -> Result<(usize, i64)> {
         let r = self.region;
-        let owner = self.provinces.get(i).ok_or("Unknown province")?.owner;
+        let owner = self
+            .provinces
+            .get(i)
+            .ok_or(t!("harbor.unknown_province"))?
+            .owner;
         if owner == r || !self.has_port(i) {
-            return Err("No enemy port stands here".into());
+            return Err(t!("harbor.no_enemy_port_stands").into());
         }
         if self.port(i).is_some_and(|p| p.raze.is_some()) {
-            return Err("Troops already tear this port down".into());
+            return Err(t!("harbor.troops_already_tear_port").into());
         }
         let (a, army) = self
             .wreckers(w, r, i)
-            .ok_or("Take a road intersection in this province or besiege its city first")?;
+            .ok_or(t!("harbor.take_road_intersection_province"))?;
         if !self.diplomacy.at_war(r, owner) {
-            return Err(format!("You are not at war with {}", REGIONS[owner]));
+            return Err(t!("harbor.you_not_at_war", REGIONS[owner]));
         }
         Ok((a, raze_minutes(army, self.scale)))
     }
@@ -335,17 +336,17 @@ impl Game {
     pub fn raid_plan(&self, w: &World, from: usize, to: usize, ships: u32) -> Result<(Trip, i64)> {
         let r = self.region;
         if from.max(to) >= self.provinces.len() || !self.owns(from) || !self.has_port(from) {
-            return Err("Choose a port you control".into());
+            return Err(t!("harbor.choose_port_you_control").into());
         }
         let owner = self.provinces[to].owner;
         if owner == r || !self.has_port(to) {
-            return Err("No enemy port stands here".into());
+            return Err(t!("harbor.no_enemy_port_stands").into());
         }
         if ships == 0 || self.port(from).unwrap().ships < ships {
-            return Err("Not enough siege ships in this port".into());
+            return Err(t!("harbor.not_enough_siege_ships").into());
         }
         self.hostility_check(r, owner)?;
-        let trip = w.voyage(from, to).ok_or("No way by sea")?;
+        let trip = w.voyage(from, to).ok_or(t!("harbor.no_way_by_sea"))?;
         let time = self.journey(w, r, &trip, Army::default(), 0.);
         Ok((trip, time))
     }
@@ -379,7 +380,7 @@ impl Game {
                     .filter(|_| self.owns(i))
                     .and_then(|p| p.job.clone())
                     .filter(|j| j.key == key)
-                    .ok_or("Construction finished")?;
+                    .ok_or(t!("harbor.construction_finished"))?;
                 if matches!(action, Action::Rush(..)) {
                     self.spend_tokens(job.paid.rush_tokens)?;
                     self.finish_works(w, i);
@@ -405,8 +406,8 @@ impl Game {
                     start: self.now,
                     end: self.now + time,
                 });
-                let msg = format!(
-                    "{} troops tear down the port of {}",
+                let msg = t!(
+                    "harbor.troops_tear_down_port",
                     REGIONS[r],
                     w.places[i].city()
                 );
@@ -431,9 +432,9 @@ impl Game {
                     end: self.now + time,
                     trip,
                 });
-                let msg = format!(
-                    "{} sailed for {}",
-                    plural(ships as usize, "siege ship"),
+                let msg = t!(
+                    "harbor.sailed",
+                    t!("count.siege_ships", ships),
                     w.places[to].city()
                 );
                 self.note("swords", msg, Some(to));
@@ -444,11 +445,15 @@ impl Game {
                     .raids
                     .iter()
                     .position(|x| x.id == id && x.region == r && x.phase != Phase::Returning)
-                    .ok_or("These ships are already on their way home")?;
+                    .ok_or(t!("harbor.these_ships_already_their"))?;
                 let raid = self.harbors.raids.remove(k);
                 let to = raid.to;
                 self.sail_home(w, raid);
-                self.note("flag", "Siege ships called back".into(), Some(to));
+                self.note(
+                    "flag",
+                    t!("harbor.siege_ships_called_back").into(),
+                    Some(to),
+                );
             }
         }
         Ok(())
@@ -460,10 +465,10 @@ impl Game {
         let city = w.places[i].city();
         if job.id == "port" {
             (port.standing, port.ruined) = (true, false);
-            self.record_to("flag", format!("Port of {city} ready"), Some(i), &[owner])
+            self.record_to("flag", t!("harbor.port_ready", city), Some(i), &[owner])
         } else {
             port.ships += 1;
-            let msg = format!("Siege ship ready in {city}");
+            let msg = t!("harbor.siege_ship_ready", city);
             self.whisper("flag", msg, Some(i), &[owner])
         }
     }
@@ -478,11 +483,7 @@ impl Game {
         );
         let owner = self.provinces[i].owner;
         self.war_score(by, owner, crate::treaty::BATTLE_SCORE);
-        let msg = format!(
-            "{} destroyed the port of {}",
-            REGIONS[by],
-            w.places[i].city()
-        );
+        let msg = t!("harbor.destroyed_port", REGIONS[by], w.places[i].city());
         self.record_to("swords", msg, Some(i), &[by, owner]);
     }
     /// Whether the troops tearing down a port are still there and still at war.
@@ -525,7 +526,7 @@ impl Game {
             };
             if free(home) {
                 self.harbors.ports.get_mut(&home).unwrap().ships += raid.ships;
-                let msg = format!("Siege ships back in {}", w.places[home].city());
+                let msg = t!("harbor.siege_ships_back", w.places[home].city());
                 return self.whisper("flag", msg, Some(home), &[r]);
             }
             let next = (0..self.provinces.len())
@@ -533,7 +534,7 @@ impl Game {
                 .filter_map(|i| Some((w.voyage(home, i)?, i)))
                 .min_by_key(|(t, i)| (*t.elapsed.last().unwrap(), *i));
             let Some((trip, port)) = next else {
-                let msg = "Siege ships found no port of their own and were lost".into();
+                let msg = t!("harbor.siege_ships_found_no").into();
                 return self.whisper("swords", msg, Some(home), &[r]);
             };
             let time = self.journey(w, r, &trip, Army::default(), 0.);
@@ -543,7 +544,7 @@ impl Game {
         }
         let owner = self.provinces[to].owner;
         if owner == r || !self.has_port(to) || !self.diplomacy.at_war(r, owner) {
-            let msg = format!("Siege ships left {city} in peace");
+            let msg = t!("harbor.siege_ships_left_peace", city);
             self.whisper("flag", msg, Some(to), &[r]);
             return self.sail_home(w, raid);
         }
@@ -554,8 +555,9 @@ impl Game {
             raid.ships -= sunk;
             if sunk > 0 {
                 let msg = format!(
-                    "Sea battle off {city} · each side lost {}",
-                    plural(sunk as usize, "siege ship")
+                    "{} · {}",
+                    t!("harbor.sea_battle_off", city),
+                    t!("harbor.each_side_lost", t!("count.siege_ships", sunk))
                 );
                 self.record_to("swords", msg, Some(to), &[r, owner]);
             }
@@ -565,7 +567,7 @@ impl Game {
             raid.phase = Phase::Shelling;
             raid.defender = owner;
             (raid.start, raid.end) = (self.now, self.now + shelling_minutes(raid.ships));
-            let msg = format!("{} siege ships shell the port of {city}", REGIONS[r]);
+            let msg = t!("harbor.siege_ships_shell_port", REGIONS[r], city);
             self.record_to("swords", msg, Some(to), &[r, owner]);
             return self.harbors.raids.push(raid);
         }

@@ -297,7 +297,7 @@ body[data-mode]{--accent:#f0c987}
 .lenses button[aria-pressed=true]{color:var(--ring);background:#ffffff14}
 .ties{display:flex;flex-wrap:wrap;gap:3px 10px;max-width:270px}
 .ties span{display:flex;align-items:center;gap:4px;color:#c3d6e8;font-size:11.5px}
-.key.ties i{width:10px;height:10px;border-radius:3px}
+.key.ties i{width:10px;height:10px;margin:0;padding:0;border:0;border-radius:3px}
 .key.ties i.own{background:#f1cd79}.key.ties i.war{background:#d8364f}.key.ties i.ally{background:#1fae82}.key.ties i.treaty{background:#79d3c1}.key.ties i.pact{background:#a9d68b}.key.ties i.truce{background:#efa45c}.key.ties i.embargo{background:#a9638a}
 /* The weather lens: the sky over a province now, for the next day and for each kind of troops. */
 .sky-now{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#ffffff0f}
@@ -506,8 +506,10 @@ body[data-mode]{--accent:#f0c987}
  #stage #minimap{left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + env(safe-area-inset-bottom));width:min(100% - 2 * var(--edge),430px)}
  #lens{width:100%}
  #lens .options{justify-content:center;padding:4px}
+ #lens .options .good{padding:0 5px}
  .lenses button{flex:1;min-width:0;height:44px;padding:0}
  #stage #notes{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));left:var(--edge);right:auto;justify-items:start;width:270px;max-width:calc(100% - 80px)}
+ #stage:has(#lens .options) #notes{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
  .note~.note,#notes .more,#game[data-inspector=units] #notes{display:none}
  #game[data-inspector=open] #region-toggle{display:flex;left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom))}
  #game[data-inspector=open]:has(#lens .options) #region-toggle{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}

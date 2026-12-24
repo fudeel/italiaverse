@@ -78,7 +78,7 @@ impl Game {
         self.orders
             .iter()
             .position(|o| o.id == id && o.region == self.region)
-            .ok_or_else(|| "This order is already complete".into())
+            .ok_or_else(|| t!("orders.order_already_complete").into())
     }
     /// Whether troops of a region may stop in a local area.
     fn may_stand(&self, w: &World, r: usize, a: usize, men: u32) -> bool {
@@ -188,21 +188,21 @@ impl Game {
                     self.add_army(o.from, o.army)
                 }
             }
-            let msg = format!("{} called off", o.kind.title());
+            let msg = t!("orders.called_off", o.kind.title());
             self.note("flag", msg, Some(o.to));
             return Ok(());
         }
         let Some(c) = self.halting(w, &o) else {
             self.orders.remove(k);
             self.retreat(r, o.from, o.army);
-            self.note("flag", "Troops sent home".into(), Some(o.from));
+            self.note("flag", t!("orders.troops_sent_home").into(), Some(o.from));
             return Ok(());
         };
         let to = *c.trip.stops.last().unwrap();
         self.orders[k].kind = Mission::Transfer;
         self.orders[k].defender = None;
         self.follow(w, k, c, to);
-        let msg = format!("Troops halt at {}", w.areas[to].name);
+        let msg = t!("orders.troops_halt_at", w.areas[to].name);
         self.note("shield", msg, Some(w.areas[to].province));
         Ok(())
     }
@@ -229,36 +229,40 @@ impl Game {
         let k = self.own_order(id)?;
         let o = self.orders[k].clone();
         if !o.kind.armed() {
-            return Err("Only troops can change course".into());
+            return Err(t!("orders.only_troops_can_change").into());
         }
         if w.areas
             .get(to)
             .is_none_or(|x| !w.junction(to) && to != w.depot(x.province))
         {
-            return Err("Choose a road intersection or city".into());
+            return Err(t!("orders.choose_road_intersection_or").into());
         }
         let r = o.region;
         let p = w.areas[to].province;
         let defender = self.military_owner(w, to);
         if (defender != r) != attack {
-            return Err("Ownership changed. Review the target".into());
+            return Err(t!("camp.ownership_changed_review_target").into());
         }
         if o.target(w) == to && (o.kind == Mission::Attack) == attack {
-            return Err("Already on the way there".into());
+            return Err(t!("orders.already_way_there").into());
         }
         if attack {
             self.hostility_check(r, defender)?
         } else if !w.junction(to) && self.room(p) < o.men {
-            return Err("Garrison full".into());
+            return Err(t!("camp.garrison_full").into());
         }
         let c = self
             .redirection(w, &o, to)
-            .ok_or("This column cannot change course")?;
+            .ok_or(t!("orders.column_cannot_change_course"))?;
         if let Some((_, why)) = self.harbor_block(w, r, &c.trip, &c.closed) {
             return Err(why);
         }
         if !trespass && !c.closed.is_empty() {
-            return Err(format!("Passage needed · {}", self.closure(w, &c.closed)));
+            return Err(format!(
+                "{} · {}",
+                t!("logistics.passage_needed"),
+                self.closure(w, &c.closed)
+            ));
         }
         // A column already supplied for an attack changes target for free.
         if attack && o.kind != Mission::Attack {
@@ -276,7 +280,7 @@ impl Game {
         };
         self.orders[k].defender = attack.then_some(defender);
         self.follow(w, k, c, to);
-        let msg = format!("Troops redirected to {}", w.areas[to].name);
+        let msg = t!("orders.troops_redirected", w.areas[to].name);
         self.note("swords", msg, Some(p));
         Ok(())
     }
@@ -284,7 +288,7 @@ impl Game {
     pub(crate) fn gather(&mut self, w: &World, to: usize) -> Outcome {
         let r = self.region;
         if to >= w.areas.len() || self.military_owner(w, to) != r {
-            return Err("Choose a place you control".into());
+            return Err(t!("orders.choose_place_you_control").into());
         }
         let garrisons = (0..self.provinces.len())
             .filter(|&i| self.owns(i))
@@ -302,9 +306,9 @@ impl Game {
             }
         }
         if sent == 0 {
-            return Err("No other troops can come here".into());
+            return Err(t!("orders.no_other_troops_can").into());
         }
-        let msg = format!("Troops gather at {}", w.areas[to].name);
+        let msg = t!("orders.troops_gather_at", w.areas[to].name);
         self.note("flag", msg, Some(w.areas[to].province));
         Ok(())
     }
@@ -315,7 +319,7 @@ impl Game {
             .sieges
             .iter()
             .position(|s| s.province == province && s.region == r)
-            .ok_or("This siege is already over")?;
+            .ok_or(t!("orders.siege_already_over"))?;
         let s = self.sieges.remove(k);
         let (here, men) = (s.area(), s.men());
         let open = self.open_areas(
@@ -345,7 +349,7 @@ impl Game {
             }
             None => self.retreat(r, s.from, s.army),
         }
-        let msg = format!("Siege of {} lifted", w.places[province].city());
+        let msg = t!("orders.siege_lifted", w.places[province].city());
         self.record_to("flag", msg, Some(province), &[s.defender, r]);
         Ok(())
     }
@@ -357,16 +361,20 @@ impl Game {
             .parties
             .iter()
             .position(|p| (p.region, p.from, p.to, p.end) == (r, from, to, end))
-            .ok_or("These workers have already arrived")?;
+            .ok_or(t!("orders.these_workers_have_already"))?;
         if !self.owns(from) || self.worker_room(from) < self.parties[k].amount {
-            return Err("No room for them at home".into());
+            return Err(t!("orders.no_room_them_at").into());
         }
         let p = &mut self.parties[k];
         let time = p.end - p.start;
         (p.from, p.to) = (to, from);
         p.end = (now + now - p.start).max(now + 1);
         p.start = p.end - time;
-        self.note("people", "Workers called back".into(), Some(from));
+        self.note(
+            "people",
+            t!("orders.workers_called_back").into(),
+            Some(from),
+        );
         Ok(())
     }
 }

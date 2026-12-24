@@ -1,6 +1,5 @@
 //! The province panel: buildings, army, workers and city life, one tab each.
 use super::{art::icon, ui::button, *};
-use crate::catalog::GOODS;
 use crate::passage::Travel;
 use std::fmt::Write;
 
@@ -15,24 +14,26 @@ fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
         if disabled { "disabled" } else { "" }
     )
 }
-const HINTS: [&str; BRANCHES] = [
-    "On foot. Can take cities",
-    "Vehicle. Beats troops on foot",
-    "Vehicle. Beats fortifications",
-    "On foot. At their best in rain, fog and snow",
-    "Vehicle. Fast and strong in the rain",
-];
+fn hint(u: usize) -> &'static str {
+    [
+        t!("barracks.foot_can_take_cities"),
+        t!("barracks.vehicle_beats_troops_foot"),
+        t!("barracks.vehicle_beats_fortifications"),
+        t!("barracks.foot_at_their_best"),
+        t!("barracks.vehicle_fast_strong_rain"),
+    ][u]
+}
 pub fn purpose(kind: Kind, scale: Scale) -> String {
     match kind.unit() {
         Some(i) => match kind.specialist() {
-            Some(j) => format!(
-                "Trains {} and {}",
-                UNITS[i].to_lowercase(),
-                UNITS[j].to_lowercase()
+            Some(j) => t!(
+                "barracks.trains",
+                t!("word.lower", unit(i)),
+                t!("word.lower", unit(j))
             ),
-            None => format!("Trains {}", UNITS[i].to_lowercase()),
+            None => t!("barracks.trains_2", t!("word.lower", unit(i))),
         },
-        None => format!("+{} defense a level", kind.bonus(scale)),
+        None => t!("barracks.defense_level", kind.bonus(scale)),
     }
 }
 /// The tab that shows a task's progress.
@@ -50,7 +51,7 @@ impl App {
     }
     pub fn start_camp(&mut self) {
         if !self.g.owns(self.selected) {
-            notice("Select a province you control");
+            notice(t!("capital.select_province_you_control"));
             return;
         }
         self.open("");
@@ -92,7 +93,7 @@ impl App {
                 self.tab = 1;
                 self.plot = self.free_plot().unwrap_or(0);
                 if self.free_plot().is_none() {
-                    notice("Select a building to clear a plot")
+                    notice(t!("barracks.select_building_clear_plot"))
                 }
             }
             "worker+" | "worker-" => {
@@ -140,7 +141,11 @@ impl App {
     pub fn army_tabs(&self) -> String {
         let c = &self.g.camps[self.selected];
         let mut s = self.balances() + "<div class='camptabs'>";
-        for (i, k) in [(1, "Build"), (3, "Army"), (2, "Workers")] {
+        for (i, k) in [
+            (1, t!("barracks.build")),
+            (3, t!("research.branch_army")),
+            (2, t!("word.workers")),
+        ] {
             let busy = c.queue.iter().any(|j| desk(j.task) == i);
             let idle = i == 2 && c.idle() > 0;
             s += &action(
@@ -188,18 +193,18 @@ impl App {
                 let price = crate::catalog::item(j.task.catalog_id(c).unwrap()).rush_tokens;
                 ops += &action(
                     &format!("rush:{}", j.id),
-                    &format!("Finish · {price} {}", icon("token")),
+                    &format!("{} · {price} {}", t!("word.finish"), icon("token")),
                     "tiny",
                     g.network.regions[g.region].tokens < price,
                 )
             }
             let refund = if j.task.construction() {
-                "Cancel · half of the materials back"
+                t!("barracks.cancel_half_materials_back")
             } else {
-                "Cancel and refund"
+                t!("barracks.cancel_refund")
             };
             ops += &button(&format!("cancel:{}", j.id), "close", refund, "only");
-            write!(s,r#"<div class="job"><div><b>{label}</b><small>{}{}</small><div class="track"><i style="width:{}%"></i></div></div>{ops}</div>"#,if active{""}else{"Waiting · "},duration(c.eta(i)),100-j.left*100/j.total).unwrap()
+            write!(s, r#"<div class="job"><div><b>{label}</b><small>{}</small><div class="track"><i style="width:{}%"></i></div></div>{ops}</div>"#, if active { duration(c.eta(i)) } else { t!("barracks.waiting", duration(c.eta(i))) }, 100-j.left*100/j.total).unwrap()
         }
         if s.is_empty() {
             s
@@ -218,43 +223,47 @@ impl App {
         if let Some(r) = self.group {
             write!(
                 s,
-                "<div class='line selection'><b>Send {}</b>{}<b>{}</b>{}{}</div>",
-                JOBS[r].to_lowercase(),
+                "<div class='line selection'><b>{}</b>{}<b>{}</b>{}{}</div>",
+                t!("barracks.send", t!("word.lower", job(r))),
                 action("fewer", "−", "tiny", self.qty <= 1),
                 self.qty,
                 action("more", "+", "tiny", self.qty >= c.group(r)),
-                button("clear", "close", "Keep them here", "only")
+                button("clear", "close", t!("barracks.keep_them_here"), "only")
             )
             .unwrap();
             for i in (0..g.camps.len()).filter(|&i| i != id && g.owns(i)) {
-                write!(s,"<button class='row' data-action='pick:{i}'><div><b>{}</b><small>Room for {}</small></div><strong>{}</strong>{}</button>",self.w.places[i].city(),g.worker_room(i),duration(g.rules.travel(Mission::Transfer,&self.w,id,i)),icon("right")).unwrap()
+                write!(s, "<button class='row' data-action='pick:{i}'><div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>", self.w.places[i].city(), t!("barracks.room", g.worker_room(i)), duration(g.rules.travel(Mission::Transfer,&self.w,id,i)), icon("right")).unwrap()
             }
             return s;
         }
         write!(
             s,
-            "<div class='line'><b>{} workers</b><span>{}</span></div>",
-            c.workers,
+            "<div class='line'><b>{}</b><span>{}</span></div>",
+            t!("count.workers", c.workers),
             match c.idle() {
-                0 => "All at work".into(),
-                n => format!("{n} idle"),
+                0 => t!("barracks.all_at_work").into(),
+                n => t!("barracks.idle", n),
             }
         )
         .unwrap();
         for r in [0, 4, 1, 2, 3] {
             let n = c.group(r);
             let gain = match r {
-                0 => format!("+{} food an hour", 12 * n),
-                1 => format!("+{} wood an hour", 12 * n),
-                2 => format!("+{} stone an hour", 12 * n),
-                3 => format!("Builds {n}× as fast"),
-                _ => format!("+{} food an hour · up to 3", 24 * n),
+                0 => t!("barracks.food_hour", 12 * n),
+                1 => t!("barracks.wood_hour", 12 * n),
+                2 => t!("barracks.stone_hour", 12 * n),
+                3 => t!("barracks.builds_as_fast", n),
+                _ => format!(
+                    "{} · {}",
+                    t!("barracks.food_hour", 24 * n),
+                    t!("barracks.up_3")
+                ),
             };
             write!(
                 s,
                 "<div class='labor'>{}<div><b>{}</b><small>{gain}</small></div>{}<strong>{n}</strong>{}</div>",
                 model(PEOPLE[r]),
-                JOBS[r],
+                job(r),
                 action(&format!("worker-:{r}"), "−", "tiny", n == 0),
                 action(
                     &format!("worker+:{r}"),
@@ -267,17 +276,17 @@ impl App {
         }
         s += &self.offer(
             "worker",
-            "Worker",
-            "One more pair of hands",
+            t!("barracks.worker"),
+            t!("barracks.one_more_pair_hands"),
             Task::Hire,
             "hire",
-            "Hire worker",
+            t!("barracks.hire_worker"),
         );
         if c.idle() > 0 && (0..g.camps.len()).any(|i| i != id && g.owns(i)) {
             s += &button(
                 &format!("group:{IDLE}"),
                 "right",
-                "Send idle workers to another city",
+                t!("barracks.send_idle_workers_another"),
                 "secondary",
             )
         }
@@ -287,9 +296,8 @@ impl App {
             }
             write!(
                 s,
-                "<div class='line'><b>{} on the way to {}</b><span>{}</span>{}</div>",
-                p.amount,
-                self.w.places[p.to].city(),
+                "<div class='line'><b>{}</b><span>{}</span>{}</div>",
+                t!("barracks.way", p.amount, self.w.places[p.to].city()),
                 duration(p.end - g.now),
                 region::action(
                     Command::Recall {
@@ -297,7 +305,7 @@ impl App {
                         to: p.to,
                         end: p.end
                     },
-                    "Turn back"
+                    t!("barracks.turn_back")
                 )
             )
             .unwrap()
@@ -320,14 +328,15 @@ impl App {
                 .unwrap()
             }
         };
-        coin("coins", "Gold", gold, g.regions[r].gold);
+        coin("coins", t!("word.gold"), gold, g.regions[r].gold);
         for (k, n) in goods.into_iter().enumerate() {
-            coin(art::GOOD_ICONS[k], GOODS[k], n, g.available_stock(r, i, k))
+            coin(art::GOOD_ICONS[k], good(k), n, g.available_stock(r, i, k))
         }
         if minutes > 0 {
             write!(
                 s,
-                "<span title='Time'>{}{}</span>",
+                "<span title='{}'>{}{}</span>",
+                t!("barracks.time"),
                 icon("clock"),
                 duration(minutes)
             )
@@ -378,20 +387,20 @@ impl App {
     /// what is missing.
     fn specialists(&self, u: usize, slot: Option<usize>) -> String {
         let g = &self.g;
-        let title = format!("{} {}", g.camps[self.selected].army[u], UNITS[u]);
+        let title = units(g.camps[self.selected].army[u], u);
         match slot {
             Some(i) => self.offer(
                 MODELS[u],
                 &title,
-                HINTS[u],
+                hint(u),
                 Task::Special(i),
                 &format!("special:{i}"),
-                &format!("Train +{}", g.scale.batch()[u]),
+                &t!("barracks.train", g.scale.batch()[u]),
             ),
             None => format!(
                 "<div class='structure'>{}<div><b>{title}</b><small>{}</small></div></div>",
                 model(MODELS[u]),
-                HINTS[u]
+                hint(u)
             ),
         }
     }
@@ -399,7 +408,10 @@ impl App {
         let from = self.selected;
         let home = &self.w.places[from];
         let rally = self.g.camps[from].rally.unwrap_or(from);
-        let mut s = String::from("<div class='line'><b>New troops go to</b></div>");
+        let mut s = String::from(&format!(
+            "<div class='line'><b>{}</b></div>",
+            t!("barracks.new_troops_go")
+        ));
         let travel = Travel::Troops {
             region: self.g.region,
             target: None,
@@ -409,24 +421,31 @@ impl App {
         {
             let label = self.w.places[to].city();
             let note = if to == from {
-                "Stay in camp".into()
+                t!("barracks.stay_camp").into()
             } else {
                 match self.g.passable(&self.w, from, to, travel) {
                     Ok(trip) => {
                         let one = crate::camp::infantry(1);
                         duration(self.g.journey(&self.w, self.g.region, &trip, one, 0.))
                     }
-                    Err(_) => "No passage".into(),
+                    Err(_) => t!("barracks.no_passage").into(),
                 }
             };
             let selected = to == rally;
-            let tail = if selected { "Selected" } else { "Choose" };
-            write!(s,r#"<button class="row" data-action="rally:{to}" aria-pressed="{selected}">{}<div><b>{label}</b><small>{note}</small></div><strong>{tail}</strong></button>"#,icon(if selected{"flag"}else{"shield"})).unwrap();
+            let tail = if selected {
+                t!("barracks.selected")
+            } else {
+                t!("barracks.choose")
+            };
+            write!(s, r#"<button class="row" data-action="rally:{to}" aria-pressed="{selected}">{}<div><b>{label}</b><small>{note}</small></div><strong>{tail}</strong></button>"#, icon(if selected{"flag"}else{"shield"})).unwrap();
         }
         if !home.neighbors.iter().any(|&n| self.g.owns(n)) {
-            s += "<p class='tip'>Needs a neighboring province of yours</p>";
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("barracks.needs_neighboring_province_yours")
+            );
         }
-        s += &button("tab:3", "swords", "Back", "secondary");
+        s += &button("tab:3", "swords", t!("word.back"), "secondary");
         s
     }
     fn army(&self) -> String {
@@ -441,18 +460,21 @@ impl App {
                 .iter()
                 .any(|(&a, n)| count(n.army) > 0 && g.military_owner(&self.w, a) == g.region);
         let mut s = format!(
-            "<div class='line'><b>{} troops</b><span>{} defense</span></div><div class='duo'>{}{}</div>",
-            number(men as i64),
-            number(g.defense_at(id, Army::default()) as i64),
+            "<div class='line'><b>{}</b><span>{}</span></div><div class='duo'>{}{}</div>",
+            t!("barracks.troops", number(men as i64)),
+            t!(
+                "barracks.defense",
+                number(g.defense_at(id, Army::default()) as i64)
+            ),
             action(
                 &format!("soldiers:{id}"),
-                &format!("{}Move army", icon("swords")),
+                &format!("{}{}", icon("swords"), t!("barracks.move_army")),
                 "primary",
                 men == 0
             ),
             action(
                 &format!("gather:{id}"),
-                &format!("{}Call all here", icon("flag")),
+                &format!("{}{}", icon("flag"), t!("barracks.call_all_here")),
                 "secondary",
                 !elsewhere
             )
@@ -460,27 +482,33 @@ impl App {
         for u in 0..3 {
             let kind = KINDS[u];
             let level = g.levels[g.region][u];
-            let title = format!("{} {} <em>Lv {level}</em>", c.army[u], UNITS[u]);
+            let title = format!(
+                "{} {} <em>{}</em>",
+                c.army[u],
+                unit(u),
+                t!("camp.grade", level)
+            );
             if let Some(i) = c.slot(kind) {
                 s += &self.offer(
                     MODELS[u],
                     &title,
-                    HINTS[u],
+                    hint(u),
                     Task::Train(i),
                     &format!("train:{i}"),
-                    &format!("Train +{}", g.scale.batch()[u]),
+                    &t!("barracks.train", g.scale.batch()[u]),
                 );
                 if level < LIMIT {
                     let t = Task::Research(i);
                     let err = g.plan(id, t).err();
                     write!(
                         s,
-                        "<div class='offer'><small title='{}'>+25% strength everywhere {}</small>{}</div>",
+                        "<div class='offer'><small title='{}'>{} {}</small>{}</div>",
                         err.clone().unwrap_or_default(),
+                        t!("barracks.25_strength_everywhere"),
                         self.quote_label(id, t),
                         action(
                             &format!("tech:{i}:{level}"),
-                            &format!("Upgrade to Lv {}", level + 1),
+                            &t!("barracks.upgrade_lv", level + 1),
                             "tiny",
                             err.is_some()
                         )
@@ -497,13 +525,13 @@ impl App {
                     "<div class='structure'>{}<div><b>{title}</b><small>{}</small></div>{}</div>",
                     model(MODELS[u]),
                     if pending {
-                        format!("{} under construction", kind.name())
+                        t!("barracks.under_construction", kind.name())
                     } else {
-                        format!("Needs a {}", kind.name().to_lowercase())
+                        t!("barracks.needs", kind.name().to_lowercase())
                     },
                     action(
                         &format!("build:{u}"),
-                        "Build it",
+                        t!("barracks.build_2"),
                         "tiny",
                         pending || self.free_plot().is_none()
                     )
@@ -519,17 +547,18 @@ impl App {
         if let Some(p) = c.post {
             write!(
                 s,
-                "<div class='line'><b>{} posted</b><span>+{} cover</span>{}</div>",
-                count(p.army),
-                c.cover(g.scale),
-                action("regroup", "Regroup", "tiny", false)
+                "<div class='line'><b>{}</b><span>{}</span>{}</div>",
+                t!("barracks.posted", count(p.army)),
+                t!("barracks.cover", c.cover(g.scale)),
+                action("regroup", t!("barracks.regroup"), "tiny", false)
             )
             .unwrap()
         }
         write!(
             s,
-            "<button class='rally-point' data-action='tab:6'>{}<span>New troops go to</span><b>{}</b>{}</button>",
+            "<button class='rally-point' data-action='tab:6'>{}<span>{}</span><b>{}</b>{}</button>",
             icon("flag"),
+            t!("barracks.new_troops_go"),
             self.w.places[c.rally.unwrap_or(id)].city(),
             icon("right")
         )
@@ -546,14 +575,16 @@ impl App {
         };
         let free = (0..PLOTS).filter(|&i| c.empty(i)).count();
         let mut s = format!(
-            "<div class='line'><b>Buildings</b><span>{free} of {PLOTS} plots free</span></div>"
+            "<div class='line'><b>{}</b><span>{}</span></div>",
+            t!("barracks.buildings"),
+            t!("barracks.plots_free", free, PLOTS)
         );
         for (i, b) in c.plots.iter().enumerate() {
             let Some(b) = b else { continue };
             let title = format!(
-                "<button class='name' data-action='plot:{i}'>{} <em>Lv {}</em></button>",
+                "<button class='name' data-action='plot:{i}'>{} <em>{}</em></button>",
                 b.kind.name(),
-                b.level
+                t!("camp.grade", b.level)
             );
             let detail = purpose(b.kind, g.scale);
             let key = b.kind.model();
@@ -564,10 +595,10 @@ impl App {
                     &detail,
                     Task::Improve(i),
                     &format!("improve:{i}"),
-                    "Upgrade",
+                    t!("barracks.upgrade"),
                 )
             } else {
-                write!(s, "<div class='structure'>{}<div><b>{title}</b><small>{detail} · highest level</small></div></div>", model(key)).unwrap()
+                write!(s, "<div class='structure'>{}<div><b>{title}</b><small>{detail} · {}</small></div></div>", model(key), t!("barracks.highest_level")).unwrap()
             }
         }
         for (i, k) in KINDS.into_iter().enumerate() {
@@ -580,38 +611,35 @@ impl App {
                     &purpose(k, g.scale),
                     Task::Build(plot, k),
                     &format!("build:{i}"),
-                    "Build",
+                    t!("barracks.build"),
                 )
             }
         }
         s += &self.depot_row();
-        s += "<h3>On the road</h3>";
+        s += &format!("<h3>{}</h3>", t!("barracks.road"));
         for (id, name, detail) in [
-            ("barricade", "Barricade", "+15 defense at one crossing"),
-            ("trap", "Trap", "Stops one attacker"),
+            (
+                "barricade",
+                t!("site.barricade"),
+                t!("barracks.15_defense_at_one"),
+            ),
+            ("trap", t!("site.trap"), t!("barracks.stops_one_attacker")),
         ] {
             let p = crate::catalog::item(id);
             let d = &g.network.regions[g.region];
             let lock = d.check(id).err();
-            write!(
-                s,
-                "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>",
-                model(id),
-                self.price_tag(
+            write!(s, "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>", model(id), self.price_tag(
                     self.selected,
                     p.gold,
                     p.materials(),
                     d.minutes(p.minutes, true)
-                ),
-                lock.as_ref().map_or(String::new(), |why| format!(
+                ), lock.as_ref().map_or(String::new(), |why| format!(
                     "<small class='missing'>{why}</small>"
-                )),
-                action(&format!("place:{id}"), "Build", "tiny fill", lock.is_some())
-            )
+                )), action(&format!("place:{id}"), t!("barracks.build"), "tiny fill", lock.is_some()))
             .unwrap()
         }
         if self.w.places[self.selected].harbor.is_some() {
-            s += "<h3>On the coast</h3>";
+            s += &format!("<h3>{}</h3>", t!("barracks.coast"));
             s += &self.harbor_row(self.selected)
         }
         s + &self.road_list()
@@ -623,26 +651,34 @@ impl App {
             return self.build();
         };
         let mut s = format!(
-            "<div class='site-detail'>{}<h3>{} · Lv {}</h3><p>{}</p></div>",
+            "<div class='site-detail'>{}<h3>{} · {}</h3><p>{}</p></div>",
             model(b.kind.model()),
             b.kind.name(),
-            b.level,
+            t!("camp.grade", b.level),
             purpose(b.kind, self.g.scale)
         );
         if self.tab == 5 {
-            s += "<p class='shortage'>You get nothing back for it.</p><div class='duo'>";
-            s += &action(&format!("plot:{i}"), "Keep", "secondary", false);
-            s += &button("remove", "close", "Demolish", "danger");
+            s += &format!(
+                "<p class='shortage'>{}</p><div class='duo'>",
+                t!("barracks.you_get_nothing_back")
+            );
+            s += &action(
+                &format!("plot:{i}"),
+                t!("barracks.keep"),
+                "secondary",
+                false,
+            );
+            s += &button("remove", "close", t!("barracks.demolish"), "danger");
             return s + "</div>";
         }
         if let Some(u) = b.kind.unit() {
             s += &self.offer(
                 MODELS[u],
-                UNITS[u],
-                &format!("Trains {}× as fast", b.level),
+                unit(u),
+                &t!("barracks.trains_as_fast", b.level),
                 Task::Train(i),
                 &format!("train:{i}"),
-                &format!("Train +{}", self.g.scale.batch()[u]),
+                &t!("barracks.train", self.g.scale.batch()[u]),
             )
         }
         if let Some(u) = b.kind.specialist() {
@@ -651,21 +687,26 @@ impl App {
         if b.level < LIMIT {
             s += &self.offer(
                 b.kind.model(),
-                &format!("Level {}", b.level + 1),
+                &t!("barracks.level", b.level + 1),
                 "",
                 Task::Improve(i),
                 &format!("improve:{i}"),
-                "Upgrade",
+                t!("barracks.upgrade"),
             )
         }
         s += "<div class='duo'>";
-        s += &action("tab:1", "Back", "secondary", false);
+        s += &action("tab:1", t!("word.back"), "secondary", false);
         if let Some(a) = c.sites[i] {
-            s += &action(&format!("node:{a}"), "Show on map", "secondary", false)
+            s += &action(
+                &format!("node:{a}"),
+                t!("barracks.show_map"),
+                "secondary",
+                false,
+            )
         }
         s += "</div>";
         if !c.queue.iter().any(|j| j.task.site() == Some(i)) {
-            s += &action("demolish", "Demolish", "textlink", false)
+            s += &action("demolish", t!("barracks.demolish"), "textlink", false)
         }
         s
     }

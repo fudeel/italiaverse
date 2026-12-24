@@ -10,7 +10,7 @@ mod games;
 mod rooms;
 mod settings;
 
-use crate::{header, respond};
+use crate::{header, reader, respond};
 pub use config::Config;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
@@ -23,32 +23,37 @@ use tiny_http::{Method, Request};
 use versalis::{
     game::{Command, Game},
     geo::{REGIONS, World},
+    language::{self, Language},
+    t,
 };
 
 #[derive(Debug)]
 struct Error(u16, String);
 type Result<T> = std::result::Result<T, Error>;
+/// For the console of the server, which is in English.
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&language::current().read(&self.1))
+    }
+}
 impl Error {
     fn internal() -> Self {
-        Self(
-            500,
-            "Could not complete the request. Please try again.".into(),
-        )
+        Self(500, t!("server.could_not_complete_request").into())
     }
     fn invalid(msg: impl Into<String>) -> Self {
         Self(422, msg.into())
     }
     fn denied() -> Self {
-        Self(403, "You cannot do that in this campaign.".into())
+        Self(403, t!("server.you_cannot_do_campaign").into())
     }
     fn missing() -> Self {
         Self(
             404,
-            "Campaign unavailable. Return to your dashboard.".into(),
+            t!("server.campaign_unavailable_return_dashboard").into(),
         )
     }
     fn login() -> Self {
-        Self(401, "Sign in to continue.".into())
+        Self(401, t!("server.sign_continue").into())
     }
 }
 impl From<rusqlite::Error> for Error {
@@ -68,7 +73,7 @@ fn now() -> i64 {
 }
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()
-        .ok_or_else(|| Error::invalid(format!("Missing {k}.")))
+        .ok_or_else(|| Error::invalid(t!("word.missing", k)))
 }
 fn open(cfg: &Config) -> rusqlite::Result<Connection> {
     let db = Connection::open(&cfg.db)?;
@@ -161,7 +166,7 @@ pub fn perform(cfg: &Config, task: Task) -> std::result::Result<String, String> 
             }
         })
     };
-    work().map_err(|e| e.1)
+    work().map_err(|e| e.to_string())
 }
 /// Whether a request comes from somebody who is signed in as an administrator.
 pub struct Guard(Connection, Arc<Config>);
@@ -181,7 +186,7 @@ pub struct Portal {
 }
 impl Portal {
     pub fn start(config: Config, world: Arc<World>) -> Self {
-        let db = prepare(&config).unwrap_or_else(|e| panic!("Cannot open the database: {}", e.1));
+        let db = prepare(&config).unwrap_or_else(|e| panic!("Cannot open the database: {e}"));
         db.execute("DELETE FROM sessions WHERE expires<=?1", [now()])
             .unwrap();
         db.execute(
@@ -215,6 +220,7 @@ impl Portal {
             let (cfg, w, rx, limits) = (config.clone(), world.clone(), rx.clone(), limits.clone());
             let mut connection = open(&cfg).expect("Cannot open worker database");
             std::thread::spawn(move || {
+                language::speak_coded();
                 loop {
                     let next = rx.lock().unwrap().recv();
                     let Ok(mut req) = next else { break };
@@ -223,10 +229,11 @@ impl Portal {
                         api(&mut req, &cfg, &mut connection, &w, &limits, &mut cookie)
                     }))
                     .unwrap_or_else(|_| Err(Error::internal()));
-                    let (status, json, cookie) = match output {
+                    let (status, mut json, cookie) = match output {
                         Ok(v) => (200, v, cookie),
                         Err(Error(status, error)) => (status, json!({"error":error}), None),
                     };
+                    reader(&req).translate(&mut json);
                     respond(
                         req,
                         status,
@@ -243,12 +250,9 @@ impl Portal {
         if let Err(mpsc::TrySendError::Full(req) | mpsc::TrySendError::Disconnected(req)) =
             self.queue.try_send(req)
         {
-            crate::reply(
-                req,
-                503,
-                "application/json",
-                br#"{"error":"Server busy. Try again shortly."}"#,
-            );
+            let error = reader(&req).read(t!("server.busy")).into_owned();
+            let json = json!({"error":error}).to_string();
+            crate::reply(req, 503, "application/json", json.as_bytes());
         }
     }
 }
@@ -261,10 +265,7 @@ impl Limits {
             .retain(|_, (since, _)| since.elapsed().as_secs() < 60);
         let (_, n) = self.0.entry(key).or_insert((Instant::now(), 0));
         if *n >= max {
-            return Err(Error(
-                429,
-                "Too many requests. Try again in a minute.".into(),
-            ));
+            return Err(Error(429, t!("server.too_many_requests_try").into()));
         }
         *n += 1;
         Ok(())
@@ -300,25 +301,22 @@ fn api(
         if (!webhook && !same_origin(req, cfg))
             || header(req, "Content-Type").split(';').next() != Some("application/json")
         {
-            return Err(Error(
-                403,
-                "Only same-origin JSON requests are accepted.".into(),
-            ));
+            return Err(Error(403, t!("server.only_same_origin_json").into()));
         }
         let max = if webhook { 262144 } else { 32768 };
         if req.body_length().is_none_or(|n| n > max) {
-            return Err(Error(413, "Request too large.".into()));
+            return Err(Error(413, t!("server.request_too_large").into()));
         }
         let mut bytes = Vec::new();
         req.as_reader()
             .read_to_end(&mut bytes)
-            .map_err(|_| Error::invalid("Invalid request."))?;
+            .map_err(|_| Error::invalid(t!("server.invalid_request")))?;
         if webhook {
             return billing::webhook(db, cfg, header(req, "Stripe-Signature"), &bytes);
         }
-        serde_json::from_slice(&bytes).map_err(|_| Error::invalid("Invalid JSON."))?
+        serde_json::from_slice(&bytes).map_err(|_| Error::invalid(t!("server.invalid_json")))?
     } else {
-        return Err(Error(405, "Unsupported method.".into()));
+        return Err(Error(405, t!("server.unsupported_method").into()));
     };
     let session = auth::session(req, cfg);
     if matches!(
@@ -375,7 +373,7 @@ fn api(
     if path == "/api/admin" {
         let u = user.ok_or_else(Error::login)?;
         if !u.admin {
-            return Err(Error(403, "Only administrators can open this page.".into()));
+            return Err(Error(403, t!("server.only_administrators_can_open").into()));
         }
         return admin::manage(db, w, cfg, &u, &v);
     }
@@ -406,10 +404,12 @@ fn api(
         "/api/create" => games::create(db, w, &u, &v),
         "/api/invite" | "/api/join" => games::join(db, w, &u, &v, path == "/api/join"),
         "/api/archive" => games::archive(db, &u, &v),
-        "/api/state" | "/api/order" | "/api/spend" => games::play(db, w, &u, cfg, &path, &v),
+        "/api/state" | "/api/order" | "/api/spend" => {
+            games::play(db, w, &u, cfg, &path, &v, reader(req))
+        }
         "/api/wallet" => billing::history(db, cfg, &u.id),
-        "/api/checkout" => billing::checkout(db, cfg, &u, &v),
+        "/api/checkout" => billing::checkout(db, cfg, &u, &v, reader(req)),
         "/api/confirm" => billing::confirm(db, cfg, &u, &v),
-        _ => Err(Error(404, "Unknown endpoint.".into())),
+        _ => Err(Error(404, t!("server.unknown_endpoint").into())),
     }
 }

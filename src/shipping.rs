@@ -2,7 +2,7 @@
 //! same leg durations.
 use crate::{
     areas::Way,
-    camp::SUPPLIES,
+    catalog::some_good,
     economy::{Deal, GOODWILL, Quote, Trade},
     game::{Game, MAX_FUNDS},
     geo::{REGIONS, World},
@@ -265,9 +265,8 @@ impl Game {
         self.whisper(
             "truck",
             format!(
-                "{} {} dispatched · {} → {}",
-                d.amount,
-                SUPPLIES[d.good],
+                "{} · {} → {}",
+                t!("shipping.dispatched", d.amount, some_good(d.good)),
                 w.places[from].city(),
                 w.places[to].city()
             ),
@@ -293,10 +292,16 @@ impl Game {
             self.trade.today[d.seller()] += proceeds;
             let mut note = String::new();
             if !d.domestic() {
-                note = format!(" · {} +{proceeds} gold", REGIONS[d.seller()]);
+                note = format!(" · {}", t!("shipping.gold", REGIONS[d.seller()], proceeds));
             }
             if self.provinces[dst].owner != d.buyer() {
-                note += &format!(" · cargo seized by {}", REGIONS[self.provinces[dst].owner]);
+                note += &format!(
+                    " · {}",
+                    t!(
+                        "shipping.cargo_seized_by",
+                        REGIONS[self.provinces[dst].owner]
+                    )
+                );
             } else if self.provinces[src].owner == d.seller()
                 && self.diplomacy.block(d.region, d.partner).is_none()
                 && self.goodwill_available(d)
@@ -305,7 +310,7 @@ impl Game {
                     self.trade.partners[a] |= 1 << b;
                     self.adjust_opinion(a, b, GOODWILL);
                 }
-                note += " · goodwill +3";
+                note += &format!(" · {}", t!("shipping.goodwill", GOODWILL));
             }
             // Count each fulfilled foreign shipment, independently of daily goodwill.
             if !d.domestic()
@@ -317,9 +322,8 @@ impl Game {
             self.record_event(
                 "truck",
                 format!(
-                    "{} {} delivered · {} → {}{note}",
-                    d.amount,
-                    SUPPLIES[d.good],
+                    "{} · {} → {}{note}",
+                    t!("shipping.delivered", d.amount, some_good(d.good)),
                     w.places[src].city(),
                     w.places[dst].city()
                 ),

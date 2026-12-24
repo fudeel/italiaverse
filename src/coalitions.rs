@@ -54,7 +54,7 @@ impl Game {
         use Action::*;
         let r = self.region;
         if !self.human(r) || !self.active_region(r) {
-            return Err("Only active players can manage coalitions".into());
+            return Err(t!("coalitions.only_active_players_can").into());
         }
         let id = match action {
             Create {
@@ -64,10 +64,10 @@ impl Game {
             } => {
                 let name = name.trim().to_owned();
                 if self.membership(r).is_some() {
-                    return Err("Leave your current coalition first".into());
+                    return Err(t!("coalitions.leave_current_coalition_first").into());
                 }
                 if name.is_empty() || !plain(&name, 32) || !plain(&charter, 140) {
-                    return Err("Use a short name and a plain-text charter".into());
+                    return Err(t!("coalitions.use_short_name_plain").into());
                 }
                 if self
                     .network
@@ -75,11 +75,11 @@ impl Game {
                     .iter()
                     .any(|c| c.name.to_lowercase() == name.to_lowercase())
                 {
-                    return Err("Coalition name taken".into());
+                    return Err(t!("coalitions.coalition_name_taken").into());
                 }
                 self.remove_membership(r);
                 let id = self.network.key();
-                self.record("flag", format!("{} founded {name}", REGIONS[r]), None);
+                self.record("flag", t!("coalitions.founded", REGIONS[r], name), None);
                 self.network.coalitions.push(Coalition {
                     id,
                     name,
@@ -104,14 +104,14 @@ impl Game {
             .coalitions
             .iter()
             .position(|c| c.id == id)
-            .ok_or("Coalition no longer active")?;
+            .ok_or(t!("coalitions.coalition_no_longer_active"))?;
         let c = &self.network.coalitions[idx];
         let leader = c.members[0];
         let name = c.name.clone();
         let candidate = match action {
             Invite(_, b) | Review(_, b, _) | Remove(_, b) => {
                 if r != leader || b >= 20 || b == r {
-                    return Err("Choose another player as coalition leader".into());
+                    return Err(t!("coalitions.choose_another_player_as").into());
                 }
                 b
             }
@@ -122,53 +122,54 @@ impl Game {
             Apply(_) | Invite(..) | Respond(_, true) | Review(_, _, true)
         ) {
             if c.members.len() >= 5 {
-                return Err("Coalitions are limited to five players".into());
+                return Err(t!("coalitions.coalitions_limited_five_players").into());
             }
             if !self.human(candidate)
                 || !self.active_region(candidate)
                 || self.membership(candidate).is_some()
             {
-                return Err("Choose an independent player".into());
+                return Err(t!("coalitions.choose_independent_player").into());
             }
             if c.members
                 .iter()
                 .any(|&b| self.diplomacy.at_war(b, candidate))
             {
-                return Err("Make peace before joining".into());
+                return Err(t!("coalitions.make_peace_before_joining").into());
             }
         }
         let c = &mut self.network.coalitions[idx];
-        let message = match action {
+        let who = REGIONS[candidate];
+        let mut message = match action {
             Apply(_) if c.open && !c.applications.contains(&r) && !c.invites.contains(&r) => {
                 c.applications.push(r);
-                "applied to"
+                t!("coalitions.applied", who, name)
             }
             Invite(..)
                 if !c.invites.contains(&candidate) && !c.applications.contains(&candidate) =>
             {
                 c.invites.push(candidate);
-                "was invited to"
+                t!("coalitions.invited", who, name)
             }
             Withdraw(_) if c.applications.contains(&r) => {
                 c.applications.retain(|&b| b != r);
-                "withdrew from"
+                t!("coalitions.withdrew", who, name)
             }
             Respond(_, _) if c.invites.contains(&r) => {
                 c.invites.retain(|&b| b != r);
-                "declined the invitation to"
+                t!("coalitions.declined", who, name)
             }
             Review(..) if c.applications.contains(&candidate) => {
                 c.applications.retain(|&b| b != candidate);
-                "was declined by"
+                t!("coalitions.refused", who, name)
             }
             Leave(_) | Remove(..) if c.members.contains(&candidate) => {
                 self.remove_membership(candidate);
-                "left"
+                t!("coalitions.left", who, name)
             }
-            _ => return Err("This coalition action is unavailable".into()),
+            _ => return Err(t!("coalitions.coalition_action_unavailable").into()),
         };
-        let joined = matches!(action, Review(_, _, true) | Respond(_, true));
-        if joined {
+        if matches!(action, Review(_, _, true) | Respond(_, true)) {
+            message = t!("coalitions.joined", who, name);
             self.remove_membership(candidate);
             let c = &mut self.network.coalitions[idx];
             c.members.push(candidate);
@@ -177,16 +178,7 @@ impl Game {
                 c.applications.clear()
             }
         }
-        self.whisper(
-            "flag",
-            format!(
-                "{} {} {name}",
-                REGIONS[candidate],
-                if joined { "joined" } else { message }
-            ),
-            None,
-            &[leader, candidate],
-        );
+        self.whisper("flag", message, None, &[leader, candidate]);
         Ok(())
     }
 }

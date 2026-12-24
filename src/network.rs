@@ -1,7 +1,7 @@
 //! Road nodes use the existing area IDs. A military outpost can be occupied independently of its province.
 use crate::{
     camp::{Army, MAX_STOCK, count, keep_foot, resize},
-    catalog::{Development, GOODS, Item, Stock, item},
+    catalog::{Development, Item, Stock, good, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
     geo::World,
@@ -77,11 +77,11 @@ impl Site {
     pub fn name(self) -> &'static str {
         match self {
             Self::Plot(_, b) => b.kind.name(),
-            Self::Warehouse => "Warehouse",
-            Self::Barricade => "Barricade",
-            Self::Trap => "Trap",
-            Self::Market => "Market hall",
-            Self::Fountains => "Public fountains",
+            Self::Warehouse => t!("site.warehouse"),
+            Self::Barricade => t!("site.barricade"),
+            Self::Trap => t!("site.trap"),
+            Self::Market => t!("site.market_hall"),
+            Self::Fountains => t!("site.public_fountains"),
         }
     }
     pub fn model(self) -> &'static str {
@@ -224,7 +224,7 @@ impl Game {
         if !(self.controls_site(w, a) || self.holds_town(w, a))
             || !self.sites_at(w, a).contains(&site)
         {
-            return Err("Structure changed. Select it again".into());
+            return Err(t!("network.structure_changed_select_again").into());
         }
         let i = w.areas[a].province;
         match (site, action) {
@@ -238,7 +238,7 @@ impl Game {
                 return self.enqueue(w, i, Task::Improve(slot));
             }
             (_, SiteAction::Demolish) => (),
-            _ => return Err("Unavailable for this structure".into()),
+            _ => return Err(t!("network.unavailable_structure").into()),
         }
         match site {
             Site::Plot(slot, _) => self.clear_plot(i, slot)?,
@@ -266,7 +266,7 @@ impl Game {
                             || c.offers.iter().any(|o| o.to == a)
                             || c.routes.iter().any(|s| s.from == a)
                         {
-                            return Err("Empty the warehouse and finish all deliveries, routes and requests first".into());
+                            return Err(t!("network.empty_warehouse_finish_all").into());
                         }
                         n.warehouse = false;
                         n.trucks = 0;
@@ -278,7 +278,7 @@ impl Game {
         }
         self.note(
             "flag",
-            format!("{} demolished at {} #{a}", site.name(), w.areas[a].name),
+            t!("network.demolished_at", site.name(), w.areas[a].name, a),
             Some(i),
         );
         Ok(())
@@ -286,14 +286,14 @@ impl Game {
     pub fn node_plan(&self, w: &World, a: usize, id: &str) -> Result<Item> {
         let stored = matches!(id, "warehouse" | "truck");
         if stored && !self.holds_town(w, a) {
-            return Err("Warehouses stand only in the capital of your provinces".into());
+            return Err(t!("network.warehouses_stand_only_capital").into());
         }
         if !stored && !self.controls_site(w, a) {
-            return Err("Select a road intersection you control".into());
+            return Err(t!("network.select_road_intersection_you").into());
         }
         let n = self.network.nodes.get(&a);
         if n.is_some_and(|n| n.job.is_some()) {
-            return Err("Construction in progress".into());
+            return Err(t!("harbor.construction_progress").into());
         }
         let placed = match id {
             "warehouse" => n.is_some_and(|n| n.warehouse),
@@ -301,15 +301,15 @@ impl Game {
             "trap" => n.is_some_and(|n| n.trap),
             "truck" => match n {
                 Some(n) if n.warehouse && n.trucks >= MAX_TRUCKS => {
-                    return Err(format!("A warehouse keeps {MAX_TRUCKS} trucks at most"));
+                    return Err(t!("network.warehouse_keeps_trucks_at", MAX_TRUCKS));
                 }
                 Some(n) if n.warehouse => false,
-                _ => return Err("Build a warehouse first".into()),
+                _ => return Err(t!("network.build_warehouse_first").into()),
             },
-            _ => return Err("Unknown road structure".into()),
+            _ => return Err(t!("network.unknown_road_structure").into()),
         };
         if placed {
-            return Err("Already built".into());
+            return Err(t!("harbor.already_built").into());
         }
         self.network.regions[self.region].check(id)?;
         let p = item(id);
@@ -319,11 +319,11 @@ impl Game {
     pub fn check_materials(&self, i: usize, p: Item) -> Result {
         let r = self.region;
         if self.regions[r].gold < p.gold {
-            return Err("Not enough treasury gold".into());
+            return Err(t!("network.not_enough_treasury_gold").into());
         }
         for (k, v) in p.materials().into_iter().enumerate() {
             if self.available_stock(r, i, k) < v {
-                return Err(format!("Need more {}", GOODS[k]));
+                return Err(t!("camp.need_more", good(k)));
             }
         }
         Ok(())
@@ -360,7 +360,7 @@ impl Game {
             }
             RoadOrder::Civic { area, kind } => {
                 if !self.controls_site(w, *area) || *kind == crate::field::Project::Relief {
-                    return Err("Select a road intersection you control".into());
+                    return Err(t!("network.select_road_intersection_you").into());
                 }
                 let i = w.areas[*area].province;
                 self.project(w, i, *kind)?;
@@ -369,7 +369,7 @@ impl Game {
             }
             RoadOrder::Place { area, plot, kind } => {
                 if !self.controls_site(w, *area) {
-                    return Err("Select a road intersection you control".into());
+                    return Err(t!("network.select_road_intersection_you").into());
                 }
                 let i = w.areas[*area].province;
                 self.enqueue(w, i, crate::camp::Task::Build(*plot, *kind))?;
@@ -386,7 +386,7 @@ impl Game {
             } => return self.road_march(w, [*from, *to], *army, *attack, *trespass),
         };
         if !(w.junction(a) || w.town(a)) || self.area_owner(w, a) != r {
-            return Err("Select your own town or road intersection".into());
+            return Err(t!("network.select_own_town_or").into());
         }
         let i = w.areas[a].province;
         if let RoadOrder::Build(_, id) = order {
@@ -412,7 +412,7 @@ impl Game {
                 .nodes
                 .get(&a)
                 .and_then(|n| n.job.clone())
-                .ok_or("Construction finished")?;
+                .ok_or(t!("harbor.construction_finished"))?;
             match order {
                 RoadOrder::Rush(_, key) if key == job.key => {
                     self.spend_tokens(job.paid.rush_tokens)?;
@@ -426,7 +426,7 @@ impl Game {
                         self.return_stock(r, i, k, v / 2)
                     }
                 }
-                _ => return Err("This job has changed".into()),
+                _ => return Err(t!("network.job_has_changed").into()),
             }
         }
         Ok(())
@@ -434,16 +434,28 @@ impl Game {
     fn finish_site(&mut self, w: &World, a: usize) {
         let n = self.network.nodes.get_mut(&a).unwrap();
         let j = n.job.take().unwrap();
-        match j.id.as_str() {
-            "warehouse" => n.warehouse = true,
-            "barricade" => n.barricade = true,
-            "truck" => n.trucks += 1,
-            _ => n.trap = true,
-        }
+        let ready = match j.id.as_str() {
+            "warehouse" => {
+                n.warehouse = true;
+                t!("network.warehouse_ready")
+            }
+            "barricade" => {
+                n.barricade = true;
+                t!("network.barricade_ready")
+            }
+            "truck" => {
+                n.trucks += 1;
+                t!("network.truck_ready")
+            }
+            _ => {
+                n.trap = true;
+                t!("network.trap_ready")
+            }
+        };
         let i = n.province;
         self.whisper(
             "flag",
-            format!("{} · {} ready", w.areas[a].name, j.id),
+            format!("{} · {}", w.areas[a].name, ready),
             Some(i),
             &[self.provinces[i].owner],
         )
@@ -479,20 +491,20 @@ impl Game {
                 .get(node)
                 .is_none_or(|x| !w.junction(node) && node != w.depot(x.province))
             {
-                return Err("Choose a road intersection or city".into());
+                return Err(t!("network.choose_road_intersection_or").into());
             }
         }
         let (from, to) = (w.areas[a].province, w.areas[b].province);
         let defender = self.military_owner(w, b);
         if a == b || self.military_owner(w, a) != r || (defender != r) != attack {
-            return Err("Review the origin and destination".into());
+            return Err(t!("network.review_origin_destination").into());
         }
         let mut remain = self.at_node(w, a);
         for (v, n) in remain.iter_mut().zip(army) {
-            *v = v.checked_sub(n).ok_or("Insufficient troops")?
+            *v = v.checked_sub(n).ok_or(t!("network.insufficient_troops"))?
         }
         if count(army) == 0 {
-            return Err("Choose troops".into());
+            return Err(t!("network.choose_troops").into());
         }
         let kind = if attack {
             Mission::Attack
@@ -502,14 +514,18 @@ impl Game {
         if attack {
             self.hostility_check(r, defender)?
         } else if !w.junction(b) && self.room(to) < count(army) {
-            return Err("Garrison full".into());
+            return Err(t!("camp.garrison_full").into());
         }
         let (trip, closed) = self.road_route(w, a, b);
         if let Some((_, why)) = self.harbor_block(w, r, &trip, &closed) {
             return Err(why);
         }
         if !trespass && !closed.is_empty() {
-            return Err(format!("Passage needed · {}", self.closure(w, &closed)));
+            return Err(format!(
+                "{} · {}",
+                t!("logistics.passage_needed"),
+                self.closure(w, &closed)
+            ));
         }
         self.pay(self.scale.mission_cost(kind, count(army)))?;
         if attack || !closed.is_empty() {
@@ -553,10 +569,7 @@ impl Game {
             self.retreat(o.region, o.from, o.army);
             self.whisper(
                 "flag",
-                format!(
-                    "Control changed at {} #{a}. Troops returned.",
-                    w.areas[a].name
-                ),
+                t!("network.control_changed_at_troops", w.areas[a].name, a),
                 Some(o.to),
                 &[o.region],
             );
@@ -596,7 +609,7 @@ impl Game {
                 if o.men <= losses || attack <= defense {
                     self.record_to(
                         "shield",
-                        format!("Attack stopped at {}", w.areas[stop].name),
+                        t!("network.attack_stopped_at", w.areas[stop].name),
                         Some(o.to),
                         &[owner, o.region],
                     );
@@ -615,7 +628,7 @@ impl Game {
             self.station(w, a, o.region, o.army);
             self.whisper(
                 "shield",
-                format!("{} units stationed at {} #{a}", o.men, w.areas[a].name),
+                t!("network.units_stationed_at", o.men, w.areas[a].name, a),
                 Some(o.to),
                 &[o.region, owner],
             );

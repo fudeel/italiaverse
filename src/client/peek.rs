@@ -60,7 +60,7 @@ impl App {
         Some(match peek {
             Peek::Column(id) => {
                 let o = g.order(id)?;
-                let detail = format!("{}{} left", whose(o.region), duration(o.end - g.now));
+                let detail = t!("peek.left", whose(o.region), duration(o.end - g.now));
                 let mut s = caption(o.kind.icon(), &self.errand(o), &detail, "");
                 if o.kind.armed() {
                     s += &self.roll(o.army, o.region)
@@ -74,10 +74,15 @@ impl App {
             }
             Peek::Crew(from, to) => {
                 let a = self.crew(from, to)?;
-                let title = format!("Going to {}", self.w.places[to].city());
+                let title = t!("peek.going", self.w.places[to].city());
                 let left = duration(a.end - g.now);
-                let men = crate::passage::plural(a.amount as usize, "worker");
-                caption("people", &title, &format!("{men} · {left} left"), "")
+                let men = t!("count.workers", a.amount as usize);
+                caption(
+                    "people",
+                    &title,
+                    &format!("{men} · {}", t!("time.left", left)),
+                    "",
+                )
             }
             Peek::Army(a) => {
                 let i = self.w.areas[a].province;
@@ -90,8 +95,8 @@ impl App {
                 } else {
                     count(army)
                 };
-                let title = format!("Waiting in {}", self.place(a));
-                let detail = format!("{}{} troops", whose(owner), number(men as i64));
+                let title = t!("peek.waiting", self.place(a));
+                let detail = t!("peek.troops", whose(owner), number(men as i64));
                 let mut s = caption("shield", &title, &detail, "");
                 if !hidden {
                     s += &self.roll(army, owner)
@@ -102,7 +107,7 @@ impl App {
             Peek::Raid(id) => {
                 let x = g.harbors.raids.iter().find(|x| x.id == id)?;
                 let left = duration(x.end - g.now);
-                let detail = format!("{}{left} left", whose(x.region));
+                let detail = t!("peek.left", whose(x.region), left);
                 caption("anchor", &self.raid_text(x), &detail, "")
             }
             Peek::Comune(j) => return self.comune_note(j),

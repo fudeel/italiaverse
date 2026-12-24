@@ -15,56 +15,58 @@ struct Plan {
     form: Form,
     cards: [Card; 4],
 }
-const PLANS: [Plan; 4] = [
-    Plan {
-        title: "Get rich",
-        icon: "coins",
-        line: "More taxes, cheaper trade",
-        form: Form::Republic,
-        cards: [
-            Card::TaxReform,
-            Card::CentralBank,
-            Card::TradeLeague,
-            Card::FreePorts,
-        ],
-    },
-    Plan {
-        title: "Attack",
-        icon: "swords",
-        line: "Stronger and faster armies",
-        form: Form::Junta,
-        cards: [
-            Card::Shock,
-            Card::Blitz,
-            Card::TaxReform,
-            Card::Conscription,
-        ],
-    },
-    Plan {
-        title: "Defend",
-        icon: "shield",
-        line: "Tough garrisons at half the cost",
-        form: Form::Junta,
-        cards: [
-            Card::Fortress,
-            Card::Conscription,
-            Card::CentralBank,
-            Card::TaxReform,
-        ],
-    },
-    Plan {
-        title: "Win friends",
-        icon: "branch",
-        line: "More influence and support",
-        form: Form::Federation,
-        cards: [
-            Card::Exchange,
-            Card::Envoys,
-            Card::CentralBank,
-            Card::Conscription,
-        ],
-    },
-];
+fn plans() -> [Plan; 4] {
+    [
+        Plan {
+            title: t!("cabinet.get_rich"),
+            icon: "coins",
+            line: t!("cabinet.more_taxes_cheaper_trade"),
+            form: Form::Republic,
+            cards: [
+                Card::TaxReform,
+                Card::CentralBank,
+                Card::TradeLeague,
+                Card::FreePorts,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.plan_attack"),
+            icon: "swords",
+            line: t!("cabinet.stronger_faster_armies"),
+            form: Form::Junta,
+            cards: [
+                Card::Shock,
+                Card::Blitz,
+                Card::TaxReform,
+                Card::Conscription,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.plan_defend"),
+            icon: "shield",
+            line: t!("cabinet.tough_garrisons_at_half"),
+            form: Form::Junta,
+            cards: [
+                Card::Fortress,
+                Card::Conscription,
+                Card::CentralBank,
+                Card::TaxReform,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.win_friends"),
+            icon: "branch",
+            line: t!("cabinet.more_influence_support"),
+            form: Form::Federation,
+            cards: [
+                Card::Exchange,
+                Card::Envoys,
+                Card::CentralBank,
+                Card::Conscription,
+            ],
+        },
+    ]
+}
 
 fn slot_class(k: Slot) -> &'static str {
     match k {
@@ -115,19 +117,29 @@ fn same(a: &[Card], b: &[Card]) -> bool {
 /// Label, value, unit and whether less is better, for everything a government changes.
 fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 13] {
     [
-        ("taxes", m.tax, "%", false),
-        ("influence a day", m.influence, "", false),
-        ("attack", m.attack, "%", false),
-        ("defense", m.defense, "%", false),
-        ("march time", m.march, "%", true),
-        ("garrison cost", m.upkeep, "%", true),
-        ("happiness", m.happiness as i64, "", false),
-        ("support per mission", m.support as i64, "", false),
-        ("gold per trade pact", m.dividend, "", false),
-        ("with AI governments", m.goodwill as i64, "", false),
-        ("gold cost of local jobs", -m.invest, "", true),
-        ("gold freight per lot", -m.freight, "", true),
-        ("trade duty", -50 * m.duty_half as i64, "%", true),
+        (t!("word.taxes"), m.tax, "%", false),
+        (t!("cabinet.influence_day"), m.influence, "", false),
+        (t!("word.attack"), m.attack, "%", false),
+        (t!("word.defense"), m.defense, "%", false),
+        (t!("cabinet.march_time"), m.march, "%", true),
+        (t!("cabinet.garrison_cost"), m.upkeep, "%", true),
+        (t!("word.happiness"), m.happiness as i64, "", false),
+        (
+            t!("cabinet.support_per_mission"),
+            m.support as i64,
+            "",
+            false,
+        ),
+        (t!("cabinet.gold_per_trade_pact"), m.dividend, "", false),
+        (t!("cabinet.ai_governments"), m.goodwill as i64, "", false),
+        (t!("cabinet.gold_cost_local_jobs"), -m.invest, "", true),
+        (t!("cabinet.gold_freight_per_lot"), -m.freight, "", true),
+        (
+            t!("cabinet.trade_duty"),
+            -50 * m.duty_half as i64,
+            "%",
+            true,
+        ),
     ]
 }
 /// The difference between two governments as short tags, or everything one gives.
@@ -137,9 +149,10 @@ fn tags(from: &Modifiers, to: &Modifiers) -> String {
         if a != b {
             write!(
                 s,
-                "<span class='effect {}'><b>{:+}{unit}</b> {label}</span>",
+                "<span class='effect {}'><b>{:+}{unit}</b> {}</span>",
                 if (b < a) == lower { "good" } else { "bad" },
-                b - a
+                b - a,
+                t!("word.lower", label)
             )
             .unwrap()
         }
@@ -175,27 +188,34 @@ impl App {
         let now = g.mods(r);
         let given = tags(&Modifiers::default(), &now);
         let mut s = format!(
-            "<section class='realm-card'>{}<div><b>{}</b><small>Rules {} of {}</small></div></section><div class='realm-stats'>",
+            "<section class='realm-card'>{}<div><b>{}</b><small>{}</small></div></section><div class='realm-stats'>",
             crest(r),
             gov.form.title(),
-            if land == 1 {
-                "the only province".into()
-            } else {
-                format!("all {land} provinces")
-            },
-            REGIONS[r]
+            t!(
+                "cabinet.rules",
+                if land == 1 {
+                    t!("cabinet.only_province").into()
+                } else {
+                    t!("cabinet.all_provinces", land)
+                },
+                REGIONS[r]
+            )
         );
         for (symbol, value, label) in [
-            ("coins", format!("{:+}", g.income(r)), "gold a day"),
+            (
+                "coins",
+                format!("{:+}", g.income(r)),
+                t!("cabinet.gold_day"),
+            ),
             (
                 "crown",
                 format!("{:+}", g.rules.influence_daily + now.influence),
-                "influence a day",
+                t!("cabinet.influence_day"),
             ),
             (
                 "happy",
                 format!("{}%", happiness / land.max(1)),
-                "average happiness",
+                t!("cabinet.average_happiness"),
             ),
         ] {
             write!(
@@ -207,15 +227,19 @@ impl App {
         }
         write!(
             s,
-            "</div><div class='effects'>{}</div><h3>Choose a goal</h3><div class='plans'>",
+            "</div><div class='effects'>{}</div><h3>{}</h3><div class='plans'>",
             if given.is_empty() {
-                "<span class='effect'>No bonus yet. Choose a goal below.</span>"
+                format!(
+                    "<span class='effect'>{}</span>",
+                    t!("cabinet.no_bonus_yet_choose")
+                )
             } else {
-                &given
-            }
+                given
+            },
+            t!("cabinet.choose_goal")
         )
         .unwrap();
-        for (k, plan) in PLANS.iter().enumerate() {
+        for (k, plan) in plans().iter().enumerate() {
             let filled = self.plan_cards(plan);
             let current = plan.form == gov.form && same(&filled, &gov.cards);
             write!(
@@ -226,18 +250,20 @@ impl App {
                 plan.title,
                 plan.line,
                 if current {
-                    "Active".into()
+                    t!("word.active").into()
                 } else {
-                    format!("{} influence", g.reform_cost(r, plan.form, &filled))
+                    t!("treaty.influence", g.reform_cost(r, plan.form, &filled))
                 }
             )
             .unwrap()
         }
         write!(
             s,
-            "</div><h3>Or choose each part</h3><div class='desk'><button class='part' data-action='desk:0' aria-expanded='{}'>{}<small>Government</small><b>{}</b><span>{}</span></button>",
+            "</div><h3>{}</h3><div class='desk'><button class='part' data-action='desk:0' aria-expanded='{}'>{}<small>{}</small><b>{}</b><span>{}</span></button>",
+            t!("cabinet.or_choose_each_part"),
             self.desk == Some(0),
             icon("crown"),
+            t!("word.government"),
             form.title(),
             form.bonus()
         )
@@ -255,10 +281,14 @@ impl App {
                         }
                     ),
                     Card::Welfare.title(),
-                    "Change it in Happiness",
+                    t!("cabinet.change_happiness"),
                 ),
                 Some(c) => (format!("desk:{}", k + 1), c.title(), c.effect()),
-                None => (format!("desk:{}", k + 1), "Empty", "Tap to add a policy"),
+                None => (
+                    format!("desk:{}", k + 1),
+                    t!("cabinet.empty"),
+                    t!("cabinet.tap_add_policy"),
+                ),
             };
             write!(
                 s,
@@ -268,7 +298,7 @@ impl App {
                 self.desk == Some(k + 1),
                 icon(kind.icon()),
                 if *kind == Slot::Wildcard {
-                    "Any policy"
+                    t!("cabinet.any_policy")
                 } else {
                     kind.title()
                 }
@@ -300,7 +330,7 @@ impl App {
                 if locked { "disabled" } else { "" },
                 f.title(),
                 if locked {
-                    format!("Needs {} provinces", f.provinces())
+                    t!("politics.needs_provinces", f.provinces())
                 } else {
                     f.bonus().into()
                 }
@@ -345,7 +375,10 @@ impl App {
         let cost = g.reform_cost(r, form, cards);
         let mut changes = tags(&g.mods(r), &Game::modifiers(form, cards));
         if changes.is_empty() {
-            changes = "<span class='effect'>Same bonuses as now</span>".into()
+            changes = format!(
+                "<span class='effect'>{}</span>",
+                t!("cabinet.same_bonuses_as_now")
+            )
         }
         let note = match &check {
             Ok(_) => String::new(),
@@ -354,8 +387,12 @@ impl App {
                 let daily = g.rules.influence_daily + g.mods(r).influence;
                 let wait = if have < cost && daily > 0 {
                     format!(
-                        " · you have {have}, about {} days to go",
-                        (cost - have + daily - 1) / daily
+                        " · {}",
+                        t!(
+                            "cabinet.you_have_about_days",
+                            have,
+                            (cost - have + daily - 1) / daily
+                        )
                     )
                 } else {
                     String::new()
@@ -364,13 +401,15 @@ impl App {
             }
         };
         let price = if cost > 0 {
-            format!("{cost} influence")
+            t!("treaty.influence", cost)
         } else {
-            "free".into()
+            t!("cabinet.free").into()
         };
         format!(
-            "<footer id='reform'><div class='effects'>{changes}</div>{note}<div class='duo'><button type='button' class='secondary' data-action='reform-reset'>Undo</button><button type='button' class='primary' data-action='reform' {}>Apply · {price}</button></div></footer>",
-            if check.is_err() { "disabled" } else { "" }
+            "<footer id='reform'><div class='effects'>{changes}</div>{note}<div class='duo'><button type='button' class='secondary' data-action='reform-reset'>{}</button><button type='button' class='primary' data-action='reform' {}>{} · {price}</button></div></footer>",
+            t!("word.undo"),
+            if check.is_err() { "disabled" } else { "" },
+            t!("word.apply")
         )
     }
     /// Keep a draft only while it differs from the government in force.
@@ -384,7 +423,8 @@ impl App {
         match cmd {
             "desk" => self.desk = (self.desk != Some(id)).then_some(id),
             "plan" => {
-                let Some(plan) = PLANS.get(id) else { return };
+                let plans = plans();
+                let Some(plan) = plans.get(id) else { return };
                 let cards = self.plan_cards(plan);
                 self.desk = None;
                 self.draft(plan.form, cards)

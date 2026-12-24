@@ -51,21 +51,21 @@ pub const TRACKS: [(Path, u8); 6] = [
 impl Path {
     pub fn title(self) -> &'static str {
         match self {
-            Diplomacy => "Diplomacy",
-            Commerce => "Trade leadership",
-            Culture => "Cultural influence",
-            Prosperity => "Civic prosperity",
-            Science => "Scientific breakthrough",
-            Coalition => "Coalition",
-            Dominance => "Territorial dominance",
-            Unification => "Italian unification",
-            Score => "World score",
+            Diplomacy => t!("word.diplomacy"),
+            Commerce => t!("victory.trade_leadership"),
+            Culture => t!("victory.cultural_influence"),
+            Prosperity => t!("victory.civic_prosperity"),
+            Science => t!("victory.scientific_breakthrough"),
+            Coalition => t!("victory.coalition"),
+            Dominance => t!("victory.territorial_dominance"),
+            Unification => t!("victory.italian_unification"),
+            Score => t!("victory.world_score"),
         }
     }
 }
 
 pub struct Stage {
-    pub name: &'static str,
+    pub name: fn() -> &'static str,
     pub gold: i64,
     pub influence: i64,
     pub nights: u8,
@@ -74,19 +74,19 @@ pub struct Stage {
 pub static PROGRAM: std::sync::LazyLock<[Stage; 3]> = std::sync::LazyLock::new(|| {
     [
         Stage {
-            name: "Research campus",
+            name: || t!("victory.research_campus"),
             gold: crate::catalog::item("campus").gold,
             influence: crate::catalog::item("campus").power,
             nights: 2,
         },
         Stage {
-            name: "Satellite prototype",
+            name: || t!("victory.satellite_prototype"),
             gold: crate::catalog::item("satellite").gold,
             influence: crate::catalog::item("satellite").power,
             nights: 3,
         },
         Stage {
-            name: "Earth observation launch",
+            name: || t!("victory.earth_observation_launch"),
             gold: crate::catalog::item("launch").gold,
             influence: crate::catalog::item("launch").power,
             nights: 4,
@@ -143,9 +143,9 @@ impl ResultCard {
             .map(|win| {
                 let winners = names(win.regions);
                 if win.path == Unification {
-                    format!("{winners} unified Italy!")
+                    t!("victory.unified_italy", winners)
                 } else {
-                    format!("{winners} won by {}", win.path.title())
+                    t!("victory.won_by", winners, win.path.title())
                 }
             })
             .collect::<Vec<_>>()
@@ -289,31 +289,33 @@ impl Game {
     /// The two checks on research funding also apply to every night of work.
     pub fn science_ready(&self, r: usize) -> Result<(), String> {
         if self.diplomacy.enemies(r).next().is_some() {
-            return Err("Make peace to work on the program".into());
+            return Err(t!("victory.make_peace_work_program").into());
         }
         if !self
             .provinces
             .iter()
             .any(|p| p.owner == r && p.civic.market && p.civic.water)
         {
-            return Err("Complete a market and fountains in the same province".into());
+            return Err(t!("victory.complete_market_fountains_same").into());
         }
         Ok(())
     }
 
     pub fn science_check(&self) -> Result<&'static Stage, String> {
         if self.victory.result.is_some() || !self.victory.enabled(Science) {
-            return Err("Science is unavailable in this campaign".into());
+            return Err(t!("victory.science_unavailable_campaign").into());
         }
         let r = self.region;
         let research = self.victory.progress[r].research;
-        let stage = PROGRAM.get(research.completed).ok_or("Program complete")?;
+        let stage = PROGRAM
+            .get(research.completed)
+            .ok_or(t!("victory.program_complete"))?;
         if research.funded {
-            return Err("Project already funded".into());
+            return Err(t!("victory.project_already_funded").into());
         }
         self.science_ready(r)?;
         if self.regions[r].gold < stage.gold || self.regions[r].power < stage.influence {
-            return Err("Save enough gold and influence for this stage".into());
+            return Err(t!("victory.save_enough_gold_influence").into());
         }
         Ok(stage)
     }
@@ -321,7 +323,7 @@ impl Game {
         let stage = self.science_check()?;
         self.pay((stage.gold, stage.influence))?;
         self.victory.progress[self.region].research.funded = true;
-        self.note("star", format!("{} funded", stage.name), None);
+        self.note("star", t!("victory.funded", (stage.name)()), None);
         Ok(())
     }
 
@@ -342,10 +344,7 @@ impl Game {
         if !done {
             self.whisper(
                 "trophy",
-                format!(
-                    "{} complete. Fund the next stage in Victory paths.",
-                    stage.name
-                ),
+                t!("victory.complete_fund_next_stage", (stage.name)()),
                 None,
                 &[r],
             );
@@ -359,25 +358,25 @@ impl Game {
         let progress = &self.victory.progress[r];
         let others = (0..20).filter(|&b| b != r && board.regions[b].land > 0);
         let happiness = (stats.happiness / stats.land.max(1)) as u64;
-        let peace = condition("At peace", board.at_war & (1 << r) == 0);
+        let peace = condition(t!("victory.at_peace"), board.at_war & (1 << r) == 0);
         match path {
             Diplomacy => vec![
                 goal(
-                    "Mutual friends (+30 both ways)",
+                    t!("victory.mutual_friends_30_both"),
                     others.clone().filter(|&b| d.mutual(r, b) >= FRIEND).count() as u64,
                     8,
                 ),
                 goal(
-                    "Trade pacts",
+                    t!("victory.trade_pacts"),
                     others.filter(|&b| d.pact(r, b)).count() as u64,
                     4,
                 ),
                 peace,
             ],
             Commerce => vec![
-                goal("Foreign goods delivered", progress.goods, 2000),
+                goal(t!("victory.foreign_goods_delivered"), progress.goods, 2000),
                 goal(
-                    "Distinct trading partners",
+                    t!("victory.distinct_trading_partners"),
                     progress.partners.count_ones() as u64,
                     4,
                 ),
@@ -385,29 +384,29 @@ impl Game {
             ],
             Culture => vec![
                 goal(
-                    "Devoted governments (+60 toward you)",
+                    t!("victory.devoted_governments_60_toward"),
                     others.filter(|&b| d.opinion[b][r] >= 60).count() as u64,
                     6,
                 ),
-                goal("Average happiness (%)", happiness, 75),
+                goal(t!("victory.average_happiness"), happiness, 75),
                 condition(
-                    "Cultural exchange policy",
+                    t!("victory.cultural_exchange_policy"),
                     self.government(r).cards.contains(&Card::Exchange),
                 ),
                 peace,
             ],
             Prosperity => vec![
                 goal(
-                    "Provinces with market and fountains",
+                    t!("victory.provinces_market_fountains"),
                     stats.developed as u64,
                     stats.land as u64,
                 ),
                 goal(
-                    "Average employment (%)",
+                    t!("victory.average_employment"),
                     (stats.jobs / stats.land.max(1)) as u64,
                     85,
                 ),
-                goal("Average happiness (%)", happiness, 85),
+                goal(t!("victory.average_happiness"), happiness, 85),
                 peace,
             ],
             Coalition => {
@@ -420,40 +419,47 @@ impl Game {
                     .map(|(_, region)| region.points)
                     .sum();
                 vec![
-                    goal("Members including you", members.count_ones() as u64, 3),
                     goal(
-                        "Combined points (60%)",
+                        t!("victory.members_including_you"),
+                        members.count_ones() as u64,
+                        3,
+                    ),
+                    goal(
+                        t!("victory.combined_points_60"),
                         points as u64,
                         (board.total * 60).div_ceil(100) as u64,
                     ),
-                    condition("Every member at peace", board.at_war & members == 0),
+                    condition(
+                        t!("victory.every_member_at_peace"),
+                        board.at_war & members == 0,
+                    ),
                 ]
             }
             Dominance => vec![goal(
-                "Sole control of over half the points",
+                t!("victory.sole_control_over_half"),
                 stats.points as u64,
                 (board.total / 2 + 1) as u64,
             )],
             Unification => vec![goal(
-                "Provinces held",
+                t!("victory.provinces_held"),
                 stats.land as u64,
                 self.provinces.len() as u64,
             )],
             Science => vec![
                 goal(
-                    "Completed stages",
+                    t!("victory.completed_stages"),
                     progress.research.completed as u64,
                     PROGRAM.len() as u64,
                 ),
                 goal(
-                    "Province with market and fountains",
+                    t!("victory.province_market_fountains"),
                     stats.developed as u64,
                     1,
                 ),
                 peace,
             ],
             Score => vec![goal(
-                "World score vs. current leader",
+                t!("victory.world_score_vs_current"),
                 self.score(r) as u64,
                 self.ranking().first().map_or(0, |&b| self.score(b) as u64),
             )],
@@ -516,12 +522,13 @@ impl Game {
                     }
                 } else if *streak == 1 || *streak == 0 && prior > 0 {
                     let message = if qualifies {
-                        format!("{} · first of {nights} qualifying midnights", path.title())
-                    } else {
                         format!(
-                            "{} streak ended. Check Victory for missing goals.",
-                            path.title()
+                            "{} · {}",
+                            path.title(),
+                            t!("victory.first_qualifying_midnights", nights)
                         )
+                    } else {
+                        t!("victory.streak_ended_check_victory", path.title())
                     };
                     self.whisper("trophy", message, None, &[r]);
                 }

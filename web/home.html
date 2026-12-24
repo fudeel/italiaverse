@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#063049">
-  <title>Garibaldi · Lead a region, win Italy</title>
-  <meta name="description" content="A strategy game on the real map of Italy, in 3D and in your browser. Lead one of 20 regions, trade, fight and make allies, alone or with friends.">
+  <title>{{home.garibaldi_lead_region_win}}</title>
+  <meta name="description" content="{{home.description}}">
   <meta property="og:title" content="Garibaldi">
-  <meta property="og:description" content="Lead a region, win Italy. A strategy game on the real map, in your browser.">
+  <meta property="og:description" content="{{home.tagline}}">
   <meta property="og:type" content="website">
   <link rel="icon" href="data:,">
   <link rel="preload" href="/cin.ttf" as="font" type="font/ttf" crossorigin>
@@ -22,53 +22,54 @@
   <main>
     <section class="scene" id="top"><div class="copy">
       <h1 aria-label="Garibaldi"><span>Garibaldi</span><span></span></h1>
-      <p class="lead">Lead one region. Win all of Italy.</p>
-      <div class="line"><a class="gold big" data-play href="/game/register">Play now</a><a class="ghost big" href="#region">Look around</a></div>
-      <ul class="facts"><li><b>20</b> regions</li><li><b>110</b> provinces</li><li><b>9</b> ways to win</li></ul>
+      <p class="lead">{{home.lead_one_region_win}}</p>
+      <div class="line"><a class="gold big" data-play href="/game/register">{{home.play_now}}</a><a class="ghost big" href="#region">{{home.look_around}}</a></div>
+      <ul class="facts"><li><b>20</b> {{home.facts_regions}}</li><li><b>110</b> {{home.facts_provinces}}</li><li><b>9</b> {{home.facts_ways}}</li></ul>
     </div></section>
     <section class="scene" id="region"><div class="copy">
-      <h2>Pick your region</h2>
-      <p id="region-help">Click the map, or flip through all twenty.</p>
-      <div class="pick"><button type="button" data-step="-1" aria-label="Previous region"></button>
+      <h2>{{home.pick_region}}</h2>
+      <p id="region-help">{{home.click_map_or_flip}}</p>
+      <div class="pick"><button type="button" data-step="-1" aria-label="{{home.previous_region}}"></button>
         <div aria-live="polite"><b id="region-name">Lazio</b><small id="region-seat">Roma</small></div>
-        <button type="button" data-step="1" aria-label="Next region"></button></div>
-      <a class="gold big" id="region-play" href="/game/new?region=11">Play as Lazio</a>
+        <button type="button" data-step="1" aria-label="{{home.next_region}}"></button></div>
+      <a class="gold big" id="region-play" href="/game/new?region=11">{{home.play_as_lazio}}</a>
     </div></section>
     <section class="scene right" id="economy"><div class="copy">
-      <h2>Put it to work</h2>
-      <p>Hire workers, open markets and send goods by road and by sea.</p>
+      <h2>{{home.put_work}}</h2>
+      <p>{{home.hire_workers_open_markets}}</p>
     </div></section>
     <section class="scene" id="army"><div class="copy">
-      <h2>Take the high ground</h2>
-      <p>March infantry, tanks and artillery over the Apennines. Rain, fog and snow change every battle.</p>
+      <h2>{{home.take_high_ground}}</h2>
+      <p>{{home.march_infantry_tanks_artillery}}</p>
     </div></section>
     <section class="scene right" id="sea"><div class="copy">
-      <h2>Own the coast</h2>
-      <p>Build ports, trade along the coast and shell a rival’s harbor with siege ships.</p>
+      <h2>{{home.own_coast}}</h2>
+      <p>{{home.build_ports_trade_along}}</p>
     </div></section>
     <section class="scene" id="friends"><div class="copy">
-      <h2>Bring your friends</h2>
-      <p>Everyone plays on one map, day and night. The computer runs the empty regions.</p>
-      <form id="invite" action="/game/join"><label><span class="hush">Invite code</span><input name="code" required autocomplete="off" spellcheck="false" placeholder="Got an invite code?"></label><button class="ghost" type="submit">Join</button></form>
+      <h2>{{home.bring_friends}}</h2>
+      <p>{{home.everyone_plays_one_map}}</p>
+      <form id="invite" action="/game/join"><label><span class="hush">{{pages.invite_code}}</span><input name="code" required autocomplete="off" spellcheck="false" placeholder="{{home.got_invite_code}}"></label><button class="ghost" type="submit">{{home.join}}</button></form>
     </div></section>
     <section class="scene center" id="victory"><div class="copy">
-      <h2>Nine ways to win</h2>
+      <h2>{{home.nine_ways_win}}</h2>
       <div class="paths" id="paths"></div>
       <p id="path-text" aria-live="polite"></p>
-      <a class="gold big" data-play href="/game/register">Play now</a>
+      <a class="gold big" data-play href="/game/register">{{home.play_now}}</a>
     </div></section>
     <section class="deck" id="tokens" hidden><div class="deck-inner">
-      <h2>Free to play</h2>
-      <p>Every region, every rule and every way to win is included. Tokens are an optional boost.</p>
+      <h2>{{home.free_play}}</h2>
+      <p>{{home.every_region_every_rule}}</p>
       <div class="offers" id="offers"></div>
-      <a class="ghost" href="/game/credits">Open the store</a>
+      <a class="ghost" href="/game/credits">{{home.open_store}}</a>
     </div></section>
   </main>
-  <nav id="rail" aria-label="Chapters"></nav>
+  <nav id="rail" aria-label="{{home.chapters}}"></nav>
   <output id="region-tip" aria-hidden="true"></output>
   <footer id="foot"></footer>
   <dialog id="confirm"></dialog>
   <output id="message" aria-live="polite"></output>
+  <script type="application/json" id="words">{{words}}</script>
   <script type="module" src="/home.js"></script>
 </body>
 </html>

@@ -3,13 +3,15 @@ use super::{art::icon, ui::button, *};
 use crate::shipping::Shipment;
 use std::fmt::Write;
 
-const RIGS: [&str; 5] = [
-    "Refrigerated truck",
-    "Wood hauler",
-    "Stone tipper",
-    "Armored gold truck",
-    "Cargo ferry",
-];
+fn rig(kind: usize) -> &'static str {
+    [
+        t!("fleet.refrigerated_truck"),
+        t!("fleet.wood_hauler"),
+        t!("fleet.stone_tipper"),
+        t!("fleet.armored_gold_truck"),
+        t!("fleet.cargo_ferry"),
+    ][kind]
+}
 pub fn vehicle(k: usize) -> String {
     format!(
         r##"<svg class="rig" viewBox="-65 -58 130 82" aria-hidden="true"><use href="#rig{k}-1"/></svg>"##
@@ -17,9 +19,9 @@ pub fn vehicle(k: usize) -> String {
 }
 fn load(s: &Shipment, gold: bool) -> String {
     if gold {
-        format!("{} gold", number(s.quote.proceeds(s.deal)))
+        t!("treaty.gold", number(s.quote.proceeds(s.deal)))
     } else {
-        format!("{} {}", number(s.deal.amount), SUPPLIES[s.deal.good])
+        format!("{} {}", number(s.deal.amount), good(s.deal.good))
     }
 }
 fn ends(s: &Shipment, gold: bool) -> (usize, usize) {
@@ -43,7 +45,7 @@ impl App {
             self.frame_shipment();
             self.view()
         } else {
-            notice("This shipment has already arrived.")
+            notice(t!("fleet.shipment_has_already_arrived"))
         }
     }
     pub fn frame_shipment(&mut self) {
@@ -86,10 +88,10 @@ impl App {
         list.sort_by_key(|s| s.end);
         for s in list {
             let (a, b) = s.deal.endpoints();
-            write!(rows,"<button class='freight-row' data-action='track:{}'>{}<span><b>{} → {}</b><small>{} · {}</small><span class='track'><i style='width:{:.2}%'></i></span></span>{}</button>",s.id,vehicle(s.deal.good),self.w.places[a].city(),self.w.places[b].city(),load(s,false),duration(s.end-self.g.now),100.*s.progress(self.g.now),icon("right")).unwrap();
+            write!(rows, "<button class='freight-row' data-action='track:{}'>{}<span><b>{} → {}</b><small>{} · {}</small><span class='track'><i style='width:{:.2}%'></i></span></span>{}</button>", s.id, vehicle(s.deal.good), self.w.places[a].city(), self.w.places[b].city(), load(s,false), duration(s.end-self.g.now), 100.*s.progress(self.g.now), icon("right")).unwrap();
         }
         if !rows.is_empty() {
-            rows.insert_str(0, "<h3>On the road</h3>")
+            rows.insert_str(0, &format!("<h3>{}</h3>", t!("fleet.road")))
         }
         rows
     }
@@ -108,33 +110,38 @@ impl App {
             let kind = if gold { 3 } else { s.deal.good };
             let progress = 100. * s.progress(g.now);
             let left = s.end - g.now;
-            write!(out,"<div class='freight-card {}'><div class='vehicle-title'><div><small>{}</small><h2>{}</h2><b>{}</b></div>{}</div><div class='journey'><span><small>A · Departure</small><b>{}</b></span>{}<span><small>B · Arrival</small><b>{}</b></span></div><div class='track'><i style='width:{progress:.2}%'></i></div><div class='line'><span>{} km · {progress:.0}%</span><strong>{} left</strong></div></div>",if gold{"armored"}else{""},if g.speed==0 {"Paused"}else if at_sea {"At sea"}else{"On the road"},RIGS[kind],load(s,gold),vehicle(kind),name(a),icon("right"),name(b),s.trip.km,duration(left)).unwrap();
-            write!(out,"<div class='datum'><span>{} to {}</span><b>{} of {}</b></div><div class='datum'><span>Arrival</span><b>{} · {}</b></div>",if at_sea{"Ferry"}else{"Road"},area(stops[leg+usize::from(!gold)]),if gold{stops.len()-1-leg}else{leg+1},stops.len()-1,date(s.end),time(s.end)).unwrap();
+            write!(out, "<div class='freight-card {}'><div class='vehicle-title'><div><small>{}</small><h2>{}</h2><b>{}</b></div>{}</div><div class='journey'><span><small>A · {}</small><b>{}</b></span>{}<span><small>B · {}</small><b>{}</b></span></div><div class='track'><i style='width:{progress:.2}%'></i></div><div class='line'><span>{} km · {progress:.0}%</span><strong>{}</strong></div></div>", if gold{"armored"}else{""}, if g.speed==0 {t!("word.paused")}else if at_sea {t!("fleet.at_sea")}else{t!("fleet.road")}, rig(kind), load(s,gold), vehicle(kind), t!("fleet.departure"), name(a), icon("right"), t!("fleet.arrival"), name(b), s.trip.km, t!("time.left", duration(left))).unwrap();
+            write!(out, "<div class='datum'><span>{} {}</span><b>{} {}</b></div><div class='datum'><span>{}</span><b>{} · {}</b></div>", if at_sea{t!("fleet.ferry")}else{t!("fleet.road_2")}, t!("fleet.to", area(stops[leg+usize::from(!gold)])), if gold{stops.len()-1-leg}else{leg+1}, t!("fleet.of", stops.len()-1), t!("fleet.arrival"), date(s.end), time(s.end)).unwrap();
             if self.host() {
                 out += "<div class='duo'>";
                 out += &if g.speed == 0 {
-                    button("play", "play", "Resume", "primary")
+                    button("play", "play", t!("fleet.resume"), "primary")
                 } else {
-                    button("play", "pause", "Pause", "primary")
+                    button("play", "pause", t!("word.pause"), "primary")
                 };
                 out += &button(
                     &format!("arrive:{id}"),
                     "fast",
-                    "Skip to arrival",
+                    t!("fleet.skip_arrival"),
                     "secondary",
                 );
                 out += "</div>";
             }
             if !s.deal.domestic() {
-                write!(out,"<h3>{}</h3><button class='freight-row' data-action='{}:{id}'>{}<span><b>{}</b><small>{} → {}</small></span>{}</button>",if gold{"Goods vehicle"}else{"Protected payment"},if gold{"track"}else{"guard"},vehicle(if gold{s.deal.good}else{3}), load(s,!gold),name(b),name(a),icon("right")).unwrap()
+                write!(out, "<h3>{}</h3><button class='freight-row' data-action='{}:{id}'>{}<span><b>{}</b><small>{} → {}</small></span>{}</button>", if gold{t!("fleet.goods_vehicle")}else{t!("fleet.protected_payment")}, if gold{"track"}else{"guard"}, vehicle(if gold{s.deal.good}else{3}), load(s,!gold), name(b), name(a), icon("right")).unwrap()
             }
             out += &button(
                 &format!("{}:{id}", if gold { "guard" } else { "track" }),
                 "focus",
-                "Fit entire route",
+                t!("fleet.fit_entire_route"),
                 "secondary",
             );
-            out += &button("economy_tab:0", "layers", "Back to the town", "secondary");
+            out += &button(
+                "economy_tab:0",
+                "layers",
+                t!("fleet.back_town"),
+                "secondary",
+            );
             return out;
         }
         String::new()
@@ -148,25 +155,29 @@ impl App {
             write!(route, "{}{} {}", if j == 0 { "M" } else { "L" }, x, y).unwrap()
         }
         let Some(gold) = selected else {
-            write!(lines,r##"<path d="{route}" stroke="#091f34" stroke-width="3"/><path d="{route}" stroke="#acf9ff" stroke-width="1.8" stroke-dasharray="2 6"/>"##).unwrap();
+            write!(lines, r##"<path d="{route}" stroke="#091f34" stroke-width="3"/><path d="{route}" stroke="#acf9ff" stroke-width="1.8" stroke-dasharray="2 6"/>"##).unwrap();
             return;
         };
         let hue = if gold { "#ffd668" } else { "#68ffec" };
         let z = 1. / self.scale;
-        write!(lines,r##"<path d="{route}" stroke="#09263d" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{route}" stroke="{hue}" stroke-linecap="round" stroke-width="4" stroke-dasharray=".1 10"/>"##).unwrap();
+        write!(lines, r##"<path d="{route}" stroke="#09263d" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{route}" stroke="{hue}" stroke-linecap="round" stroke-width="4" stroke-dasharray=".1 10"/>"##).unwrap();
         for leg in stops.windows(2) {
             let (x, y) = self.spot(leg[0]);
             let (a, b) = self.spot(leg[1]);
             if distance((x, y), (a, b)) > z * 56. {
                 let angle = (b - y).atan2(a - x).to_degrees() + if gold { 180. } else { 0. };
-                write!(lines,r##"<path d="M-5 -6L4 0L-5 6" transform="translate({} {}) rotate({angle}) scale({z})" fill="none" stroke="{hue}" stroke-width="3"/>"##,(x+a)/2.,(y+b)/2.).unwrap();
+                write!(lines, r##"<path d="M-5 -6L4 0L-5 6" transform="translate({} {}) rotate({angle}) scale({z})" fill="none" stroke="{hue}" stroke-width="3"/>"##, (x+a)/2., (y+b)/2.).unwrap();
             }
         }
         let (a, b) = ends(s, gold);
         let above = self.at(a).1 <= self.at(b).1;
         for (i, key, up) in [(a, "A", above), (b, "B", !above)] {
             let (x, y) = self.at(i);
-            let title = if key == "A" { "Departure" } else { "Arrival" };
+            let title = if key == "A" {
+                t!("fleet.departure")
+            } else {
+                t!("fleet.arrival")
+            };
             let label = if self.width < 510. && self.w.places[i].city().chars().count() > 10 {
                 format!("{key} · {}", self.w.places[i].code)
             } else {
@@ -179,7 +190,7 @@ impl App {
                 (false, true) => 56,
                 (false, false) => 68,
             };
-            write!(lines,r##"<g class="endpoint" transform="translate({x} {y}) scale({z})"><title>{title}</title><path d="M0 0V{dy}" stroke="#0a1e2f" stroke-width="2"/><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 {dy})"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{hue}"/><text y="4" fill="{hue}">{label}</text></g></g>"##,half*2).unwrap()
+            write!(lines, r##"<g class="endpoint" transform="translate({x} {y}) scale({z})"><title>{title}</title><path d="M0 0V{dy}" stroke="#0a1e2f" stroke-width="2"/><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 {dy})"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{hue}"/><text y="4" fill="{hue}">{label}</text></g></g>"##, half*2).unwrap()
         }
     }
     pub fn freight_map(&self, lines: &mut String, units: &mut String) {
@@ -272,7 +283,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                write!(units,r##"<g class="town vehicle" data-action="{action}:{id}" data-vehicle="{action}-{id}" data-running="{}" transform="translate({x} {y})" opacity="{opacity}"><title>{value} · {} → {}</title><g transform="scale({z})">{marker}<ellipse cy="2" rx="{}" ry="{}" stroke="{hue}" stroke-width="{}" fill="#061927" fill-opacity=".72"/><use href="#rig{kind}-{heading}" class="model" data-azimuth="{azimuth}" transform="scale({scale})"/><rect x="-{half}" width="{}" y="12" height="17" rx="6" fill="#07192c" stroke="{hue}"/><text y="24" fill="{hue}">{value}</text></g></g>"##,self.g.speed>0,self.w.places[a].city(),self.w.places[b].city(),scale*48.,scale*17.,if active{2.5}else{1.},2*half).unwrap();
+                write!(units, r##"<g class="town vehicle" data-action="{action}:{id}" data-vehicle="{action}-{id}" data-running="{}" transform="translate({x} {y})" opacity="{opacity}"><title>{value} · {} → {}</title><g transform="scale({z})">{marker}<ellipse cy="2" rx="{}" ry="{}" stroke="{hue}" stroke-width="{}" fill="#061927" fill-opacity=".72"/><use href="#rig{kind}-{heading}" class="model" data-azimuth="{azimuth}" transform="scale({scale})"/><rect x="-{half}" width="{}" y="12" height="17" rx="6" fill="#07192c" stroke="{hue}"/><text y="24" fill="{hue}">{value}</text></g></g>"##, self.g.speed>0, self.w.places[a].city(), self.w.places[b].city(), scale*48., scale*17., if active{2.5}else{1.}, 2*half).unwrap();
             }
         }
     }

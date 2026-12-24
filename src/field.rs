@@ -7,22 +7,28 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 pub const IDLE: usize = 5;
-pub const JOBS: [&str; 6] = [
-    "Farmers",
-    "Woodcutters",
-    "Quarry workers",
-    "Builders",
-    "Fishers",
-    "Idle workers",
-];
-pub const SITES: [&str; 6] = [
-    "Farm",
-    "Forest",
-    "Quarry",
-    "Build sites",
-    "Fishing pond",
-    "Town hall",
-];
+/// The workers of one kind.
+pub fn job(role: usize) -> &'static str {
+    [
+        t!("job.farmers"),
+        t!("job.woodcutters"),
+        t!("job.quarry_workers"),
+        t!("job.builders"),
+        t!("job.fishers"),
+        t!("job.idle_workers"),
+    ][role]
+}
+/// Where they work.
+fn workplace(role: usize) -> &'static str {
+    [
+        t!("workplace.farm"),
+        t!("workplace.forest"),
+        t!("workplace.quarry"),
+        t!("workplace.build_sites"),
+        t!("workplace.fishing_pond"),
+        t!("workplace.town_hall"),
+    ][role]
+}
 pub const LOTS: [(u8, u8); 6] = [(29, 31), (49, 25), (69, 31), (29, 65), (49, 71), (69, 65)];
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -56,9 +62,9 @@ impl Project {
     }
     pub fn name(self) -> &'static str {
         match self {
-            Self::Market => "Market hall",
-            Self::Water => "Public fountains",
-            Self::Relief => "Food relief",
+            Self::Market => t!("site.market_hall"),
+            Self::Water => t!("site.public_fountains"),
+            Self::Relief => t!("site.food_relief"),
         }
     }
 }
@@ -169,7 +175,7 @@ impl Game {
     }
     pub fn deploy(&mut self, i: usize, post: Option<Post>) -> Result<(), String> {
         if !self.owns(i) || post.is_some_and(|p| !self.camps[i].valid_post(p)) {
-            return Err("Choose available soldiers and a position inside your province".into());
+            return Err(t!("field.choose_available_soldiers_position").into());
         }
         self.camps[i].post = post;
         Ok(())
@@ -184,11 +190,11 @@ impl Game {
         amount: u32,
     ) -> Result<(), String> {
         if !self.owns(from) || !self.owns(to) {
-            return Err("Workers can travel only to your provinces".into());
+            return Err(t!("field.workers_can_travel_only").into());
         }
         let c = &self.camps[from];
         if role > IDLE || amount == 0 || amount > c.group(source) {
-            return Err("Choose available workers".into());
+            return Err(t!("field.choose_available_workers").into());
         }
         if source == 3
             && amount == c.assigned[3]
@@ -196,15 +202,15 @@ impl Game {
                 .iter()
                 .any(|j| matches!(j.task, Task::Build(..) | Task::Improve(_)))
         {
-            return Err("Keep a builder on active construction".into());
+            return Err(t!("field.keep_builder_active_construction").into());
         }
         let remaining = c.group(source) - amount;
         if from == to {
             if source == role {
-                return Err("Choose a different job".into());
+                return Err(t!("field.choose_different_job").into());
             }
             if role == 4 && c.fishing + amount > 3 {
-                return Err("The pond has three fishing spots".into());
+                return Err(t!("field.pond_has_three_fishing").into());
             }
             let next = c.group(role) + amount;
             let c = &mut self.camps[from];
@@ -213,15 +219,15 @@ impl Game {
             self.note(
                 "people",
                 format!(
-                    "{} · {amount} workers → {}",
+                    "{} · {}",
                     w.places[from].city(),
-                    SITES[role]
+                    t!("field.sent", amount, workplace(role))
                 ),
                 Some(from),
             );
         } else {
             if role != IDLE || amount > self.worker_room(to) {
-                return Err("Check free places at the destination town hall".into());
+                return Err(t!("field.check_free_places_at").into());
             }
             let end = self.now + self.rules.travel(Mission::Transfer, w, from, to);
             self.camps[from].allocate(source, remaining);
@@ -236,7 +242,7 @@ impl Game {
             });
             self.note(
                 "people",
-                format!("{amount} workers travelling to {}", w.places[to].city()),
+                t!("field.travelling", amount, w.places[to].city()),
                 Some(to),
             );
         }
@@ -244,7 +250,7 @@ impl Game {
     }
     pub fn project_check(&self, i: usize, kind: Project) -> Result<(), String> {
         if !self.owns(i) {
-            return Err("Choose your own province".into());
+            return Err(t!("field.choose_own_province").into());
         }
         let p = &self.provinces[i];
         let c = &p.civic;
@@ -254,7 +260,7 @@ impl Game {
             Project::Water => c.water || c.water_end.is_some(),
             Project::Relief => p.happiness == 100 || c.relief_day == Some(day),
         } {
-            return Err("Already provided or at capacity".into());
+            return Err(t!("field.already_provided_or_at").into());
         }
         let d = &self.network.regions[self.region];
         d.check(kind.id())?;
@@ -262,7 +268,7 @@ impl Game {
         self.check_materials(i, price)?;
         let r = &self.regions[self.region];
         if r.gold < price.gold || r.power < price.power {
-            return Err("Insufficient funds or influence".into());
+            return Err(t!("field.insufficient_funds_or_influence").into());
         }
         Ok(())
     }
@@ -289,7 +295,7 @@ impl Game {
         }
         self.note(
             "bank",
-            format!("{} funded in {}", kind.name(), w.places[i].city()),
+            t!("field.funded", kind.name(), w.places[i].city()),
             Some(i),
         );
         Ok(())
@@ -303,7 +309,7 @@ impl Game {
         rush: bool,
     ) -> Result<(), String> {
         if !self.owns(i) || kind == Project::Relief {
-            return Err("Select an active construction".into());
+            return Err(t!("field.select_active_construction").into());
         }
         let c = &self.provinces[i].civic;
         let end = if kind == Project::Market {
@@ -312,7 +318,7 @@ impl Game {
             c.water_end
         };
         if end != Some(expected) {
-            return Err("Construction already changed".into());
+            return Err(t!("field.construction_already_changed").into());
         }
         let paid = c.payments[kind as usize].unwrap_or_else(|| crate::catalog::item(kind.id()));
         let r = self.region;
@@ -359,7 +365,7 @@ impl Game {
                 left -= n;
                 self.whisper(
                     "people",
-                    format!("{n} workers ready at {} town hall", w.places[i].city()),
+                    t!("field.ready", n, w.places[i].city()),
                     Some(i),
                     &[a.region],
                 );
@@ -370,7 +376,7 @@ impl Game {
             if left > 0 {
                 self.whisper(
                     "people",
-                    format!("{left} workers dispersed after losing their destination"),
+                    t!("field.dispersed", left),
                     Some(a.to),
                     &[a.region],
                 )
@@ -387,7 +393,7 @@ impl Game {
                 let owner = self.provinces[i].owner;
                 self.whisper(
                     "coins",
-                    format!("Market opened in {}", w.places[i].city()),
+                    t!("field.market_opened", w.places[i].city()),
                     Some(i),
                     &[owner],
                 )
@@ -400,7 +406,7 @@ impl Game {
                 let owner = self.provinces[i].owner;
                 self.whisper(
                     "heart",
-                    format!("Fountains opened in {}", w.places[i].city()),
+                    t!("field.fountains_opened", w.places[i].city()),
                     Some(i),
                     &[owner],
                 )

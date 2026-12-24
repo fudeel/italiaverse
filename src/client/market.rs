@@ -1,7 +1,7 @@
 //! Goods inspector, live prices and route management. Quotes use the same Rust rules as the host.
 use super::{art::icon, ui::button, *};
 use crate::economy::{Deal, LOT, MAX_LOTS};
-use crate::passage::{Travel, plural};
+use crate::passage::Travel;
 use std::fmt::Write;
 
 fn select_option(id: usize, current: usize, label: &str) -> String {
@@ -17,17 +17,33 @@ impl App {
         let r = g.region;
         let mut s = String::from("<div class='balance'>");
         for (key, n) in [
-            ("Taxes less upkeep", g.income(r) - g.pact_income(r)),
-            ("Trade pacts per day", g.pact_income(r)),
-            ("Trade by midnight", g.route_net(r)),
-            ("Expected at midnight", g.income(r) + g.route_net(r)),
-            ("Trade today", g.trade.today[r]),
-            ("Trade yesterday", g.trade.yesterday[r]),
+            (
+                t!("market.taxes_less_upkeep"),
+                g.income(r) - g.pact_income(r),
+            ),
+            (t!("market.trade_pacts_per_day"), g.pact_income(r)),
+            (t!("market.trade_by_midnight"), g.route_net(r)),
+            (
+                t!("market.expected_at_midnight"),
+                g.income(r) + g.route_net(r),
+            ),
+            (t!("market.trade_today"), g.trade.today[r]),
+            (t!("market.trade_yesterday"), g.trade.yesterday[r]),
         ] {
-            write!(s, "<div class='line'>{key}<b>{n:+} gold</b></div>").unwrap()
+            write!(
+                s,
+                "<div class='line'>{key}<b>{}</b></div>",
+                t!("treaty.gold", format_args!("{:+}", n))
+            )
+            .unwrap()
         }
         s += "</div>";
-        s += &button("open:routes", "map", "Manage routes", "secondary");
+        s += &button(
+            "open:routes",
+            "map",
+            t!("market.manage_routes"),
+            "secondary",
+        );
         s + &self.shortages()
     }
     /// Provinces that run out of a good at midnight.
@@ -37,7 +53,8 @@ impl App {
         let mut risks = Vec::new();
         for i in 0..g.provinces.len() {
             if g.owns(i) {
-                for (k, name) in SUPPLIES.iter().enumerate() {
+                for k in 0..3 {
+                    let name = good(k);
                     let left = g.tonight(&self.w, i, k);
                     if left < 0 {
                         risks.push((left, i, k, name))
@@ -47,9 +64,9 @@ impl App {
         }
         if !risks.is_empty() {
             risks.sort();
-            s += "<h3>Shortages tonight</h3>";
+            s += &format!("<h3>{}</h3>", t!("market.shortages_tonight"));
             for (left, i, k, name) in risks {
-                write!(s,"<button class='policy' data-action='stockroom:{i}:{k}'><div><b>{}</b><small>{name} · {} short</small></div>{}</button>",self.w.places[i].city(),-left,icon("right")).unwrap();
+                write!(s, "<button class='policy' data-action='stockroom:{i}:{k}'><div><b>{}</b><small>{name} · {}</small></div>{}</button>", self.w.places[i].city(), t!("market.short", -left), icon("right")).unwrap();
             }
         }
         s
@@ -134,7 +151,7 @@ impl App {
                 if let Some((_, i)) = best {
                     d.other = i
                 } else {
-                    notice("No foreign offers available for that quantity.");
+                    notice(t!("market.no_foreign_offers_available"));
                     return;
                 }
             }
@@ -151,9 +168,10 @@ impl App {
         let Some(d) = self.deal else {
             return String::new();
         };
-        let mut s = String::from(
-            "<div class='trade-form'><div class='fields'><label>Your province<select data-change='dealhome'>",
-        );
+        let mut s = String::from(&format!(
+            "<div class='trade-form'><div class='fields'><label>{}<select data-change='dealhome'>",
+            t!("market.province")
+        ));
         for (i, p) in self
             .w
             .places
@@ -163,7 +181,10 @@ impl App {
         {
             s += &select_option(i, d.home, p.city())
         }
-        s += "</select></label><label>Trading partner<select data-change='dealer'>";
+        s += &format!(
+            "</select></label><label>{}<select data-change='dealer'>",
+            t!("market.trading_partner")
+        );
         for owner in std::iter::once(d.region).chain((0..20).filter(|&b| b != d.region)) {
             let mut rows = String::new();
             for (i, p) in self
@@ -180,7 +201,7 @@ impl App {
                     s,
                     "<optgroup label=\"{}\">{rows}</optgroup>",
                     if owner == d.region {
-                        "Internal transfers"
+                        t!("market.internal_transfers")
                     } else {
                         REGIONS[owner]
                     }
@@ -190,9 +211,9 @@ impl App {
         }
         s += "</select></label></div><div class='segments'>";
         for (k, name) in if d.domestic() {
-            ["Receive", "Send"]
+            [t!("market.receive"), t!("word.send")]
         } else {
-            ["Import", "Export"]
+            [t!("market.import"), t!("market.export")]
         }
         .iter()
         .enumerate()
@@ -204,11 +225,18 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><div class='fields'><label>Goods<select data-change='cargo'>";
-        for (k, name) in SUPPLIES.iter().enumerate() {
+        s += &format!(
+            "</div><div class='fields'><label>{}<select data-change='cargo'>",
+            t!("word.goods")
+        );
+        for k in 0..3 {
+            let name = good(k);
             s += &select_option(k, d.good, name)
         }
-        s += "</select></label><label>Units per shipment<select data-change='lots'>";
+        s += &format!(
+            "</select></label><label>{}<select data-change='lots'>",
+            t!("market.units_per_shipment")
+        );
         for n in 1..=MAX_LOTS {
             s += &select_option(
                 n as usize,
@@ -217,8 +245,12 @@ impl App {
             )
         }
         s += "</select></label></div>";
-        write!(s,"<div class='segments'><button data-action='weekly:0' aria-pressed='{}'>Once</button><button data-action='weekly:1' aria-pressed='{}'>7 deliveries</button></div>",!self.weekly,self.weekly).unwrap();
-        s += "<div class='line comparison'><small>Compare foreign markets</small><button class='tiny' data-action='best'>Best offer</button></div>";
+        write!(s, "<div class='segments'><button data-action='weekly:0' aria-pressed='{}'>{}</button><button data-action='weekly:1' aria-pressed='{}'>{}</button></div>", !self.weekly, t!("market.once"), self.weekly, t!("market.7_deliveries")).unwrap();
+        s += &format!(
+            "<div class='line comparison'><small>{}</small><button class='tiny' data-action='best'>{}</button></div>",
+            t!("market.compare_foreign_markets"),
+            t!("market.best_offer")
+        );
         write!(s, "<div id='terms'>{}</div></div>", self.terms()).unwrap();
         s
     }
@@ -230,12 +262,12 @@ impl App {
         let (src, dst) = d.endpoints();
         let k = d.good;
         let mut s = format!(
-            "<div class='shipment'><div><b>{}</b><small>{} in stock</small></div>{}<div><b>{}</b><small>{} in stock</small></div></div>",
+            "<div class='shipment'><div><b>{}</b><small>{}</small></div>{}<div><b>{}</b><small>{}</small></div></div>",
             self.w.places[src].city(),
-            number(g.camps[src].stores[k] / 5),
+            t!("market.scorta", number(g.camps[src].stores[k] / 5)),
             icon("right"),
             self.w.places[dst].city(),
-            number(g.camps[dst].stores[k] / 5)
+            t!("market.scorta", number(g.camps[dst].stores[k] / 5))
         );
         // Cargo crosses its own and the partner's areas. Anyone else's need passage.
         let travel = Travel::Cargo {
@@ -247,21 +279,21 @@ impl App {
         let crossings = trip.crossings(&self.w);
         let summary = if closed.is_empty() {
             format!(
-                "<b>{} km · {}</b><small>{} · ETA {} {}</small>",
+                "<b>{} km · {}</b><small>{} · {}</small>",
                 trip.km,
                 duration(eta),
                 match crossings {
-                    0 => "Road".into(),
-                    1 => "1 ferry".into(),
-                    n => format!("{n} ferries"),
+                    0 => t!("fleet.road").into(),
+                    n => t!("market.ferries", n),
                 },
-                date(g.now + eta),
-                time(g.now + eta)
+                t!("market.eta", date(g.now + eta), time(g.now + eta))
             )
         } else {
             format!(
-                "<b class='missing'>No passage</b><small>{} closed · ask below</small>",
-                plural(closed.len(), "area")
+                "<b class='missing'>{}</b><small>{} · {}</small>",
+                t!("barracks.no_passage"),
+                t!("market.closed", t!("count.areas", closed.len())),
+                t!("market.ask_below")
             )
         };
         write!(
@@ -283,7 +315,7 @@ impl App {
                 "<div class='line comparison'><span>{} · {}</span>{}</div>",
                 REGIONS[d.partner],
                 if g.diplomacy.pact(d.region, d.partner) {
-                    "Pact"
+                    t!("market.pact")
                 } else {
                     crate::diplomacy::stance(v)
                 },
@@ -292,33 +324,51 @@ impl App {
             .unwrap()
         }
         if self.weekly {
-            s += "<small class='footnote'>One departure now, then six at midnight at this price. A missed shipment ends the contract.</small>";
+            s += &format!(
+                "<small class='footnote'>{}</small>",
+                t!("market.one_departure_now_then")
+            );
             if g.trade
                 .routes
                 .iter()
                 .any(|r| r.deal.good == d.good && r.deal.endpoints() == d.endpoints())
             {
-                s += "<p class='shortage'>This route already runs daily.</p>";
-                s += &button("open:routes", "map", "Manage routes", "secondary");
+                s += &format!(
+                    "<p class='shortage'>{}</p>",
+                    t!("market.route_already_runs_daily")
+                );
+                s += &button(
+                    "open:routes",
+                    "map",
+                    t!("market.manage_routes"),
+                    "secondary",
+                );
                 return s;
             }
         }
         match g.quote(&self.w, d) {
             Ok(q) => {
                 let net = q.net(d);
-                write!(s,"<div class='balance'><div class='line'>Goods value<b>{} gold</b></div><div class='line'>Freight / duty<b>{} / {} gold</b></div><div class='line'>{}<b>{} → {}</b></div></div>",q.value,q.freight,q.duty,if net>0{"On arrival"}else{"At dispatch"},number(g.regions[d.region].gold),number(g.regions[d.region].gold+net)).unwrap();
+                write!(s, "<div class='balance'><div class='line'>{}<b>{}</b></div><div class='line'>{}<b>{}</b></div><div class='line'>{}<b>{} → {}</b></div></div>", t!("market.goods_value"), t!("treaty.gold", q.value), t!("market.freight_duty"), t!("market.gold", q.freight, q.duty), if net>0{t!("market.arrival")}else{t!("market.at_dispatch")}, number(g.regions[d.region].gold), number(g.regions[d.region].gold+net)).unwrap();
                 if !d.domestic() {
-                    write!(s,"<small class='footnote'>Armored payment · Seller receives {} gold at arrival.</small>",q.proceeds(d)).unwrap();
+                    write!(
+                        s,
+                        "<small class='footnote'>{} · {}</small>",
+                        t!("market.armored_payment"),
+                        t!("market.seller_receives_gold_at", q.proceeds(d))
+                    )
+                    .unwrap();
                     if !g.human(d.partner) {
                         let desc = if (g.now + eta) / 1440 > g.now / 1440 || g.goodwill_available(d)
                         {
-                            "Computer opinion +3 on delivery"
+                            t!("market.computer_opinion_3_delivery")
                         } else {
-                            "Today's goodwill already earned"
+                            t!("market.todays_goodwill_already_earned")
                         };
                         write!(
                             s,
-                            "<small class='footnote'>{desc} · once per region pair per day</small>"
+                            "<small class='footnote'>{desc} · {}</small>",
+                            t!("market.once_per_region_pair")
                         )
                         .unwrap()
                     }
@@ -326,9 +376,10 @@ impl App {
                 if self.weekly {
                     write!(
                         s,
-                        "<small class='footnote'>Full contract · {} units · {:+} gold</small>",
-                        d.amount * 7,
-                        net * 7
+                        "<small class='footnote'>{} · {} · {}</small>",
+                        t!("market.full_contract"),
+                        t!("market.units", d.amount * 7),
+                        t!("treaty.gold", format_args!("{:+}", net * 7))
                     )
                     .unwrap()
                 }
@@ -336,13 +387,17 @@ impl App {
                     &format!("exchange:{net}"),
                     "truck",
                     &format!(
-                        "{} · {net:+} gold{}",
+                        "{} · {}",
                         if self.weekly {
-                            "Start route"
+                            t!("market.start_route")
                         } else {
-                            "Dispatch"
+                            t!("market.dispatch")
                         },
-                        if self.weekly { " each" } else { "" }
+                        if self.weekly {
+                            t!("market.gold_each", format_args!("{net:+}"))
+                        } else {
+                            t!("treaty.gold", format_args!("{net:+}"))
+                        }
                     ),
                     "primary",
                 );
@@ -356,7 +411,7 @@ impl App {
                     s += &button(
                         &format!("stockroom:{dst}:{k}"),
                         "bank",
-                        "Manage stored goods",
+                        t!("market.manage_stored_goods"),
                         "secondary",
                     );
                 }
@@ -364,7 +419,7 @@ impl App {
                     s += &button(
                         &format!("council:{}", d.other),
                         "branch",
-                        "Review relations",
+                        t!("market.review_relations"),
                         "secondary",
                     );
                 }
@@ -395,15 +450,16 @@ impl App {
                 r.quote.net(d)
             };
             let price = match net {
-                0 => "your trucks".into(),
-                n => format!("{n:+} gold each"),
+                0 => t!("market.trucks").into(),
+                n => t!("market.gold_each", format_args!("{:+}", n)),
             };
-            write!(s,"<div class='policy'>{}<div><b>{} → {}</b><small>{} {} · {price} · {} left</small></div>",icon(super::art::GOOD_ICONS[d.good]),self.w.places[src].city(),self.w.places[dst].city(),d.amount,SUPPLIES[d.good].to_lowercase(),r.left).unwrap();
+            write!(s, "<div class='policy'>{}<div><b>{} → {}</b><small>{} {} · {price} · {}</small></div>", icon(super::art::GOOD_ICONS[d.good]), self.w.places[src].city(), self.w.places[dst].city(), d.amount, some_good(d.good), t!("time.left", r.left)).unwrap();
             if ours {
                 write!(
                     s,
-                    "<button class='tiny' data-action='endroute:{}'>Stop</button>",
-                    r.id
+                    "<button class='tiny' data-action='endroute:{}'>{}</button>",
+                    r.id,
+                    t!("happiness.stop")
                 )
                 .unwrap()
             }
@@ -411,8 +467,9 @@ impl App {
         }
         if !s.is_empty() {
             s = format!(
-                "<h3>Daily routes</h3><small class='footnote'>Next departure in {}</small>{s}",
-                duration(1440 - g.now % 1440)
+                "<h3>{}</h3><small class='footnote'>{}</small>{s}",
+                t!("market.daily_routes"),
+                t!("market.next_departure", duration(1440 - g.now % 1440))
             )
         }
         s

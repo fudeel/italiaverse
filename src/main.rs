@@ -12,7 +12,12 @@ use std::{
     time::Duration,
 };
 use tiny_http::{Header, Method, Request, Response, Server};
-use versalis::{game::Command, geo::World};
+use versalis::{
+    game::Command,
+    geo::World,
+    language::{self, Language},
+    t,
+};
 const MAP: &str = include_str!("../data/italy.topo.json");
 const COMUNI: &str = include_str!("../data/comuni.topo.json");
 const PORT: u16 = 8080;
@@ -36,6 +41,15 @@ fn admin_only(cmd: &Command) -> bool {
 }
 fn reply(req: Request, status: u16, mime: &str, data: &[u8]) {
     respond(req, status, mime, data, None)
+}
+/// The language of whoever asks: the one they picked on a page, or the one of their browser.
+fn reader(req: &Request) -> &'static Language {
+    language::preferred(header(req, "Cookie"), header(req, "Accept-Language"))
+}
+/// An answer in words.
+fn say(req: Request, status: u16, text: &str) {
+    let text = reader(&req).read(text).into_owned();
+    reply(req, status, "text/plain; charset=utf-8", text.as_bytes())
 }
 /// A file of the web client, ready to send: its fingerprint and a smaller copy for browsers
 /// that unpack it.
@@ -63,8 +77,31 @@ fn pack(path: &str, mime: &str, bytes: &[u8]) -> Arc<Packed> {
 /// Send a file of the web client from its own thread, so a visitor on a slow line holds up
 /// nobody else. Browsers keep it and ask again only whether it has changed.
 fn serve(req: Request, mime: &'static str, bytes: &'static [u8]) {
+    let path = req.url().split('?').next().unwrap().to_owned();
+    send(req, path, mime, bytes, None)
+}
+/// A page in the language of whoever asks. `sections` of the language file hold the texts that
+/// its scripts show. Without any the page gets all of them.
+fn page(req: Request, name: &'static str, html: &'static str, sections: &[&str]) {
+    static PAGES: Mutex<BTreeMap<String, &'static str>> = Mutex::new(BTreeMap::new());
+    let language = reader(&req);
+    let name = format!("{name}.{}", language.code);
+    let html = *PAGES
+        .lock()
+        .unwrap()
+        .entry(name.clone())
+        .or_insert_with(|| language.page(html, sections).leak());
+    let mime = "text/html; charset=utf-8";
+    send(req, name, mime, html.as_bytes(), Some(language))
+}
+fn send(
+    req: Request,
+    path: String,
+    mime: &'static str,
+    bytes: &'static [u8],
+    language: Option<&'static Language>,
+) {
     std::thread::spawn(move || {
-        let path = req.url().split('?').next().unwrap().to_owned();
         let file = pack(&path, mime, bytes);
         let tag = format!("\"{}\"", file.etag);
         let known = header(&req, "If-None-Match").contains(&tag);
@@ -76,10 +113,18 @@ fn serve(req: Request, mime: &'static str, bytes: &'static [u8]) {
         } else {
             "no-cache"
         };
+        let vary = match language {
+            Some(_) => "Accept-Encoding, Accept-Language, Cookie",
+            None => "Accept-Encoding",
+        };
         let mut res = secure(Response::from_data(data), mime, age)
             .with_status_code(if known { 304 } else { 200 })
             .with_header(Header::from_bytes("ETag", tag).unwrap())
-            .with_header(Header::from_bytes("Vary", "Accept-Encoding").unwrap());
+            .with_header(Header::from_bytes("Vary", vary).unwrap());
+        if let Some(language) = language {
+            let code = language.code.as_bytes();
+            res.add_header(Header::from_bytes("Content-Language", code).unwrap());
+        }
         if small.is_some() && !known {
             res.add_header(Header::from_bytes("Content-Encoding", "gzip").unwrap());
         }
@@ -137,12 +182,12 @@ fn handle(
         }
     };
     if !here {
-        let text: &[u8] = if portal.config.public.is_some() {
-            b"Use the configured public URL."
+        let text = if portal.config.public.is_some() {
+            t!("server.use_public_address")
         } else {
-            b"Local access only"
+            t!("server.local_access_only")
         };
-        return reply(req, 403, "text/plain", text);
+        return say(req, 403, text);
     }
     let path = req.url().split('?').next().unwrap();
     if matches!(path, "/api/game" | "/api/command") {
@@ -152,7 +197,7 @@ fn handle(
         return portal.submit(req);
     }
     if req.method() != &Method::Get {
-        return reply(req, 405, "text/plain", b"Unsupported method");
+        return say(req, 405, t!("server.unsupported_method"));
     }
     // The administration had this address before. A browser keeps the part after the #.
     if path == "/admin/manage" {
@@ -161,25 +206,26 @@ fn handle(
         return;
     }
     let (mime, bytes): (&'static str, &'static [u8]) = match path {
-        "/" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../web/home.html"),
-        ),
+        "/" => {
+            let words = ["language", "forms", "word", "count", "pages", "home"];
+            return page(req, "home", include_str!("../web/home.html"), &words);
+        }
         "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits" | "/game/login"
         | "/game/register" | "/game/recover" | "/game/join" | "/game/manage" | "/dashboard"
-        | "/account" | "/credits" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../web/portal.html"),
-        ),
-        "/admin" | "/admin/" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../web/manage.html"),
-        ),
+        | "/account" | "/credits" => {
+            let words = ["language", "forms", "word", "count", "pages", "portal"];
+            return page(req, "portal", include_str!("../web/portal.html"), &words);
+        }
+        "/admin" | "/admin/" => {
+            let words = ["language", "forms", "word", "count", "pages", "manage"];
+            return page(req, "manage", include_str!("../web/manage.html"), &words);
+        }
         "/admin/manage.js" => ("text/javascript", include_bytes!("../web/manage.js")),
         "/admin/manage.css" => ("text/css", include_bytes!("../web/manage.css")),
         "/home.js" => ("text/javascript", include_bytes!("../web/home.js")),
         "/home.css" => ("text/css", include_bytes!("../web/home.css")),
         "/kit.js" => ("text/javascript", include_bytes!("../web/kit.js")),
+        "/text.js" => ("text/javascript", include_bytes!("../web/text.js")),
         "/stage.js" => ("text/javascript", include_bytes!("../web/stage.js")),
         "/regions.js" => ("text/javascript", include_bytes!("../web/regions.js")),
         "/poster.webp" => ("image/webp", include_bytes!("../web/poster.webp")),
@@ -190,10 +236,9 @@ fn handle(
         "/portal.css" => ("text/css", include_bytes!("../web/portal.css")),
         "/atlas.js" => ("text/javascript", include_bytes!("../web/atlas.js")),
         "/cin.ttf" => ("font/ttf", include_bytes!("../web/cin.ttf")),
-        "/game/play" | "/admin/game-simulation" => (
-            "text/html; charset=utf-8",
-            include_bytes!("../web/index.html"),
-        ),
+        "/game/play" | "/admin/game-simulation" => {
+            return page(req, "play", include_str!("../web/index.html"), &[]);
+        }
         "/bridge.js" => ("text/javascript", include_bytes!("../web/bridge.js")),
         "/scene.js" => ("text/javascript", include_bytes!("../web/scene.js")),
         "/terrain.js" => ("text/javascript", include_bytes!("../web/terrain.js")),
@@ -220,7 +265,7 @@ fn handle(
         "/meadow.png" => ("image/png", include_bytes!("../web/meadow.png")),
         "/relief.png" => ("image/png", include_bytes!("../web/relief.png")),
         "/dm.ttf" => ("font/ttf", include_bytes!("../web/dm.ttf")),
-        _ => return reply(req, 404, "text/plain", b"Not found"),
+        _ => return say(req, 404, t!("server.not_found")),
     };
     serve(req, mime, bytes)
 }
@@ -447,6 +492,9 @@ fn main() {
     let online = flag("--online");
     let wasm: &'static [u8] = client().leak();
     versalis::catalog::load_files();
+    language::load_files();
+    // Each answer goes out in the language of its reader.
+    language::speak_coded();
     let mut config = platform::Config::load(port, online);
     if let Some(task) = task() {
         match platform::perform(&config, task) {

@@ -188,9 +188,9 @@ impl App {
             && !self.w.junction(p.to)
             && g.room(self.w.areas[p.to].province) < count(p.army)
         {
-            return Some("The garrison is full".into());
+            return Some(t!("command.garrison_full").into());
         }
-        (self.price(p) > g.regions[g.region].gold).then(|| "Not enough gold".into())
+        (self.price(p) > g.regions[g.region].gold).then(|| t!("game.not_enough_gold").into())
     }
     fn price(&self, p: &Plan) -> i64 {
         let supplied = matches!(p.source, Source::Column(id)
@@ -326,12 +326,15 @@ impl App {
             "shield",
             self.place(self.origin()),
             &format!(
-                "<span id='chosen'>{} of {}</span> troops",
-                count(self.force),
-                count(army)
+                "<span id='chosen'>{}</span> {}",
+                t!("word.of", count(self.force), count(army)),
+                t!("command.troops")
             ),
         ) + &self.steppers()
-            + "<div class='oprow'><small>Choose where they go</small>"
+            + &format!(
+                "<div class='oprow'><small>{}</small>",
+                t!("command.choose_where_they_go")
+            )
             + &self.shares(false)
             + "</div>"
     }
@@ -341,8 +344,8 @@ impl App {
         let mut s = String::from("<div class='unit-steps'>");
         for (u, n) in army.into_iter().enumerate().filter(|(_, n)| *n > 0) {
             let v = self.force[u];
-            let name = UNITS[u];
-            write!(s,"<div class='unit-step' title='{name} · Lv {} · {n} ready'>{}<label for='amount{u}'>{name}</label><button aria-label='Remove {name}' data-action='choose:{u}:{}'>−</button><input id='amount{u}' data-live='amount{u}' value='{v}' type='number' min='0' max='{n}'><button aria-label='Add {name}' data-action='choose:{u}:{}'>+</button></div>",self.g.levels[self.g.region][SCHOOL[u]],barracks::model(MODELS[u]),v.saturating_sub(1),v+1).unwrap()
+            let name = unit(u);
+            write!(s, "<div class='unit-step' title='{} · {}'>{}<label for='amount{u}'>{name}</label><button aria-label='{}' data-action='choose:{u}:{}'>−</button><input id='amount{u}' data-live='amount{u}' value='{v}' type='number' min='0' max='{n}'><button aria-label='{}' data-action='choose:{u}:{}'>+</button></div>", t!("camp.lv", name, self.g.levels[self.g.region][SCHOOL[u]]), t!("camp.ready", n), barracks::model(MODELS[u]), t!("command.remove", name), v.saturating_sub(1), t!("command.add", name), v+1).unwrap()
         }
         s + "</div>"
     }
@@ -351,13 +354,22 @@ impl App {
         let all = count(self.available_units());
         let mut s = String::new();
         if suggest {
-            s += "<button data-action='suggest'>Just enough to win</button>"
+            s += &format!(
+                "<button data-action='suggest'>{}</button>",
+                t!("command.just_enough_win")
+            )
         }
         if all > 1 && !self.planning() {
-            s += "<button data-action='portion:50'>Half</button>"
+            s += &format!(
+                "<button data-action='portion:50'>{}</button>",
+                t!("command.half")
+            )
         }
         if count(self.force) < all {
-            s += "<button data-action='portion:100'>All</button>"
+            s += &format!(
+                "<button data-action='portion:100'>{}</button>",
+                t!("command.all")
+            )
         }
         s
     }
@@ -365,10 +377,18 @@ impl App {
     fn order_card(&self, p: &Plan) -> String {
         let g = &self.g;
         let victim = p.attack.then(|| g.military_owner(&self.w, p.to));
-        let verb = if p.attack { "Attack" } else { "March to" };
-        let mut when = format!("{} there in {}", icon("clock"), duration(p.minutes));
+        let verb = if p.attack {
+            t!("command.attack")
+        } else {
+            t!("command.march")
+        };
+        let mut when = format!(
+            "{} {}",
+            icon("clock"),
+            t!("command.there", duration(p.minutes))
+        );
         if let Some((_, Some(m))) = self.conquest(p) {
-            write!(when, " · falls after {}", duration(m)).unwrap()
+            write!(when, " · {}", t!("command.falls_after", duration(m))).unwrap()
         }
         let mut s = head(
             if p.attack { "swords" } else { "alert" },
@@ -388,28 +408,35 @@ impl App {
                 u64::from(b.attack) * 100 / u64::from(b.attack + b.defense).max(1),
                 number(b.defense as i64),
                 if b.defense == 0 {
-                    "Nobody defends it".into()
+                    t!("command.nobody_defends").into()
                 } else if b.won() {
-                    format!("You win and lose {} of {}", number((men - left) as i64), men)
+                    t!("command.you_win_lose", number((men - left) as i64), men)
                 } else {
-                    "You lose this battle".into()
+                    t!("command.you_lose_battle").into()
                 }
             )
             .unwrap()
         } else if p.attack {
-            s += "<p class='tip'>Unknown defenders. Bring troops or a radar post closer, or send a spy to count them.</p>"
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("command.unknown_defenders_bring_troops")
+            )
         }
         s += &self.weather_note(p);
         let city = p.attack && !self.w.junction(p.to);
         if city && !lost && humans(p.army) == 0 {
-            s += "<p class='shortage'><b>Vehicles cannot take a city.</b> They can beat its defenders, then they wait for infantry or rangers.</p>"
+            s += &format!(
+                "<p class='shortage'><b>{}</b> {}</p>",
+                t!("command.vehicles_cannot_take_city"),
+                t!("command.they_can_beat_its")
+            )
         }
         if let Source::Place(_) = p.source {
             s += &self.steppers();
             let enough = (city && self.sight.troops(p.to)).then(|| self.just_enough(p));
             let shares = self.shares(matches!(enough, Some(Some(army)) if army != self.force));
             if lost && enough == Some(None) {
-                s += "<p class='tip'>Even all of them would lose. Gather more troops first.</p>"
+                s += &format!("<p class='tip'>{}</p>", t!("command.even_all_them_would"))
             } else if !shares.is_empty() {
                 write!(s, "<div class='oprow'>{shares}</div>").unwrap()
             }
@@ -429,7 +456,7 @@ impl App {
                 button(
                     &format!("building:port:{i}"),
                     "anchor",
-                    &format!("Port of {}", self.w.places[*i].city()),
+                    &t!("harbor.port_of", self.w.places[*i].city()),
                     "secondary"
                 )
             )
@@ -439,35 +466,37 @@ impl App {
             if p.attack {
                 write!(
                     s,
-                    "<details class='stops'><summary>The road is closed. Ask for passage</summary>{offers}</details>"
+                    "<details class='stops'><summary>{}</summary>{offers}</details>",
+                    t!("command.road_closed_ask_passage")
                 )
                 .unwrap()
             } else {
-                s += "<p class='tip'>This road is closed to you.</p>";
+                s += &format!("<p class='tip'>{}</p>", t!("command.road_closed_you"));
                 s += &offers
             }
         }
         let price = match self.price(p) {
             0 => String::new(),
-            n => format!(" · {n} gold"),
+            n => format!(" · {}", t!("treaty.gold", n)),
         };
         let (action, label) = if !p.closed.is_empty() {
             (
                 "trespass",
                 if p.attack {
-                    format!("Attack anyway{price}")
+                    format!("{}{price}", t!("command.attack_anyway"))
                 } else {
-                    "Cross anyway".into()
+                    t!("command.cross_anyway").into()
                 },
             )
         } else if p.attack {
-            ("launch", format!("Attack{price}"))
+            ("launch", format!("{}{price}", t!("command.attack")))
         } else {
-            ("launch", "March".into())
+            ("launch", t!("command.march_2").into())
         };
         write!(
             s,
-            "<div class='duo'><button class='secondary' data-action='call-off'>Cancel</button><button class='danger' data-action='{action}' {}>{label}</button></div>",
+            "<div class='duo'><button class='secondary' data-action='call-off'>{}</button><button class='danger' data-action='{action}' {}>{label}</button></div>",
+            t!("word.cancel"),
             if refusal.is_some() { "disabled" } else { "" }
         )
         .unwrap();
@@ -482,8 +511,8 @@ impl App {
             let fair = g.march_time(g.region, g.rules.marching(&p.trip), p.army);
             match p.minutes - fair {
                 0 => (),
-                n if n > 0 => effects.push(format!("the way takes {} longer", duration(n))),
-                n => effects.push(format!("the way takes {} less", duration(-n))),
+                n if n > 0 => effects.push(t!("command.way_takes_longer", duration(n))),
+                n => effects.push(t!("command.way_takes_less", duration(-n))),
             }
         }
         if p.attack {
@@ -498,16 +527,16 @@ impl App {
             let fair = points(Weather::Clear).max(1);
             let change = (points(sky) * 100 / fair) as i64 - 100;
             if change != 0 {
-                effects.push(format!("your attack is {}", super::sky::shift(change)))
+                effects.push(t!("command.attack_2", super::sky::shift(change)))
             }
         }
         if effects.is_empty() {
             return String::new();
         }
         format!(
-            "<p class='tip sky'>{}<span><b>{} on arrival</b> · {}</span></p>",
+            "<p class='tip sky'>{}<span><b>{}</b> · {}</span></p>",
             icon(super::sky::ICONS[sky as usize]),
-            sky.name(),
+            t!("command.arrival", sky.name()),
             effects.join(", ")
         )
     }
@@ -519,12 +548,12 @@ impl App {
         }
         let allies = g.war_allies(g.region, b);
         let mut s = format!(
-            "<p class='shortage'><b>This declares war on {}.</b>",
-            REGIONS[b]
+            "<p class='shortage'><b>{}</b>",
+            t!("command.declares_war", REGIONS[b])
         );
         if !allies.is_empty() {
             let names: Vec<_> = allies.iter().map(|&c| REGIONS[c]).collect();
-            write!(s, " {} will join them.", names.join(", ")).unwrap()
+            write!(s, " {}", t!("command.will_join_them", names.join(", "))).unwrap()
         }
         s + "</p>"
     }
@@ -535,7 +564,10 @@ impl App {
         if list.is_empty() {
             return String::new();
         }
-        let mut s = String::from("<div class='chips' aria-label='Relations after this order'>");
+        let mut s = String::from(&format!(
+            "<div class='chips' aria-label='{}'>",
+            t!("command.relations_after_order")
+        ));
         for (c, v, cause) in list {
             let old = g.diplomacy.opinion[c][g.region];
             write!(
@@ -555,9 +587,9 @@ impl App {
     pub fn errand(&self, o: &Order) -> String {
         let to = self.place(o.target(&self.w));
         match o.kind {
-            Mission::Attack => format!("Attacking {to}"),
-            _ if o.region == self.g.region && self.halted(o) => format!("Halting at {to}"),
-            Mission::Transfer => format!("Marching to {to}"),
+            Mission::Attack => t!("command.attacking", to),
+            _ if o.region == self.g.region && self.halted(o) => t!("command.halting_at", to),
+            Mission::Transfer => t!("command.marching", to),
             k => format!("{} · {to}", k.title()),
         }
     }
@@ -570,9 +602,9 @@ impl App {
             o.kind.icon(),
             &self.errand(o),
             &if own {
-                format!("{} {left} left", icon("clock"))
+                format!("{} {}", icon("clock"), t!("time.left", left))
             } else {
-                format!("{} · {left} left", REGIONS[o.region])
+                format!("{} · {}", REGIONS[o.region], t!("time.left", left))
             },
         );
         s += &bar(o.progress(g.now));
@@ -585,9 +617,9 @@ impl App {
         let mut actions = String::new();
         if o.kind.armed() && o.trip.is_some() {
             if self.steering {
-                actions += "<small>Choose where they go</small>"
+                actions += &format!("<small>{}</small>", t!("command.choose_where_they_go"))
             } else {
-                actions += &button("steer", "focus", "Change target", "secondary")
+                actions += &button("steer", "focus", t!("command.change_target"), "secondary")
             }
         }
         if !halted {
@@ -595,11 +627,11 @@ impl App {
                 "halt",
                 "stop",
                 if o.undoable(g.now) {
-                    "Undo"
+                    t!("word.undo")
                 } else if o.kind.armed() {
-                    "Stop"
+                    t!("command.stop")
                 } else {
-                    "Call back"
+                    t!("command.call_back")
                 },
                 "danger",
             )
@@ -610,19 +642,23 @@ impl App {
     /// The icon, the title and the sides of a siege.
     pub fn siege_head(&self, s: &crate::siege::Siege) -> (&'static str, String, String) {
         let city = self.w.places[s.province].city();
-        let sides = format!("{} against {}", REGIONS[s.region], REGIONS[s.defender]);
+        let sides = t!("command.against", REGIONS[s.region], REGIONS[s.defender]);
         if s.waiting() {
-            let title = format!("Vehicles wait outside {city}");
-            return ("shield", title, format!("{sides} · needs troops on foot"));
+            let title = t!("command.vehicles_wait_outside", city);
+            return (
+                "shield",
+                title,
+                format!("{sides} · {}", t!("command.needs_troops_foot")),
+            );
         }
         let (k, title) = if s.fighting {
-            ("swords", format!("Battle for {city}"))
+            ("swords", t!("siege.battle", city))
         } else {
-            let stage = format!("{} of {}", s.taken + 1, s.path.len());
-            ("flag", format!("Taking {city} · {stage}"))
+            let stage = t!("word.of", s.taken + 1, s.path.len());
+            ("flag", format!("{} · {stage}", t!("command.taking", city)))
         };
         let left = duration(s.until - self.g.now);
-        (k, title, format!("{sides} · {left} left"))
+        (k, title, format!("{sides} · {}", t!("time.left", left)))
     }
     fn siege_card(&self, i: usize) -> Option<String> {
         let g = &self.g;
@@ -632,7 +668,10 @@ impl App {
         let (k, title, detail) = self.siege_head(s);
         let mut out = head(k, &title, &detail);
         if s.waiting() {
-            out += "<p class='tip'>Vehicles cannot take a city. Send infantry or rangers here to occupy it.</p>"
+            out += &format!(
+                "<p class='tip'>{}</p>",
+                t!("command.vehicles_cannot_take_city_2")
+            )
         } else {
             out += &bar(s.progress(g.now))
         }
@@ -640,7 +679,7 @@ impl App {
         if s.region == g.region {
             out += &format!(
                 "<div class='oprow'><small></small>{}</div>",
-                button("halt", "stop", "Withdraw", "danger")
+                button("halt", "stop", t!("command.withdraw"), "danger")
             )
         }
         Some(out)
@@ -651,10 +690,13 @@ impl App {
         for (u, &n) in army.iter().enumerate().filter(|(_, n)| **n > 0) {
             write!(
                 s,
-                "<span title='{} · Lv {} · {}'>{}<b>{}</b></span>",
-                UNITS[u],
-                self.g.levels[region][SCHOOL[u]],
-                if FOOT[u] { "on foot" } else { "vehicle" },
+                "<span title='{} · {}'>{}<b>{}</b></span>",
+                t!("camp.lv", unit(u), self.g.levels[region][SCHOOL[u]]),
+                if FOOT[u] {
+                    t!("command.on_foot")
+                } else {
+                    t!("command.vehicle")
+                },
                 barracks::model(MODELS[u]),
                 number(n as i64)
             )
@@ -664,7 +706,7 @@ impl App {
     }
 }
 pub(super) fn head(k: &str, title: &str, detail: &str) -> String {
-    let close = button("deselect", "close", "Deselect (Esc)", "only");
+    let close = button("deselect", "close", t!("command.deselect_esc"), "only");
     caption(k, title, detail, &close)
 }
 pub(super) fn caption(k: &str, title: &str, detail: &str, tail: &str) -> String {

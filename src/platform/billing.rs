@@ -6,12 +6,12 @@ use std::{
     io::Write,
     process::{Command as Process, Stdio},
 };
-use versalis::game::MAX_FUNDS;
+use versalis::{catalog::known, game::MAX_FUNDS};
 
 fn unavailable() -> Error {
     Error(
         503,
-        "Payments unavailable. Check your purchase history before retrying.".into(),
+        t!("billing.payments_unavailable_check_purchase").into(),
     )
 }
 /// Purchases and boosts are in the ledger, corrections in the adjustments.
@@ -55,19 +55,19 @@ pub(super) fn adjust(
     reason: &str,
 ) -> Result<()> {
     if amount == 0 || amount.unsigned_abs() > 1_000_000 {
-        return Err(Error::invalid("Use an amount from 1 to 1,000,000 tokens."));
+        return Err(Error::invalid(t!("billing.use_amount_from_1")));
     }
     if amount < 0 && balance(tx, cfg, id)? < -amount {
-        return Err(Error::invalid("This wallet holds fewer tokens."));
+        return Err(Error::invalid(t!("billing.wallet_holds_fewer_tokens")));
     }
     let reason = reason.trim();
     if reason.chars().count() > 80 || reason.chars().any(char::is_control) {
-        return Err(Error::invalid("Keep the reason under 80 characters."));
+        return Err(Error::invalid(t!("billing.keep_reason_under_80")));
     }
     let (kind, usual) = if amount > 0 {
-        ("grant", "Gift from the administrator")
+        ("grant", t!("billing.gift_from_administrator"))
     } else {
-        ("deduct", "Correction by the administrator")
+        ("deduct", t!("billing.correction_by_administrator"))
     };
     let reason = if reason.is_empty() { usual } else { reason };
     tx.execute(
@@ -88,9 +88,9 @@ fn reverse(tx: &rusqlite::Transaction, purchase: &str, kind: &str) -> Result<boo
         return Ok(false);
     }
     let reason = match kind {
-        "refund" => "Purchase refunded",
-        "dispute" => "Payment disputed",
-        _ => "Dispute resolved",
+        "refund" => t!("billing.purchase_refunded"),
+        "dispute" => t!("billing.payment_disputed"),
+        _ => t!("billing.dispute_resolved"),
     };
     Ok(tx.execute(
         "INSERT INTO adjustments(id,account_id,mode,amount,kind,purchase_id,reason,created)
@@ -117,7 +117,7 @@ pub(super) fn refund(db: &mut Connection, cfg: &Config, purchase: &str) -> Resul
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?
-        .ok_or_else(|| Error::invalid("This purchase cannot be refunded again."))?;
+        .ok_or_else(|| Error::invalid(t!("billing.purchase_cannot_be_refunded")))?;
     if cfg.wallet() != "local" {
         // Orders from before payments were recorded name only their Checkout session.
         let intent = match (intent, checkout) {
@@ -134,7 +134,7 @@ pub(super) fn refund(db: &mut Connection, cfg: &Config, purchase: &str) -> Resul
         );
         let refund = stripe(cfg, "refunds", Some((&order.0, order.1)))?;
         if !matches!(refund["status"].as_str(), Some("succeeded" | "pending")) {
-            return Err(Error(502, "Stripe did not accept the refund.".into()));
+            return Err(Error(502, t!("billing.stripe_did_not_accept").into()));
         }
     }
     let tx = transaction(db)?;
@@ -151,7 +151,7 @@ fn reference(v: &Value) -> Option<&str> {
 fn request_id(u: &User, cfg: &Config, v: &Value, category: &str) -> Result<String> {
     let nonce = field(v, "nonce")?;
     if nonce.len() != 32 || !nonce.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(Error::invalid("Invalid request ID."));
+        return Err(Error::invalid(t!("billing.invalid_request_id")));
     }
     Ok(crypto::digest(&format!(
         "{category}:{}:{}:{nonce}",
@@ -172,43 +172,43 @@ pub(super) fn spend(
         return Ok(());
     }
     if g.victory.finished() || !g.active_region(g.region) {
-        return Err(Error::invalid("Select a region in an active campaign."));
+        return Err(Error::invalid(t!("billing.select_region_active_campaign")));
     }
     if exists(
         tx,
         "SELECT 1 FROM public_games WHERE campaign_id=?1 AND boosts=0",
         [id],
     )? {
-        return Err(Error::invalid("Tokens cannot be spent in this game."));
+        return Err(Error::invalid(t!("billing.tokens_cannot_be_spent")));
     }
     let boosts = settings::boosts(tx)?;
     let boost = boosts
         .iter()
         .find(|b| v["boost"] == b.code)
-        .ok_or_else(|| Error::invalid("Unknown boost."))?;
+        .ok_or_else(|| Error::invalid(t!("billing.unknown_boost")))?;
     if balance(tx, cfg, &u.id)? < boost.cost {
-        return Err(Error::invalid("You need more tokens for this boost."));
+        return Err(Error::invalid(t!("billing.you_need_more_tokens")));
     }
     let funds = &mut g.regions[g.region];
     if funds.gold > MAX_FUNDS - boost.gold || funds.power > MAX_FUNDS - boost.power {
-        return Err(Error::invalid("Your reserves are full."));
+        return Err(Error::invalid(t!("billing.reserves_full")));
     }
     funds.gold += boost.gold;
     funds.power += boost.power;
     g.network.regions[g.region].tokens += boost.tokens;
     g.record(
         "coins",
-        format!(
-            "{} received {} (+{} {})",
+        t!(
+            "billing.received",
             REGIONS[g.region],
-            boost.label,
+            known(&boost.label),
             boost.gold + boost.power + boost.tokens,
             if boost.gold != 0 {
-                "gold"
+                t!("word.gold")
             } else if boost.tokens != 0 {
-                "tokens"
+                t!("word.tokens")
             } else {
-                "influence"
+                t!("word.influence")
             }
         ),
         None,
@@ -289,7 +289,13 @@ fn encode(s: &str) -> String {
         })
         .collect()
 }
-pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -> Result<Value> {
+pub(super) fn checkout(
+    db: &mut Connection,
+    cfg: &Config,
+    u: &User,
+    v: &Value,
+    reader: &Language,
+) -> Result<Value> {
     if !settings::store(db, cfg)? {
         return Err(unavailable());
     }
@@ -298,7 +304,7 @@ pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -
     let pack = packs
         .iter()
         .find(|p| v["pack"] == p.code)
-        .ok_or_else(|| Error::invalid("Unknown pack."))?;
+        .ok_or_else(|| Error::invalid(t!("billing.unknown_pack")))?;
     let tx = transaction(db)?;
     tx.execute("INSERT INTO purchases(id,account_id,mode,coins,cents,created) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO NOTHING",
         params![key,u.id,cfg.mode,pack.coins,pack.cents,now()])?;
@@ -307,10 +313,7 @@ pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -
         "SELECT 1 FROM purchases WHERE id=?1 AND coins=?2 AND cents=?3",
         params![key, pack.coins, pack.cents],
     )? {
-        return Err(Error(
-            409,
-            "Order details changed. Start a new order.".into(),
-        ));
+        return Err(Error(409, t!("billing.order_details_changed_start").into()));
     }
     if cfg.mode == "local" {
         credit(&tx, &key, "local")?;
@@ -320,9 +323,13 @@ pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -
     tx.commit()?;
     let success = encode(&format!("{}/game/credits?order={key}", cfg.base));
     let cancel = encode(&format!("{}/game/credits?cancelled=1", cfg.base));
+    // Stripe shows its page in the language of the browser, and this name on it.
+    let product = t!("billing.product", pack.coins);
+    let product = reader.read(&product);
     let form = format!(
-        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]=Garibaldi%20{}%20tokens",
-        pack.cents, pack.coins
+        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]={}",
+        pack.cents,
+        encode(&product)
     );
     let response = stripe(cfg, "checkout/sessions", Some((&key, form)))?;
     let url = field(&response, "url")?;
@@ -352,7 +359,7 @@ fn credit(tx: &rusqlite::Transaction, key: &str, mode: &str) -> Result<()> {
         params![
             crypto::random(),
             if mode == "local" {
-                "Simulated purchase"
+                t!("billing.simulated")
             } else {
                 "Stripe Checkout"
             },
@@ -370,19 +377,19 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
         || session["livemode"] != (cfg.mode == "live")
         || session["currency"] != "eur"
     {
-        return Err(Error::invalid("Unexpected payment details."));
+        return Err(Error::invalid(t!("billing.unexpected_payment_details")));
     }
     let key = field(session, "client_reference_id")?;
     let sid = field(session, "id")?;
     let cents = session["amount_total"]
         .as_i64()
-        .ok_or_else(|| Error::invalid("Missing payment amount."))?;
+        .ok_or_else(|| Error::invalid(t!("billing.missing_payment_amount")))?;
     if !exists(
         &tx,
         "SELECT 1 FROM purchases WHERE id=?1 AND checkout=?2 AND cents=?3 AND mode=?4",
         params![key, sid, cents, cfg.mode],
     )? {
-        return Err(Error::invalid("Unknown payment."));
+        return Err(Error::invalid(t!("billing.unknown_payment")));
     }
     let paid = session["payment_status"] == "paid" && session["status"] == "complete";
     if paid {
@@ -399,7 +406,7 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
 }
 pub(super) fn confirm(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -> Result<Value> {
     let sid:String=db.query_row("SELECT checkout FROM purchases WHERE id=?1 AND account_id=?2 AND mode=?3 AND checkout IS NOT NULL",
-        params![field(v,"order")?,u.id,cfg.mode],|r|r.get(0)).optional()?.ok_or_else(||Error::invalid("Unknown checkout."))?;
+        params![field(v,"order")?,u.id,cfg.mode],|r|r.get(0)).optional()?.ok_or_else(||Error::invalid(t!("billing.unknown_checkout")))?;
     let session = stripe(cfg, &format!("checkout/sessions/{sid}"), None)?;
     settle(db, cfg, &session)
 }
@@ -412,7 +419,7 @@ pub(super) fn webhook(
     if !cfg.stripe() {
         return Err(unavailable());
     }
-    let invalid = || Error(400, "Invalid webhook signature.".into());
+    let invalid = || Error(400, t!("billing.invalid_webhook_signature").into());
     let parts = header.split(',').map(str::trim);
     let t = parts
         .clone()
@@ -447,7 +454,7 @@ fn reversal(db: &mut Connection, cfg: &Config, event: &str, v: &Value) -> Result
         _ => return Ok(json!({})),
     };
     if v["livemode"] != (cfg.mode == "live") {
-        return Err(Error::invalid("Unexpected payment details."));
+        return Err(Error::invalid(t!("billing.unexpected_payment_details")));
     }
     let Some(intent) = reference(v) else {
         return Ok(json!({}));
@@ -470,7 +477,7 @@ fn reversal(db: &mut Connection, cfg: &Config, event: &str, v: &Value) -> Result
             user: Some(&account),
             ..Default::default()
         };
-        audit::note(&tx, "Stripe", about, kind, "Reported by Stripe")?;
+        audit::note(&tx, "Stripe", about, kind, t!("billing.reported_by_stripe"))?;
     }
     tx.commit()?;
     Ok(json!({"changed":changed}))

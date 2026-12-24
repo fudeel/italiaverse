@@ -65,10 +65,10 @@ pub enum Cause {
 impl Cause {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Attacked => "Attacked",
-            Self::Trespassed => "Trespass",
-            Self::Ally => "Ally of target",
-            Self::Rival => "Rival of target",
+            Self::Attacked => t!("diplomacy.attacked"),
+            Self::Trespassed => t!("diplomacy.trespass"),
+            Self::Ally => t!("diplomacy.ally_target"),
+            Self::Rival => t!("diplomacy.rival_target"),
         }
     }
 }
@@ -79,13 +79,13 @@ pub fn trespass(old: i16) -> i16 {
 
 pub fn stance(v: i16) -> &'static str {
     match v {
-        ..=-50 => "Hostile",
-        -49..=-30 => "Rival",
-        -29..=-10 => "Cool",
-        -9..=9 => "Neutral",
-        10..=29 => "Warm",
-        30..=59 => "Friendly",
-        _ => "Devoted",
+        ..=-50 => t!("stance.hostile"),
+        -49..=-30 => t!("stance.rival"),
+        -29..=-10 => t!("stance.cool"),
+        -9..=9 => t!("stance.neutral"),
+        10..=29 => t!("stance.warm"),
+        30..=59 => t!("stance.friendly"),
+        _ => t!("stance.devoted"),
     }
 }
 
@@ -112,16 +112,16 @@ impl Policy {
     }
     pub fn title(self) -> &'static str {
         match self {
-            Self::Stance(_) => "Set stance",
-            Self::Visit => "State visit",
-            Self::Pact => "Sign trade pact",
-            Self::Withdraw => "Leave trade pact",
-            Self::Embargo => "Impose embargo",
-            Self::Lift => "Lift embargo",
-            Self::Revoke => "Revoke passage",
-            Self::Break(crate::treaty::Accord::Alliance) => "Leave alliance",
-            Self::Break(crate::treaty::Accord::Access) => "Close borders",
-            Self::Break(_) => "End treaty",
+            Self::Stance(_) => t!("diplomacy.set_stance"),
+            Self::Visit => t!("diplomacy.state_visit"),
+            Self::Pact => t!("diplomacy.sign_trade_pact"),
+            Self::Withdraw => t!("diplomacy.leave_trade_pact"),
+            Self::Embargo => t!("diplomacy.impose_embargo"),
+            Self::Lift => t!("diplomacy.lift_embargo"),
+            Self::Revoke => t!("diplomacy.revoke_passage"),
+            Self::Break(crate::treaty::Accord::Alliance) => t!("diplomacy.leave_alliance"),
+            Self::Break(crate::treaty::Accord::Access) => t!("diplomacy.close_borders"),
+            Self::Break(_) => t!("diplomacy.end_treaty"),
         }
     }
 }
@@ -138,13 +138,13 @@ impl Diplomacy {
     }
     pub fn block(&self, a: usize, b: usize) -> Option<&'static str> {
         if self.at_war(a, b) {
-            Some("Trade stops during war")
+            Some(t!("diplomacy.trade_stops_during_war"))
         } else if self.barred(a, b) {
-            Some("You imposed an embargo")
+            Some(t!("diplomacy.you_imposed_embargo"))
         } else if self.barred(b, a) {
-            Some("Your partner imposed an embargo")
+            Some(t!("diplomacy.partner_imposed_embargo"))
         } else if self.mutual(a, b) <= CLOSED {
-            Some("Both opinions must be above −50")
+            Some(t!("diplomacy.both_opinions_must_be"))
         } else {
             None
         }
@@ -241,52 +241,52 @@ impl Game {
         let a = self.region;
         let d = &self.diplomacy;
         if b >= 20 || a == b || !self.active_region(b) || !self.active_region(a) {
-            return Err("Choose another active government".into());
+            return Err(t!("diplomacy.choose_another_active_government").into());
         }
         match k {
             Policy::Stance(v) if !self.human(a) || !matches!(v, -30 | 0 | 60) => {
-                return Err("Choose a valid player stance".into());
+                return Err(t!("diplomacy.choose_valid_player_stance").into());
             }
             Policy::Visit if self.human(b) => {
-                return Err("Players choose their own stance. Send a deal instead.".into());
+                return Err(t!("diplomacy.players_choose_their_own").into());
             }
             Policy::Visit if d.visits[a][b] > self.now => {
-                return Err(format!(
-                    "Available in {}h",
+                return Err(t!(
+                    "diplomacy.available_h",
                     (d.visits[a][b] - self.now + 59) / 60
                 ));
             }
             Policy::Visit if self.regions[b].gold > self.trade.gold_limit(b) - 100 => {
-                return Err("Their treasury is full".into());
+                return Err(t!("diplomacy.their_treasury_full").into());
             }
-            Policy::Pact if d.pact(a, b) => return Err("Pact already signed".into()),
+            Policy::Pact if d.pact(a, b) => return Err(t!("diplomacy.pact_already_signed").into()),
             Policy::Pact if self.human(b) => {
-                return Err("A player decides. Send them a proposal".into());
+                return Err(t!("diplomacy.player_decides_send_them").into());
             }
-            Policy::Pact if d.at_war(a, b) => return Err("You are at war".into()),
+            Policy::Pact if d.at_war(a, b) => return Err(t!("diplomacy.you_at_war").into()),
             Policy::Pact if d.block(a, b).is_some() || d.mutual(a, b) < FRIEND => {
-                return Err("Requires open trade and both opinions at +30".into());
+                return Err(t!("diplomacy.requires_open_trade_both").into());
             }
-            Policy::Withdraw if !d.pact(a, b) => return Err("No active pact".into()),
-            Policy::Embargo if d.barred(a, b) => return Err("Already imposed".into()),
-            Policy::Lift if !d.barred(a, b) => return Err("No embargo to lift".into()),
+            Policy::Withdraw if !d.pact(a, b) => return Err(t!("diplomacy.no_active_pact").into()),
+            Policy::Embargo if d.barred(a, b) => return Err(t!("diplomacy.already_imposed").into()),
+            Policy::Lift if !d.barred(a, b) => return Err(t!("diplomacy.no_embargo_lift").into()),
             Policy::Revoke
                 if !d
                     .passage
                     .iter()
                     .any(|p| p.owner == a && p.guest == b && p.until > self.now) =>
             {
-                return Err("They hold no passage through your areas".into());
+                return Err(t!("diplomacy.they_hold_no_passage").into());
             }
             Policy::Break(kind) if d.bond(a, b, kind).is_none() => {
-                return Err(format!("No {} with them", kind.title().to_lowercase()));
+                return Err(t!("diplomacy.no_them", kind.lower()));
             }
-            Policy::Visit if d.at_war(a, b) => return Err("You are at war".into()),
+            Policy::Visit if d.at_war(a, b) => return Err(t!("diplomacy.you_at_war").into()),
             _ => {}
         }
         let (gold, power) = k.cost();
         if self.regions[a].gold < gold || self.regions[a].power < power {
-            return Err("Insufficient gold or influence".into());
+            return Err(t!("diplomacy.insufficient_gold_or_influence").into());
         }
         Ok(())
     }
@@ -334,19 +334,25 @@ impl Game {
         }
         self.review_ties();
         let message = match k {
-            Policy::Stance(v) => format!(
-                "{} set its stance toward {} to {}",
+            Policy::Stance(v) => t!(
+                "diplomacy.set_its_stance_toward",
                 REGIONS[a],
                 REGIONS[b],
                 stance(v)
             ),
-            _ if self.human(b) => format!("{} · {} and {}", k.title(), REGIONS[a], REGIONS[b]),
-            _ => format!(
-                "{} · {} and {} · their opinion {:+}",
+            _ if self.human(b) => format!(
+                "{} · {}",
                 k.title(),
-                REGIONS[a],
-                REGIONS[b],
-                self.diplomacy.opinion[b][a]
+                t!("diplomacy.and", REGIONS[a], REGIONS[b])
+            ),
+            _ => format!(
+                "{} · {} · {}",
+                k.title(),
+                t!("diplomacy.and", REGIONS[a], REGIONS[b]),
+                t!(
+                    "diplomacy.their_opinion",
+                    format_args!("{:+}", self.diplomacy.opinion[b][a])
+                )
             ),
         };
         self.record_to("branch", message, None, &[b]);
@@ -357,7 +363,7 @@ impl Game {
             if self.diplomacy.mutual(a, b) < 0 || self.diplomacy.block(a, b).is_some() {
                 self.record(
                     "coins",
-                    format!("Trade pact ended between {} and {}", REGIONS[a], REGIONS[b]),
+                    t!("diplomacy.trade_pact_ended_between", REGIONS[a], REGIONS[b]),
                     None,
                 );
             } else {
@@ -369,8 +375,8 @@ impl Game {
             if self.diplomacy.block(x.a, x.b).is_some() {
                 self.record_to(
                     "branch",
-                    format!(
-                        "{} between {} and {} ended",
+                    t!(
+                        "diplomacy.between_ended",
                         x.kind.title(),
                         REGIONS[x.a],
                         REGIONS[x.b]
@@ -507,9 +513,9 @@ impl Game {
                 if new_war.is_some() {
                     self.adjust_opinion(a, b, -25);
                 }
-                format!("{} attacked {}", REGIONS[a], REGIONS[b])
+                t!("diplomacy.attacked_2", REGIONS[a], REGIONS[b])
             }
-            None => format!("{} marched without passage", REGIONS[a]),
+            None => t!("diplomacy.marched_without_passage", REGIONS[a]),
         };
         if let Some((b, cause)) = new_war {
             self.open_war(w, a, b, cause);

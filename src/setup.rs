@@ -59,31 +59,31 @@ impl Setup {
         let within = |ok: bool, msg: &str| if ok { Ok(()) } else { Err(msg.to_owned()) };
         within(
             (0..=MAX_FUNDS).contains(&self.gold) && (0..=MAX_FUNDS).contains(&self.power),
-            "Gold and influence go up to 1 billion",
+            t!("setup.gold_influence_go_up"),
         )?;
         within(
             self.goods[..3].iter().all(|v| (0..=MAX_STOCK).contains(v)),
-            "A town stores up to 9,999 of each good",
+            t!("steward.town_stores_up_9"),
         )?;
         within(
             self.goods[3..]
                 .iter()
                 .chain([&self.tokens])
                 .all(|v| (0..=MAX_GOODS).contains(v)),
-            "Goods and tokens go up to 1 million",
+            t!("steward.goods_tokens_go_up"),
         )?;
         within(
             self.army.iter().all(|&n| n <= MAX_TROOPS),
-            "A region starts with up to 500 troops of each kind",
+            t!("setup.region_starts_up_500"),
         )?;
         // Valle d'Aosta has one province, and every region starts with the same.
         within(
             (1..=MAX_WORKERS).contains(&self.workers),
-            "A region starts with 1 to 24 workers",
+            t!("setup.region_starts_1_24"),
         )?;
         within(
             (7..=3650).contains(&self.season),
-            "A season lasts 7 to 3,650 days",
+            t!("setup.season_lasts_7_3"),
         )?;
         check_rules(&self.rules)
     }
@@ -93,7 +93,7 @@ impl Game {
     pub fn with(w: &World, r: usize, setup: &Setup) -> Result<Self, String> {
         setup.check()?;
         if r >= REGIONS.len() {
-            return Err("Unknown region".into());
+            return Err(t!("game.unknown_region").into());
         }
         Ok(Self::found(w, r, setup))
     }

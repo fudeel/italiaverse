@@ -16,7 +16,7 @@ pub fn button(action: &str, symbol: &str, label: &str, class: &str) -> String {
 }
 pub fn compact(v: i64) -> String {
     if v >= 1_000_000 {
-        format!("{:.2}M", v as f64 / 1e6)
+        crate::language::decimal(v as f64 / 1e6, 2) + "M"
     } else {
         number(v)
     }
@@ -75,10 +75,12 @@ impl App {
         let mut s = if let Some((id, _)) = self.tracking {
             let id = id + 1;
             format!(
-                "<div class='scene fleet-scene'><div>{}<div><small>{} · Logistics</small><h1>Shipment #{id:03}</h1></div>{}</div></div>",
+                "<div class='scene fleet-scene'><div>{}<div><small>{} · {}</small><h1>{}</h1></div>{}</div></div>",
                 crest(r),
                 REGIONS[r],
-                button("deselect", "close", "Close tracking", "only")
+                t!("ui.logistics"),
+                t!("logistics.shipment", format_args!("{:03}", id)),
+                button("deselect", "close", t!("ui.close_tracking"), "only")
             )
         } else {
             format!(
@@ -87,18 +89,26 @@ impl App {
                 crest(p.owner),
                 REGIONS[p.owner],
                 match (own, g.is_capital(i)) {
-                    (true, true) => "★ Your capital",
-                    (true, false) => "Your province",
-                    (false, true) => "★ Foreign capital",
-                    (false, false) => "Foreign province",
+                    (true, true) => t!("ui.capital"),
+                    (true, false) => t!("market.province"),
+                    (false, true) => t!("ui.foreign_capital"),
+                    (false, false) => t!("ui.foreign_province"),
                 },
                 place.city(),
-                button(&format!("go:{i}"), "focus", "Center on province", "only")
+                button(
+                    &format!("go:{i}"),
+                    "focus",
+                    t!("ui.center_province"),
+                    "only"
+                )
             )
         };
         if self.layer == 1 {
-            s += "<nav class='economy_tab' aria-label='Economy'>";
-            for (j, key) in [(0, "Goods"), (2, "Budget")] {
+            s += &format!(
+                "<nav class='economy_tab' aria-label='{}'>",
+                t!("word.economy")
+            );
+            for (j, key) in [(0, t!("word.goods")), (2, t!("ui.budget"))] {
                 write!(
                     s,
                     "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}</button>",
@@ -110,7 +120,10 @@ impl App {
         }
         let mut body = String::new();
         if self.layer == 0 {
-            body += "<div class='line goods-head'><h3>Makes every day</h3></div>";
+            body += &format!(
+                "<div class='line goods-head'><h3>{}</h3></div>",
+                t!("ui.makes_every_day")
+            );
             body += &self.town_output(i)
         }
         // Everything on its way here that the player can look at or stop.
@@ -123,7 +136,11 @@ impl App {
                 &format!("column:{}", o.id),
                 o.kind.icon(),
                 &if o.kind.armed() {
-                    format!("{} · {} troops", o.kind.title(), number(o.men as i64))
+                    format!(
+                        "{} · {}",
+                        o.kind.title(),
+                        t!("barracks.troops", number(o.men as i64))
+                    )
                 } else {
                     o.kind.title().into()
                 },
@@ -143,7 +160,7 @@ impl App {
                 &title,
                 &detail,
                 &if siege.waiting() {
-                    "Waiting".into()
+                    t!("treaties.waiting").into()
                 } else {
                     duration(siege.until - g.now)
                 },
@@ -152,8 +169,9 @@ impl App {
         if g.camps[i].disrupted_until > g.now {
             write!(
                 body,
-                "<p class='missing'>Production and fortifications offline · Repairs in {}</p>",
-                duration(g.camps[i].disrupted_until - g.now)
+                "<p class='missing'>{} · {}</p>",
+                t!("ui.production_fortifications_offline"),
+                t!("ui.repairs", duration(g.camps[i].disrupted_until - g.now))
             )
             .unwrap()
         }
@@ -163,14 +181,14 @@ impl App {
             1 if self.economy_tab == 0 => body += &self.goods_panel(),
             1 => {
                 for (k, v) in [
-                    ("Taxes", g.province_taxes(i)),
-                    ("Troops and buildings", -g.province_upkeep(i)),
-                    ("Every day", g.province_income(i)),
+                    (t!("word.taxes"), g.province_taxes(i)),
+                    (t!("ui.troops_buildings"), -g.province_upkeep(i)),
+                    (t!("works.every_day"), g.province_income(i)),
                 ] {
-                    body += &pair(k, format!("{v:+} gold"))
+                    body += &pair(k, t!("treaty.gold", format_args!("{:+}", v)))
                 }
-                body += &gauge("Jobs", p.jobs);
-                body += &gauge("Wealth", p.wealth);
+                body += &gauge(t!("word.jobs"), p.jobs);
+                body += &gauge(t!("word.wealth"), p.wealth);
                 if own {
                     body += &self.budget()
                 }
@@ -209,16 +227,22 @@ impl App {
         if seen {
             write!(
                 s,
-                "<div class='line'><b>{} troops</b><span>{} defense</span></div>",
-                number(p.troops as i64),
-                number(g.defense_at(i, Army::default()) as i64)
+                "<div class='line'><b>{}</b><span>{}</span></div>",
+                t!("barracks.troops", number(p.troops as i64)),
+                t!(
+                    "barracks.defense",
+                    number(g.defense_at(i, Army::default()) as i64)
+                )
             )
             .unwrap();
             if p.troops > 0 {
                 s += &self.roll(g.camps[i].army, p.owner)
             }
         } else {
-            s += "<div class='line'><b>Unknown defenders</b></div>"
+            s += &format!(
+                "<div class='line'><b>{}</b></div>",
+                t!("ui.unknown_defenders")
+            )
         }
         s += &self.outlook(i);
         if let Err(why) = g.hostility_check(r, p.owner) {
@@ -231,33 +255,33 @@ impl App {
                 .collect();
             armies.sort_by_cached_key(|&j| distance(self.w.places[j].seat, seat) as i64);
             if armies.is_empty() {
-                s += "<p class='missing'>You have no army to attack with</p>"
+                s += &format!("<p class='missing'>{}</p>", t!("ui.you_have_no_army"))
             }
             for j in armies.into_iter().take(3) {
                 let army = g.camps[j].army;
                 let foot = crate::camp::humans(army) > 0;
                 let (class, odds) = match seen.then(|| g.battle(r, i, army).won()) {
-                    Some(true) if foot => ("positive", "Win"),
-                    Some(true) => ("warning", "Win, not take"),
-                    Some(false) => ("negative", "Lose"),
+                    Some(true) if foot => ("positive", t!("ui.win")),
+                    Some(true) => ("warning", t!("ui.win_not_take")),
+                    Some(false) => ("negative", t!("ui.lose")),
                     None => ("", "?"),
                 };
                 write!(
                     s,
-                    "<button class='row' data-action='with:{j}'>{}<div><b>Attack from {}</b><small>{} troops</small></div><strong class='{class}'>{odds}</strong>{}</button>",
+                    "<button class='row' data-action='with:{j}'>{}<div><b>{}</b><small>{}</small></div><strong class='{class}'>{odds}</strong>{}</button>",
                     icon("swords"),
-                    self.w.places[j].city(),
-                    count(army),
+                    t!("ui.attack_from", self.w.places[j].city()),
+                    t!("barracks.troops", count(army)),
                     icon("right")
                 )
                 .unwrap()
             }
         }
         if self.sight.lit(hall) {
-            s += "<h3>Buildings</h3>";
+            s += &format!("<h3>{}</h3>", t!("barracks.buildings"));
             s += &self.estate(i)
         }
-        s + "<h3>Win it over</h3>" + &self.politics_panel()
+        s + &format!("<h3>{}</h3>", t!("ui.win_over")) + &self.politics_panel()
     }
     /// Who lets the player look into a foreign province, or how to see more of it.
     fn outlook(&self, i: usize) -> String {
@@ -267,19 +291,13 @@ impl App {
         let friends = g.insight(i, g.region);
         let near = sight > friends;
         let tip = match (sight, friends) {
-            (View::Troops, _) if near => {
-                "Your troops or buildings nearby can see this town.".into()
-            }
+            (View::Troops, _) if near => t!("ui.troops_or_buildings_nearby").into(),
             (View::Troops, _) if g.reputation(i, g.region) >= SHOWS_TROOPS => {
-                "The people here help you. They show you their buildings and troops.".into()
+                t!("ui.people_here_help_you").into()
             }
             (View::Troops, _) => return String::new(),
-            (View::Buildings, _) => format!(
-                "The people here help you. They show you their buildings, and at {SHOWS_TROOPS}% reputation also the troops."
-            ),
-            (View::Dark, _) => format!(
-                "Out of sight. Bring troops or a radar post closer, or send a spy. Above {SHOWS_BUILDINGS}% reputation the people show you their buildings, from {SHOWS_TROOPS}% also the troops."
-            ),
+            (View::Buildings, _) => t!("ui.people_here_help_you_2", SHOWS_TROOPS),
+            (View::Dark, _) => t!("ui.out_sight_bring_troops", SHOWS_BUILDINGS, SHOWS_TROOPS),
         };
         format!("<p class='tip'>{tip}</p>")
     }
@@ -295,44 +313,47 @@ impl App {
             .flatten()
             .map(|b| {
                 pair(
-                    &format!("{} · Lv {}", b.kind.name(), b.level),
+                    &format!("{} · {}", b.kind.name(), t!("camp.grade", b.level)),
                     barracks::purpose(b.kind, g.scale),
                 )
             })
             .collect();
         let stores = g.network.nodes.values();
         for (built, site, effect) in [
-            (civic.market, Site::Market, "+18 jobs, +14 wealth"),
-            (civic.water, Site::Fountains, "+8 happiness"),
+            (civic.market, Site::Market, happiness::market()),
+            (
+                civic.water,
+                Site::Fountains,
+                t!("happiness.one_happiness", "+8"),
+            ),
             (
                 stores.clone().any(|n| n.province == i && n.warehouse),
                 Site::Warehouse,
-                "Stores goods and runs trucks",
+                t!("ui.stores_goods_runs_trucks").into(),
             ),
         ] {
             if built {
-                s += &pair(site.name(), effect)
+                s += &pair(site.name(), &effect)
             }
         }
         if g.has_port(i) {
             let ready = g.raze_plan(&self.w, i).is_ok();
             write!(
                 s,
-                "<button class='row' data-action='building:port:{i}'>{}<div><b>Port</b><small>Holds off landings</small></div><strong>{}</strong>{}</button>",
+                "<button class='row' data-action='building:port:{i}'>{}<div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>",
                 icon("anchor"),
-                if ready { "Tear down" } else { "" },
+                t!("works.port"),
+                t!("ui.holds_off_landings"),
+                if ready { t!("ui.tear_down") } else { "" },
                 icon("right")
             )
             .unwrap()
         }
         for j in &c.queue {
-            s += &pair(
-                &j.task.label(c, g.scale),
-                format!("{} left", duration(j.left)),
-            )
+            s += &pair(&j.task.label(c, g.scale), t!("time.left", duration(j.left)))
         }
         if s.is_empty() {
-            s += "<p class='tip'>No army or public buildings</p>"
+            s += &format!("<p class='tip'>{}</p>", t!("ui.no_army_or_public"))
         }
         s
     }

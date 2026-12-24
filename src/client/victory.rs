@@ -30,9 +30,9 @@ impl App {
                 date(result.at),
                 time(result.at),
                 if result.won(r) {
-                    format!("{} wins", REGIONS[r])
+                    t!("victory.wins", REGIONS[r])
                 } else {
-                    "Final results".into()
+                    t!("victory.final_results").into()
                 }
             );
             for win in &result.wins {
@@ -46,61 +46,94 @@ impl App {
             }
             s += "</div>";
             if v.free_play {
-                s += "<p class='tip'>Free play is active. The original winners are recorded above.</p>";
+                s += &format!(
+                    "<p class='tip'>{}</p>",
+                    t!("victory.free_play_active_original")
+                );
             } else if self.host() {
-                s += "<p class='tip'>The clock has stopped. Continue on this map with the result preserved, or start a new campaign.</p>";
-                s += &button("free-play", "play", "Continue in free play", "primary");
+                s += &format!(
+                    "<p class='tip'>{}</p>",
+                    t!("victory.clock_has_stopped_continue")
+                );
+                s += &button(
+                    "free-play",
+                    "play",
+                    t!("victory.continue_free_play"),
+                    "primary",
+                );
             } else {
-                s += "<p class='tip'>This campaign has ended. The results are saved.</p>";
+                s += &format!(
+                    "<p class='tip'>{}</p>",
+                    t!("victory.campaign_has_ended_results")
+                );
             }
-            s += &button("open:rankings", "podium", "World rankings", "secondary");
+            s += &button(
+                "open:rankings",
+                "podium",
+                t!("dialogs.world_rankings"),
+                "secondary",
+            );
             if self.portal {
-                s += "<a href='/game/new' class='secondary'>New campaign</a>";
+                s += &format!(
+                    "<a href='/game/new' class='secondary'>{}</a>",
+                    t!("victory.new_campaign")
+                );
             } else if self.host() {
-                s += &button("open:confirm", "flag", "New campaign", "secondary");
+                s += &button(
+                    "open:confirm",
+                    "flag",
+                    t!("victory.new_campaign"),
+                    "secondary",
+                );
             }
             return s;
         }
 
         let board = g.victory_board(&self.w);
         let objective = match v.focus {
-            None => "Complete any one path to win".into(),
-            Some(Unification) => "Italian unification only".into(),
-            Some(path) => format!("{} or Italian unification", path.title()),
+            None => t!("victory.complete_any_one_path").into(),
+            Some(Unification) => t!("victory.italian_unification_only").into(),
+            Some(path) => t!("victory.or_italian_unification", path.title()),
         };
         let mut s = format!(
             "<div class='victory-head'>{}<div><b>{}</b><small>{objective}</small></div><button data-action='open:rankings'><small>{}</small><b>{}</b>{}</button></div>",
             crest(r),
             REGIONS[r],
             if v.enabled(Score) {
-                "Score deadline"
+                t!("victory.score_deadline")
             } else {
-                "World rankings"
+                t!("dialogs.world_rankings")
             },
             if v.enabled(Score) {
                 date(v.deadline)
             } else {
-                "No deadline".into()
+                t!("victory.no_deadline").into()
             },
             icon("right")
         );
         if self.host() && g.speed == 0 {
             s += "<div class='goal-controls'>";
             if g.can_choose_victory() {
-                s += &link("open:objectives", "Victory rules");
+                s += &link("open:objectives", t!("dialogs.victory_rules"));
             }
             s += &link(
                 &format!("jump:{}", 1440 - g.now % 1440),
-                "Advance to midnight",
+                t!("dialogs.advance_midnight"),
             );
             s += "</div>";
         }
         if !g.active_region(r) && self.portal {
-            s += "<p class='tip'>Your government has no provinces. Open the campaign menu to return to the dashboard.</p>";
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("victory.government_has_no_provinces")
+            );
             return s;
         } else if !g.active_region(r) {
-            s += "<p class='tip'>Your government has no provinces. Choose a free region to compete.</p>";
-            s += &button("open:regions", "flag", "Change region", "secondary");
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("victory.government_has_no_provinces_2")
+            );
+            s += &button("open:regions", "flag", t!("hud.change_region"), "secondary");
             return s;
         }
         let mut threats = Vec::new();
@@ -113,7 +146,13 @@ impl App {
                     continue;
                 }
                 if *path == Coalition && p.coalition & (1 << r) != 0 {
-                    write!(s, "<p class='allied-watch'>You are part of the coalition led by {} · {}/{nights} nights</p>", REGIONS[b], p.streaks[i]).unwrap();
+                    write!(
+                        s,
+                        "<p class='allied-watch'>{} · {}</p>",
+                        t!("victory.you_part_coalition_led", REGIONS[b]),
+                        t!("victory.nights", p.streaks[i], nights)
+                    )
+                    .unwrap();
                 } else {
                     threats.push(format!(
                         "{} · {} {}/{}",
@@ -126,17 +165,21 @@ impl App {
             }
             if p.research.completed > 0 || p.research.funded {
                 threats.push(format!(
-                    "{} · Science {}/{} stages",
+                    "{} · {}",
                     REGIONS[b],
-                    p.research.completed,
-                    PROGRAM.len()
+                    t!(
+                        "victory.science_stages",
+                        p.research.completed,
+                        PROGRAM.len()
+                    )
                 ));
             }
         }
         if !threats.is_empty() {
             write!(
                 s,
-                "<p class='rival-watch'><b>Rivals in pursuit</b> &nbsp; {}</p>",
+                "<p class='rival-watch'><b>{}</b> &nbsp; {}</p>",
+                t!("victory.rivals_pursuit"),
                 threats.join(" &nbsp; · &nbsp; ")
             )
             .unwrap();
@@ -157,7 +200,10 @@ impl App {
         .filter(|&p| v.enabled(p))
         .collect();
         paths.sort_by_key(|&p| std::cmp::Reverse(g.path_share(&board, g.region, p)));
-        s += "<p class='tip'>Reach the targets of one path and hold them for the nights shown.</p><div class='goal-grid'>";
+        s += &format!(
+            "<p class='tip'>{}</p><div class='goal-grid'>",
+            t!("victory.reach_targets_one_path")
+        );
         for path in paths {
             s += &self.path_card(&board, path);
         }
@@ -170,18 +216,15 @@ impl App {
         let r = g.region;
         let progress = &g.victory.progress[r];
         let (symbol, hint) = match path {
-            Diplomacy => ("branch", "Make friends and sign trade pacts."),
-            Commerce => ("truck", "Trade goods with other regions."),
-            Culture => ("people", "Be admired. Host visits and keep people happy."),
-            Prosperity => ("heart", "Give every town a market, fountains and jobs."),
-            Science => (
-                "star",
-                "Fund three science projects in a town with a market and fountains.",
-            ),
-            Coalition => ("globe", "Rule Italy together with other players."),
-            Dominance => ("flag", "Hold most of Italy, by war or by agreement."),
-            Unification => ("crown", "Take every province. You win at once."),
-            Score => ("podium", "Lead the rankings on the last day."),
+            Diplomacy => ("branch", t!("victory.make_friends_sign_trade")),
+            Commerce => ("truck", t!("victory.trade_goods_other_regions")),
+            Culture => ("people", t!("victory.be_admired_host_visits")),
+            Prosperity => ("heart", t!("victory.give_every_town_market")),
+            Science => ("star", t!("victory.fund_three_science_projects")),
+            Coalition => ("globe", t!("victory.rule_italy_together_other")),
+            Dominance => ("flag", t!("victory.hold_most_italy_by")),
+            Unification => ("crown", t!("victory.take_every_province_you")),
+            Score => ("podium", t!("victory.lead_rankings_last_day")),
         };
         let mut s = format!(
             "<article class='goal-card{}'><header>{}<b>{}</b>",
@@ -194,25 +237,31 @@ impl App {
             let streak = progress.streaks[i];
             write!(
                 s,
-                "<small class='night-count{}'>{streak}/{nights} nights</small>",
-                if streak > 0 { " counting" } else { "" }
+                "<small class='night-count{}'>{}</small>",
+                if streak > 0 { " counting" } else { "" },
+                t!("victory.nights", streak, nights)
             )
             .unwrap();
         } else if path == Score {
             write!(s, "<small>{}</small>", date(g.victory.deadline)).unwrap();
         } else if path == Unification {
-            s += "<small>Immediate</small>";
+            s += &format!("<small>{}</small>", t!("victory.immediate"));
         }
         write!(
             s,
-            "</header><p>{hint}</p><div class='track'><i style='width:{}%'></i></div><details><summary>Targets</summary>",
-            g.path_share(board, r, path)
+            "</header><p>{hint}</p><div class='track'><i style='width:{}%'></i></div><details><summary>{}</summary>",
+            g.path_share(board, r, path),
+            t!("victory.targets")
         )
         .unwrap();
         for goal in g.goals(board, r, path) {
             let met = goal.met();
             let value = if goal.binary {
-                if met { "Yes".into() } else { "No".into() }
+                if met {
+                    t!("word.yes").into()
+                } else {
+                    t!("word.no").into()
+                }
             } else {
                 format!(
                     "{} / {}",
@@ -230,23 +279,33 @@ impl App {
         }
         match path {
             Science => s += &self.research_view(),
-            Coalition => write!(s, "<p>Members · {}</p>", names(g.coalition(r))).unwrap(),
-            Commerce if progress.partners != 0 => {
-                write!(s, "<p>Partners · {}</p>", names(progress.partners)).unwrap()
-            }
+            Coalition => write!(
+                s,
+                "<p>{} · {}</p>",
+                t!("victory.members"),
+                names(g.coalition(r))
+            )
+            .unwrap(),
+            Commerce if progress.partners != 0 => write!(
+                s,
+                "<p>{} · {}</p>",
+                t!("victory.partners"),
+                names(progress.partners)
+            )
+            .unwrap(),
             _ => {}
         }
         s += "<footer>";
         match path {
-            Diplomacy => s += &link("open:diplomacy", "Diplomacy"),
-            Coalition => s += &link("open:coalitions", "Coalitions"),
+            Diplomacy => s += &link("open:diplomacy", t!("word.diplomacy")),
+            Coalition => s += &link("open:coalitions", t!("dialogs.coalitions")),
             Commerce => {
-                s += &link("trade:0", "Exchange goods");
-                s += &link("open:routes", "Shipments");
+                s += &link("trade:0", t!("council.exchange_goods"));
+                s += &link("open:routes", t!("victory.shipments"));
             }
             Culture => {
-                s += &link("open:government", "Policies");
-                s += &link("open:diplomacy", "Diplomacy");
+                s += &link("open:government", t!("victory.policies"));
+                s += &link("open:diplomacy", t!("word.diplomacy"));
             }
             Prosperity | Science => {
                 // Point both science shortcuts at the same town, preferring
@@ -279,14 +338,17 @@ impl App {
                         })
                         .unwrap_or(home)
                 };
-                s += &link(&format!("develop:{}", first(true)), "Jobs &amp; markets");
+                s += &link(
+                    &format!("develop:{}", first(true)),
+                    t!("victory.jobs_markets"),
+                );
                 s += &link(
                     &format!("services:{}", first(false)),
-                    "Fountains &amp; relief",
+                    t!("victory.fountains_relief"),
                 );
             }
-            Unification | Dominance => s += &link("open:peace", "Peaceful missions"),
-            Score => s += &link("open:rankings", "World rankings"),
+            Unification | Dominance => s += &link("open:peace", t!("victory.peaceful_missions")),
+            Score => s += &link("open:rankings", t!("dialogs.world_rankings")),
         }
         s += "</footer></details></article>";
         s
@@ -300,15 +362,19 @@ impl App {
         for (i, stage) in PROGRAM.iter().enumerate() {
             let current = research.completed == i;
             let status = if i < research.completed {
-                "Complete".into()
+                t!("victory.complete").into()
             } else if current && research.funded {
-                format!("Funded · {} / {} nights", research.work, stage.nights)
+                format!(
+                    "{} · {}",
+                    t!("victory.funded_2"),
+                    t!("victory.nights_2", research.work, stage.nights)
+                )
             } else {
                 format!(
-                    "{} gold · {} influence · {} nights",
-                    number(stage.gold),
-                    stage.influence,
-                    stage.nights
+                    "{} · {} · {}",
+                    t!("treaty.gold", number(stage.gold)),
+                    t!("treaty.influence", stage.influence),
+                    t!("victory.nights_3", stage.nights)
                 )
             };
             write!(
@@ -316,14 +382,14 @@ impl App {
                 "<div class='{}'><b>{}. {}</b><small>{status}</small></div>",
                 if current { "current" } else { "" },
                 i + 1,
-                stage.name
+                (stage.name)()
             )
             .unwrap();
         }
         s += "</div>";
         if research.funded {
             if let Err(why) = g.science_ready(r) {
-                write!(s, "<p class='blocked'>Paused · {why}</p>").unwrap();
+                write!(s, "<p class='blocked'>{} · {why}</p>", t!("word.paused")).unwrap();
             }
         } else {
             match g.science_check() {
@@ -331,7 +397,7 @@ impl App {
                     s += &button(
                         "fund-science",
                         "star",
-                        &format!("Fund {}", stage.name),
+                        &t!("victory.fund", (stage.name)()),
                         "primary",
                     )
                 }

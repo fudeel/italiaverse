@@ -91,8 +91,28 @@ try {
     for(const [,next] of text.matchAll(/(?:url\(|from |import\(|Worker\()["']?([./]*\/[\w/-]+\.\w+)/g))files.add(new URL(next,url+name).pathname);
   }
   for(const name of ["/flight.js","/models.js","/kit.js","/poster.webp","/night.webp"])assert(files.has(name),name);
+  // Each page has the texts of its scripts, in the language of the browser or the one picked before.
+  for(const [path,scripts] of Object.entries({"/":["home","kit","text"],"/game":["portal","atlas","kit","text"],"/admin":["manage","atlas","kit","text"]})) {
+    const used=new Set();
+    for(const name of scripts) {
+      const code=await (await fetch(`${url}${name==="manage"?"/admin":""}/${name}.js`)).text();
+      for(const [,key] of code.matchAll(/"([a-z_]+\.[a-z_0-9]*[a-z0-9])"/g))used.add(key);
+      for(const [,key] of code.matchAll(/count\("([a-z_]+)"/g))used.add("count."+key);
+    }
+    assert(used.size>15,path);
+    for(const [headers,code,gold] of [[{"Accept-Language":"it-IT,it;q=0.9,en;q=0.5"},"it","Oro"],[{"Accept-Language":"it",Cookie:"language=en"},"en","Gold"],[{},"en","Gold"]]) {
+      const res=await fetch(url+path,{headers}),page=await res.text();
+      assert.equal(res.headers.get("content-language"),code);
+      assert.match(res.headers.get("vary"),/Accept-Language, Cookie/);
+      assert(page.includes(`<html lang="${code}"`)&&!page.includes("{{"),path);
+      const words=JSON.parse(page.match(/ id="words">(.*?)<\/script>/s)[1]);
+      assert.equal(words.word.gold,gold);
+      for(const key of used)assert(words[key.split(".")[0]]?.[key.split(".")[1]]!==undefined,path+" has no "+key);
+    }
+  }
   assert.equal((await a("session")).mode,"local");
   await a("games",undefined,401);
+  assert.equal((await a("games",undefined,401,{"Accept-Language":"it"})).error,"Accedi per continuare.");
   await a("register",credentials,403,{Origin:"https://other.invalid"});
   await a("register",{...credentials,password:"short"},422);
   await a("register",credentials);

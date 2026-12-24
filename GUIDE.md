@@ -284,6 +284,8 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 
 `python scripts/package-linux.py` builds `Garibaldi-linux.run`, the one file for Linux servers, on any system.
 
+Run `cargo test --locked --test language` after changing a text. It finds texts that a language misses, texts that nothing shows and keys without a text.
+
 Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher.mjs` and `node tests/map_view.mjs` after packaging. Set `IV_TEST_HOST` to another executable, such as `Garibaldi-linux.run`, to test that one. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
 
 ## 6. Source map
@@ -292,6 +294,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
 | `src/platform/rooms.rs` | The page of one game: standings, news, clock, invites and players |
+| `languages/`, `src/language.rs`, `web/text.js`, `build.rs` | Every text that people read, one file per language, how Rust and the pages find them, and the script that puts the files into the program. `tests/language.rs` and `tests/text.mjs` check them |
 | `src/setup.rs`, `tests/setup.rs` | What every region of a new game starts with, its rules, goal and season, and the limits for them |
 | `src/simulator.rs` | The test simulation of the administrators, on a thread of its own |
 | `src/platform/backup.rs` | Copies of the database: daily, before an update, on request, and putting one back |

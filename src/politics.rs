@@ -44,10 +44,10 @@ pub const SLOTS: [Slot; 4] = [
 impl Slot {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Economic => "Economic",
-            Self::Military => "Military",
-            Self::Diplomatic => "Diplomatic",
-            Self::Wildcard => "Wildcard",
+            Self::Economic => t!("politics.economic"),
+            Self::Military => t!("politics.military"),
+            Self::Diplomatic => t!("politics.diplomatic"),
+            Self::Wildcard => t!("politics.wildcard"),
         }
     }
     pub fn icon(self) -> &'static str {
@@ -63,11 +63,11 @@ impl Slot {
 impl Form {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Council => "Regional council",
-            Self::Republic => "Merchant republic",
-            Self::Federation => "Federation",
-            Self::Junta => "Military junta",
-            Self::Technocracy => "Technocracy",
+            Self::Council => t!("politics.regional_council"),
+            Self::Republic => t!("politics.merchant_republic"),
+            Self::Federation => t!("politics.federation"),
+            Self::Junta => t!("politics.military_junta"),
+            Self::Technocracy => t!("politics.technocracy"),
         }
     }
     /// Economic, military, diplomatic and wildcard slots.
@@ -82,11 +82,11 @@ impl Form {
     }
     pub fn bonus(self) -> &'static str {
         match self {
-            Self::Council => "One slot per field · no passive bonus",
-            Self::Republic => "+5% tax revenue",
-            Self::Federation => "+2 influence a day",
-            Self::Junta => "+5% defense",
-            Self::Technocracy => "Five slots",
+            Self::Council => t!("politics.one_slot_per_field"),
+            Self::Republic => t!("politics.5_tax_revenue"),
+            Self::Federation => t!("politics.2_influence_day"),
+            Self::Junta => t!("politics.5_defense"),
+            Self::Technocracy => t!("politics.five_slots"),
         }
     }
     /// Provinces needed to adopt this form.
@@ -141,37 +141,37 @@ impl Card {
     pub fn title(self) -> &'static str {
         use Card::*;
         match self {
-            TaxReform => "Tax reform",
-            FreePorts => "Free ports",
-            PublicWorks => "Public works",
-            CentralBank => "Central bank",
-            Welfare => "Welfare state",
-            Conscription => "Conscription",
-            Fortress => "Fortress doctrine",
-            Blitz => "Rapid deployment",
-            Shock => "Shock troops",
-            Exchange => "Cultural exchange",
-            Envoys => "Envoy corps",
-            TradeLeague => "Trade league",
-            GoodNeighbors => "Foreign service",
+            TaxReform => t!("politics.tax_reform"),
+            FreePorts => t!("politics.free_ports"),
+            PublicWorks => t!("politics.public_works"),
+            CentralBank => t!("politics.central_bank"),
+            Welfare => t!("politics.welfare_state"),
+            Conscription => t!("politics.conscription"),
+            Fortress => t!("politics.fortress_doctrine"),
+            Blitz => t!("politics.rapid_deployment"),
+            Shock => t!("politics.shock_troops"),
+            Exchange => t!("politics.cultural_exchange"),
+            Envoys => t!("politics.envoy_corps"),
+            TradeLeague => t!("politics.trade_league"),
+            GoodNeighbors => t!("politics.foreign_service"),
         }
     }
     pub fn effect(self) -> &'static str {
         use Card::*;
         match self {
-            TaxReform => "+10% tax revenue",
-            FreePorts => "Half duty and −1 freight per lot",
-            PublicWorks => "Fund local jobs for 150 gold",
-            CentralBank => "+5% tax revenue and +1 daily influence",
-            Welfare => "+5 happiness target · −5% tax",
-            Conscription => "−50% garrison upkeep",
-            Fortress => "+10% defense",
-            Blitz => "−15% march time",
-            Shock => "+10% attack",
-            Exchange => "+3 influence a day",
-            Envoys => "+5% reputation per mission",
-            TradeLeague => "+6 gold a day per trade pact",
-            GoodNeighbors => "+15 with AI governments",
+            TaxReform => t!("politics.10_tax_revenue"),
+            FreePorts => t!("politics.half_duty_1_freight"),
+            PublicWorks => t!("politics.fund_local_jobs_150"),
+            CentralBank => t!("politics.5_tax_revenue_1"),
+            Welfare => t!("politics.5_happiness_target_5"),
+            Conscription => t!("politics.50_garrison_upkeep"),
+            Fortress => t!("politics.10_defense"),
+            Blitz => t!("politics.15_march_time"),
+            Shock => t!("politics.10_attack"),
+            Exchange => t!("politics.3_influence_day"),
+            Envoys => t!("politics.5_reputation_per_mission"),
+            TradeLeague => t!("politics.6_gold_day_per"),
+            GoodNeighbors => t!("politics.15_ai_governments"),
         }
     }
 }
@@ -285,24 +285,24 @@ impl Game {
         let r = self.region;
         let g = &self.governments[r];
         if !fits(form, cards) {
-            return Err("Those cards do not fit the slots".into());
+            return Err(t!("politics.those_cards_do_not").into());
         }
         let owned = self.provinces.iter().filter(|p| p.owner == r).count();
         if owned < form.provinces() {
-            return Err(format!("Needs {} provinces", form.provinces()));
+            return Err(t!("politics.needs_provinces", form.provinces()));
         }
         if form != g.form && g.since > 0 && self.now < g.since + FORM_DAYS * 1440 {
-            return Err(format!(
-                "New form allowed in {}h",
+            return Err(t!(
+                "politics.new_form_allowed_h",
                 (g.since + FORM_DAYS * 1440 - self.now + 59) / 60
             ));
         }
         if form == g.form && cards == g.cards.as_slice() {
-            return Err("Nothing changed".into());
+            return Err(t!("politics.nothing_changed").into());
         }
         let cost = self.reform_cost(r, form, cards);
         if self.regions[r].power < cost {
-            return Err(format!("Needs {cost} influence"));
+            return Err(t!("politics.needs_influence", cost));
         }
         Ok(cost)
     }
@@ -318,9 +318,13 @@ impl Game {
         g.form = form;
         g.cards = cards;
         let msg = if new_form {
-            format!("{} adopted a {}", REGIONS[r], form.title().to_lowercase())
+            t!(
+                "politics.adopted",
+                REGIONS[r],
+                t!("word.lower", form.title())
+            )
         } else {
-            format!("{} changed its policies", REGIONS[r])
+            t!("politics.changed_its_policies", REGIONS[r])
         };
         if new_form {
             self.record("crown", msg, None)

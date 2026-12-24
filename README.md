@@ -18,6 +18,7 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 - [How to play](#how-to-play)
 - [Victory matrix](doc/victory-matrix.md)
 - [Controls](#controls)
+- [Languages](#languages)
 - [Saves](#saves)
 - [How it is built](#how-it-is-built)
 - [Development status](#development-status)
@@ -309,6 +310,20 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Simulator double-chevron or N | Jump to the next arrival, battle, completed order or scheduled dispatch. With nothing pending it opens the time controls. |
 | Admin | Edit a province, change regional funds, set campaign rules, switch sides, read events or reset the campaign. |
 | L and ? | Open History or Help. |
+
+## Languages
+
+The website, the players' pages, the administration and the game speak **English** and **Italian**. Everybody first sees the language of their browser. Pick another one from the menu with the globe at the top of the website and of the players' pages, at the bottom of the menu of the administration, or in **Help** (**?**) inside a game. Players of one game can each read it in their own language.
+
+All texts are in one file per language: [`languages/en.json`](languages/en.json) and [`languages/it.json`](languages/it.json). To add a language to a running server:
+
+1. Create a folder named `languages` beside `Garibaldi-linux.run` or `Garibaldi.exe`.
+2. Copy `en.json` into it under the code of the new language, such as `fr.json` for French or `de.json` for German.
+3. In the section `language`, write its own name, such as `Français`, its locale, such as `fr-FR`, and its signs for thousands and decimals.
+4. Translate the texts. Leave the keys on the left and marks such as `{0}` as they are. Whatever you leave out shows in English.
+5. Start the game again. The new language is in every menu.
+
+A file named `it.json` or `en.json` in that folder changes texts of a language that the game already has, and it needs only the texts you want to change. To put a language into the program itself, add its file to the folder `languages` of the source code and build the game.
 
 ## Saves
 

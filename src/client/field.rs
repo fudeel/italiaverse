@@ -47,7 +47,7 @@ impl App {
     pub fn group_select(&mut self, r: usize) -> bool {
         let n = self.g.camps[self.selected].group(r);
         if n == 0 {
-            notice("Choose a group that has workers");
+            notice(t!("field.choose_group_has_workers"));
             return false;
         }
         if self.group != Some(r) {
@@ -69,7 +69,7 @@ impl App {
             return;
         }
         if !self.g.owns(i) {
-            notice("Workers need a town of yours");
+            notice(t!("field.workers_need_town_yours"));
             return;
         }
         send(Command::Workers {

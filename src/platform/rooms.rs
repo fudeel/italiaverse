@@ -3,7 +3,10 @@
 use super::*;
 use audit::About;
 use auth::User;
-use versalis::victory::{PATHS, TRACKS};
+use versalis::{
+    lobby::FORMER,
+    victory::{PATHS, TRACKS},
+};
 
 /// Clock speeds a host can choose, in campaign minutes per real minute. Zero stops the clock.
 pub(super) const RATES: [i64; 5] = [0, 60, 120, 300, 600];
@@ -24,7 +27,7 @@ pub(super) fn rate(v: &Value, slow: bool) -> Result<i64> {
         .as_f64()
         .map(|p| (p * 60.).round() as i64)
         .filter(|r| RATES.contains(r) || slow && SLOW.contains(r))
-        .ok_or_else(|| Error::invalid("Choose a clock speed."))
+        .ok_or_else(|| Error::invalid(t!("rooms.choose_clock_speed")))
 }
 
 /// What a public game shows to everybody, and who may join it.
@@ -38,12 +41,12 @@ impl Listing {
     pub fn read(v: &Value) -> Result<Self> {
         let about = field(v, "about")?.trim();
         if about.chars().count() > 200 || about.chars().any(char::is_control) {
-            return Err(Error::invalid("Keep the description under 200 characters."));
+            return Err(Error::invalid(t!("rooms.keep_description_under_200")));
         }
         let places = v["places"].as_u64().filter(|n| (1..=20).contains(n));
         Ok(Self {
             about: about.to_owned(),
-            places: places.ok_or_else(|| Error::invalid("Allow 1 to 20 players."))? as usize,
+            places: places.ok_or_else(|| Error::invalid(t!("rooms.allow_1_20_players")))? as usize,
             boosts: v["boosts"] == true,
             joining: v["joining"] != false,
         })
@@ -74,9 +77,7 @@ pub(super) struct Room {
 pub(super) fn title(v: &Value) -> Result<&str> {
     let title = field(v, "title")?.trim();
     if !(1..=48).contains(&title.chars().count()) || title.chars().any(char::is_control) {
-        return Err(Error::invalid(
-            "Give this campaign a name of 1–48 characters.",
-        ));
+        return Err(Error::invalid(t!("rooms.give_campaign_name_1")));
     }
     Ok(title)
 }
@@ -85,12 +86,12 @@ pub(super) fn code() -> String {
 }
 fn pace_name(rate: i64) -> String {
     match rate {
-        0 => "Clock paused".into(),
-        1 => "A day takes a real day".into(),
-        24 => "A day takes an hour".into(),
-        2..60 => format!("A day takes {} hours", 24 / rate),
-        60 => "Clock at normal speed".into(),
-        n => format!("Clock at {}×", n / 60),
+        0 => t!("rooms.clock_paused").into(),
+        1 => t!("rooms.day_takes_real_day").into(),
+        24 => t!("rooms.day_takes_hour").into(),
+        2..60 => t!("rooms.day_takes_hours", 24 / rate),
+        60 => t!("rooms.clock_at_normal_speed").into(),
+        n => t!("rooms.clock_at", n / 60),
     }
 }
 impl Room {
@@ -159,7 +160,7 @@ impl Room {
             |r| r.get(0),
         )
         .optional()?
-        .ok_or_else(|| Error::invalid("That player already left."))
+        .ok_or_else(|| Error::invalid(t!("rooms.player_already_left")))
     }
     /// Regions a new player can take.
     pub fn free(&self, db: &Connection) -> Result<Vec<usize>> {
@@ -201,24 +202,22 @@ impl Room {
     fn running(&self) -> Result<()> {
         if self.closed || self.game.victory.finished() {
             return Err(Error::invalid(if self.closed {
-                "Reopen this campaign first."
+                t!("rooms.reopen_campaign_first")
             } else {
-                "This campaign is over."
+                t!("rooms.campaign_over")
             }));
         }
         Ok(())
     }
     fn private(&self) -> Result<()> {
         if self.listing.is_some() {
-            return Err(Error::invalid(
-                "Everybody can join a public game, and the administrators run it.",
-            ));
+            return Err(Error::invalid(t!("rooms.everybody_can_join_public")));
         }
         Ok(())
     }
     fn roster(&self) -> Result<()> {
         if self.game.victory.finished() {
-            return Err(Error::invalid("Finished campaign rosters are locked."));
+            return Err(Error::invalid(t!("rooms.finished_campaign_rosters_locked")));
         }
         Ok(())
     }
@@ -228,7 +227,7 @@ impl Room {
             "UPDATE campaigns SET title=?1 WHERE id=?2",
             params![self.title, self.id],
         )?;
-        Ok(format!("Renamed to {}", self.title))
+        Ok(t!("rooms.renamed", self.title))
     }
     /// Open the campaign to friends with a new code, or withdraw the code.
     pub fn invite(&mut self, db: &Connection, open: bool) -> Result<String> {
@@ -242,9 +241,9 @@ impl Room {
             params![self.invite, self.id],
         )?;
         Ok(if open {
-            "New invite code"
+            t!("rooms.new_invite_code")
         } else {
-            "Invite code withdrawn"
+            t!("rooms.invite_code_withdrawn")
         }
         .into())
     }
@@ -265,19 +264,17 @@ impl Room {
     /// Change what a public game shows and who may join it.
     pub fn relist(&mut self, db: &Connection, v: &Value) -> Result<String> {
         if self.listing.is_none() {
-            return Err(Error::invalid("This is a private game."));
+            return Err(Error::invalid(t!("rooms.private_game")));
         }
         let listing = Listing::read(v)?;
         listing.save(db, &self.id)?;
         self.listing = Some(listing);
-        Ok("Changed the public page".into())
+        Ok(t!("rooms.changed_public_page").into())
     }
     /// A closed campaign stands still for everyone until it is reopened.
     pub fn close(&mut self, db: &Connection, close: bool) -> Result<String> {
         if self.closed == close {
-            return Err(Error::invalid(
-                "Refresh to see the current campaign status.",
-            ));
+            return Err(Error::invalid(t!("rooms.refresh_see_current_campaign")));
         }
         db.execute(
             "UPDATE campaigns SET archived=?1 WHERE id=?2",
@@ -287,14 +284,19 @@ impl Room {
         if !close {
             self.clock = now_ms();
         }
-        Ok(if close { "Closed" } else { "Reopened" }.into())
+        Ok(if close {
+            t!("rooms.closed")
+        } else {
+            t!("rooms.reopened")
+        }
+        .into())
     }
     pub fn transfer(&mut self, db: &Connection, account: &str) -> Result<String> {
         self.private()?;
         self.roster()?;
         let r = self.region(db, account)?.ok_or_else(Error::missing)?;
         if !self.game.human(r) {
-            return Err(Error::invalid("Choose an active player."));
+            return Err(Error::invalid(t!("rooms.choose_active_player")));
         }
         for p in &mut self.game.players {
             p.host = p.region == r;
@@ -305,20 +307,20 @@ impl Room {
             "UPDATE campaigns SET owner_id=?1 WHERE id=?2",
             params![account, self.id],
         )?;
-        Ok(format!("{} hosts now", REGIONS[r]))
+        Ok(t!("rooms.hosts_now", REGIONS[r]))
     }
     /// The region goes on under the computer. Its land and resources stay with it.
     pub fn remove(&mut self, db: &Connection, account: &str) -> Result<String> {
         self.roster()?;
         if self.hosts(account) {
-            return Err(Error::invalid(
-                "Transfer ownership before removing the owner.",
-            ));
+            return Err(Error::invalid(t!(
+                "rooms.transfer_ownership_before_removing"
+            )));
         }
         let r = self.region(db, account)?.ok_or_else(Error::missing)?;
         self.game.unseat(r);
         self.vacate(db, account)?;
-        Ok(format!("{} is free", REGIONS[r]))
+        Ok(t!("rooms.free", REGIONS[r]))
     }
     fn vacate(&self, db: &Connection, account: &str) -> Result<()> {
         db.execute(
@@ -340,7 +342,7 @@ impl Room {
         if host {
             self.game.region = r;
         }
-        Ok(format!("{} plays {}", u.name, REGIONS[r]))
+        Ok(t!("rooms.plays", u.name, REGIONS[r]))
     }
     /// Take an account out of a campaign, whatever its state. The oldest guest becomes the
     /// host, and a campaign without players is deleted.
@@ -378,7 +380,7 @@ impl Room {
             if self.game.victory.finished() {
                 self.game.forget_messages(r);
                 for p in self.game.players.iter_mut().filter(|p| p.region == r) {
-                    p.name = "Former player".into();
+                    p.name = FORMER.into();
                 }
             } else {
                 self.game.unseat(r);
@@ -494,9 +496,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     };
     if op == "leave" {
         if host {
-            return Err(Error::invalid(
-                "Make another player the host first, or delete the game.",
-            ));
+            return Err(Error::invalid(t!("rooms.make_another_player_host")));
         }
         // A finished game only disappears from the player's own list.
         if room.game.victory.finished() {
@@ -505,7 +505,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
             room.remove(&tx, &u.id)?;
             room.save(&tx)?;
         }
-        note(&format!("{} left {}", u.name, REGIONS[me]))?;
+        note(&t!("coalitions.left", u.name, REGIONS[me]))?;
         tx.commit()?;
         return Ok(json!({}));
     }
@@ -515,7 +515,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     let guest = |room: &Room| {
         let r = games::region(v)?;
         if r == me {
-            return Err(Error::invalid("Choose another player."));
+            return Err(Error::invalid(t!("rooms.choose_another_player")));
         }
         room.account(&tx, r)
     };
@@ -523,7 +523,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         "rename" => room.rename(&tx, v)?,
         "invite" => room.invite(&tx, true)?,
         "revoke" => room.invite(&tx, false)?,
-        "pace" => room.set_pace(&tx, rate(v, false)?, &format!("set by {}", u.name))?,
+        "pace" => room.set_pace(&tx, rate(v, false)?, &t!("rooms.set_by", u.name))?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,
         "remove" => {
@@ -536,17 +536,15 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         }
         "delete" => {
             if room.players(&tx)?.len() > 1 {
-                return Err(Error::invalid(
-                    "Other players are in this game. Make one of them the host and leave, or close it.",
-                ));
+                return Err(Error::invalid(t!("rooms.other_players_game_make")));
             }
             let title = room.title.clone();
             room.discard(&tx)?;
-            note(&format!("Deleted {title}"))?;
+            note(&t!("rooms.deleted", title))?;
             tx.commit()?;
             return Ok(json!({}));
         }
-        _ => return Err(Error::invalid("Unknown change.")),
+        _ => return Err(Error::invalid(t!("rooms.unknown_change"))),
     };
     room.save(&tx)?;
     note(&detail)?;

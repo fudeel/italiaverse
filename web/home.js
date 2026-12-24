@@ -1,20 +1,20 @@
 // The home page: seven scenes of one flight. Scrolling moves the camera from one to the next.
-import {$,$$,esc,api,icon,logo,foot,money,calm} from "./kit.js";
+import {$,$$,t,esc,api,icon,logo,foot,tongue,money,number,count,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
 
 const WAYS=[
-  ["hands","Diplomacy","Eight friends and four trade pacts, at peace for five nights."],
-  ["goods","Trade","Sell 2,000 goods abroad and trade with four partners."],
-  ["star","Culture","Win over six governments and keep your people happy."],
-  ["heart","Prosperity","Markets and fountains everywhere, work and joy for all."],
-  ["flask","Science","Finish the three satellite projects in peace."],
-  ["people","Coalition","Hold 126 points together with your allies."],
-  ["swords","Dominance","Hold 106 points of land for three nights."],
-  ["flag","Unification","Bring all 110 provinces under one flag."],
-  ["trophy","World score","Lead the ranking on 1 January 2027."]
+  ["hands",t("word.diplomacy"),t("home.eight_friends_four_trade")],
+  ["goods",t("word.trade"),t("home.sell_2_000_goods")],
+  ["star",t("home.culture"),t("home.win_over_six_governments")],
+  ["heart",t("home.prosperity"),t("home.markets_fountains_everywhere_work")],
+  ["flask",t("home.science"),t("home.finish_three_satellite_projects")],
+  ["people",t("home.coalition"),t("home.hold_126_points_together")],
+  ["swords",t("home.dominance"),t("home.hold_106_points_land")],
+  ["flag",t("home.unification"),t("home.bring_all_110_provinces")],
+  ["trophy",t("home.world_score"),t("home.lead_ranking_1_january")]
 ];
-const body=document.body,scenes=$$(".scene"),names=["Italy","Regions","Economy","Army","Sea","Friends","Victory"];
+const body=document.body,scenes=$$(".scene"),names=[t("home.italy"),t("word.regions"),t("word.economy"),t("home.army"),t("home.sea"),t("home.friends"),t("word.victory")];
 let region=11,regions=[],provinces;
 
 body.classList.add("ready");
@@ -26,15 +26,15 @@ $("#rail").innerHTML=scenes.map((s,i)=>`<a href="#${s.id}" aria-label="${names[i
 const world=raise($("#world"),{goal:0,region},message=>{
   if(message.provinces){provinces=message.provinces;show(region)}
   if("over" in message)hover(message.over,message.click);
-  if(message.fail)$("#region-help").textContent="Flip through all twenty.";
+  if(message.fail)$("#region-help").textContent=t("home.flip");
 });
 
 function show(next) {
   region=(next+20)%20;
   const name=regions[region]||"Lazio";
   $("#region-name").textContent=name;
-  $("#region-seat").textContent=SEATS[region]+(provinces?" · "+provinces[region]+(provinces[region]===1?" province":" provinces"):"");
-  $("#region-play").innerHTML=icon("play")+"Play as "+esc(name);
+  $("#region-seat").textContent=SEATS[region]+(provinces?" · "+count("provinces",provinces[region]):"");
+  $("#region-play").innerHTML=icon("play")+esc(t("home.play_as",name));
   $("#region-play").href="/game/new?region="+region;
   world.send({region});
 }
@@ -109,13 +109,14 @@ async function session() {
   regions=s.regions;
   show(region);
   const home=s.user?"/game":"/game/register";
-  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">Regions</a><a href="#victory">Ways to win</a>${s.store?'<a href="#tokens">Tokens</a>':""}</nav>
-    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}My games</a>`:`<a class="plain" href="/game/login">Sign in</a><a class="gold small" href="/game/register">Play</a>`}</div>`;
-  $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+"My games"});
+  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.tokens")}</a>`:""}</nav>
+    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="/game/register">${t("word.play")}</a>`}</div>`;
+  $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+t("pages.my_games")});
   if(s.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(s.notice)}</p>`);
-  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${q.coins}</b><span>tokens</span><small>${money(q.cents)}</small></a>`).join("");
+  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${t("pages.tokens")}</span><small>${money(q.cents)}</small></a>`).join("");
   $("#tokens").hidden=!s.store;
   $("#foot").innerHTML=foot(s);
+  tongue($("#mast .tools"));
 }
 $("#mast").innerHTML=logo("/");
 session().catch(()=>{});

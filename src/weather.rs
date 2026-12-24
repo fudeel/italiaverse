@@ -35,7 +35,13 @@ pub const WEATHERS: [Weather; 5] = [
 ];
 impl Weather {
     pub fn name(self) -> &'static str {
-        ["Clear", "Rain", "Storm", "Fog", "Snow"][self as usize]
+        [
+            t!("weather.clear"),
+            t!("weather.rain"),
+            t!("weather.storm"),
+            t!("weather.fog"),
+            t!("weather.snow"),
+        ][self as usize]
     }
     /// Marching time of infantry, armor, artillery, rangers and amphibians, in percent.
     pub fn march(self) -> [i64; BRANCHES] {

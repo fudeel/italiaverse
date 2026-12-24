@@ -83,7 +83,7 @@ impl Game {
                 .max_by_key(|&r| (p.influence[r], std::cmp::Reverse(r)));
             if let Some(r) = choice {
                 self.welcome(i, r);
-                let msg = format!("{} joined {} peacefully", w.places[i].city(), REGIONS[r]);
+                let msg = t!("game.joined_peacefully", w.places[i].city(), REGIONS[r]);
                 self.record_to("flag", msg, Some(i), &[r, owner]);
             }
         }

@@ -20,7 +20,7 @@ pub(super) fn email(v: &Value) -> Result<String> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b".-_+@".contains(&c))
     {
-        return Err(Error::invalid("Enter a valid email address."));
+        return Err(Error::invalid(t!("auth.enter_valid_email_address")));
     }
     Ok(value)
 }
@@ -32,7 +32,7 @@ pub(super) fn identity(v: &Value) -> Result<String> {
         return email(v);
     }
     if value.is_empty() || value.len() > 40 {
-        return Err(Error::invalid("Enter your email address."));
+        return Err(Error::invalid(t!("auth.enter_email_address")));
     }
     Ok(value)
 }
@@ -47,9 +47,7 @@ pub(super) fn address(v: &Value, now: &str) -> Result<String> {
 pub(super) fn name(v: &Value) -> Result<&str> {
     let s = field(v, "name")?.trim();
     if !versalis::lobby::valid_name(s) {
-        return Err(Error::invalid(
-            "Use 1–20 letters, digits, spaces, dots, underscores or dashes.",
-        ));
+        return Err(Error::invalid(t!("auth.use_1_20_letters")));
     }
     Ok(s)
 }
@@ -95,7 +93,7 @@ pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
         .optional()?)
 }
 fn wrong() -> Error {
-    Error(401, "Email, password or recovery code is incorrect.".into())
+    Error(401, t!("auth.email_password_or_recovery").into())
 }
 pub(super) fn sign_in(
     db: &mut Connection,
@@ -109,7 +107,7 @@ pub(super) fn sign_in(
     let value = field(v, "password")?;
     let recovering = path == "/api/recover";
     if registering && !settings::signups(db)? {
-        return Err(Error(403, "New accounts are closed for now.".into()));
+        return Err(Error(403, t!("auth.new_accounts_closed_now").into()));
     }
     let new_hash = if registering || recovering {
         crypto::password(value)?
@@ -149,7 +147,7 @@ pub(super) fn sign_in(
     if registering {
         if tx.execute("INSERT INTO accounts (id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING",
             params![id,email,name(v)?,new_hash,now()])?==0 {
-            return Err(Error(409,"This email is already registered. Sign in instead.".into()));
+            return Err(Error(409,t!("auth.email_already_registered_sign").into()));
         }
     } else if recovering {
         let code = crypto::digest(field(v, "code")?.trim());
@@ -235,7 +233,7 @@ pub(super) fn change(
         |r| r.get(0),
     )?;
     if !crypto::verify(field(v, "current")?, &original) {
-        return Err(Error::invalid("Current password is incorrect."));
+        return Err(Error::invalid(t!("auth.current_password_incorrect")));
     }
     let new_hash = if path == "/api/password" {
         Some(crypto::password(field(v, "password")?)?)
@@ -258,7 +256,7 @@ pub(super) fn change(
             "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
             params![email, u.id],
         )? {
-            return Err(Error(409, "That address is already in use.".into()));
+            return Err(Error(409, t!("auth.address_already_use").into()));
         }
         tx.execute(
             "UPDATE accounts SET email=?1,name=?2 WHERE id=?3",
@@ -266,9 +264,7 @@ pub(super) fn change(
         )?;
     } else if path == "/api/delete-account" {
         if u.admin && !exists(&tx, "SELECT 1 FROM admins WHERE account_id<>?1", [&u.id])? {
-            return Err(Error::invalid(
-                "You are the only administrator. Give somebody else the role first.",
-            ));
+            return Err(Error::invalid(t!("auth.you_only_administrator_give")));
         }
         erase(&tx, w, &u.id)?;
         let about = audit::About {
@@ -277,10 +273,10 @@ pub(super) fn change(
         };
         audit::note(
             &tx,
-            "Former player",
+            t!("lobby.former_player"),
             about,
             "erase",
-            "Deleted their own account",
+            t!("auth.deleted_their_own_account"),
         )?;
     } else if path == "/api/recovery-code" {
         let code = crypto::random();

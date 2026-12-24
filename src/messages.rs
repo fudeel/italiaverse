@@ -8,27 +8,6 @@ pub const MAX_LENGTH: usize = 280;
 /// Messages kept of each conversation, the newest ones.
 pub const KEPT: usize = 30;
 
-/// Every reason a player can read when a message cannot leave.
-mod text {
-    use super::*;
-    pub const NOBODY: &str = "Choose another player";
-    pub const COMPUTER: &str = "The computer runs this region and does not read messages";
-    pub const DEFEATED: &str = "This player holds no province any more";
-    pub const OUT: &str = "You hold no province any more";
-    pub const OVER: &str = "The campaign is over";
-    pub const EMPTY: &str = "Write a message first";
-    pub const GOLD: &str = "Not enough gold";
-    pub fn waiting(name: &str) -> String {
-        format!("Wait until {name} answers your last message")
-    }
-    pub fn long() -> String {
-        format!("Use up to {MAX_LENGTH} characters")
-    }
-    pub fn news(from: usize) -> String {
-        format!("New message from {}", REGIONS[from])
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Message {
     pub from: usize,
@@ -51,10 +30,10 @@ impl Message {
 fn tidy(s: &str) -> Result<String> {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.is_empty() || s.chars().any(char::is_control) {
-        return Err(text::EMPTY.into());
+        return Err(t!("messages.write_message_first").into());
     }
     if s.chars().count() > MAX_LENGTH {
-        return Err(text::long());
+        return Err(t!("messages.use_up_characters", MAX_LENGTH));
     }
     Ok(s)
 }
@@ -85,20 +64,20 @@ impl Game {
     pub fn message_check(&self, to: usize) -> Result {
         let r = self.region;
         let why = if self.victory.finished() {
-            text::OVER
+            t!("messages.campaign_over")
         } else if to >= REGIONS.len() || to == r || !self.human(r) {
-            text::NOBODY
+            t!("messages.choose_another_player")
         } else if !self.human(to) {
-            text::COMPUTER
+            t!("messages.computer_runs_region_does")
         } else if !self.active_region(r) {
-            text::OUT
+            t!("messages.you_hold_no_province")
         } else if !self.active_region(to) {
-            text::DEFEATED
+            t!("messages.player_holds_no_province")
         } else if self.awaits_reply(r, to) {
             let name = self.player(to).map_or(REGIONS[to], |s| &s.name);
-            return Err(text::waiting(name));
+            return Err(t!("messages.wait_until_answers_last", name));
         } else if self.regions[r].gold < self.message_cost() {
-            text::GOLD
+            t!("game.not_enough_gold")
         } else {
             return Ok(());
         };
@@ -122,7 +101,12 @@ impl Game {
             extra -= usize::from(drop);
             !drop
         });
-        self.whisper("mail", text::news(from), None, &[to]);
+        self.whisper(
+            "mail",
+            t!("messages.new_message_from", REGIONS[from]),
+            None,
+            &[to],
+        );
         Ok(())
     }
     /// The commanding player has the conversation with `from` on the screen.

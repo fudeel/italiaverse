@@ -246,6 +246,11 @@ details[open]>summary .icon{transform:rotate(90deg)}
 #foot span{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 #foot .brand span{font-size:1rem}
 #foot a:hover{color:var(--lagoon)}
+.language{min-height:38px;padding:5px 34px 5px 12px;font-size:.85rem}
+.gate .card>.language{margin-top:18px}
+.tongue{position:relative;display:flex;flex-direction:row;align-items:center;gap:6px;padding:8px;border-radius:10px;font-size:.85rem;font-weight:600;transition:background .2s}
+.tongue:is(:hover,:focus-within){background:#8fd3de29}
+.tongue .language{position:absolute;inset:0;width:100%;opacity:0}
 
 @keyframes rise{from{transform:translateY(22px);opacity:0}}
 @keyframes slide{from{transform:translateX(-30px);opacity:0}}
@@ -265,7 +270,10 @@ details[open]>summary .icon{transform:rotate(90deg)}
   #mast{min-height:62px;gap:8px;flex-wrap:wrap}
   .app #mast{padding-top:10px}
   .app #mast nav{order:3;width:100%;margin:0 0 8px;overflow-x:auto;scrollbar-width:none}
-  .app #mast nav a{padding:8px 12px}
+  .app #mast nav{gap:2px}
+  .app #mast nav a{padding:8px 7px;gap:6px;font-size:.93rem}
+  .tools{gap:4px}
+  .tools:has(.plain) .tongue span{display:none}
   .brand{font-size:16px;gap:7px}.crest{height:36px;width:36px}
   .page-heading .line{width:100%}.page-heading .line>*{flex:1}
   .card{padding:18px}

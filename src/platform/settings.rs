@@ -45,7 +45,7 @@ pub(super) fn public(db: &Connection, cfg: &Config) -> Result<Value> {
 
 fn flag(v: &Value, k: &str) -> Result<bool> {
     v[k].as_bool()
-        .ok_or_else(|| Error::invalid(format!("Missing {k}.")))
+        .ok_or_else(|| Error::invalid(t!("word.missing", k)))
 }
 fn code(s: &str) -> bool {
     (1..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
@@ -59,44 +59,46 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
     let mut changed = vec![];
     if v["store"] == true && cfg.mode == "live" {
         for (name, what) in [
-            ("terms", "the link to your terms"),
-            ("privacy", "the link to your privacy policy"),
-            ("support", "a support address"),
+            ("terms", t!("settings.link_terms")),
+            ("privacy", t!("settings.link_privacy_policy")),
+            ("support", t!("settings.support_address")),
         ] {
             if text(db, name)?.is_empty() {
-                return Err(Error::invalid(format!(
-                    "Save {what} before you sell tokens for real money."
-                )));
+                return Err(Error::invalid(t!("settings.save_before_you_sell", what)));
             }
         }
     }
-    for name in ["store", "signups"] {
+    let labels = [t!("settings.store"), t!("settings.signups")];
+    for (name, label) in ["store", "signups"].into_iter().zip(labels) {
         if !v[name].is_null() {
             let on = flag(v, name)?;
             write(db, name, &json!(on))?;
-            changed.push(format!("{name} {}", if on { "open" } else { "closed" }));
+            changed.push(if on {
+                t!("settings.opened", label)
+            } else {
+                t!("settings.closed", label)
+            });
         }
     }
     if !v["notice"].is_null() {
         let s = field(v, "notice")?.trim();
         if s.chars().count() > 160 || s.chars().any(char::is_control) {
-            return Err(Error::invalid(
-                "Keep the announcement under 160 characters.",
-            ));
+            return Err(Error::invalid(t!("settings.keep_announcement_under_160")));
         }
         write(db, "notice", &json!(s))?;
-        changed.push("announcement".into());
+        changed.push(t!("settings.announcement").into());
     }
-    for name in ["terms", "privacy"] {
+    let labels = [t!("settings.terms_link"), t!("settings.privacy_link")];
+    for (name, label) in ["terms", "privacy"].into_iter().zip(labels) {
         if !v[name].is_null() {
             let s = field(v, name)?.trim();
             if !s.is_empty()
                 && (!s.starts_with("https://") || s.len() > 300 || s.contains(char::is_whitespace))
             {
-                return Err(Error::invalid("Use a full https:// address."));
+                return Err(Error::invalid(t!("settings.use_full_https_address")));
             }
             write(db, name, &json!(s))?;
-            changed.push(format!("{name} link"));
+            changed.push(label.into());
         }
     }
     if !v["support"].is_null() {
@@ -107,11 +109,11 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
             auth::email(&json!({"email":v["support"]}))?
         };
         write(db, "support", &json!(s))?;
-        changed.push("support address".into());
+        changed.push(t!("settings.support").into());
     }
     if !v["packs"].is_null() {
         let mut list: Vec<Pack> = serde_json::from_value(v["packs"].clone())
-            .map_err(|_| Error::invalid("Fill in every token pack."))?;
+            .map_err(|_| Error::invalid(t!("settings.fill_every_token_pack")))?;
         if !(1..=6).contains(&list.len())
             || !unique(list.iter().map(|p| p.code.as_str()))
             // Stripe refuses euro payments below 50 cents.
@@ -119,17 +121,15 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
                 (1..=1_000_000).contains(&p.coins) && (50..=1_000_000).contains(&p.cents)
             })
         {
-            return Err(Error::invalid(
-                "Use 1 to 6 packs with their own codes, at least 1 token and €0.50 each.",
-            ));
+            return Err(Error::invalid(t!("settings.use_1_6_packs")));
         }
         list.sort_by_key(|p| p.coins);
         write(db, "packs", &json!(list))?;
-        changed.push("token packs".into());
+        changed.push(t!("settings.token_packs").into());
     }
     if !v["boosts"].is_null() {
         let mut list: Vec<Boost> = serde_json::from_value(v["boosts"].clone())
-            .map_err(|_| Error::invalid("Fill in every boost."))?;
+            .map_err(|_| Error::invalid(t!("settings.fill_every_boost")))?;
         for b in &mut list {
             b.label = versalis::steward::plain(&b.label).map_err(Error::invalid)?;
         }
@@ -143,15 +143,13 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
                     && gives.iter().filter(|&&n| n > 0).count() == 1
             })
         {
-            return Err(Error::invalid(
-                "Each boost needs its own code, a price and exactly one reward.",
-            ));
+            return Err(Error::invalid(t!("settings.each_boost_needs_its")));
         }
         write(db, "boosts", &json!(list))?;
-        changed.push("boosts".into());
+        changed.push(t!("settings.boosts").into());
     }
     if changed.is_empty() {
-        return Err(Error::invalid("Nothing to save."));
+        return Err(Error::invalid(t!("settings.nothing_save")));
     }
     Ok(changed.join(", "))
 }

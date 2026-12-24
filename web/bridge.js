@@ -1,6 +1,7 @@
 // Browser ABI. Rust builds the interface, interprets inputs and owns the camera.
 import { startScene } from "./scene.js";
 import { holdButton } from "./hold.js";
+import { t, number, language, switcher } from "./text.js";
 const meshes = new Map();
 const el = id => document.getElementById(id);
 const utf8 = new TextDecoder(), encoder = new TextEncoder();
@@ -40,7 +41,7 @@ async function request(body, boost) {
   if (busy) {
     if (boost) return false;
     if (body && !pending) pending = body;
-    else if (body) notify("Please wait for the current request.");
+    else if (body) notify(t("play.please_wait_current_request"));
     return;
   }
   busy = true;
@@ -78,8 +79,8 @@ async function request(body, boost) {
     return true;
   } catch(e) {
     console.error(e);
-    if (menu.open) el("boost-result").textContent="Connection interrupted. Check your balance before retrying.";
-    else notify("Connection interrupted. Check the game server.");
+    if (menu.open) el("boost-result").textContent=t("play.connection_interrupted_check_balance");
+    else notify(t("play.connection_interrupted_check_game"));
   }
   finally {
     busy = false;
@@ -92,35 +93,34 @@ async function request(body, boost) {
 }
 function walletMenu() {
   el("coin-balance").textContent=balance;
-  el("wallet-info").textContent=(wallet.mode==="local"?"Test tokens. ":wallet.mode==="test"?"Stripe test tokens. ":"")+
-    "Your region gets them at once. Other players see it in the history.";
+  el("wallet-info").textContent=wallet.mode==="local"?t("play.test_tokens_note"):wallet.mode==="test"?t("play.stripe_tokens_note"):t("play.tokens_note");
   el("buy-coins").href="/game/credits?game="+encodeURIComponent(campaign);
-  el("buy-coins").textContent=wallet.store?"Get tokens":"Tokens";
+  el("buy-coins").textContent=wallet.store?t("play.get_tokens"):t("word.tokens");
   el("manage-game").href="/game/manage?id="+encodeURIComponent(campaign);
   el("manage-world").href="/admin#game/"+encodeURIComponent(campaign);
   el("manage-world").hidden=!wallet.admin;
   el("boost-list").replaceChildren();
   for (const boost of wallet.boosts) {
     const button=document.createElement("button");
-    const award=boost.tokens ? "+"+boost.tokens+" tokens for this region" : boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
-    button.textContent=award+" · costs "+boost.cost;
+    const award=boost.tokens ? t("play.award_tokens",number(boost.tokens)) : boost.gold ? t("play.award_gold",number(boost.gold)) : t("play.award_influence",number(boost.power));
+    button.textContent=t("play.costs",award,number(boost.cost));
     button.disabled=boost.cost>balance;
     let order;
     button.onclick=async()=>{
       if (!order) {
         el("boost-result").textContent="";
         order={boost:boost.code,nonce:nonce()};
-        button.textContent="Confirm "+award+" for "+boost.cost+" of your tokens";
+        button.textContent=t("play.confirm_award",award,number(boost.cost));
         el("boost-list").replaceChildren(button);
         const cancel=document.createElement("button");
-        cancel.textContent="Cancel";
+        cancel.textContent=t("word.cancel");
         cancel.onclick=walletMenu;
         el("boost-list").append(cancel);
         return;
       }
       button.disabled=true;
       if (await request(undefined,order)) {
-        el("boost-result").textContent=award+" added to your region.";
+        el("boost-result").textContent=t("play.award_added",award);
         walletMenu();
       } else button.disabled=false;
     };
@@ -183,6 +183,7 @@ const host = {
     }
     if(field) node.querySelector('[data-live="'+CSS.escape(field)+'"]')?.focus({preventScroll:true});
     if(action) node.querySelector(`button[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
+    node.querySelectorAll("[data-language]").forEach(switcher);
     for (const [name,y,x] of offsets) el(name)?.scrollTo(x,y);
     node.scrollTop=top;
   },
@@ -198,6 +199,7 @@ try {
     wallet=await fetch("/api/session").then(r=>r.json());
     if(!wallet.user) location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
     if(!campaign) location.replace("/game");
+    switcher(el("language"));
     el("leave-menu").onclick=()=>menu.close();
     menu.onclick=e=>{if(e.target===menu)menu.close()};
   }
@@ -206,6 +208,8 @@ try {
   const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
   wasm=module.instance.exports;
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
+  // First of all, so that no text is read in another language.
+  send("language:"+language+":"+el("words").textContent);
   send("catalog:"+catalog);send("geo:"+geo);
   // Before the scene starts, so it reads the local areas in their final shape.
   const towns=await comuni;
@@ -299,13 +303,13 @@ try {
   sky.addEventListener("click",()=>{
     const on=stage.dataset.sky==="off";
     showSky(on);
-    notify(on?"3D weather on":"3D weather off · it still affects your troops");
+    notify(on?t("play.3d_weather"):t("play.3d_weather_off_still"));
     try{localStorage.setItem(SKY,on?"on":"off")}catch{}
   });
   const orient=()=>{
     const pitch=Math.asin(Number(stage.dataset.pitch))*180/Math.PI;
     const angle=Math.round((360-Number(stage.dataset.bearing))%360)%360;
-    el("orientation").textContent=angle+"° · "+Math.round(pitch)+"° tilt";
+    el("orientation").textContent=t("play.tilt",angle,Math.round(pitch));
   };
   new MutationObserver(orient).observe(stage,{attributes:true,attributeFilter:["data-bearing","data-pitch"]});
   orient();
@@ -343,7 +347,7 @@ try {
     const x=snapped?.x??e.clientX,y=snapped?.y??e.clientY;
     siteGhost.style.transform="translate("+x+"px,"+y+"px)";
     siteGhost.classList.toggle("snapped",!!snapped);
-    tip.textContent=snapped?snapped.element.querySelector("title").textContent:"Choose a highlighted road intersection";
+    tip.textContent=snapped?snapped.element.querySelector("title").textContent:t("play.choose_highlighted_road_intersection");
     confirmSite.disabled=!snapped;
   }
   function place(){
@@ -361,7 +365,7 @@ try {
       const b=map.getBoundingClientRect();
       siteGhost.style.transform="translate("+(b.left+b.width/2)+"px,"+(b.top+b.height/2)+"px)";
       siteGhost.classList.remove("snapped");
-      tip.textContent="Choose a highlighted road intersection";
+      tip.textContent=t("play.choose_highlighted_road_intersection");
     }
   }).observe(body,{attributes:true,attributeFilter:["data-placement"]});
   const refreshNodes=()=>{
@@ -592,7 +596,7 @@ try {
     }
     if(drag.type==="pan")return send("pan",dx,dy);
     const workers=/^(group|hands)/.test(drag.type);
-    ghost.textContent=workers?"Send workers":"Send troops";
+    ghost.textContent=workers?t("play.send_workers"):t("play.send_troops");
     ghost.style.cssText="display:block;left:"+(e.clientX+12)+"px;top:"+(e.clientY+12)+"px";
     const target=landing(e);
     document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});
@@ -622,7 +626,7 @@ try {
     if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
       const dest=landing(e);
       if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
-      else notify("Drop on a province or a work site.");
+      else notify(t("play.drop_province_or_work"));
     }
     release();
   });
@@ -678,4 +682,4 @@ try {
     else if(e.target===el("overlay"))send("key:Escape");
     else if(map.contains(e.target)){drawer();send("deselect")}
   });
-} catch(e) {el("load").textContent="Unable to load the campaign. Restart the Rust server and reload.";console.error(e);}
+} catch(e) {el("load").textContent=t("play.unable_load_campaign_restart");console.error(e);}

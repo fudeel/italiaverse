@@ -40,9 +40,6 @@ pub enum Travel {
 pub fn request_cost(areas: usize) -> (i64, i64) {
     (0, 6 + 2 * areas as i64)
 }
-pub fn plural(n: usize, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
-}
 
 impl Game {
     pub fn area_owner(&self, w: &World, area: usize) -> usize {
@@ -127,7 +124,13 @@ impl Game {
                 Travel::Cargo { .. } => None,
             };
             Err(sea.map_or_else(
-                || format!("No permitted route · {}", self.closure(w, &closed)),
+                || {
+                    format!(
+                        "{} · {}",
+                        t!("camp.no_permitted_route"),
+                        self.closure(w, &closed)
+                    )
+                },
                 |(_, why)| why,
             ))
         }
@@ -149,10 +152,10 @@ impl Game {
         self.closed_by_owner(w, closed)
             .iter()
             .map(|(owner, areas)| {
-                format!(
-                    "passage needed from {} for {}",
+                t!(
+                    "passage.passage_needed_from",
                     REGIONS[*owner],
-                    plural(areas.len(), "local area")
+                    t!("count.local_areas", areas.len())
                 )
             })
             .collect::<Vec<_>>()
@@ -208,10 +211,10 @@ impl Game {
     pub fn passage_check(&self, w: &World, owner: usize, areas: &[usize]) -> Result<(), String> {
         let guest = self.region;
         if owner >= 20 || owner == guest || !self.active_region(owner) {
-            return Err("Choose another active government".into());
+            return Err(t!("diplomacy.choose_another_active_government").into());
         }
         if areas.is_empty() || areas.len() > MAX_PASSAGE {
-            return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
+            return Err(t!("passage.request_1_local_areas", MAX_PASSAGE));
         }
         if areas.iter().enumerate().any(|(i, &a)| {
             a >= w.areas.len()
@@ -219,29 +222,29 @@ impl Game {
                 || areas[..i].contains(&a)
                 || self.area_owner(w, a) != owner
         }) {
-            return Err("Choose local areas held by that government".into());
+            return Err(t!("passage.choose_local_areas_held").into());
         }
         if areas
             .iter()
             .any(|&a| self.passage_until(w, a, guest).is_some())
         {
-            return Err("Passage already granted".into());
+            return Err(t!("passage.passage_already_granted").into());
         }
         if let Some(reason) = self.diplomacy.block(owner, guest) {
-            return Err(format!("{reason}. Improve relations first"));
+            return Err(t!("passage.improve_relations_first", reason));
         }
         let next = self.diplomacy.requests[guest][owner];
         if next > self.now {
-            return Err(format!(
-                "They will hear a new request in {}h",
+            return Err(t!(
+                "passage.they_will_hear_new",
                 (next - self.now + 59) / 60
             ));
         }
         if self.regions[guest].power < request_cost(areas.len()).1 {
-            return Err("Not enough influence".into());
+            return Err(t!("game.not_enough_influence").into());
         }
         if self.human(owner) && self.diplomacy.pending(guest, owner).is_some() {
-            return Err("Wait for their answer to your last proposal".into());
+            return Err(t!("passage.wait_their_answer_last").into());
         }
         Ok(())
     }
@@ -256,7 +259,7 @@ impl Game {
         let n = areas.len();
         self.pay(request_cost(n))?;
         let place = Some(w.areas[areas[0]].province);
-        let what = plural(n, "local area");
+        let what = t!("count.local_areas", n);
         if self.human(owner) {
             // A player answers the request like any other proposal.
             let offer = crate::treaty::Offer {
@@ -281,9 +284,12 @@ impl Game {
             }
             self.record_to(
                 "branch",
-                format!(
-                    "{} granted {} passage through {what} for {PASSAGE_DAYS} days",
-                    REGIONS[owner], REGIONS[guest]
+                t!(
+                    "passage.granted_passage_through_days",
+                    REGIONS[owner],
+                    REGIONS[guest],
+                    what,
+                    PASSAGE_DAYS
                 ),
                 place,
                 &[guest],
@@ -293,8 +299,17 @@ impl Game {
             self.whisper(
                 "branch",
                 format!(
-                    "{} refused {} passage through {what} · their opinion {:+}",
-                    REGIONS[owner], REGIONS[guest], self.diplomacy.opinion[owner][guest]
+                    "{} · {}",
+                    t!(
+                        "passage.refused_passage_through",
+                        REGIONS[owner],
+                        REGIONS[guest],
+                        what
+                    ),
+                    t!(
+                        "diplomacy.their_opinion",
+                        format_args!("{:+}", self.diplomacy.opinion[owner][guest])
+                    )
                 ),
                 place,
                 &[guest],
@@ -322,7 +337,7 @@ impl Game {
         for (owner, guest) in ended {
             self.record_to(
                 "branch",
-                format!("{} closed its roads to {}", REGIONS[owner], REGIONS[guest]),
+                t!("passage.closed_its_roads", REGIONS[owner], REGIONS[guest]),
                 None,
                 &[guest],
             )
@@ -341,9 +356,10 @@ impl Game {
         for (owner, guest) in ended {
             self.record(
                 "branch",
-                format!(
-                    "Passage through {} for {} ended",
-                    REGIONS[owner], REGIONS[guest]
+                t!(
+                    "passage.passage_through_ended",
+                    REGIONS[owner],
+                    REGIONS[guest]
                 ),
                 None,
             )

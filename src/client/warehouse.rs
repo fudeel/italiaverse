@@ -2,7 +2,7 @@
 //! desk that buys, sends, sells and stores whichever good is selected.
 use super::{
     art::{GOOD_ICONS, crest, icon},
-    region::{action, title_case},
+    region::{action, project},
     ui::button,
     *,
 };
@@ -19,7 +19,14 @@ pub const BUY: usize = 0;
 pub const SEND: usize = 1;
 pub const STORE: usize = 3;
 /// The sides of the desk in the order of their numbers.
-const SIDES: [&str; 4] = ["Buy", "Send", "Sell", "Store"];
+fn side_name(side: usize) -> &'static str {
+    [
+        t!("warehouse.buy"),
+        t!("word.send"),
+        t!("warehouse.sell"),
+        t!("warehouse.store"),
+    ][side]
+}
 const AMOUNTS: [i64; 4] = [50, 100, 200, 500];
 /// Offers on the desk, and how many nearby towns are asked for one.
 const OFFERS: usize = 4;
@@ -76,10 +83,13 @@ impl App {
         let g = &self.g;
         let own = g.owns(i);
         let k = self.market_good;
-        let mut s = String::from(
-            "<div class='line goods-head'><h3>Production</h3><small>Every day</small></div><div class='goods'>",
-        );
-        for (j, name) in GOODS.iter().enumerate() {
+        let mut s = String::from(&format!(
+            "<div class='line goods-head'><h3>{}</h3><small>{}</small></div><div class='goods'>",
+            t!("warehouse.production"),
+            t!("works.every_day")
+        ));
+        for (j, symbol) in GOOD_ICONS.iter().enumerate() {
+            let name = good(j);
             let net = g.daily_net(&self.w, i, j);
             let (class, arrow) = trend(net);
             // What a foreign region shares among its provinces is its own business.
@@ -95,19 +105,32 @@ impl App {
             };
             write!(
                 s,
-                "<button data-action='goods:{j}' aria-pressed='{}' title='{name} · {net:+} a day' aria-label='{name}, {net:+} a day'>{}<b class='{class}'>{rate}<i>{arrow}</i></b><small>{stock}</small></button>",
+                "<button data-action='goods:{j}' aria-pressed='{}' title='{name} · {}' aria-label='{}'>{}<b class='{class}'>{rate}<i>{arrow}</i></b><small>{stock}</small></button>",
                 j == k,
-                icon(GOOD_ICONS[j])
+                t!("hud.day", format_args!("{:+}", net)),
+                t!("warehouse.day", name, format_args!("{:+}", net)),
+                icon(symbol)
             )
             .unwrap()
         }
         s += "</div><div class='ledger'>";
         let sites = self.w.deposits(i, k) * PRICES.deposit_per_day;
-        let mut entries = vec![("Sites", "+", sites)];
+        let mut entries = vec![(t!("warehouse.sites"), "+", sites)];
         if k < 3 {
-            entries.insert(0, ("Made", "+", g.camps[i].hourly(k, g.scale) * 24));
-            entries.push(("Used", "−", g.provinces[i].needs(i, g.scale)[k]));
-            entries.push(("Arriving", "", g.trade.incoming(i)[k]));
+            entries.insert(
+                0,
+                (
+                    t!("warehouse.made"),
+                    "+",
+                    g.camps[i].hourly(k, g.scale) * 24,
+                ),
+            );
+            entries.push((
+                t!("warehouse.used"),
+                "−",
+                g.provinces[i].needs(i, g.scale)[k],
+            ));
+            entries.push((t!("warehouse.arriving"), "", g.trade.incoming(i)[k]));
         }
         for (label, sign, n) in entries.into_iter().filter(|e| e.2 > 0) {
             write!(s, "<span>{label}<b>{sign}{}</b></span>", number(n)).unwrap()
@@ -116,20 +139,23 @@ impl App {
         if own && k < 3 && g.tonight(&self.w, i, k) < 0 {
             write!(
                 s,
-                "<p class='shortage'>{} runs out tonight. {}.</p>",
-                GOODS[k],
-                [
-                    "Happiness falls by 3",
-                    "Jobs fall by 2",
-                    "Wealth falls by 2"
-                ][k]
+                "<p class='shortage'>{}</p>",
+                t!(
+                    "warehouse.runs_out_tonight",
+                    good(k),
+                    [
+                        t!("warehouse.happiness_falls_by_3"),
+                        t!("warehouse.jobs_fall_by_2"),
+                        t!("warehouse.wealth_falls_by_2")
+                    ][k]
+                )
             )
             .unwrap()
         } else if own && k >= 3 {
             write!(
                 s,
-                "<p class='tip'>All your provinces share {}.</p>",
-                GOODS[k].to_lowercase()
+                "<p class='tip'>{}</p>",
+                t!("warehouse.all_provinces_share", some_good(k))
             )
             .unwrap()
         }
@@ -140,13 +166,21 @@ impl App {
         let done = (self.g.now - job.start) * 100 / (job.end - job.start).max(1);
         format!(
             "<div class='job'><div><b>{}</b><small>{}</small><div class='track'><i style='width:{done}%'></i></div></div>{}{}</div>",
-            title_case(&job.id),
+            project(&job.id),
             duration(job.end - self.g.now),
             action(
                 Command::Junction(RoadOrder::Rush(a, job.key)),
-                &format!("Finish · {} {}", job.paid.rush_tokens, icon("token")),
+                &format!(
+                    "{} · {} {}",
+                    t!("word.finish"),
+                    job.paid.rush_tokens,
+                    icon("token")
+                ),
             ),
-            action(Command::Junction(RoadOrder::Cancel(a, job.key)), "Cancel")
+            action(
+                Command::Junction(RoadOrder::Cancel(a, job.key)),
+                t!("word.cancel")
+            )
         )
     }
     /// One thing to build in the main town, with its price or why it has to wait.
@@ -164,13 +198,14 @@ impl App {
         let minutes = g.network.regions[g.region].minutes(p.minutes, true);
         let why = g.node_plan(&self.w, a, id).err();
         format!(
-            "<div class='structure'>{picture}<div><b>{title}</b><small>{note}</small>{}{}</div><button class='tiny fill' data-action='{}' {}>Build</button></div>",
+            "<div class='structure'>{picture}<div><b>{title}</b><small>{note}</small>{}{}</div><button class='tiny fill' data-action='{}' {}>{}</button></div>",
             self.price_tag(i, p.gold, p.materials(), minutes),
             why.as_ref().map_or(String::new(), |why| format!(
                 "<small class='missing'>{why}</small>"
             )),
             order(&Command::Junction(RoadOrder::Build(a, id.into()))),
-            if why.is_some() { "disabled" } else { "" }
+            if why.is_some() { "disabled" } else { "" },
+            t!("barracks.build")
         )
     }
     /// The warehouse and its trucks.
@@ -179,24 +214,23 @@ impl App {
         let a = self.w.depot(i);
         let node = g.network.nodes.get(&a);
         let job = node.and_then(|n| n.job.as_ref());
-        let mut s = String::from("<h3>Warehouse</h3>");
+        let mut s = String::from(&format!("<h3>{}</h3>", t!("site.warehouse")));
         if let Some(n) = g.warehouse(&self.w, i) {
             let held: i64 = n.stock.iter().sum();
             let room = PRICES.warehouse_capacity;
             write!(
                 s,
-                "<div class='structure'>{}<div><b>{} of {} stored</b><div class='track'><i style='width:{}%'></i></div></div></div>",
+                "<div class='structure'>{}<div><b>{}</b><div class='track'><i style='width:{}%'></i></div></div></div>",
                 barracks::model("warehouse"),
-                number(held),
-                number(room),
+                t!("warehouse.stored", number(held), number(room)),
                 (held * 100 / room.max(1)).min(100)
             )
             .unwrap();
             let title = match n.trucks {
-                0 => "No trucks yet".into(),
-                all => format!("{} of {all} trucks free", g.free_trucks(&self.w, i)),
+                0 => t!("warehouse.no_trucks_yet").into(),
+                all => t!("warehouse.trucks_free", g.free_trucks(&self.w, i), all),
             };
-            let note = format!("Each carries {TRUCK_LOAD} units for free");
+            let note = t!("warehouse.each_carries_units_free", TRUCK_LOAD);
             if job.is_none() && n.trucks < MAX_TRUCKS {
                 s += &self.offer_in_town(i, "truck", fleet::vehicle(1), &title, &note)
             } else {
@@ -220,9 +254,9 @@ impl App {
             i,
             "warehouse",
             barracks::model("warehouse"),
-            "Warehouse",
-            &format!(
-                "Stores {} goods and runs your own trucks",
+            t!("site.warehouse"),
+            &t!(
+                "warehouse.stores_goods_runs_own",
                 number(PRICES.warehouse_capacity)
             ),
         )
@@ -238,8 +272,11 @@ impl App {
             return self.depot_offer(i);
         }
         format!(
-            "<button class='row' data-action='quick:stock:{i}'>{}<div><b>Warehouse</b><small>Goods, trucks and trade</small></div><strong>Open</strong>{}</button>",
+            "<button class='row' data-action='quick:stock:{i}'>{}<div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>",
             icon("layers"),
+            t!("site.warehouse"),
+            t!("warehouse.goods_trucks_trade"),
+            t!("word.open"),
             icon("right")
         )
     }
@@ -250,8 +287,10 @@ impl App {
             action: SiteAction::Demolish,
         });
         format!(
-            "<details class='roads'><summary>Demolish warehouse</summary><p class='tip'>It must be empty, with every truck at home. You get nothing back for it.</p>{}</details>",
-            button(&order(&raze), "close", "Demolish", "danger")
+            "<details class='roads'><summary>{}</summary><p class='tip'>{}</p>{}</details>",
+            t!("warehouse.demolish_warehouse"),
+            t!("warehouse.must_be_empty_every"),
+            button(&order(&raze), "close", t!("barracks.demolish"), "danger")
         )
     }
     /// The side of the desk in use. A foreign town only buys and sells.
@@ -294,7 +333,7 @@ impl App {
         if !g.owns(i) {
             let home = self
                 .trading_post(i, amount)
-                .ok_or("Your region needs a province first")?;
+                .ok_or(t!("warehouse.region_needs_province_first"))?;
             let d = deal(home, i);
             return g.quote(&self.w, d).map(|q| vec![(d, q)]);
         }
@@ -324,7 +363,7 @@ impl App {
                 r.deal.good == d.good && r.deal.endpoints() == d.endpoints()
             };
             if self.weekly && g.trade.routes.iter().any(running) {
-                reason.get_or_insert("Your daily routes already run there".to_owned());
+                reason.get_or_insert(t!("warehouse.daily_routes_already_run").to_owned());
                 continue;
             }
             match g.quote(&self.w, d) {
@@ -337,9 +376,9 @@ impl App {
         if found.is_empty() {
             return Err(reason.unwrap_or_else(|| {
                 match side {
-                    SEND => "You have no other town",
-                    BUY => "No town nearby has that much to spare",
-                    _ => "No town nearby needs that much",
+                    SEND => t!("warehouse.you_have_no_other"),
+                    BUY => t!("warehouse.no_town_nearby_has"),
+                    _ => t!("warehouse.no_town_nearby_needs"),
                 }
                 .into()
             }));
@@ -360,40 +399,44 @@ impl App {
             .cargo_route(&self.w, d)
             .map_or(0, |trip| trip.duration(g.rules.travel_pct));
         let mut note = if foreign {
-            "Your nearest town".to_owned()
+            t!("warehouse.nearest_town").to_owned()
         } else if d.domestic() {
             let daily = g.daily_net(&self.w, d.other, d.good);
-            format!("Yours · {daily:+} a day")
+            format!(
+                "{} · {}",
+                t!("warehouse.yours"),
+                t!("hud.day", format_args!("{:+}", daily))
+            )
         } else {
             REGIONS[owner].to_owned()
         };
         write!(note, " · {}", duration(time)).unwrap();
         if g.crew(&self.w, d) > 0 {
-            note += " · your trucks"
+            write!(note, " · {}", t!("market.trucks")).unwrap()
         }
+        let city = self.w.places[place].city();
         let way = match (foreign, d.import) {
-            (true, true) => "To ",
-            (true, false) => "From ",
-            _ => "",
+            (true, true) => t!("warehouse.to", city),
+            (true, false) => t!("warehouse.from", city),
+            _ => city.into(),
         };
         let price = match net {
-            0 => "Free".into(),
-            n if n > 0 => format!("+{n} gold"),
-            n => format!("{} gold", -n),
+            0 => t!("happiness.free").into(),
+            n if n > 0 => t!("warehouse.gold", n),
+            n => t!("treaty.gold", -n),
         };
         format!(
-            "<button class='row deal' data-action='{}' title='{} {} {}'>{}<div><b>{way}{}</b><small>{note}</small></div><strong class='{}'>{price}{}</strong></button>",
+            "<button class='row deal' data-action='{}' title='{} {} {}'>{}<div><b>{way}</b><small>{note}</small></div><strong class='{}'>{price}{}</strong></button>",
             order(&Command::Exchange(d, net, self.weekly)),
-            SIDES[self.side()],
+            side_name(self.side()),
             d.amount,
-            GOODS[d.good].to_lowercase(),
+            some_good(d.good),
             crest(owner),
-            self.w.places[place].city(),
             if net > 0 { "positive" } else { "" },
             if self.weekly {
-                "<small>each day</small>"
+                format!("<small>{}</small>", t!("warehouse.each_day"))
             } else {
-                ""
+                String::new()
             }
         )
     }
@@ -402,11 +445,11 @@ impl App {
         let g = &self.g;
         let own = g.owns(i);
         let k = self.market_good;
-        let name = GOODS[k].to_lowercase();
+        let name = some_good(k);
         let side = self.side();
-        let mut s = format!("<h3>{} {name}</h3>", SIDES[side]);
+        let mut s = format!("<h3>{} {name}</h3>", side_name(side));
         let stored = own && g.warehouse(&self.w, i).is_some();
-        let open = (0..SIDES.len()).filter(|&j| match j {
+        let open = (0..4).filter(|&j| match j {
             SEND => own,
             STORE => stored,
             _ => true,
@@ -414,13 +457,13 @@ impl App {
         s += &segments(
             "trade-side",
             side as i64,
-            open.map(|j| (j as i64, SIDES[j])),
+            open.map(|j| (j as i64, side_name(j))),
         );
         if side == SEND && k >= 3 {
-            return s
-                + &format!(
-                    "<p class='tip'>All your provinces already share {name}. There is nothing to send.</p>"
-                );
+            return s + &format!(
+                "<p class='tip'>{}</p>",
+                t!("warehouse.all_provinces_already_share", name)
+            );
         }
         let labels = AMOUNTS.map(|n| n.to_string());
         let amounts = AMOUNTS.into_iter().zip(labels.iter().map(String::as_str));
@@ -434,7 +477,7 @@ impl App {
         s += &segments(
             "trade-daily",
             i64::from(self.weekly),
-            [(0, "Once"), (1, "Every day for a week")].into_iter(),
+            [(0, t!("market.once")), (1, t!("warehouse.every_day_week"))].into_iter(),
         );
         match self.deals(i, side) {
             Ok(list) => {
@@ -447,7 +490,12 @@ impl App {
         if side == BUY && own {
             s += &self.listings(i)
         }
-        s + &button("plan-trade", "right", "Choose another town", "textlink")
+        s + &button(
+            "plan-trade",
+            "right",
+            t!("warehouse.choose_another_town"),
+            "textlink",
+        )
     }
     /// Move goods between the town, which uses them, and its warehouse, which keeps them.
     fn shelves(&self, i: usize) -> String {
@@ -461,14 +509,18 @@ impl App {
         for (withdraw, label, note, most) in [
             (
                 false,
-                "Store",
-                format!("{} outside · room for {}", number(held), number(room)),
+                t!("warehouse.store"),
+                format!(
+                    "{} · {}",
+                    t!("warehouse.outside", number(held)),
+                    t!("warehouse.room", number(room))
+                ),
                 held.min(room),
             ),
             (
                 true,
-                "Take out",
-                format!("{} in the warehouse", number(kept)),
+                t!("warehouse.take_out"),
+                t!("warehouse.warehouse", number(kept)),
                 kept,
             ),
         ] {
@@ -490,15 +542,20 @@ impl App {
             )
             .unwrap()
         }
-        s + "<p class='tip'>Your people do not use what the warehouse keeps.</p>"
+        s + &format!("<p class='tip'>{}</p>", t!("warehouse.people_do_not_use"))
     }
     /// Oil, iron and the like belong to the whole region and trade on the open market.
     fn shared_goods(&self, i: usize, side: usize) -> String {
         let g = &self.g;
         let k = self.market_good;
-        let name = GOODS[k].to_lowercase();
+        let name = some_good(k);
         if !g.owns(i) {
-            return button("home", "focus", "Trade from home", "secondary");
+            return button(
+                "home",
+                "focus",
+                t!("warehouse.trade_from_home"),
+                "secondary",
+            );
         }
         if side != BUY {
             return self.sales(i);
@@ -506,7 +563,8 @@ impl App {
         let s = self.listings(i);
         if s.is_empty() {
             return format!(
-                "<p class='tip'>Nobody sells {name} now. New offers come at midnight.</p>"
+                "<p class='tip'>{}</p>",
+                t!("warehouse.nobody_sells_now_new", name)
             );
         }
         s
@@ -529,12 +587,13 @@ impl App {
             });
             write!(
                 s,
-                "<button class='row deal' data-action='{}'>{}<div><b>{qty} from {}</b><small>{} gold each · here at once</small></div><strong>{} gold</strong></button>",
+                "<button class='row deal' data-action='{}'>{}<div><b>{}</b><small>{} · {}</small></div><strong>{}</strong></button>",
                 order(&cmd),
                 crest(l.seller),
-                REGIONS[l.seller],
-                l.unit,
-                number(l.unit * qty)
+                t!("warehouse.from_2", qty, REGIONS[l.seller]),
+                t!("market.gold_each", l.unit),
+                t!("warehouse.here_at_once"),
+                t!("treaty.gold", number(l.unit * qty))
             )
             .unwrap()
         }
@@ -551,25 +610,28 @@ impl App {
         if qty > 0 && company {
             write!(
                 s,
-                "<form class='operations' id='sell-{i}-{k}'><input type='hidden' name='form' value='sell'><input type='hidden' name='good' value='{k}'><input type='hidden' name='qty' value='{qty}'><label>Gold each<input required type='number' name='unit' min='1' max='100000' value='{}'></label><button class='primary'>Offer {qty}</button></form>",
-                PRICES.surplus_price[k].max(1)
+                "<form class='operations' id='sell-{i}-{k}'><input type='hidden' name='form' value='sell'><input type='hidden' name='good' value='{k}'><input type='hidden' name='qty' value='{qty}'><label>{}<input required type='number' name='unit' min='1' max='100000' value='{}'></label><button class='primary'>{}</button></form>",
+                t!("warehouse.gold_each"),
+                PRICES.surplus_price[k].max(1),
+                t!("warehouse.offer", qty)
             )
             .unwrap()
         }
-        s += if company {
-            "<p class='tip'>Other players see your offer for 48 hours.</p>"
+        let note = if company {
+            t!("warehouse.other_players_see_offer")
         } else {
-            "<p class='tip'>Only other players buy it, and you play alone now.</p>"
+            t!("warehouse.only_other_players_buy")
         };
+        write!(s, "<p class='tip'>{note}</p>").unwrap();
         for l in &g.network.commerce.listings {
             if l.seller == r {
                 write!(
                     s,
-                    "<div class='oprow'><b>{} {} · {} gold each</b><small>{} left</small></div>",
+                    "<div class='oprow'><b>{} {} · {}</b><small>{}</small></div>",
                     l.qty,
-                    GOODS[l.good].to_lowercase(),
-                    l.unit,
-                    duration(l.until - g.now)
+                    some_good(l.good),
+                    t!("market.gold_each", l.unit),
+                    t!("time.left", duration(l.until - g.now))
                 )
                 .unwrap()
             }
@@ -583,16 +645,17 @@ impl App {
             .diplomacy
             .block(g.region, b)
             .unwrap_or(if g.diplomacy.pact(g.region, b) {
-                "Trade without duty"
+                t!("warehouse.trade_without_duty")
             } else if g.human(b) {
-                "Needs a trade pact"
+                t!("warehouse.needs_trade_pact")
             } else {
-                "Open to trade"
+                t!("warehouse.open_trade")
             });
         format!(
-            "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small>{info} · Negotiate</small></span>{}{}</button>",
+            "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small>{info} · {}</small></span>{}{}</button>",
             crest(b),
             REGIONS[b],
+            t!("warehouse.negotiate"),
             council::score(g.diplomacy.opinion[b][g.region]),
             icon("right")
         )
@@ -602,7 +665,7 @@ impl App {
         let g = &self.g;
         let r = g.region;
         if !g.active_region(r) {
-            notice("Your region needs a province first.");
+            notice(t!("warehouse.region_needs_province_first_2"));
             return;
         }
         let other = g.provinces[self.selected].owner;
@@ -618,7 +681,7 @@ impl App {
         self.reset_selection();
         self.node = None;
         self.economy_tab = 0;
-        self.market_good = good.min(GOODS.len() - 1);
+        self.market_good = good.min(GOODS - 1);
         self.trade_side = BUY;
         self.show = true;
         self.redraw()
@@ -638,7 +701,7 @@ impl App {
             // On the land side of the city, across from its harbor.
             let east = self.harbor_spot(i).is_some_and(|h| h.0 > x);
             let side = if east { -54 } else { 54 };
-            write!(s,r##"<g class="town" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({})"><g transform="translate({side} 2)"><rect class="hit" x="-17" y="-28" width="34" height="36"/><use href="#mwarehouse" class="model" transform="scale(.45)"/></g></g>"##,1./self.scale).unwrap()
+            write!(s, r##"<g class="town" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({})"><g transform="translate({side} 2)"><rect class="hit" x="-17" y="-28" width="34" height="36"/><use href="#mwarehouse" class="model" transform="scale(.45)"/></g></g>"##, 1./self.scale).unwrap()
         }
     }
 }

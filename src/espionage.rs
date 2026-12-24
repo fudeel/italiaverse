@@ -26,10 +26,10 @@ impl Operation {
     }
     pub fn title(self) -> &'static str {
         match self {
-            Self::Secrets => "Steal secrets",
-            Self::Recon => "Scout troops",
-            Self::Sabotage => "Sabotage infrastructure",
-            Self::Influence => "Support propaganda",
+            Self::Secrets => t!("espionage.steal_secrets"),
+            Self::Recon => t!("espionage.scout_troops"),
+            Self::Sabotage => t!("espionage.sabotage_infrastructure"),
+            Self::Influence => t!("espionage.support_propaganda"),
         }
     }
 }
@@ -53,10 +53,13 @@ impl Game {
         })
     }
     pub fn spy_check(&self, i: usize, op: Operation) -> Result<(), String> {
-        let p = self.provinces.get(i).ok_or("Unknown target")?;
+        let p = self
+            .provinces
+            .get(i)
+            .ok_or(t!("espionage.unknown_target"))?;
         let r = self.region;
         if !self.active_region(r) || p.owner == r || self.partners(r, p.owner) {
-            return Err("Choose a foreign province outside your coalition".into());
+            return Err(t!("espionage.choose_foreign_province_outside").into());
         }
         if self
             .network
@@ -64,14 +67,14 @@ impl Game {
             .iter()
             .any(|a| a.region == r && a.target == i && (a.report.is_none() || a.op == op))
         {
-            return Err("Assignment already active".into());
+            return Err(t!("espionage.assignment_already_active").into());
         }
         if op == Operation::Sabotage && self.camps[i].disrupted_until > self.now {
-            return Err("Repairs in progress".into());
+            return Err(t!("espionage.repairs_progress").into());
         }
         let price = item(op.id());
         if self.regions[r].gold < price.gold || self.regions[r].power < price.power {
-            return Err("Insufficient funds or influence".into());
+            return Err(t!("espionage.insufficient_funds_or_influence").into());
         }
         Ok(())
     }
@@ -90,7 +93,11 @@ impl Game {
         });
         self.whisper(
             "search",
-            format!("Spy sent to {} · {}", w.places[i].city(), op.title()),
+            format!(
+                "{} · {}",
+                t!("espionage.spy_sent", w.places[i].city()),
+                op.title()
+            ),
             Some(i),
             &[r],
         );
@@ -115,7 +122,7 @@ impl Game {
             if self.provinces[i].owner != b || !self.active_region(r) || self.partners(r, b) {
                 self.whisper(
                     "search",
-                    format!("Spy recalled from {name} after a change of control or alliance"),
+                    t!("espionage.spy_recalled_from_after", name),
                     Some(i),
                     &[r],
                 );
@@ -127,7 +134,7 @@ impl Game {
                     let tech = TREE
                         .iter()
                         .filter(|t| d.completed.contains(&t.id))
-                        .map(|t| t.name.as_str())
+                        .map(|t| crate::catalog::known(&t.name))
                         .collect::<Vec<_>>()
                         .join(", ");
                     let traps = self
@@ -139,17 +146,24 @@ impl Game {
                         .collect::<Vec<_>>()
                         .join(", ");
                     format!(
-                        "Research Lv {} · {} · {} tokens · {} oil · {} iron · Traps {}",
-                        d.level(),
+                        "{} · {} · {} · {} · {} · {}",
+                        t!("espionage.research_lv", d.level()),
                         if tech.is_empty() {
-                            "No projects completed"
+                            t!("espionage.no_projects_completed")
                         } else {
                             &tech
                         },
-                        d.tokens,
-                        d.reserve[3],
-                        d.reserve[4],
-                        if traps.is_empty() { "none" } else { &traps }
+                        t!("espionage.tokens", d.tokens),
+                        t!("espionage.oil", d.reserve[3]),
+                        t!("espionage.iron", d.reserve[4]),
+                        t!(
+                            "espionage.traps",
+                            if traps.is_empty() {
+                                t!("espionage.no_traps")
+                            } else {
+                                &traps
+                            }
+                        )
                     )
                 }
                 Operation::Recon => {
@@ -161,11 +175,11 @@ impl Game {
                         .map(|(a, n)| format!("#{a} · {}", crate::camp::inventory(n.army)))
                         .collect::<Vec<_>>()
                         .join(" / ");
-                    format!(
-                        "City · {}. Roads · {}",
+                    t!(
+                        "espionage.city_roads",
                         crate::camp::inventory(self.camps[i].army),
                         if units.is_empty() {
-                            "No troops stationed"
+                            t!("espionage.no_troops_stationed")
                         } else {
                             &units
                         }
@@ -173,11 +187,11 @@ impl Game {
                 }
                 Operation::Sabotage => {
                     self.camps[i].disrupted_until = self.now + WINDOW;
-                    self.whisper("alert",format!("Sabotage in {name}. Local production and fortifications offline for 24h."),Some(i),&[b]);
-                    "Local production and fortifications disabled for 24h.".into()
+                    self.whisper("alert", t!("espionage.sabotage", name), Some(i), &[b]);
+                    t!("espionage.local_production_fortifications_disabled").into()
                 }
                 Operation::Influence => {
-                    format!("Propaganda arriving here gains +{SUPPORT}% reputation for 24h.")
+                    t!("espionage.propaganda_arriving_here_gains", SUPPORT)
                 }
             };
             self.whisper(

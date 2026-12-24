@@ -54,77 +54,86 @@ impl App {
             _ if self.portal
                 && ((admin && self.dialog != "objectives") || self.dialog == "regions") =>
             {
-                s += "<a class='secondary' href='/game'>Back to campaigns</a>";
-                "Campaign menu".into()
+                s += &format!(
+                    "<a class='secondary' href='/game'>{}</a>",
+                    t!("dialogs.back_campaigns")
+                );
+                t!("hud.campaign_menu").into()
             }
             "governments" | "diplomacy" => {
                 s += &self.diplomacy_screen();
-                "Diplomacy".into()
+                t!("word.diplomacy").into()
             }
             "relations" => {
                 s += &self.relations();
                 if self.peer == r || !g.active_region(self.peer) {
-                    "Diplomacy".into()
+                    t!("word.diplomacy").into()
                 } else {
                     REGIONS[self.peer].into()
                 }
             }
             "proposals" => {
                 s += &self.proposals_view();
-                "Proposals".into()
+                t!("dialogs.proposals").into()
             }
             "messages" => {
                 s += &self.messages_view();
-                messages::TITLE.into()
+                t!("word.messages").into()
             }
             "deal" => {
                 s += &self.deal_view();
-                format!("Deal with {}", REGIONS[self.draft.to])
+                t!("dialogs.deal", REGIONS[self.draft.to])
             }
             "war" => {
                 s += &self.war_view();
-                format!("War on {}", REGIONS[self.peer])
+                t!("dialogs.war", REGIONS[self.peer])
             }
             "government" => {
                 s += &self.government_view();
-                "Government".into()
+                t!("word.government").into()
             }
             "espionage" => {
                 s += &self.espionage_screen();
-                format!("Espionage · {}", self.w.places[self.selected].city())
+                format!(
+                    "{} · {}",
+                    t!("dialogs.espionage"),
+                    self.w.places[self.selected].city()
+                )
             }
             "research" => {
                 s += &self.research_screen();
-                "Research".into()
+                t!("word.research").into()
             }
             "coalitions" => {
                 s += &self.coalition_screen(true);
-                "Coalitions".into()
+                t!("dialogs.coalitions").into()
             }
             "cooperation" => {
                 s += &self.cooperation_screen();
-                "Warehouse cooperation".into()
+                t!("dialogs.warehouse_cooperation").into()
             }
             "rankings" => {
-                s += &btn("open:victory", "trophy", "Victory paths (V)");
+                s += &btn("open:victory", "trophy", t!("dialogs.victory_paths_v"));
                 s += &self.rankings_view();
-                "World rankings".into()
+                t!("dialogs.world_rankings").into()
             }
             "victory" | "result" => {
                 s += &self.victory_view();
                 match &g.victory.result {
-                    Some(_) if g.victory.free_play => "Campaign result · Free play",
-                    Some(result) if result.won(r) => "Victory",
-                    Some(_) => "Campaign over",
-                    None => "Victory paths",
+                    Some(_) if g.victory.free_play => t!("dialogs.campaign_result_free_play"),
+                    Some(result) if result.won(r) => t!("word.victory"),
+                    Some(_) => t!("dialogs.campaign_over"),
+                    None => t!("dialogs.victory_paths"),
                 }
                 .into()
             }
             "objectives" => {
                 if g.can_choose_victory() {
-                    let mut options = String::from(
-                        "<label>Campaign objective<select name='path'><option value='0'>All nine paths</option>",
-                    );
+                    let mut options = String::from(&format!(
+                        "<label>{}<select name='path'><option value='0'>{}</option>",
+                        t!("game.campaign_objective"),
+                        t!("dialogs.all_nine_paths")
+                    ));
                     for (i, path) in crate::victory::PATHS.iter().enumerate() {
                         write!(
                             options,
@@ -140,37 +149,41 @@ impl App {
                         .unwrap();
                     }
                     options += "</select></label>";
-                    s += "<p>Choose for all players before starting the clock. With one objective, only that path and full unification can win. The deadline applies only when World score is active.</p>";
-                    s += &form("objectives", options, "Apply victory rules");
+                    s += &format!("<p>{}</p>", t!("dialogs.choose_all_players_before"));
+                    s += &form("objectives", options, t!("dialogs.apply_victory_rules"));
                 } else {
-                    s += "<p>Victory rules are locked once the campaign starts.</p>";
+                    s += &format!("<p>{}</p>", t!("dialogs.victory_rules_locked_once"));
                 }
-                s += &btn("open:victory", "trophy", "View paths");
-                "Victory rules".into()
+                s += &btn("open:victory", "trophy", t!("dialogs.view_paths"));
+                t!("dialogs.victory_rules").into()
             }
             "exchange" => {
                 s += &self.exchange_ui();
-                "Goods exchange".into()
+                t!("dialogs.goods_exchange").into()
             }
             "routes" => {
                 s += &self.manifest(false);
                 s += &self.routes(false, false);
                 if s.is_empty() {
-                    s += "<p class='tip'>No contracts yet · choose every day when you trade</p>"
+                    s += &format!(
+                        "<p class='tip'>{} · {}</p>",
+                        t!("dialogs.no_contracts_yet"),
+                        t!("dialogs.choose_every_day_when")
+                    )
                 } else if self.host() {
                     s += &btn(
                         &format!("jump:{}", 1440 - g.now % 1440),
                         "fast",
-                        "Advance to midnight",
+                        t!("dialogs.advance_midnight"),
                     )
                 }
                 s += &button(
                     &format!("trade:{}", self.market_good),
                     "coins",
-                    "New trade",
+                    t!("dialogs.new_trade"),
                     "primary",
                 );
-                "Shipments &amp; contracts".into()
+                t!("dialogs.shipments_contracts").into()
             }
             "regions" => {
                 s += "<div class='choices seats'>";
@@ -178,150 +191,224 @@ impl App {
                     let count = g.provinces.iter().filter(|p| p.owner == i).count();
                     let seat = g.player(i);
                     let taken = i == r || seat.is_some_and(|s| s.online);
-                    write!(s,r#"<button class="{}" data-action="switch:{i}" {}>{}<span>{label}<small>{}</small></span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},if taken||count==0{"disabled"}else{""},crest(i),seat.map_or("AI".into(),|p|p.name.clone())).unwrap()
+                    write!(s, r#"<button class="{}" data-action="switch:{i}" {}>{}<span>{label}<small>{}</small></span><b>{count}</b></button>"#, if i==r{"chosen"}else{""}, if taken||count==0{"disabled"}else{""}, crest(i), seat.map_or(t!("dialogs.ai").into(),|p|p.name.clone())).unwrap()
                 }
-                s += "</div><p class='tip'>Switching releases your current region. A region that is open in another browser stays taken.</p>";
-                "Choose your region".into()
+                s += &format!(
+                    "</div><p class='tip'>{}</p>",
+                    t!("dialogs.switching_releases_current_region")
+                );
+                t!("dialogs.choose_region").into()
             }
             "admin" => {
-                s +=
-                    "<a class='secondary manage-link' href='/admin'>Back to the administration</a>";
+                s += &format!(
+                    "<a class='secondary manage-link' href='/admin'>{}</a>",
+                    t!("dialogs.back_administration")
+                );
                 s += &item(
                     "open:time",
                     "clock",
-                    "Simulation clock",
-                    "Pause, set speed or jump ahead",
+                    t!("dialogs.simulation_clock"),
+                    t!("dialogs.pause_set_speed_or"),
                     &time(g.now),
                 );
                 s += &item(
                     "open:edit",
                     "settings",
-                    "Province editor",
-                    "Edit ownership, conditions and regional economy",
+                    t!("dialogs.province_editor"),
+                    t!("dialogs.edit_ownership_conditions_regional"),
                     name,
                 );
                 s += &item(
                     "open:funds",
                     "coins",
-                    "Regional reserves",
-                    "Edit gold and influence",
+                    t!("dialogs.regional_reserves"),
+                    t!("dialogs.edit_gold_influence"),
                     REGIONS[r],
                 );
                 s += &item(
                     "open:rules",
                     "shield",
-                    "Campaign rules",
-                    "Reputation, defense, travel and daily income",
+                    t!("dialogs.campaign_rules"),
+                    t!("dialogs.reputation_defense_travel_daily"),
                     "",
                 );
                 if g.can_choose_victory() {
                     s += &item(
                         "open:objectives",
                         "trophy",
-                        "Victory rules",
-                        "All paths or one objective",
+                        t!("dialogs.victory_rules"),
+                        t!("dialogs.all_paths_or_one"),
                         "",
                     );
                 }
                 s += &item(
                     "open:regions",
                     "flag",
-                    "Change region",
-                    "Play any side in this game",
+                    t!("hud.change_region"),
+                    t!("dialogs.play_any_side_game"),
                     REGIONS[r],
                 );
                 s += &item(
                     "open:orders",
                     "scroll",
-                    "Under way",
-                    "Travel, training and construction",
+                    t!("dialogs.under_way"),
+                    t!("dialogs.travel_training_construction"),
                     &self.under_way().len().to_string(),
                 );
                 s += &item(
                     "open:log",
                     "book",
-                    "Event log",
-                    "Review recent battles, missions and admin edits",
+                    t!("dialogs.event_log"),
+                    t!("dialogs.review_recent_battles_missions"),
                     "",
                 );
                 s += &item(
                     "open:help",
                     "book",
-                    "Campaign guide",
-                    "Map, combat and peaceful expansion",
+                    t!("dialogs.campaign_guide"),
+                    t!("dialogs.map_combat_peaceful_expansion"),
                     "",
                 );
-                s += &button("open:confirm", "flag", "Reset campaign", "danger");
-                "Admin controls".into()
+                s += &button(
+                    "open:confirm",
+                    "flag",
+                    t!("dialogs.reset_campaign"),
+                    "danger",
+                );
+                t!("dialogs.admin_controls").into()
             }
             "confirm" => {
-                s += "<p class='shortage'>This replaces the current save and clears all player selections.</p>";
+                s += &format!(
+                    "<p class='shortage'>{}</p>",
+                    t!("dialogs.replaces_current_save_clears")
+                );
                 s += &form(
                     "reset",
-                    regions(r, "Starting region"),
-                    "Reset and start again",
+                    regions(r, t!("dialogs.starting_region")),
+                    t!("dialogs.reset_start_again"),
                 );
-                s += &btn("open:admin", "close", "Cancel");
-                "Reset campaign?".into()
+                s += &btn("open:admin", "close", t!("word.cancel"));
+                t!("dialogs.reset_campaign_2").into()
             }
             "rules" => {
                 let rules = g.rules;
-                s += "<p class='tip'>All regions · travel applies to new orders</p>";
-                let fields = field("threshold", "Reputation to join %", rules.threshold, 1, 100)
-                    + &field("defense", "Defense strength %", rules.defense_pct, 0, 500)
-                    + &field("travel", "Travel time %", rules.travel_pct, 0, 1000)
-                    + &field("revenue", "Tax revenue %", rules.revenue_pct, 0, 1000)
-                    + &field("daily", "Daily influence", rules.influence_daily, 0, 10000);
-                s += &form("rules", fields, "Apply rules");
-                s += &btn("default-rules", "settings", "Restore default rules");
-                "Campaign rules".into()
+                s += &format!(
+                    "<p class='tip'>{} · {}</p>",
+                    t!("dialogs.all_regions"),
+                    t!("dialogs.travel_applies_new_orders")
+                );
+                let fields = field(
+                    "threshold",
+                    t!("dialogs.reputation_join"),
+                    rules.threshold,
+                    1,
+                    100,
+                ) + &field(
+                    "defense",
+                    t!("dialogs.defense_strength"),
+                    rules.defense_pct,
+                    0,
+                    500,
+                ) + &field(
+                    "travel",
+                    t!("dialogs.travel_time"),
+                    rules.travel_pct,
+                    0,
+                    1000,
+                ) + &field(
+                    "revenue",
+                    t!("dialogs.tax_revenue"),
+                    rules.revenue_pct,
+                    0,
+                    1000,
+                ) + &field(
+                    "daily",
+                    t!("dialogs.daily_influence"),
+                    rules.influence_daily,
+                    0,
+                    10000,
+                );
+                s += &form("rules", fields, t!("dialogs.apply_rules"));
+                s += &btn(
+                    "default-rules",
+                    "settings",
+                    t!("dialogs.restore_default_rules"),
+                );
+                t!("dialogs.campaign_rules").into()
             }
             "edit" => {
-                let mut fields = regions(p.owner, "Owner");
-                fields += &field("men", "Garrison", p.troops, 0, MAX_MEN);
+                let mut fields = regions(p.owner, t!("dialogs.owner"));
+                fields += &field("men", t!("dialogs.garrison"), p.troops, 0, MAX_MEN);
                 fields += &field(
                     "pop",
-                    "Population",
+                    t!("dialogs.population"),
                     p.population,
                     1,
                     g.scale.population_limit(),
                 );
-                fields += &field("support", "Campaign points", p.influence[r], 0, 100);
+                fields += &field(
+                    "support",
+                    t!("dialogs.campaign_points"),
+                    p.influence[r],
+                    0,
+                    100,
+                );
                 for (key, label, v) in [
-                    ("happy", "Happiness %", p.happiness),
-                    ("jobs", "Employment %", p.jobs),
-                    ("tax", "Tax rate %", p.taxes),
-                    ("wealth", "Prosperity %", p.wealth),
+                    ("happy", t!("dialogs.happiness"), p.happiness),
+                    ("jobs", t!("dialogs.employment"), p.jobs),
+                    ("tax", t!("dialogs.tax_rate"), p.taxes),
+                    ("wealth", t!("dialogs.prosperity"), p.wealth),
                 ] {
                     fields += &field(key, label, v, 0, 100)
                 }
-                write!(fields,"<label class='wide'><input type='checkbox' name='whole'> Apply the last four values across {}</label>",REGIONS[self.w.places[id].region]).unwrap();
                 write!(
-                    s,
-                    "<p class='tip'>Campaign points add to the reputation of {}</p>",
-                    REGIONS[r]
+                    fields,
+                    "<label class='wide'><input type='checkbox' name='whole'> {}</label>",
+                    t!(
+                        "dialogs.apply_last_four_values",
+                        REGIONS[self.w.places[id].region]
+                    )
                 )
                 .unwrap();
-                s += &form("edit", fields, "Apply changes");
-                format!("Edit {name}")
+                write!(
+                    s,
+                    "<p class='tip'>{}</p>",
+                    t!("dialogs.campaign_points_add_reputation", REGIONS[r])
+                )
+                .unwrap();
+                s += &form("edit", fields, t!("dialogs.apply_changes"));
+                t!("dialogs.edit", name)
             }
             "funds" => {
                 let bank = &g.regions[r];
                 s += &form(
                     "funds",
                     format!("<input type='hidden' name='region' value='{r}'>")
-                        + &field("gold", "Treasury", bank.gold, 0, MAX_FUNDS as u32)
-                        + &field("power", "Influence", bank.power, 0, MAX_FUNDS as u32),
-                    "Update reserves",
+                        + &field(
+                            "gold",
+                            t!("dialogs.treasury"),
+                            bank.gold,
+                            0,
+                            MAX_FUNDS as u32,
+                        )
+                        + &field(
+                            "power",
+                            t!("word.influence"),
+                            bank.power,
+                            0,
+                            MAX_FUNDS as u32,
+                        ),
+                    t!("dialogs.update_reserves"),
                 );
-                format!("{} reserves", REGIONS[r])
+                t!("dialogs.reserves", REGIONS[r])
             }
             "time" => {
                 write!(
                     s,
-                    "<p class='tip'>{} {} · 1× = 6 s per game hour</p><div class='quick'>",
+                    "<p class='tip'>{} {} · {}</p><div class='quick'>",
                     date(g.now),
-                    time(g.now)
+                    time(g.now),
+                    t!("dialogs.1_6_s_per")
                 )
                 .unwrap();
                 for v in [0, 1, 5, 20, 100] {
@@ -330,7 +417,7 @@ impl App {
                         "<button class='{}' data-action='speed:{v}'>{}</button>",
                         if g.speed == v { "chosen" } else { "" },
                         if v == 0 {
-                            "Pause".into()
+                            t!("word.pause").into()
                         } else {
                             format!("{v}×")
                         }
@@ -340,31 +427,39 @@ impl App {
                 s += "</div>";
                 s += &form(
                     "rate",
-                    field("rate", "Custom speed ×", self.speed, 1, 10000),
-                    "Set speed",
+                    field("rate", t!("dialogs.custom_speed"), self.speed, 1, 10000),
+                    t!("dialogs.set_speed"),
                 );
-                s += "<h3>Advance instantly</h3><div class='quick'><button data-action='jump:60'>+1 hour</button><button data-action='jump:1440'>+1 day</button><button data-action='jump:10080'>+7 days</button></div>";
+                s += &format!(
+                    "<h3>{}</h3><div class='quick'><button data-action='jump:60'>{}</button><button data-action='jump:1440'>{}</button><button data-action='jump:10080'>{}</button></div>",
+                    t!("dialogs.advance_instantly"),
+                    t!("dialogs.1_hour"),
+                    t!("dialogs.1_day"),
+                    t!("dialogs.7_days")
+                );
                 s += &form(
                     "jump",
-                    field("hours", "Game hours", 12, 1, 8760),
-                    "Advance time",
+                    field("hours", t!("dialogs.game_hours"), 12, 1, 8760),
+                    t!("dialogs.advance_time"),
                 );
                 if g.next_event().is_some() {
-                    s += &btn("next", "fast", "Skip to next event")
+                    s += &btn("next", "fast", t!("dialogs.skip_next_event"))
                 }
-                "Simulation clock".into()
+                t!("dialogs.simulation_clock").into()
             }
             "orders" => {
                 let rows = self.under_way();
                 if rows.is_empty() {
-                    s +=
-                        "<p class='tip'>Nothing under way. Train troops, build or send an army.</p>"
+                    s += &format!(
+                        "<p class='tip'>{}</p>",
+                        t!("dialogs.nothing_under_way_train")
+                    )
                 }
                 for (_, row) in rows {
                     s += &row
                 }
                 s += &self.routes(false, false);
-                "Under way".into()
+                t!("dialogs.under_way").into()
             }
             "log" => {
                 for e in &g.log {
@@ -376,13 +471,18 @@ impl App {
                         &time(e.at),
                     )
                 }
-                "Event log".into()
+                t!("dialogs.event_log").into()
             }
             "wellbeing" | "nation" | "economy" | "peace" | "find" => {
                 let mode = self.dialog.as_str();
                 let all = mode == "find";
                 if all {
-                    s += "<div class='fields'><label>Find a province<input id='search' type='search' autocomplete='off' placeholder='Name or code'></label></div><p id='noresult' hidden>No provinces match.</p>"
+                    s += &format!(
+                        "<div class='fields'><label>{}<input id='search' type='search' autocomplete='off' placeholder='{}'></label></div><p id='noresult' hidden>{}</p>",
+                        t!("dialogs.find_province"),
+                        t!("dialogs.name_or_code"),
+                        t!("dialogs.no_provinces_match")
+                    )
                 }
                 let peace = mode == "peace";
                 let mut ids: Vec<usize> = (0..self.w.places.len())
@@ -391,35 +491,42 @@ impl App {
                 match mode {
                     "wellbeing" => {
                         ids.sort_by_key(|&i| g.provinces[i].happiness);
-                        s += "<p class='tip'>Lowest first</p>"
+                        s += &format!("<p class='tip'>{}</p>", t!("dialogs.lowest_first"))
                     }
                     "nation" => write!(
                         s,
-                        "<p class='tip'>{} of {} provinces · hold all for unification</p><button class='secondary' data-action='open:victory'>All victory paths (V)</button>",
-                        ids.len(),
-                        self.w.places.len()
+                        "<p class='tip'>{} · {}</p><button class='secondary' data-action='open:victory'>{}</button>",
+                        t!("dialogs.provinces", ids.len(), self.w.places.len()),
+                        t!("dialogs.hold_all_unification"),
+                        t!("dialogs.all_victory_paths_v")
                     )
                     .unwrap(),
                     "peace" => {
                         ids.sort_by_key(|&i| std::cmp::Reverse(g.reputation(i, r)));
                         write!(
                             s,
-                            "<p class='tip'>Highest reputation first · at {threshold}% they join you</p>"
+                            "<p class='tip'>{} · {}</p>",
+                            t!("dialogs.highest_reputation_first"),
+                            t!("dialogs.at_they_join_you", threshold)
                         )
                         .unwrap()
                     }
                     "economy" => {
                         s += &self.accounts();
-                        s += "<h3>Daily net · taxes − upkeep</h3>";
+                        s += &format!(
+                            "<h3>{} · {}</h3>",
+                            t!("dialogs.daily_net"),
+                            t!("dialogs.taxes_upkeep")
+                        );
                         ids.sort_by_key(|&i| g.province_income(i))
                     }
                     _ => {
                         ids.sort_by_key(|&i| &self.w.places[i].name);
-                        s += &btn("fit", "map", "Show all of Italy")
+                        s += &btn("fit", "map", t!("dialogs.show_all_italy"))
                     }
                 }
                 if ids.is_empty() {
-                    s += "<p>No provinces in this list.</p>"
+                    s += &format!("<p>{}</p>", t!("dialogs.no_provinces_list"))
                 }
                 for i in ids {
                     let t = &g.provinces[i];
@@ -427,7 +534,7 @@ impl App {
                         "wellbeing" => format!("{}%", t.happiness),
                         "peace" => format!("{}%", g.reputation(i, r)),
                         "nation" => council::score(g.approval(i, r)),
-                        "economy" => format!("{:+} gold", g.province_income(i)),
+                        "economy" => t!("treaty.gold", format_args!("{:+}", g.province_income(i))),
                         _ => self.w.places[i].code.clone(),
                     };
                     s += &item(
@@ -439,48 +546,64 @@ impl App {
                     )
                 }
                 match mode {
-                    "wellbeing" => "Unhappiest provinces",
-                    "peace" => "Who likes you most",
-                    "economy" => "Economy",
-                    "find" => "Province directory",
+                    "wellbeing" => t!("dialogs.unhappiest_provinces"),
+                    "peace" => t!("dialogs.who_likes_you_most"),
+                    "economy" => t!("word.economy"),
+                    "find" => t!("dialogs.province_directory"),
                     _ => REGIONS[r],
                 }
                 .into()
             }
             "help" => {
                 if self.portal {
-                    s += "<p>Time runs from creation, even offline. One game minute lasts one real second.</p>";
+                    s += &format!("<p>{}</p>", t!("dialogs.time_runs_from_creation"));
                 }
                 s += "<div class='keys'>";
-                for (k, what) in [
-                    ("Space", "Play or pause"),
-                    ("N", "Skip to the next event"),
-                    ("Click", "Select troops, then where they go"),
-                    ("Right click", "Send the selected troops"),
-                    ("Hold", "More orders on touch screens"),
-                    ("S", "Stop the selected troops"),
-                    ("Enter", "Confirm an attack"),
-                    ("Esc", "Cancel or deselect"),
-                    ("A", "Select all troops here"),
-                    ("1–4", "Region, political, economy, happiness"),
-                    ("H", "Your capital"),
-                    ("F", "Fit Italy"),
-                    ("Scroll", "Zoom"),
-                    ("Shift + drag", "Turn and tilt the map"),
-                    ("Q E R", "Turn the map, face north"),
-                    ("G D B", "Government, diplomacy, research"),
-                    ("C", "Messages to other players"),
-                    ("M V W", "Trade, victory, rankings"),
-                    ("L", "History"),
-                ] {
-                    if self.portal && matches!(k, "Space" | "N") {
-                        continue;
-                    }
+                let clock = [
+                    (t!("dialogs.space"), t!("dialogs.play_or_pause")),
+                    ("N", t!("dialogs.skip_next_event_2")),
+                ];
+                let keys = [
+                    (t!("dialogs.click"), t!("dialogs.select_troops_then_where")),
+                    (
+                        t!("dialogs.right_click"),
+                        t!("dialogs.send_selected_troops"),
+                    ),
+                    (
+                        t!("dialogs.key_hold"),
+                        t!("dialogs.more_orders_touch_screens"),
+                    ),
+                    ("S", t!("dialogs.stop_selected_troops")),
+                    (t!("dialogs.enter"), t!("dialogs.confirm_attack")),
+                    (t!("dialogs.esc"), t!("dialogs.cancel_or_deselect")),
+                    ("A", t!("dialogs.select_all_troops_here")),
+                    ("1–4", t!("dialogs.region_political_economy_happiness")),
+                    ("H", t!("dialogs.capital")),
+                    ("F", t!("dialogs.fit_italy")),
+                    (t!("dialogs.scroll"), t!("dialogs.zoom")),
+                    (t!("dialogs.shift_drag"), t!("dialogs.turn_tilt_map")),
+                    ("Q E R", t!("dialogs.turn_map_face_north")),
+                    ("G D B", t!("dialogs.government_diplomacy_research")),
+                    ("C", t!("dialogs.messages_other_players")),
+                    ("M V W", t!("dialogs.trade_victory_rankings")),
+                    ("L", t!("dialogs.history")),
+                ];
+                // Players have no clock to steer.
+                let clock = clock.into_iter().filter(|_| !self.portal);
+                for (k, what) in clock.chain(keys) {
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
                 }
-                s += "</div><h3>How to win</h3><p>Grow your towns, train an army and take the provinces around you. Watch happiness, because unhappy towns pay less and can leave you. Open Victory to choose a goal.</p>";
-                s += "<p class='tip'>Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.</p>";
-                "Help".into()
+                s += &format!(
+                    "</div><h3>{}</h3><p>{}</p>",
+                    t!("dialogs.how_win"),
+                    t!("dialogs.grow_towns_train_army")
+                );
+                s += &format!(
+                    "<p class='tip'>{}</p>",
+                    t!("dialogs.saves_automatically_boundaries_istat")
+                );
+                s += "<div class='languages' data-language></div>";
+                t!("dialogs.help").into()
             }
             _ => {
                 html("overlay", "");
@@ -505,7 +628,11 @@ impl App {
             let own = o.region == r;
             if own || o.kind.armed() && o.defender == Some(r) {
                 let title = if o.kind.armed() {
-                    format!("{} · {} troops", o.kind.title(), number(o.men as i64))
+                    format!(
+                        "{} · {}",
+                        o.kind.title(),
+                        t!("barracks.troops", number(o.men as i64))
+                    )
                 } else {
                     o.kind.title().into()
                 };
@@ -563,7 +690,7 @@ impl App {
                 add(
                     self.site_link(a),
                     "clock",
-                    &region::title_case(&job.id),
+                    region::project(&job.id),
                     &self.w.areas[a].name,
                     job.end,
                 )
@@ -573,15 +700,15 @@ impl App {
             add(
                 format!("go:{}", p.to),
                 "people",
-                &format!("{} workers", p.amount),
+                &t!("count.workers", p.amount),
                 city(p.to),
                 p.end,
             )
         }
         for (n, p) in g.provinces.iter().enumerate().filter(|(n, _)| g.owns(*n)) {
             for (name, end) in [
-                ("Market hall", p.civic.market_end),
-                ("Public fountains", p.civic.water_end),
+                (t!("site.market_hall"), p.civic.market_end),
+                (t!("site.public_fountains"), p.civic.water_end),
             ] {
                 if let Some(end) = end {
                     add(format!("go:{n}"), "clock", name, city(n), end)
@@ -594,10 +721,11 @@ impl App {
             add(
                 self.site_link(a),
                 "truck",
-                &format!("{} {}", o.qty, crate::catalog::GOODS[o.good]),
-                &format!(
-                    "{} to {}",
-                    self.w.areas[load.from].name, self.w.areas[o.to].name
+                &format!("{} {}", o.qty, good(o.good)),
+                &t!(
+                    "dialogs.to",
+                    self.w.areas[load.from].name,
+                    self.w.areas[o.to].name
                 ),
                 load.end,
             )
@@ -607,7 +735,7 @@ impl App {
             add(
                 format!("track:{}", cargo.id),
                 "truck",
-                &format!("{} {}", cargo.deal.amount, SUPPLIES[cargo.deal.good]),
+                &format!("{} {}", cargo.deal.amount, good(cargo.deal.good)),
                 &format!("{} → {}", city(a), city(b)),
                 cargo.end,
             )
@@ -651,7 +779,7 @@ impl App {
                 } else {
                     ""
                 },
-                button("open:", "close", "Close (Esc)", "only"),
+                button("open:", "close", t!("dialogs.close_esc"), "only"),
                 self.dialog
             ),
         );

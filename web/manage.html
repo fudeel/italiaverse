@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#063049">
   <meta name="robots" content="noindex">
-  <title>Administration · Garibaldi</title>
+  <title>{{word.administration}} · Garibaldi</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="/cin.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="/dm.ttf" as="font" type="font/ttf" crossorigin>
@@ -13,10 +13,11 @@
   <link rel="stylesheet" href="/admin/manage.css">
 </head>
 <body class="admin">
-  <nav id="side" aria-label="Administration"></nav>
+  <nav id="side" aria-label="{{word.administration}}"></nav>
   <main id="content"></main>
   <dialog id="confirm"></dialog>
   <output id="message" aria-live="polite"></output>
+  <script type="application/json" id="words">{{words}}</script>
   <script type="module" src="/admin/manage.js"></script>
 </body>
 </html>

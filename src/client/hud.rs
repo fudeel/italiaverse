@@ -7,30 +7,34 @@ use super::{
     ui::{button, compact},
     *,
 };
-use crate::{diplomacy::ENEMY, treaty::Accord};
+use crate::{catalog::GOODS, diplomacy::ENEMY, treaty::Accord};
 use serde::Deserialize;
 use std::fmt::Write;
 
 /// The map with armies and buildings, then the lenses that color it by one subject. The
 /// number is the layer.
-pub const LENSES: [(usize, &str, &str); 5] = [
-    (3, "map", "Region"),
-    (0, "globe", "Political"),
-    (1, "chart", "Economy"),
-    (2, "happy", "Happiness"),
-    (4, "cloud", "Weather"),
-];
+pub fn lenses() -> [(usize, &'static str, &'static str); 5] {
+    [
+        (3, "map", t!("word.region")),
+        (0, "globe", t!("hud.political")),
+        (1, "chart", t!("word.economy")),
+        (2, "happy", t!("word.happiness")),
+        (4, "cloud", t!("hud.weather")),
+    ]
+}
 /// How another government stands with the player, for the ribbon and the Treaties lens.
-pub const TIES: [(&str, &str, &str); 8] = [
-    ("own", "You", "#f1cd79"),
-    ("war", "War", "#d8364f"),
-    ("ally", "Alliance", "#1fae82"),
-    ("treaty", "Treaty", "#79d3c1"),
-    ("pact", "Trade pact", "#a9d68b"),
-    ("truce", "Truce", "#efa45c"),
-    ("embargo", "Embargo", "#a9638a"),
-    ("neutral", "No treaty", "#a8b6c4"),
-];
+pub fn all_ties() -> [(&'static str, &'static str, &'static str); 8] {
+    [
+        ("own", t!("hud.you"), "#f1cd79"),
+        ("war", t!("hud.war"), "#d8364f"),
+        ("ally", t!("hud.alliance"), "#1fae82"),
+        ("treaty", t!("hud.treaty"), "#79d3c1"),
+        ("pact", t!("treaty.trade_pact"), "#a9d68b"),
+        ("truce", t!("hud.truce"), "#efa45c"),
+        ("embargo", t!("council.embargo"), "#a9638a"),
+        ("neutral", t!("hud.no_treaty"), "#a8b6c4"),
+    ]
+}
 /// Regions on the join screen, as the host lists them.
 #[derive(Deserialize)]
 pub struct Lobby {
@@ -50,7 +54,7 @@ const NOTES: usize = 12;
 /// The clock in words. `normal` stands for one game minute a second.
 fn pace(speed: u32, normal: &str) -> String {
     match speed {
-        0 => "Paused".into(),
+        0 => t!("word.paused").into(),
         1 => normal.into(),
         n => format!("{n}×"),
     }
@@ -61,7 +65,7 @@ impl App {
     pub fn host(&self) -> bool {
         !self.portal
     }
-    /// The tie between the player and government `b`, an index into TIES.
+    /// The tie between the player and government `b`, an index into `all_ties`.
     pub fn tie(&self, b: usize) -> usize {
         let a = self.g.region;
         let d = &self.g.diplomacy;
@@ -92,7 +96,11 @@ impl App {
         let d = &g.diplomacy;
         let mut list = vec![];
         if let Some(w) = d.war(a, b) {
-            list.push(format!("At war · score {:+}", w.score_for(a)))
+            list.push(format!(
+                "{} · {}",
+                t!("hud.at_war"),
+                t!("hud.score", format_args!("{:+}", w.score_for(a)))
+            ))
         }
         for k in [Accord::Alliance, Accord::NonAggression, Accord::Access] {
             if let Some(bond) = d.bond(a, b, k) {
@@ -104,16 +112,16 @@ impl App {
             }
         }
         if d.pact(a, b) {
-            list.push("Trade pact".into())
+            list.push(t!("treaty.trade_pact").into())
         }
         if let Some(until) = d.truce(a, b) {
-            list.push(format!("Truce · {}", duration(until - g.now)))
+            list.push(format!("{} · {}", t!("hud.truce"), duration(until - g.now)))
         }
         if d.barred(a, b) {
-            list.push("Our embargo".into())
+            list.push(t!("hud.our_embargo").into())
         }
         if d.barred(b, a) {
-            list.push("Their embargo".into())
+            list.push(t!("hud.their_embargo").into())
         }
         list
     }
@@ -155,9 +163,12 @@ impl App {
             .player(r)
             .map_or(String::new(), |s| format!("<small>{}</small>", s.name));
         let menu = if self.portal {
-            "data-portal='menu' title='Campaign menu'"
+            format!("data-portal='menu' title='{}'", t!("hud.campaign_menu"))
         } else {
-            "data-action='open:regions' title='Change region'"
+            format!(
+                "data-action='open:regions' title='{}'",
+                t!("hud.change_region")
+            )
         };
         let mut s = format!(
             "<button class='realm' {menu}><span class='shield'>{}</span><div><strong>{}</strong>{who}</div>{}</button><div class='yields'>",
@@ -171,7 +182,11 @@ impl App {
                 "open:economy",
                 "coins",
                 "gold",
-                format!("Gold · {net:+} every midnight"),
+                format!(
+                    "{} · {}",
+                    t!("word.gold"),
+                    t!("hud.every_midnight", format_args!("{:+}", net))
+                ),
                 compact(g.regions[r].gold),
                 Some(net),
             ),
@@ -179,7 +194,11 @@ impl App {
                 "open:government",
                 "crown",
                 "influence",
-                format!("Influence · {influence:+} a day"),
+                format!(
+                    "{} · {}",
+                    t!("word.influence"),
+                    t!("hud.day", format_args!("{:+}", influence))
+                ),
                 number(g.regions[r].power),
                 Some(influence),
             ),
@@ -187,7 +206,7 @@ impl App {
                 "open:nation",
                 "flag",
                 "land",
-                "Provinces you hold".into(),
+                t!("hud.provinces_you_hold").into(),
                 format!("{land}<small>/{}</small>", g.provinces.len()),
                 None,
             ),
@@ -195,7 +214,11 @@ impl App {
                 "open:orders",
                 "shield",
                 "troops",
-                format!("{troops} troops and {workers} workers · see what they do"),
+                format!(
+                    "{} · {}",
+                    t!("hud.troops_workers", troops, workers),
+                    t!("hud.see_what_they_do")
+                ),
                 compact(troops),
                 None,
             ),
@@ -203,7 +226,7 @@ impl App {
                 "open:research",
                 "token",
                 "tokens",
-                "Tokens finish buildings at once".into(),
+                t!("hud.tokens_finish_buildings_at").into(),
                 number(tokens),
                 None,
             ),
@@ -224,28 +247,29 @@ impl App {
             let wars = g.diplomacy.enemies(r).count();
             write!(
                 s,
-                "<button class='yield war' data-action='peer:{enemy}' title='At war with {}'>{}<b>{wars}</b></button>",
-                REGIONS[enemy],
+                "<button class='yield war' data-action='peer:{enemy}' title='{}'>{}<b>{wars}</b></button>",
+                t!("hud.at_war_2", REGIONS[enemy]),
                 icon("swords")
             )
             .unwrap()
         }
         if self.portal {
-            write!(s,"<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>",date(g.now),time(g.now),if g.victory.finished(){"Final".into()}else{pace(g.speed,"Live")}).unwrap();
+            write!(s, "<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>", date(g.now), time(g.now), if g.victory.finished(){t!("hud.final").into()}else{pace(g.speed,t!("hud.live"))}).unwrap();
         } else {
             write!(
-            s,
-            "<button class='calendar' data-action='open:time' title='Clock'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>",
-            date(g.now),
-            time(g.now),
-            pace(g.speed, "1×")
-        )
+                s,
+                "<button class='calendar' data-action='open:time' title='{}'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>",
+                t!("hud.clock"),
+                date(g.now),
+                time(g.now),
+                pace(g.speed, "1×")
+            )
         .unwrap();
         }
         if self.portal {
-            write!(s,"<button class='wallet-link' data-portal='menu' title='Your tokens and this game'>{}<b id='coin-count'></b></button>",icon("token")).unwrap();
+            write!(s, "<button class='wallet-link' data-portal='menu' title='{}'>{}<b id='coin-count'></b></button>", t!("hud.tokens_game"), icon("token")).unwrap();
         } else if self.host() {
-            s += &button("open:admin", "settings", "Admin tools", "only")
+            s += &button("open:admin", "settings", t!("hud.admin_tools"), "only")
         }
         s += "</div>";
         html("bar", &s)
@@ -262,24 +286,27 @@ impl App {
         html("lens", &self.lens_panel());
         html("zoom", &{
             format!(
-                "<button data-action='tilt' title='Flat or tilted map' aria-label='Tilted map' aria-pressed='{}'>{}</button>",
+                "<button data-action='tilt' title='{}' aria-label='{}' aria-pressed='{}'>{}</button>",
+                t!("hud.flat_or_tilted_map"),
+                t!("hud.tilted_map"),
                 self.inclined,
                 if self.inclined { "3D" } else { "2D" }
             ) + &format!(
-                "<button data-action='effects' title='All effects and animation' aria-label='All effects and animation' aria-pressed='{}'>{}</button>",
+                "<button data-action='effects' title='{0}' aria-label='{0}' aria-pressed='{1}'>{2}</button>",
+                t!("hud.all_effects_animation"),
                 self.effects,
                 icon("layers")
-            ) + &button("out", "minus", "Zoom out (−)", "only")
-                + &button("fit", "map", "Fit Italy (F)", "only")
-                + &button("in", "plus", "Zoom in (+)", "only")
+            ) + &button("out", "minus", t!("hud.zoom_out"), "only")
+                + &button("fit", "map", t!("hud.fit_italy_f"), "only")
+                + &button("in", "plus", t!("hud.zoom"), "only")
         });
         html("action", &self.action());
         html("notes", &self.notes_view());
         // One short line, only when a click does something unusual.
         let hint = match self.layer {
-            _ if self.planning() => "Choose another place to change the target",
-            1 if self.goods.is_some() => "What each province gains or loses every day",
-            3 if self.group.is_some() => "Choose one of your towns",
+            _ if self.planning() => t!("hud.choose_another_place_change"),
+            1 if self.goods.is_some() => t!("hud.what_each_province_gains"),
+            3 if self.group.is_some() => t!("hud.choose_one_towns"),
             _ => "",
         };
         html("hint", hint);
@@ -330,18 +357,24 @@ impl App {
             .unwrap()
         };
         for (action, k, label, key, badge) in [
-            ("open:government", "crown", "Government", "G", 0),
-            ("open:diplomacy", "deal", "Diplomacy", "D", self.asked()),
+            ("open:government", "crown", t!("word.government"), "G", 0),
+            (
+                "open:diplomacy",
+                "deal",
+                t!("word.diplomacy"),
+                "D",
+                self.asked(),
+            ),
             (
                 "open:messages",
                 "mail",
-                messages::TITLE,
+                t!("word.messages"),
                 "C",
                 g.unread(g.region, None),
             ),
-            ("open:research", "star", "Research", "B", 0),
-            ("marketplace", "truck", "Trade", "M", freight),
-            ("open:victory", "trophy", "Victory", "V", 0),
+            ("open:research", "star", t!("word.research"), "B", 0),
+            ("marketplace", "truck", t!("word.trade"), "M", freight),
+            ("open:victory", "trophy", t!("word.victory"), "V", 0),
         ] {
             put(
                 "launch",
@@ -353,16 +386,24 @@ impl App {
             )
         }
         for (action, k, label, badge) in [
-            ("open:orders", "clock", "Under way", self.under_way().len()),
-            ("open:rankings", "podium", "World rankings", 0),
-            ("open:find", "search", "Find a town", 0),
-            ("open:log", "scroll", "History", 0),
-            ("open:help", "keys", "Help", 0),
+            (
+                "open:orders",
+                "clock",
+                t!("dialogs.under_way"),
+                self.under_way().len(),
+            ),
+            ("open:rankings", "podium", t!("dialogs.world_rankings"), 0),
+            ("open:find", "search", t!("hud.find_town"), 0),
+            ("open:log", "scroll", t!("dialogs.history"), 0),
+            ("open:help", "keys", t!("dialogs.help"), 0),
         ] {
             put("launch extra", action, k, label, label, badge)
         }
         if self.host() {
-            s += "<a class='launch extra manage-link' href='/admin'>Administration</a>";
+            s += &format!(
+                "<a class='launch extra manage-link' href='/admin'>{}</a>",
+                t!("word.administration")
+            );
         }
         s
     }
@@ -394,7 +435,7 @@ impl App {
         ids.sort_by_key(|&(rank, b)| (rank, -d.opinion[b][a].abs()));
         let mut s = String::new();
         for (_, b) in ids.into_iter().take(8) {
-            let (key, label, _) = TIES[self.tie(b)];
+            let (key, label, _) = all_ties()[self.tie(b)];
             let v = d.opinion[b][a];
             let asks = d.pending(b, a).is_some();
             let mut title = format!("{} · {}", self.leader(b), crate::diplomacy::stance(v));
@@ -426,7 +467,7 @@ impl App {
         let mut choices = String::new();
         match self.layer {
             0 => {
-                for (j, label) in ["Opinion", "Treaties"].iter().enumerate() {
+                for (j, label) in [t!("hud.opinion"), t!("hud.treaties")].iter().enumerate() {
                     write!(
                         choices,
                         "<button data-action='lens:{j}' aria-pressed='{}'>{label}</button>",
@@ -435,25 +476,30 @@ impl App {
                     .unwrap()
                 }
                 if self.lens == 0 {
-                    choices += "<span class='key political-key'><small>Hostile</small><i></i><small>Friendly</small></span>"
+                    choices += &format!(
+                        "<span class='key political-key'><small>{}</small><i></i><small>{}</small></span>",
+                        t!("stance.hostile"),
+                        t!("stance.friendly")
+                    )
                 } else {
                     choices += "<span class='key ties'>";
-                    for &(key, label, _) in &TIES[..7] {
+                    for &(key, label, _) in &all_ties()[..7] {
                         write!(choices, "<span><i class='{key}'></i>{label}</span>").unwrap()
                     }
                     choices += "</span>"
                 }
             }
             1 => {
-                let goods = crate::catalog::GOODS;
                 write!(
                     choices,
-                    "<button data-action='lens-goods:{}' aria-pressed='{}'>Wealth</button>",
-                    goods.len(),
-                    self.goods.is_none()
+                    "<button data-action='lens-goods:{}' aria-pressed='{}'>{}</button>",
+                    GOODS,
+                    self.goods.is_none(),
+                    t!("word.wealth")
                 )
                 .unwrap();
-                for (j, name) in goods.iter().enumerate() {
+                for j in 0..GOODS {
+                    let name = good(j);
                     write!(
                         choices,
                         "<button class='good' data-action='lens-goods:{j}' aria-pressed='{}' title='{name}' aria-label='{name}'>{}</button>",
@@ -464,8 +510,11 @@ impl App {
                 }
             }
             2 => {
-                choices +=
-                    "<span class='key'><small>Unhappy</small><i></i><small>Happy</small></span>"
+                choices += &format!(
+                    "<span class='key'><small>{}</small><i></i><small>{}</small></span>",
+                    t!("hud.unhappy"),
+                    t!("hud.happy")
+                )
             }
             4 => choices += &super::sky::legend(),
             _ => {}
@@ -473,8 +522,8 @@ impl App {
         if !choices.is_empty() {
             write!(s, "<div class='options'>{choices}</div>").unwrap()
         }
-        s += "<nav class='lenses' aria-label='Map lens'>";
-        for (k, (layer, key, label)) in LENSES.iter().enumerate() {
+        s += &format!("<nav class='lenses' aria-label='{}'>", t!("hud.map_lens"));
+        for (k, (layer, key, label)) in lenses().iter().enumerate() {
             write!(
                 s,
                 "<button data-action='mode:{layer}' aria-pressed='{}' title='{label} ({})'>{}<span>{label}</span></button>",
@@ -491,33 +540,46 @@ impl App {
     fn action(&self) -> String {
         let g = &self.g;
         let (class, act, k, label) = if g.victory.finished() {
-            ("finish", "open:result", "trophy", "See the result".into())
+            (
+                "finish",
+                "open:result",
+                "trophy",
+                t!("hud.see_result").into(),
+            )
         } else if self.asked() > 0 {
-            ("ask", "open:proposals", "deal", "Answer a proposal".into())
+            (
+                "ask",
+                "open:proposals",
+                "deal",
+                t!("hud.answer_proposal").into(),
+            )
         } else if self.portal {
             return String::new();
         } else if g.speed == 0 {
-            ("run", "play", "play", "Play".to_owned())
+            ("run", "play", "play", t!("hud.clock_play").to_owned())
         } else {
-            ("pause", "play", "pause", "Pause".into())
+            ("pause", "play", "pause", t!("word.pause").into())
         };
         let mut s = String::new();
         if self.host() && !g.victory.finished() {
-            s += "<div class='speeds' role='group' aria-label='Speed'>";
+            s += &format!(
+                "<div class='speeds' role='group' aria-label='{}'>",
+                t!("hud.speed")
+            );
             for v in [1, 5, 20, 100] {
                 write!(
                     s,
                     "<button data-action='speed:{v}' aria-pressed='{}' title='{}'>{v}×</button>",
                     g.speed == v,
                     if v == 1 {
-                        "One game hour in 6 seconds".into()
+                        t!("hud.one_game_hour_6").into()
                     } else {
-                        format!("{v} times as fast")
+                        t!("hud.times_as_fast", v)
                     }
                 )
                 .unwrap()
             }
-            s += &button("next", "fast", "Skip to the next event (N)", "only next");
+            s += &button("next", "fast", t!("hud.skip_next_event_n"), "only next");
             s += "</div>"
         }
         write!(
@@ -544,9 +606,9 @@ impl App {
         if let Some(i) = own().find(|&i| g.forecast_stock(i, 0) < 0) {
             write!(
                 s,
-                "<button class='todo ask' data-action='trade-food:{i}'>{}{} needs food</button>",
+                "<button class='todo ask' data-action='trade-food:{i}'>{}{}</button>",
                 icon("food"),
-                self.w.places[i].city()
+                t!("hud.needs_food", self.w.places[i].city())
             )
             .unwrap()
         }
@@ -554,9 +616,9 @@ impl App {
         if idle > 0 {
             write!(
                 s,
-                "<button class='todo' data-action='idle'>{}{idle} idle worker{}</button>",
+                "<button class='todo' data-action='idle'>{}{}</button>",
                 icon("people"),
-                if idle == 1 { "" } else { "s" }
+                t!("hud.idle_workers", idle)
             )
             .unwrap()
         }
@@ -568,15 +630,16 @@ impl App {
                 e.message,
                 date(e.at),
                 time(e.at),
-                button(&format!("dismiss:{k}"), "close", "Dismiss", "only")
+                button(&format!("dismiss:{k}"), "close", t!("hud.dismiss"), "only")
             )
             .unwrap()
         }
         if self.notes.len() > 4 {
             write!(
                 s,
-                "<button class='more' data-action='dismiss:all'>{} more · clear all</button>",
-                self.notes.len() - 4
+                "<button class='more' data-action='dismiss:all'>{} · {}</button>",
+                t!("hud.more", self.notes.len() - 4),
+                t!("hud.clear_all")
             )
             .unwrap()
         }
@@ -627,16 +690,32 @@ impl App {
         if let Some(result) = &lobby.result {
             write!(
                 s,
-                "<p class='finish-line'><b>Campaign result</b> · {}</p>",
+                "<p class='finish-line'><b>{}</b> · {}</p>",
+                t!("hud.campaign_result"),
                 result.summary()
             )
             .unwrap();
         }
         if lobby.units {
-            write!(s, "<p><b>Each region starts with {} level 1 troops and {START_WORKERS} workers.</b><br>{}, spread across its provinces.</p>",count(START_ARMY),crate::camp::inventory(START_ARMY)).unwrap();
+            write!(
+                s,
+                "<p><b>{}</b><br>{}</p>",
+                t!(
+                    "hud.each_region_starts_level",
+                    count(START_ARMY),
+                    START_WORKERS
+                ),
+                t!(
+                    "hud.spread_across_its_provinces",
+                    crate::camp::inventory(START_ARMY)
+                )
+            )
+            .unwrap();
         }
         s += &format!(
-            "<p>Choose an available region. The number beside each name shows how many provinces it holds.</p><div class='fields'><label>Your name<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",
+            "<p>{}</p><div class='fields'><label>{}<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",
+            t!("hud.choose_available_region_number"),
+            t!("hud.name"),
             crate::lobby::MAX_NAME,
             if crate::lobby::valid_name(&self.name) {
                 &self.name
@@ -649,9 +728,9 @@ impl App {
                 continue;
             }
             let who = match &spot.player {
-                Some(n) if spot.free => format!("Continue as {n}"),
-                Some(n) => format!("Taken · {n}"),
-                None => "Available".into(),
+                Some(n) if spot.free => t!("hud.continue_as", n),
+                Some(n) => format!("{} · {n}", t!("hud.taken")),
+                None => t!("hud.available").into(),
             };
             write!(
                 s,
@@ -663,12 +742,19 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>This is the test simulation. Administrators control its clock and can change everything in it. The games of players are not affected.</p>";
-        s += "<a class='secondary manage-link' href='/admin'>Back to the administration</a>";
+        s += &format!(
+            "</div><p class='tip'>{}</p>",
+            t!("hud.test_simulation_administrators_control")
+        );
+        s += &format!(
+            "<a class='secondary manage-link' href='/admin'>{}</a>",
+            t!("dialogs.back_administration")
+        );
         html(
             "overlay",
             &format!(
-                r#"<section class="frame dialog lobby" role="dialog" aria-modal="true" aria-label="Game simulation"><div class="title"><h2>Game simulation</h2></div><div class="content" data-scroll id="dialog-lobby">{s}</div></section>"#
+                r#"<section class="frame dialog lobby" role="dialog" aria-modal="true" aria-label="{0}"><div class="title"><h2>{0}</h2></div><div class="content" data-scroll id="dialog-lobby">{s}</div></section>"#,
+                t!("hud.game_simulation")
             ),
         );
     }

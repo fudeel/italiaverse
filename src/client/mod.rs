@@ -14,6 +14,7 @@ use crate::camp::*;
 mod dialogs;
 mod effects;
 mod field;
+use crate::catalog::{good, some_good};
 use crate::field::*;
 use field::PEOPLE;
 mod happiness;
@@ -30,7 +31,7 @@ mod ui;
 mod victory;
 mod warehouse;
 mod works;
-use crate::{game::*, geo::*};
+use crate::{game::*, geo::*, language};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 #[link(wasm_import_module = "host")]
@@ -77,7 +78,11 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
     let s = std::str::from_utf8(&bytes).unwrap();
     APP.with(|app| {
         let mut app = app.borrow_mut();
-        if let Some(data) = s.strip_prefix("catalog:") {
+        // `it:{…}`, before anything else, so that no text is read in another language.
+        if let Some((code, file)) = s.strip_prefix("language:").and_then(|s| s.split_once(':')) {
+            language::configure(vec![(code.into(), file.into())]);
+            language::speak(code)
+        } else if let Some(data) = s.strip_prefix("catalog:") {
             if let Ok((prices, tree, conquest)) =
                 serde_json::from_str::<(String, String, String)>(data)
             {
@@ -155,7 +160,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 lab: String::new(),
                 study: String::new(),
                 notes: vec![],
-                name: "Player".into(),
+                name: t!("word.player").into(),
             });
         } else if let Some(a) = app.as_mut() {
             a.handle(s, x, y, z)
@@ -251,9 +256,9 @@ struct App {
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
-        format!("{}h {:02}m", m / 60, m % 60)
+        t!("time.hours", m / 60, format_args!("{:02}", m % 60))
     } else {
-        format!("{m}m")
+        t!("time.minutes", m)
     }
 }
 fn time(m: i64) -> String {
@@ -266,14 +271,22 @@ fn date(m: i64) -> String {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
         let count = 365 + leap as i64;
         if days < count {
-            for (mo, len) in [
-                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-            ]
-            .into_iter()
-            .zip([31, 28 + leap as i64, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
-            {
+            for (month, len) in t!("time.months").split(',').zip([
+                31,
+                28 + leap as i64,
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ]) {
                 if days < len {
-                    return format!("{} {mo} {year}", days + 1);
+                    return t!("time.date", days + 1, month, year);
                 }
                 days -= len
             }
@@ -406,21 +419,21 @@ impl App {
             self.tracking = None;
             self.focus(self.selected);
             self.view();
-            notice("Shipment delivered");
+            notice(t!("app.shipment_delivered"));
         }
         if worker_move {
             self.reset_selection();
 
-            notice("Workers on the way")
+            notice(t!("app.workers_way"))
         }
         if let Some(id) = column.flatten()
             && let Some(o) = self.g.order(id)
         {
             let left = duration(o.end - self.g.now);
             notice(&if !self.portal && self.g.speed == 0 {
-                format!("On the way · {left} · Press Play")
+                t!("app.on_the_way_paused", left)
             } else {
-                format!("On the way · {left}")
+                t!("app.on_the_way", left)
             });
             // The card stays for a change of mind, but the next click is free again.
             self.deselect();
@@ -479,7 +492,7 @@ impl App {
                 !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
             }) {
                 self.open("");
-                notice("Control changed · plan again");
+                notice(t!("app.control_changed_plan_again"));
             } else {
                 html("terms", &self.terms());
             }
@@ -685,7 +698,7 @@ impl App {
                 name: if crate::lobby::valid_name(&self.name) {
                     self.name.trim().into()
                 } else {
-                    "Player".into()
+                    t!("word.player").into()
                 },
             }),
             "wheel" => self.zoom(if z < 0. { 1.17 } else { 1. / 1.17 }, x, y),
@@ -720,7 +733,7 @@ impl App {
                 "s" => self.halt(),
                 // The views in the order of their buttons.
                 "1" | "2" | "3" | "4" | "5" => {
-                    if let Some(lens) = hud::LENSES.get(data.parse::<usize>().unwrap() - 1) {
+                    if let Some(lens) = hud::lenses().get(data.parse::<usize>().unwrap() - 1) {
                         self.mode(lens.0)
                     }
                 }
@@ -910,9 +923,9 @@ impl App {
                 self.tools();
                 self.atmosphere();
                 notice(if self.effects {
-                    "Effects and animation on"
+                    t!("app.effects_on")
                 } else {
-                    "Effects and animation off"
+                    t!("app.effects_off")
                 })
             }
             "tilt" => {
@@ -997,13 +1010,13 @@ impl App {
                 self.open("relations")
             }
             // The panel and the map can show different goods until one is chosen in the panel.
-            "goods" if id < crate::catalog::GOODS.len() => {
+            "goods" if id < crate::catalog::GOODS => {
                 self.market_good = id;
                 self.goods = Some(id);
                 self.redraw()
             }
             "lens-goods" => {
-                self.goods = (id < crate::catalog::GOODS.len()).then_some(id);
+                self.goods = (id < crate::catalog::GOODS).then_some(id);
                 self.market_good = self.goods.unwrap_or(self.market_good);
                 self.redraw()
             }
