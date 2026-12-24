@@ -112,6 +112,16 @@ Run `node tests/map_view.mjs` after building the release WebAssembly library. It
 
 The project root contains the active Rust host, WebAssembly client, web assets, saves and Windows release. Use the root source tree. For playtests, copy the portable build to a separate directory and use a separate port. A different port alone does not isolate a save.
 
+### Comuni
+
+Italy's 7,896 comuni, from the ISTAT 2026 TopoJSON in `data/comuni.topo.json`, are a presentation layer. The simulation still plays on the generated local areas, and saves, routes, sieges and sight are unchanged. `World::municipalities` in `src/comuni.rs` gives each comune of a province to the local area whose Voronoi cell covers most of it. The comune of the province city always joins the area of the seat, and an area left empty takes the comune under its center or the nearest one from a neighbour with more than one. Each land area's outline is then traced along the borders of its comuni. Harbour and sea areas keep their generated cells. `every_local_area_is_a_group_of_whole_comuni` checks the grouping, the seats and that every merged outline has the area of its comuni.
+
+The host serves the file at `/api/comuni`. `web/bridge.js` loads it after the map and before the scene starts, so the territory texture, the veil and the hit targets already follow the comune borders. Without the file the client keeps the generated cells. `src/client/towns.rs` publishes one target per comune in `#comuni`, which forwards clicks and drops to its province, and from a scale of 6 pixels per map unit (`TOWNS`) it draws the comune borders inside the visible areas and the names around the view, larger comuni first. The scene lays those borders on the ground as the `comune` ribbon. The closest zoom, `CLOSEST` in `src/client/map.rs`, is now 24 pixels per map unit instead of 11. Pointing at a comune shows its local area, province and owner, but a building of the scene under the pointer still comes first.
+
+To make comuni the playable unit later, the grouping already maps every comune to one area: the remaining work is in the simulation, the save format and the road network.
+
+On 24 December 2026 all 156 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs` (which now loads the comuni and zooms over Rome), `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In headless Chrome, as Lazio, checked the comune borders and names at 10 and 21 pixels per map unit in the 3D view, the Political view and the flat map, and the note under the pointer.
+
 ## Version 8
 
 Politics and economy now follow Civilization VI and Europa Universalis, and the campaign can be played online. Save version 8.

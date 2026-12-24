@@ -193,10 +193,16 @@ try {
     el("leave-menu").onclick=()=>menu.close();
     menu.onclick=e=>{if(e.target===menu)menu.close()};
   }
+  // Municipalities are optional: the map keeps its generated areas without them.
+  const comuni=fetch("/api/comuni").then(r=>r.ok?r.text():"").catch(()=>"");
   const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
   wasm=module.instance.exports;
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
-  send("catalog:"+catalog);send("geo:"+geo); if(portal)send("portal"); resize();
+  send("catalog:"+catalog);send("geo:"+geo);
+  // Before the scene starts, so it reads the local areas in their final shape.
+  const towns=await comuni;
+  if(towns)send("comuni:"+towns);
+  if(portal)send("portal"); resize();
   await request();
   let scene;
   startScene(meshes).then(live=>{scene=live});
@@ -335,7 +341,9 @@ try {
   window.addEventListener("resize",refreshNodes);
   function landing(e){
     const hit=document.elementFromPoint(e.clientX,e.clientY);
-    const direct=hit?.closest("[data-drop]");
+    let direct=hit?.closest("[data-drop]");
+    // A comune hands a drop to its province, which lights up as the destination.
+    if(direct?.closest("#comuni"))direct=el("provinces").querySelector(`[data-drop="${direct.dataset.drop}"]`)||direct;
     if(!map.contains(hit)||direct?.classList.contains("town"))return direct;
     if(body.dataset.armed || /^(soldiers|unit|station|column):/.test(drag?.type||""))return nearest(e)?.element||direct;
     return direct;
@@ -437,12 +445,13 @@ try {
     const found=scene?.locate(e.clientX-box.left,e.clientY-box.top,pointer==="touch"?18:9);
     if(!found||found.key.includes(":"))return found;
     // Fields and factories belong to the province they stand in.
-    const land=e.target.closest("#provinces [data-action]");
+    const land=e.target.closest("#provinces [data-action]")||e.target.closest("#comuni [data-action]");
     return land&&{...found,key:found.key+":"+land.dataset.action.slice(5)};
   }
   function peek(e){
     const marker=e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null;
-    const found=e&&!marker?building(e):null,key=marker?.dataset.peek||found?.key||"";
+    // A comune lies under every house and field of the scene, so they come first.
+    const found=e&&(!marker||marker.dataset.peek.startsWith("comune:"))?building(e):null,key=found?.key||marker?.dataset.peek||"";
     if(key!==peeked){
       peeked=key;
       scene?.mark(found);

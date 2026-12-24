@@ -308,6 +308,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
 | `src/sea.rs`, `data/sea.json`, `scripts/sea-lanes.mjs` | Harbors, crossings and lanes, and the script that draws them |
 | `src/harbor.rs`, `tests/harbor.rs` | Ports, landings, tearing ports down and siege ships |
+| `src/comuni.rs`, `src/client/towns.rs` | Comuni grouped into the local areas, area outlines traced along comune borders, and the comune borders, names and notes shown when zoomed in |
 | `src/passage.rs`, `src/client/roads.rs` | Passage rights, permitted routes, negotiation, the live route preview and route cards |
 | `tests/passage.rs` | Passage grants, refusals, expiry, revocation, trespass, cargo routes and migration |
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
@@ -331,7 +332,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/bin/terrain.rs`, `data/rivers.json` | After geography, river or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
 | `data/climate.csv` | Typical altitude and fog of every province, in the order of the map |
-| `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
+| `data/` | ISTAT province and comune topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
 
 **Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Requests from this computer may use the clock and admin commands, and other computers get status 403 for them. The browser polls while visible.

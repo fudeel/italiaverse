@@ -174,7 +174,7 @@ To follow a shipment:
 
 ### Exploring the 3D map
 
-The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
+The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. Closer still, the map splits into Italy's 7,896 comuni with their borders and names. Point at one to see its local area, province and owner. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
 
 The 3D view is a low-poly world: faceted hills and snowy peaks, a rolling sea with foam on the beaches, rivers, woods, farms and towns that grow with their population. Thirty-one cities carry a landmark, from the Colosseo to the Mole. Armies appear as squads with the men, armor and guns they really hold, under a banner in the color of their region. The sun follows the campaign clock, windows light up after dark and snow lies on the high ground in winter.
 
@@ -261,6 +261,7 @@ The host defaults to loopback. Account games use expiring session cookies and se
 ## Credits
 
 - Italian administrative boundaries © ISTAT, 1 January 2026 edition via [geojson-italy](https://github.com/guglielmo/geojson-italy), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Province TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_provinces.topo.json) stored locally in `data/italy.topo.json`, upstream blob `c77852f99245c03a5dbf15a83e51ecc7bc733fce`. The client reprojects, colors and labels boundaries. Shared arcs determine adjacency.
+- Comune boundaries from the same ISTAT edition via geojson-italy, CC BY 4.0. [Municipality TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_municipalities.topo.json), upstream blob `1e03a92de76ae8d4f13cce1e9b060ddd5e3dd41f`, stored in `data/comuni.topo.json` with only the name, province abbreviation and ISTAT code kept on each comune.
 - Surrounding land from [Natural Earth 1:50m](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson), public domain. The local extract clips and rounds the geometry, replacing the Italian coast with the ISTAT shapes. Seat coordinates and sea crossings are approximate game anchors. Relief is procedural and illustrative.
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
 - The game generates its meshes locally. Vehicles face their current road or sea lane in 3D and use twelve cached headings on the fallback map. Distances are illustrative and roads follow the game's local areas.

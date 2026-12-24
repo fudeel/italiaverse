@@ -74,7 +74,7 @@ impl Area {
     }
 }
 
-fn shoelace(r: &[Point]) -> f32 {
+pub(crate) fn shoelace(r: &[Point]) -> f32 {
     let mut sum = 0.;
     for (k, &(x, y)) in r.iter().enumerate() {
         let (u, v) = r[(k + 1) % r.len()];
@@ -95,7 +95,7 @@ pub fn contains(r: &[Point], (x, y): Point) -> bool {
     inside
 }
 /// Keep the half of the polygon closer to `a` than to `b`.
-fn clip(poly: &[Point], a: Point, b: Point) -> Vec<Point> {
+pub(crate) fn clip(poly: &[Point], a: Point, b: Point) -> Vec<Point> {
     let (nx, ny) = (b.0 - a.0, b.1 - a.1);
     let c = (nx * (a.0 + b.0) + ny * (a.1 + b.1)) * 0.5;
     let side = |p: Point| nx * p.0 + ny * p.1 - c;
@@ -130,7 +130,7 @@ fn sector(dx: f32, dy: f32) -> usize {
         }
     }
 }
-fn nearest(seeds: &[Point], p: Point) -> usize {
+pub(crate) fn nearest(seeds: &[Point], p: Point) -> usize {
     (0..seeds.len())
         .min_by(|&a, &b| distance(seeds[a], p).total_cmp(&distance(seeds[b], p)))
         .unwrap()

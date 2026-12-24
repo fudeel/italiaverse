@@ -12,9 +12,10 @@ pub const PALETTE: [&str; 20] = [
     "#dfaf57", "#a299ce", "#7ab0c9", "#349971", "#d57966", "#afc77a", "#e2b85c", "#85b2a1",
     "#c297b8", "#bb7967", "#c19ac7", "#82b6a2",
 ];
-/// Closest the camera comes, in pixels per map unit.
-pub const CLOSEST: f32 = 11.;
-fn path(points: &[Point], close: bool) -> String {
+/// Closest the camera comes, in pixels per map unit (about one kilometre). Close enough to
+/// read the names of the smallest comuni.
+pub const CLOSEST: f32 = 24.;
+pub(super) fn path(points: &[Point], close: bool) -> String {
     let mut d = String::new();
     for (i, (x, y)) in points.iter().enumerate() {
         write!(d, "{}{:.2},{:.2}", if i == 0 { "M" } else { " " }, x, y).unwrap()
@@ -125,9 +126,12 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
+    // Voronoi cells stand in for the local areas until the municipalities load.
+    s += r#"<g id="shapes">"#;
     for (k, a) in w.areas.iter().enumerate().filter(|(k, _)| w.land(*k)) {
         write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
     }
+    s += "</g>";
     for (key, hue) in [
         ("granted", "#7dffc4"),
         ("closed", "#ff6b6b"),
@@ -179,7 +183,7 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -281,7 +285,9 @@ impl App {
         attr("atlas", "viewBox", &frame);
         attr("weather", "viewBox", &frame);
         self.fx_scale();
-        let detail = if z >= 3.2 {
+        let detail = if z >= super::towns::TOWNS {
+            "3"
+        } else if z >= 3.2 {
             "2"
         } else if z >= 1.25 {
             "1"
@@ -431,7 +437,7 @@ impl App {
         for (i, p) in self.w.places.iter().enumerate() {
             let mut d = String::new();
             for &a in p.areas.iter().filter(|&&a| self.shows(a)) {
-                d += &path(&self.w.areas[a].cell, true)
+                d += &self.shapes[a]
             }
             if !d.is_empty() {
                 write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
@@ -496,6 +502,7 @@ impl App {
     /// Coordinates and exclusions are expressed in zoomed map pixels.
     fn districts(&self, mut boxes: Vec<(f32, f32, f32, f32)>) {
         let z = self.scale;
+        self.town_lines();
         if z < 3.2 || self.tracking.is_some() {
             html("areanames", "");
             return;
@@ -525,6 +532,7 @@ impl App {
             )
             .unwrap();
         }
+        self.town_names(&mut boxes, &mut names);
         html("areanames", &names)
     }
     fn strategic_labels(&self) {

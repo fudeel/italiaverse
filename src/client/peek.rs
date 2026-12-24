@@ -14,6 +14,8 @@ pub enum Peek {
     Building(Building),
     /// Siege ships at sea.
     Raid(u32),
+    /// A municipality, under every other marker.
+    Comune(usize),
 }
 impl App {
     pub fn peek_at(&mut self, key: &str) {
@@ -23,6 +25,7 @@ impl App {
             ("column", Ok(id)) => Some(Peek::Column(id as u32)),
             ("siege", Ok(i)) => Some(Peek::Siege(i)),
             ("raid", Ok(id)) => Some(Peek::Raid(id as u32)),
+            ("comune", Ok(j)) => Some(Peek::Comune(j)),
             // Selected troops show their own road to that place instead.
             ("army", Ok(a)) if a < self.w.areas.len() && self.source().is_none() => {
                 Some(Peek::Army(a))
@@ -102,6 +105,7 @@ impl App {
                 let detail = format!("{}{left} left", whose(x.region));
                 caption("anchor", &self.raid_text(x), &detail, "")
             }
+            Peek::Comune(j) => return self.comune_note(j),
         })
     }
 }

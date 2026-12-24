@@ -23,6 +23,7 @@ mod peek;
 mod props;
 mod roads;
 mod sky;
+mod towns;
 mod treaties;
 mod ui;
 mod victory;
@@ -81,11 +82,19 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             {
                 crate::catalog::configure(prices, tree, conquest)
             }
+        } else if let Some(data) = s.strip_prefix("comuni:")
+            && let Some(a) = app.as_mut()
+        {
+            a.municipalities(data);
+            if a.initialized {
+                a.redraw()
+            }
         } else if let Some(data) = s.strip_prefix("geo:") {
             let w = World::new(data);
             let g = Game::new(&w, 11);
             let sight = g.sight(&w, g.region);
             let marinas = effects::marinas(&w);
+            let shapes = towns::shapes(&w);
             html("art", &art::definitions());
             map::init(&w);
             *app = Some(App {
@@ -123,6 +132,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 siege: None,
                 building: None,
                 peek: None,
+                shapes,
+                named: Default::default(),
                 steering: false,
                 launched: false,
                 tab: 0,
@@ -193,6 +204,10 @@ struct App {
     building: Option<works::Building>,
     /// What the pointer rests on.
     peek: Option<peek::Peek>,
+    /// Outline of every local area as SVG path data, from its comuni once they load.
+    shapes: Vec<String>,
+    /// Camera center when the comune names were last laid out.
+    named: std::cell::Cell<Point>,
     /// The selected column goes to the next place clicked.
     steering: bool,
     /// An order was given. The column it creates becomes the selection.
@@ -667,7 +682,10 @@ impl App {
             "pan" => {
                 self.center.0 -= x / self.scale;
                 self.center.1 -= y / self.scale;
-                self.view()
+                self.view();
+                if self.initialized {
+                    self.pan_names()
+                }
             }
             "orbit" => self.orbit(x, y),
             "north" => self.orbit(-self.bearing, 41. - self.elevation),

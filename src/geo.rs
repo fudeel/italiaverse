@@ -1,5 +1,6 @@
 //! ISTAT TopoJSON. One shared arc is also one land connection.
 use crate::areas::Area;
+use crate::comuni::Comune;
 use serde::Deserialize;
 
 pub const REGIONS: [&str; 20] = [
@@ -87,30 +88,34 @@ pub struct World {
     pub places: Vec<Place>,
     pub arcs: Vec<Arc>,
     pub areas: Vec<Area>,
+    /// Municipalities, empty until `World::municipalities` loads them.
+    pub comuni: Vec<Comune>,
+    /// Municipal borders. Their sides index `comuni`.
+    pub comune_arcs: Vec<Arc>,
 }
 #[derive(Deserialize)]
-struct Topology {
-    transform: Transform,
-    arcs: Vec<Vec<[i32; 2]>>,
-    objects: Objects,
+pub(crate) struct Topology<O> {
+    pub transform: Transform,
+    pub arcs: Vec<Vec<[i32; 2]>>,
+    pub objects: O,
 }
 #[derive(Deserialize)]
-struct Transform {
+pub(crate) struct Transform {
     scale: [f64; 2],
     translate: [f64; 2],
 }
 #[derive(Deserialize)]
 struct Objects {
-    provinces: Collection,
+    provinces: Collection<Props>,
 }
 #[derive(Deserialize)]
-struct Collection {
-    geometries: Vec<Geometry>,
+pub(crate) struct Collection<P> {
+    pub geometries: Vec<Geometry<P>>,
 }
 #[derive(Deserialize)]
-struct Geometry {
-    properties: Props,
-    arcs: serde_json::Value,
+pub(crate) struct Geometry<P> {
+    pub properties: P,
+    pub arcs: serde_json::Value,
 }
 #[derive(Deserialize)]
 struct Props {
@@ -174,45 +179,65 @@ pub fn rivers() -> Vec<River> {
 pub fn index(n: i32) -> usize {
     (if n >= 0 { n } else { !n }) as usize
 }
+/// Quantized, delta-encoded arcs as projected map points.
+pub(crate) fn decode(transform: &Transform, arcs: Vec<Vec<[i32; 2]>>) -> Vec<Arc> {
+    let Transform { scale, translate } = transform;
+    arcs.into_iter()
+        .map(|chain| {
+            let (mut x, mut y) = (0, 0);
+            let points = chain
+                .into_iter()
+                .map(|[dx, dy]| {
+                    x += dx;
+                    y += dy;
+                    project(
+                        (x as f64 * scale[0] + translate[0]) as f32,
+                        (y as f64 * scale[1] + translate[1]) as f32,
+                    )
+                })
+                .collect();
+            Arc {
+                points,
+                ..Default::default()
+            }
+        })
+        .collect()
+}
+/// The rings of a polygon or a multipolygon, holes included, as one list.
+pub(crate) fn rings(arcs: serde_json::Value) -> Vec<Vec<i32>> {
+    if arcs[0][0].is_number() {
+        serde_json::from_value(arcs).unwrap()
+    } else {
+        serde_json::from_value::<Vec<Vec<Vec<i32>>>>(arcs)
+            .unwrap()
+            .concat()
+    }
+}
+/// Follow a ring of arc references, reversing the negative ones.
+pub(crate) fn trace(arcs: &[Arc], r: &[i32]) -> Vec<Point> {
+    let mut out = vec![];
+    for &n in r {
+        let pts = &arcs[index(n)].points;
+        if n >= 0 {
+            out.extend(pts.iter().copied())
+        } else {
+            out.extend(pts.iter().rev().copied())
+        }
+    }
+    out
+}
 impl World {
     pub fn new(data: &str) -> Self {
-        let topo: Topology = serde_json::from_str(data).unwrap();
-        let Transform { scale, translate } = topo.transform;
-        let arcs = topo
-            .arcs
-            .into_iter()
-            .map(|chain| {
-                let (mut x, mut y) = (0, 0);
-                let points = chain
-                    .into_iter()
-                    .map(|[dx, dy]| {
-                        x += dx;
-                        y += dy;
-                        project(
-                            (x as f64 * scale[0] + translate[0]) as f32,
-                            (y as f64 * scale[1] + translate[1]) as f32,
-                        )
-                    })
-                    .collect();
-                Arc {
-                    points,
-                    ..Default::default()
-                }
-            })
-            .collect();
+        let topo: Topology<Objects> = serde_json::from_str(data).unwrap();
         let mut w = World {
-            arcs,
+            arcs: decode(&topo.transform, topo.arcs),
             places: vec![],
             areas: vec![],
+            comuni: vec![],
+            comune_arcs: vec![],
         };
         for (i, g) in topo.objects.provinces.geometries.into_iter().enumerate() {
-            let rings: Vec<Vec<i32>> = if g.arcs[0][0].is_number() {
-                serde_json::from_value(g.arcs).unwrap()
-            } else {
-                serde_json::from_value::<Vec<Vec<Vec<i32>>>>(g.arcs)
-                    .unwrap()
-                    .concat()
-            };
+            let rings = rings(g.arcs);
             let p = g.properties;
             let mut coords = include_str!("../data/seats.csv")
                 .lines()
@@ -256,16 +281,7 @@ impl World {
         self.places.iter().position(|p| p.code == s).unwrap()
     }
     pub fn ring(&self, r: &[i32]) -> Vec<Point> {
-        let mut out = vec![];
-        for &n in r {
-            let pts = &self.arcs[index(n)].points;
-            if n >= 0 {
-                out.extend(pts.iter().copied())
-            } else {
-                out.extend(pts.iter().rev().copied())
-            }
-        }
-        out
+        trace(&self.arcs, r)
     }
 }
 fn connect(places: &mut [Place], a: usize, b: usize) {

@@ -364,7 +364,7 @@ function renderer(gl,meshes,image,quality) {
   const wild=models.fixed(trees);
   let hearths=[],lamps=[];
   const life=wildlife(map,roads,lanes,places.buoys,trees.filter(a=>a.smoke),()=>hearths);
-  let towns,built,borders,chosen,cargo,marches;
+  let towns,built,borders,chosen,cargo,marches,comuni;
   // Buildings of the game among the scenery, the one under the pointer and the one on the card.
   const yards=trees.filter(a=>a.key);
   let homes=[],over=null,pinned=null;
@@ -384,6 +384,12 @@ function renderer(gl,meshes,image,quality) {
         :{style:STYLE.frontier,width:.42,pixels:1.5,ink:[.96,.95,.86,.80]});
       lines.set("own",own,height,bold?stroke(.80,4.1,[1,.83,.32,1])
         :{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
+    }
+    // Borders between comuni from the closest zoom levels. Rust lists the ones around the view.
+    if(comuni!==el("townlines")._html) {
+      comuni=el("townlines")._html;
+      lines.set("comuni",polylines(el("townlines").firstChild?.getAttribute("d")),height,
+        {style:STYLE.comune,width:.04,pixels:.9,ink:[1,.95,.80,.55],step:1.5});
     }
     if(chosen!==el("selection")._html) {
       chosen=el("selection")._html;
@@ -572,7 +578,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["lanes","rivers","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","comuni","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);

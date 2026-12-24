@@ -15,6 +15,7 @@ use versalis::{
     geo::World,
 };
 const MAP: &str = include_str!("../data/italy.topo.json");
+const COMUNI: &str = include_str!("../data/comuni.topo.json");
 const SAVE: &str = "saves/admin.json";
 const PLAYERS: &str = "saves/players.json";
 const PORT: u16 = 8080;
@@ -284,7 +285,12 @@ fn handle(
     {
         return reply(req, 403, "text/plain", b"Local access only");
     }
-    if path.starts_with("/api/") && !matches!(path, "/api/map" | "/api/game" | "/api/command") {
+    if path.starts_with("/api/")
+        && !matches!(
+            path,
+            "/api/map" | "/api/comuni" | "/api/game" | "/api/command"
+        )
+    {
         return portal.submit(req);
     }
     let token = token(&req);
@@ -366,6 +372,7 @@ fn handle(
             );
         }
         "/api/map" => ("application/json", MAP.as_bytes()),
+        "/api/comuni" => ("application/json", COMUNI.as_bytes()),
         "/api/game" => {
             return match seat {
                 Some(r) => reply(req, 200, "application/json", &lobby.view(g, w, r)),

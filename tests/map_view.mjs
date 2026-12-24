@@ -77,4 +77,21 @@ for (const mode of [0,1,2,3,4]) {
 }
 send("pinch",600,400,1.3);
 samePoint(center(),focus);
-console.log("Passed geometry, projection, layer switching, reset and pinch checks.");
+// Comuni arrive after the map. Each one is a target, and every local area is redrawn from them.
+send("comuni:"+readFileSync("data/comuni.topo.json","utf8"));
+assert.equal((markup.get("comuni").match(/data-peek="comune:/g)||[]).length, 7896);
+assert.equal((markup.get("comuni").match(/data-drop="pick:/g)||[]).length, 7896);
+assert.doesNotMatch(markup.get("shapes"),/NaN|Infinity/);
+assert.equal(markup.get("townlines"), "");
+for (let i = 0; i < 12; i++) send("pinch",600,400,2);
+assert.equal(attributes.get("stage.data-detail"),"3");
+// Over Rome, which lies at the origin of the projection, a tenth of a degree south of 42°.
+const [vx,vy,vw,vh] = attributes.get("atlas.viewBox").split(" ").map(Number), z = 1200/vw;
+send("pan", (vx+vw/2)*z, (vy+vh/2-10*Number(attributes.get("stage.data-pitch")))*z);
+send("pinch",600,400,1);
+assert.match(markup.get("townlines"),/^<path d="M/);
+const comuni = (markup.get("areanames").match(/class="comune"/g)||[]).length;
+assert.ok(comuni > 20 && comuni <= 500, comuni+" comune names");
+assert.match(markup.get("areanames"),/class="comune"[^>]*>Roma</);
+assert.doesNotMatch(markup.get("areanames"),/NaN|Infinity/);
+console.log("Passed geometry, projection, layer switching, reset, pinch and comune checks.");

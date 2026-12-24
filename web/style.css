@@ -275,7 +275,7 @@ button:disabled{opacity:.52;cursor:default}
 .fall>g{animation:fall 1.1s linear infinite}
 .fall[data-sky=snow]>g{animation-duration:5s}
 @keyframes fall{0%{transform:translate(2px,-9px);opacity:0}25%,75%{opacity:.9}100%{transform:translate(-2px,9px);opacity:0}}
-#stage[data-detail="2"] #fog{opacity:.3}
+#stage:is([data-detail="2"],[data-detail="3"]) #fog{opacity:.3}
 .drift{animation:drift 50s ease-in-out infinite alternate}
 @keyframes drift{from{transform:translate(-9px,1px)}to{transform:translate(9px,-1px)}}
 .haze{opacity:.72;animation:haze 8s ease-in-out infinite alternate}
@@ -537,13 +537,13 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 }
 
 /* Local areas, roads and planned routes */
-#atlas :is(#route,#passage,#districts,#roads,#veil,#closures,#areanames,#occupied,#scenery){pointer-events:none}
+#atlas :is(#route,#passage,#districts,#townlines,#roads,#veil,#closures,#areanames,#occupied,#scenery){pointer-events:none}
 #veil{fill:#06101a;stroke:#06101a;stroke-width:.6;opacity:.66}
 #districts{fill:none;stroke:#f6e3b8;stroke-opacity:.5;stroke-width:.8px;stroke-dasharray:3 3}
 #districts path,#roads path,#route path,#closures use,#passage use{vector-effect:non-scaling-stroke}
 #roads{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 #areanames{font:620 3px DM;fill:#fbefd6;stroke:#0b2233;stroke-width:.55px;paint-order:stroke;stroke-linejoin:round;opacity:.9}
-#stage:not([data-detail="1"],[data-detail="2"]) :is(#districts,#roads),#stage:not([data-detail="2"]) #areanames{display:none}
+#stage:not([data-detail="1"],[data-detail="2"],[data-detail="3"]) :is(#districts,#roads),#stage:not([data-detail="2"],[data-detail="3"]) #areanames{display:none}
 #route{fill:none;stroke-linejoin:round}
 #route .endpoint text{font-size:12px}
 .itinerary{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0 6px}
@@ -842,3 +842,15 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 .campaign-links{display:flex;justify-content:space-between;border-top:1px solid #465665;padding-top:16px}
 .campaign-links a{color:#8eedd5;font-weight:700;text-decoration:none}
 @media(max-width:550px){#bar:has(.wallet-link) .realm{max-width:95px}.wallet-link{padding:5px}.wallet-link .ico{width:14px}}
+/* Municipalities from the closest zoom levels: targets, borders and names. The 3D scene lays
+   the borders on the ground itself. */
+#stage:not([data-detail="3"]) :is(#comuni,#townlines){display:none}
+#comuni{fill:#fffbe9;fill-opacity:0}
+#comuni path{cursor:pointer;pointer-events:visiblePainted}
+#comuni path:hover{fill-opacity:.13;stroke:#fffbe9;stroke-width:1.4px;stroke-opacity:.85;vector-effect:non-scaling-stroke}
+#townlines{fill:none;stroke:#f6e3b8;stroke-opacity:.45;stroke-width:.75px;stroke-linejoin:round}
+#townlines path{vector-effect:non-scaling-stroke}
+#stage[data-scene] #townlines{display:none}
+#stage[data-detail="3"] #districts{stroke-opacity:.8;stroke-width:1.1px}
+#areanames .comune{font:550 9.5px DM;stroke-width:2.2px;fill:#fdfaf0;opacity:.9}
+#stage[data-detail="3"] #areanames text:not(.comune){font-size:9px;letter-spacing:1.4px;text-transform:uppercase;fill:#ffe2a6;opacity:.75}
