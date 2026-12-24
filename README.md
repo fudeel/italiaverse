@@ -127,7 +127,9 @@ The top bar shows your balances and the date. The five buttons on the left open 
 
 ### Government
 
-Open **Government** (G). Pick a form of government, then fill its slots with policy cards. Each form has economic, military, diplomatic and wildcard slots, and a wildcard slot takes any card.
+Open **Government** (G). Your government rules every province of your region. The top shows what it gives you now. Pick a goal, **Get rich**, **Attack**, **Defend** or **Win friends**, check the changes and press **Apply**.
+
+To decide each part yourself, click a tile below the goals. The first is the form of government and the others are its policy slots. Each form has economic, military, diplomatic and wildcard slots, and a wildcard slot takes any card. **Welfare state** is switched in the Happiness view.
 
 | Form | Slots | Bonus |
 | --- | --- | --- |

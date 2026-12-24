@@ -38,11 +38,11 @@ Above 50%, each point adds 2% of the normal duration. Your reputation multiplies
 
 ## Research and coalitions
 
-Open **Research** (B) in the upper-left menu. The Army and Industry branches show each project's requirements, price, progress and benefit. Invest in installments or fund the remaining cost at once. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
+Open **Research** (B) in the upper-left menu. **Army** and **Industry** are tabs. Each row is a line of projects and each column a research level, with the current one in blue. A green tick marks a finished project, a gold frame one you can fund, a blue frame one in progress and a lock one that needs something first. Click a project to see its benefit, requirements and price. Click a missing requirement to go to it. **Pay** funds a part and **Unlock now** pays the rest. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
 
 **Field optics** (Army, level 2, after Ballistics) lets troops see one more road intersection ahead. **Aerial reconnaissance** (Army, level 3) adds one more for troops and radar posts.
 
-Unit upgrades in **Train** take effect immediately across your region and their gold cost counts toward research. Construction and training bonuses apply to new orders. Previously paid projects are credited when loading an older campaign. The scientific victory program has separate objectives and counts peaceful midnights.
+The last rows of **Army** upgrade your infantry, armor and artillery. One city with the right building pays. Unit upgrades, here or in **Train**, take effect immediately across your region and their gold cost counts toward research. Construction and training bonuses apply to new orders. Previously paid projects are credited when loading an older campaign. The scientific victory program has separate objectives and counts peaceful midnights.
 
 Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment rule. Leaders can invite players, review applications and remove members. Leaving passes leadership to the next member. A coalition has up to five players including the leader. Members share passage and warehouse cooperation and cannot attack one another. **Diplomacy** (D) lists active coalitions. Select a government crest to negotiate a separate deal.
 
@@ -72,7 +72,8 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. The player market uses the seller’s unit price. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
-| Research `branch`, `min_investment` | The row of the tree and the total gold required for this level. Use the same threshold for all projects of a level and make it reachable from earlier levels. |
+| Research `branch`, `track`, `model` | The tab, the row and the picture of the project. A project without a `track` joins the row of the project it requires. `model` is optional and names a mesh. |
+| Research `min_investment` | The total gold required for this level. Use the same threshold for all projects of a level and make it reachable from earlier levels. |
 | Conquest `below` | Pairs of exclusive happiness limits and duration percentages. The first matching pair applies. Keep limits in ascending order. |
 | `neutral_happiness`, `full_happiness_pct` | Happiness at baseline duration and the time percentage at maximum happiness. The game interpolates between them. |
 | `area_minutes`, `capital_pct` | Normal occupation time for a local area, and the percentage of it that a capital takes. |

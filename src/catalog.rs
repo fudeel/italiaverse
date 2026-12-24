@@ -223,6 +223,13 @@ pub struct Technology {
     pub min_investment: i64,
     pub requires: Vec<String>,
     pub unlocks: Vec<String>,
+    /// The row of the research screen. Without one, a project continues the row of a project
+    /// it requires.
+    #[serde(default)]
+    pub track: String,
+    /// The picture on the research screen, a mesh of the client.
+    #[serde(default)]
+    pub model: String,
     #[serde(default)]
     pub build_pct: i64,
     #[serde(default)]
@@ -233,6 +240,36 @@ pub struct Technology {
     /// Road intersections added to the sight of radar posts.
     #[serde(default)]
     pub tower_sight: usize,
+}
+impl Technology {
+    /// What the project gives, in a few words each. Add a line here with every new effect.
+    pub fn effects(&self) -> Vec<String> {
+        let mut list: Vec<String> = self
+            .unlocks
+            .iter()
+            .map(|id| match id.as_str() {
+                "rangers" => "Unlocks rangers, at their best in bad weather".into(),
+                "amphibians" => "Unlocks amphibians, at their best in the rain".into(),
+                _ => format!("Unlocks {}", id.replace('_', " ")),
+            })
+            .collect();
+        if self.build_pct > 0 {
+            list.push(format!("Building takes {}% less time", self.build_pct))
+        }
+        if self.train_pct > 0 {
+            list.push(format!("Training takes {}% less time", self.train_pct))
+        }
+        for (who, n) in [
+            ("Troops", self.troop_sight),
+            ("Radar posts", self.tower_sight),
+        ] {
+            if n > 0 {
+                let s = if n == 1 { "" } else { "s" };
+                list.push(format!("{who} see {n} intersection{s} farther"))
+            }
+        }
+        list
+    }
 }
 pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
     let tree: Vec<Technology> = serde_json::from_str(SOURCES.get().map_or(DEFAULT_TREE, |v| &v.1))
@@ -245,6 +282,8 @@ pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
                 && !t.branch.contains(['<', '>', '&'])
                 && (0..=1_000_000_000).contains(&t.min_investment)
                 && !t.name.contains(['<', '>', '&'])
+                && !t.track.contains(['<', '>', '&'])
+                && t.model.bytes().all(|c| c.is_ascii_alphanumeric())
                 && (0..=80).contains(&t.train_pct)
                 && (0..=80).contains(&t.build_pct)
                 && t.troop_sight <= 3

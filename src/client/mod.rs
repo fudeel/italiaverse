@@ -7,6 +7,7 @@ mod council;
 mod fleet;
 mod market;
 mod region;
+mod research;
 mod selection;
 use crate::camp::*;
 mod dialogs;
@@ -136,6 +137,9 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 peer: 0,
                 draft: Default::default(),
                 reform: None,
+                desk: None,
+                lab: String::new(),
+                study: String::new(),
                 notes: vec![],
                 name: "Player".into(),
             });
@@ -213,6 +217,11 @@ struct App {
     draft: crate::treaty::Offer,
     /// A reform being drafted on the government screen.
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
+    /// The part of the government whose choices are open: the form, then its slots.
+    desk: Option<usize>,
+    /// The branch and the project selected on the research screen.
+    lab: String,
+    study: String,
     /// Events addressed to this seat, newest first, until dismissed.
     notes: Vec<Event>,
     /// The name this browser joins an online game with.
@@ -269,6 +278,7 @@ impl App {
         if switching {
             self.notes.clear();
             self.reform = None;
+            self.study.clear();
             self.draft = Default::default();
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
@@ -558,6 +568,7 @@ impl App {
             return;
         }
         self.negotiating = false;
+        self.desk = None;
         self.dialog = dialog.into();
         self.dialog_view();
         if self.initialized {
@@ -926,7 +937,10 @@ impl App {
                 self.land();
                 self.tools()
             }
-            "regime" | "card" | "reform" | "reform-reset" => self.draft_reform(cmd, id),
+            "plan" | "desk" | "regime" | "card" | "reform" | "reform-reset" => {
+                self.draft_reform(cmd, id)
+            }
+            "lab" | "study" => self.browse_lab(cmd, data),
             "note" => self.open_note(id),
             "dismiss" => {
                 if data == "all" {
