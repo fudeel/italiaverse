@@ -6,6 +6,7 @@ use crate::{
     geo::{REGIONS, World},
     passage::Travel,
     shipping::Trip,
+    warehouse::MAX_TRUCKS,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +59,9 @@ pub struct Route {
     pub deal: Deal,
     pub quote: Quote,
     pub left: u8,
+    /// Own trucks that serve this route until it ends.
+    #[serde(default)]
+    pub trucks: u32,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Trade {
@@ -305,7 +309,11 @@ impl Game {
         let m = self.mods(d.region);
         let mut q = Quote {
             value: 0,
-            freight: (x.base_freight + distance_fee - halls - m.freight).max(1) * lots,
+            freight: if self.crew(w, d) > 0 {
+                0
+            } else {
+                (x.base_freight + distance_fee - halls - m.freight).max(1) * lots
+            },
             duty: 0,
         };
         if !d.domestic() {
@@ -357,6 +365,7 @@ impl Game {
             return Err("Price changed. Review the current quote".into());
         }
         let trip = self.cargo_route(w, d)?;
+        let trucks = self.crew(w, d);
         if weekly {
             if self
                 .trade
@@ -373,9 +382,10 @@ impl Game {
                 deal: d,
                 quote: q,
                 left: DELIVERIES - 1,
+                trucks,
             });
         }
-        self.launch(w, d, q, trip);
+        self.launch(w, d, q, trip, if weekly { 0 } else { trucks });
         Ok(())
     }
     pub(crate) fn end_route(&mut self, id: u32) -> Result<(), String> {
@@ -386,6 +396,7 @@ impl Game {
             .position(|r| r.id == id && [r.deal.region, r.deal.partner].contains(&self.region))
             .ok_or("No such route under your control")?;
         let r = self.trade.routes.remove(i);
+        self.park(&r);
         self.whisper(
             "coins",
             format!(
@@ -400,6 +411,7 @@ impl Game {
     pub(crate) fn close_invalid_routes(&mut self) {
         for r in std::mem::take(&mut self.trade.routes) {
             if let Err(why) = self.check_deal(r.deal) {
+                self.park(&r);
                 self.record(
                     "coins",
                     format!("{} route closed · {why}", SUPPLIES[r.deal.good]),
@@ -420,6 +432,7 @@ impl Game {
             let trip = match trip {
                 Ok(trip) => trip,
                 Err(why) => {
+                    self.park(&r);
                     self.record(
                         "coins",
                         format!(
@@ -432,8 +445,9 @@ impl Game {
                     continue;
                 }
             };
-            self.launch(w, d, r.quote, trip);
             r.left -= 1;
+            let trucks = if r.left == 0 { r.trucks } else { 0 };
+            self.launch(w, d, r.quote, trip, trucks);
             if r.left > 0 {
                 self.trade.routes.push(r)
             } else {
@@ -470,7 +484,8 @@ impl Game {
                 || s.end <= self.now
                 || s.end - s.start > 100_000
                 || !(0..=600).contains(&q.value)
-                || !(1..=200).contains(&q.freight)
+                || !(0..=200).contains(&q.freight)
+                || s.trucks > MAX_TRUCKS
                 || !(0..=120).contains(&q.duty)
                 || (q.value == 0) != d.domestic()
                 || q.proceeds(d) < 0
@@ -506,7 +521,8 @@ impl Game {
                 || self.trade.routes[..i].iter().any(|a| a.id == r.id)
                 || !(1..DELIVERIES).contains(&r.left)
                 || !(0..=600).contains(&q.value)
-                || !(1..=200).contains(&q.freight)
+                || !(0..=200).contains(&q.freight)
+                || r.trucks > MAX_TRUCKS
                 || !(0..=120).contains(&q.duty)
                 || (q.value == 0) != r.deal.domestic()
             {

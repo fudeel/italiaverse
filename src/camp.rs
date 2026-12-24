@@ -634,6 +634,7 @@ impl Game {
                 });
             }
         }
+        self.move_warehouses(w);
         self.check_network(w)?;
         self.check_field()?;
         self.check_sieges(w)?;

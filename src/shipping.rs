@@ -161,6 +161,9 @@ pub struct Shipment {
     pub start: i64,
     pub end: i64,
     pub trip: Trip,
+    /// Own trucks that are free again once this cargo arrives.
+    #[serde(default)]
+    pub trucks: u32,
 }
 impl Shipment {
     pub fn progress(&self, now: i64) -> f32 {
@@ -233,7 +236,7 @@ impl Trade {
     }
 }
 impl Game {
-    pub(crate) fn launch(&mut self, w: &World, d: Deal, q: Quote, trip: Trip) {
+    pub(crate) fn launch(&mut self, w: &World, d: Deal, q: Quote, trip: Trip, trucks: u32) {
         let (from, to) = d.endpoints();
         let end = self.now + trip.duration(self.rules.travel_pct);
         let id = self.trade.next_shipment;
@@ -249,6 +252,7 @@ impl Game {
             start: self.now,
             end,
             trip,
+            trucks,
         });
         self.whisper(
             "truck",

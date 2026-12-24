@@ -20,6 +20,7 @@ pub mod sight;
 pub mod treasury;
 pub mod treaty;
 pub mod victory;
+pub mod warehouse;
 pub mod weather;
 
 #[cfg(target_arch = "wasm32")]

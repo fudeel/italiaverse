@@ -133,6 +133,7 @@ impl Game {
                     n.army = Army::default();
                 }
                 n.stock = [0; 8];
+                n.trucks = 0;
                 n.job = None;
             }
         }
