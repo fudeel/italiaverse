@@ -70,7 +70,7 @@ vec3 illuminate(vec3 paint, vec3 n, float open) {
     return sqrt(max(vec3(0.),mix(vec3(grey),c,1.10)));
 }`;
 
-// Land out of the player's sight in the Region view: 1 in the dark, 0 in sight. Rust draws
+// Land out of the player's sight: 1 in the dark, 0 in sight. Rust draws
 // it as SVG, and `territory` turns that into a texture over the same box as the owners.
 export const veil=`
 uniform sampler2D veil;

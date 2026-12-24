@@ -165,7 +165,7 @@ struct App {
     portal: bool,
     w: World,
     g: Game,
-    /// What the player's land, troops and buildings see. The Region view darkens the rest.
+    /// What the player's land, troops and buildings see. The map darkens the rest.
     sight: crate::sight::Sight,
     selected: usize,
     show: bool,

@@ -225,7 +225,7 @@ function renderer(gl,meshes,image,quality) {
       gl.uniform3fv(shader.skylight,sky_.skylight);
       gl.uniform4f(shader.reach,...reach);
       gl.uniform1i(shader.shade,3);
-      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform1f(shader.dusk,view.natural?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
       if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claims.box)}
       if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:({3:.86,4:1.5})[view.strategic]||1);
     };

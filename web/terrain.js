@@ -148,6 +148,7 @@ export function ground(gl,map) {
     uniform float politics;
     uniform float calm;         // lets neutral colors rest in the views that compare values
     uniform float bold;         // the Region view colors the land up to its borders
+    uniform float dusk;         // land abroad is never brighter than Italy out of sight
     uniform float winter;
     out vec4 color;
     void main() {
@@ -171,7 +172,7 @@ export function ground(gl,map) {
       vec3 rgb = illuminate(base,facet,open);
       // Land beyond the borders rests under a blue haze, so Italy stands out.
       rgb = mix(rgb,vec3(.40,.55,.62)*mix(1.,.42,night),foreign*.46);
-      color = vec4(gloomy(rgb,max(dark(spot),.55*bold*foreign)),1.);
+      color = vec4(gloomy(rgb,max(dark(spot),.55*dusk*foreign)),1.);
     }`);
   const levels=[3.4,5.4,8.5].map(step=>{
     const {bytes,chunks}=mesh(map,step);

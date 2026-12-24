@@ -183,7 +183,7 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -425,13 +425,13 @@ impl App {
             .collect();
         attr("world", "data-towns", &sizes.join(","));
     }
-    /// Whether the Region view shows what stands in a local area. The other views compare
-    /// whole provinces, so they keep every name and marker.
+    /// Whether the map shows what stands in a local area. Every view follows the same sight.
+    /// The views that compare whole provinces keep the names of towns in the dark, dimmed.
     pub fn shows(&self, a: usize) -> bool {
-        self.layer != 3 || self.sight.lit(a)
+        self.sight.lit(a)
     }
-    /// The land out of sight: the scene and the flat map darken it. The local areas are
-    /// outlined where the player sees them.
+    /// The land out of sight: the scene and the flat map darken it in every view. The local
+    /// areas are outlined where the player sees them.
     fn veil(&self) {
         let (mut dark, mut lit, mut districts) = (String::new(), String::new(), String::new());
         for (i, p) in self.w.places.iter().enumerate() {
@@ -441,9 +441,6 @@ impl App {
             }
             if !d.is_empty() {
                 write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
-            }
-            if self.layer != 3 {
-                continue;
             }
             let seen = p.areas.iter().filter(|&&a| self.sight.lit(a)).count();
             if seen == 0 || seen == p.areas.len() {
@@ -462,14 +459,7 @@ impl App {
         }
         html("districts", &districts);
         html("veil", &dark);
-        html("seen", &lit);
-        let clip = if self.layer == 3 {
-            "url(#seen)"
-        } else {
-            "none"
-        };
-        attr("roadbed", "clip-path", clip);
-        attr("roadway", "clip-path", clip);
+        html("seen", &lit)
     }
     pub fn select_border(&self) {
         let i = self.selected;
@@ -587,17 +577,27 @@ impl App {
             };
             let k = 1. / z;
             let own = if self.g.owns(i) { "#9effef" } else { "#fff" };
-            let class = if self.building == Some(Building::Town(i)) {
+            // A town out of sight keeps its name and number, but nobody knows what it built.
+            let lit = self.shows(self.w.depot(i));
+            let class = if !lit {
+                " unseen"
+            } else if self.building == Some(Building::Town(i)) {
                 " chosen"
             } else {
                 ""
             };
+            let peek = if lit {
+                format!(r#"data-peek="town:{i}""#)
+            } else {
+                String::new()
+            };
             let group = format!(
-                r#"<g class="town{class}" data-action="pick:{i}" data-drop="pick:{i}" data-peek="town:{i}" transform="translate({x} {y}) scale({k})">"#
+                r#"<g class="town{class}" data-action="pick:{i}" data-drop="pick:{i}" {peek} transform="translate({x} {y}) scale({k})">"#
             );
             let tx = x * z;
             let ty = y * z;
-            let model = z > 1.0
+            let model = lit
+                && z > 1.0
                 && tracked.is_none()
                 && self.inclined
                 && (highlight
@@ -745,7 +745,8 @@ impl App {
             }
         });
         for i in order {
-            if !self.shows(self.w.depot(i)) {
+            let lit = self.shows(self.w.depot(i));
+            if !lit && self.layer == 3 {
                 continue;
             }
             let p = &self.w.places[i];
@@ -762,7 +763,8 @@ impl App {
                     44.
                 });
             let scale = city_scale(p, state.population, z);
-            let town = (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
+            let town =
+                lit && (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
             } else if matches!(self.layer, 2 | 4) {
@@ -790,7 +792,8 @@ impl App {
             if !draw && !capital && !mine && z < 1.05 {
                 continue;
             }
-            write!(s,r#"<g class="town" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
+            let dim = if lit { "" } else { " unseen" };
+            write!(s,r#"<g class="town{dim}" data-action="pick:{i}" data-drop="pick:{i}" transform="translate({x} {y}) scale({k})">"#).unwrap();
             if draw && town {
                 let model = settlement(p);
                 write!(s,r##"<ellipse rx="{}" ry="{}" fill="#39240b" opacity=".42"/><use href="#m{model}" transform="scale({scale})" class="model"/>"##,scale*55.,scale*17.).unwrap();

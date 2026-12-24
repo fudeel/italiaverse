@@ -231,6 +231,8 @@ button:disabled{opacity:.52;cursor:default}
 .labor small,.pickunit small{display:block}
 [data-drag]{cursor:grab;touch-action:none}
 #provinces use.landing{fill:#fff2b0;stroke-width:3}
+.town.unseen{opacity:.74}
+.town.unseen:hover{opacity:1}
 .town.landing{filter:drop-shadow(0 1px 5px white)}
 .town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
 .town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
