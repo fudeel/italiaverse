@@ -102,6 +102,9 @@ pub struct Catalog {
     pub starting_tokens: i64,
     pub warehouse_capacity: i64,
     pub deposit_per_day: i64,
+    /// Gold for one unit where computer governments sell their surplus. They keep what costs 0.
+    #[serde(default)]
+    pub surplus_price: Stock,
     pub packs: Vec<Pack>,
     pub boosts: Vec<Boost>,
     pub items: BTreeMap<String, Item>,
@@ -177,6 +180,7 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     assert!(
         (1..=1_000_000).contains(&c.warehouse_capacity)
             && (0..=1_000_000).contains(&c.deposit_per_day)
+            && c.surplus_price.iter().all(|v| (0..=10_000).contains(v))
             && (0..=1_000_000).contains(&c.starting_tokens)
     );
     for (id, p) in &c.items {

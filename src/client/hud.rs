@@ -276,7 +276,7 @@ impl App {
         // One short line, only when a click does something unusual.
         let hint = match self.layer {
             _ if self.planning() => "Choose another place to change the target",
-            1 if self.goods.is_some() => "What each town has to spare every day",
+            1 if self.goods.is_some() => "What each province gains or loses every day",
             3 if self.group.is_some() => "Choose one of your towns",
             _ => "",
         };
@@ -436,11 +436,20 @@ impl App {
                 }
             }
             1 => {
-                for (j, label) in [(3, "Wealth"), (0, "Food"), (1, "Wood"), (2, "Stone")] {
+                let goods = crate::catalog::GOODS;
+                write!(
+                    choices,
+                    "<button data-action='lens-goods:{}' aria-pressed='{}'>Wealth</button>",
+                    goods.len(),
+                    self.goods.is_none()
+                )
+                .unwrap();
+                for (j, name) in goods.iter().enumerate() {
                     write!(
                         choices,
-                        "<button data-action='goods:{j}' aria-pressed='{}'>{label}</button>",
-                        self.goods.unwrap_or(3) == j
+                        "<button class='good' data-action='lens-goods:{j}' aria-pressed='{}' title='{name}' aria-label='{name}'>{}</button>",
+                        self.goods == Some(j),
+                        icon(super::art::GOOD_ICONS[j])
                     )
                     .unwrap();
                 }

@@ -362,8 +362,8 @@ body[data-mode]{--accent:#f0c987}
 #stage[data-follow=true] :is(#notes,#hint,#lens){display:none}
 
 #stage .town .hit{fill:transparent;stroke:none}
-#stage[data-scene] #labels .junction .good{opacity:1}
-#stage .junction .good{color:#dfeaf3;pointer-events:none}
+#stage[data-scene] #labels .good{opacity:1}
+#stage #labels .good{color:#dfeaf3;pointer-events:none}
 
 #panel .scene .only{position:absolute;right:0;top:11px;background:none;border:0}
 
@@ -446,10 +446,30 @@ body[data-mode]{--accent:#f0c987}
 #panel .stock-grid div{display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 2px;background:#ffffff0a;border-radius:9px}
 #panel .stock-grid .ico{width:17px;height:17px;flex:none}
 #panel .stock-grid b{font:650 13px DM}
-.stock-grid.pick{grid-template-columns:repeat(4,minmax(0,1fr))}
-#panel .stock-grid.pick{padding:0}
-.stock-grid.pick button{height:40px;gap:5px;border-radius:10px;background:#ffffff0a;border:1px solid transparent;font:650 13px DM}
-.stock-grid.pick button[aria-pressed=true]{border-color:var(--ring);background:#ffffff1a}
+/* The goods of a province: what it gains or loses in a day, over what it has. */
+.goods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.goods button{display:grid;justify-items:center;gap:3px;padding:9px 2px 7px;border-radius:12px;background:#ffffff0a;border:1px solid transparent}
+.goods button:hover{background:#ffffff14}
+.goods button[aria-pressed=true]{border-color:var(--ring);background:#ffffff1a}
+.goods .ico{width:24px;height:24px;color:#f4d58d}
+.goods b{display:flex;align-items:center;gap:3px;font:700 13.5px DM;font-variant-numeric:tabular-nums;white-space:nowrap}
+.goods i{font:normal 9px DM}
+.goods .still{color:#8ea5b8}
+.goods small{font:550 11.5px DM;color:#a9c0d2}
+.ledger{display:flex;gap:4px 16px;flex-wrap:wrap;margin:9px 2px 4px;font-size:12.5px;color:#a9c0d2}
+.ledger b{margin-left:5px;font-weight:650;color:#e4f1fb;font-variant-numeric:tabular-nums}
+.details .segments{margin:0 0 7px}
+.details .row.deal{min-height:52px;padding-block:6px}
+.row.deal .crest{width:26px;height:26px}
+.details .row.deal strong{font-size:14px;color:#ffdf9e}
+.details .row.deal strong.positive{color:#74efbd}
+.row.deal strong small{display:block;font-size:11px}
+.structure>.rig{width:52px;height:44px;flex:none}
+.structure .track{margin-top:7px}
+.details>.textlink{display:flex;flex-direction:row-reverse;align-items:center;gap:5px;margin:10px auto 0}
+.details>.textlink .ico{width:14px;height:14px}
+#lens .options .good{padding:0 7px}
+#lens .options .good .ico{width:18px;height:18px;color:inherit}
 .goal-card p{margin:6px 0 10px;color:#c0d2e0}
 .goal-card .track{height:7px;flex:none}
 .governments{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}

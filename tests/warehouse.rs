@@ -219,3 +219,31 @@ fn the_daily_net_matches_what_midnight_changes() {
     assert_eq!(g.camps[i].stores.map(|v| v / 5), net);
     assert_eq!(g.network.regions[LAZIO].reserve[1], shared[1]);
 }
+#[test]
+fn computer_governments_sell_what_they_have_plenty_of() {
+    let (w, mut g) = setup();
+    g.network.regions[UMBRIA].reserve[3] = 600;
+    g.network.regions[UMBRIA].reserve[4] = 0;
+    g.tick(&w, 1440);
+    let listings = &g.network.commerce.listings;
+    assert!(listings.iter().all(|l| l.seller != LAZIO && l.good >= 3));
+    let own: Vec<_> = listings.iter().filter(|l| l.seller == UMBRIA).collect();
+    assert!(own.iter().all(|l| l.good != 4));
+    let oil = own.iter().find(|l| l.good == 3).unwrap();
+    let (id, unit) = (oil.id, oil.unit);
+    let gold = g.regions[LAZIO].gold;
+    let held = g.network.regions[LAZIO].reserve[3];
+    let buy = versalis::logistics::Action::Buy {
+        province: w.id("RM"),
+        listing: id,
+        qty: 20,
+    };
+    g.apply(&w, Command::Trade(buy)).unwrap();
+    assert_eq!(g.regions[LAZIO].gold, gold - 20 * unit);
+    assert_eq!(g.network.regions[LAZIO].reserve[3], held + 20);
+    let mut g = reload(&g, &w);
+    let log = g.log.len();
+    g.tick(&w, 4320);
+    assert!(g.log.len() >= log);
+    assert!(g.log.iter().all(|e| !e.message.contains("Sale expired")));
+}

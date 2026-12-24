@@ -332,14 +332,8 @@ impl App {
                     opinion_color(v)
                 }
                 1 if let Some(k) = self.goods => {
-                    let v = self.g.daily_balance(i, k);
-                    write!(
-                        title,
-                        " · {} {v:+}/day · {} stored",
-                        crate::camp::SUPPLIES[k],
-                        self.g.camps[i].stores[k] / 5
-                    )
-                    .unwrap();
+                    let v = self.g.daily_net(&self.w, i, k);
+                    write!(title, " · {} {v:+} a day", crate::catalog::GOODS[k]).unwrap();
                     opinion_color(v.clamp(-100, 100) as i16)
                 }
                 1 => hue(p.wealth),
@@ -545,7 +539,7 @@ impl App {
             let status = if self.layer == 0 {
                 self.g.approval(i, self.g.region) as i64
             } else if let Some(k) = self.goods {
-                self.g.daily_balance(i, k)
+                self.g.daily_net(&self.w, i, k)
             } else {
                 self.g.province_income(i)
             };
@@ -580,8 +574,11 @@ impl App {
             let height = if model { 32. + 80. * size } else { 34. };
             let cy = ty + if model { 26. - height * 0.5 } else { 16. };
             let show_score = (z > 1.05 || highlight) && (self.layer != 0 || status != 0);
+            // The Economy view names the good that the number counts.
+            let good = self.goods.filter(|_| show_score && self.layer == 1);
+            let gap = if good.is_some() { 15. } else { 0. };
             let width = city.chars().count() as f32 * if highlight { 8. } else { 7. }
-                + if show_score { 58. } else { 18. };
+                + if show_score { 58. + gap } else { 18. };
             let crowded = occupied.iter().any(|&(a, b, w, h)| {
                 (a - tx).abs() < (w + width) * 0.5 + 5. && (b - cy).abs() < (h + height) * 0.5 + 3.
             });
@@ -607,7 +604,7 @@ impl App {
                 let key = if self.layer == 0 {
                     settlement(p)
                 } else if let Some(good) = self.goods {
-                    ["farm", "forest", "quarry"][good]
+                    ["farm", "forest", "quarry"].get(good).unwrap_or(&"works")
                 } else {
                     "bank"
                 };
@@ -621,13 +618,24 @@ impl App {
             }
             let border = if main { "#8cfff8" } else { "#d9f6ff66" };
             let fill = if main { "#06353f" } else { "#0d2134ea" };
-            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17}else{0},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
+            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17.-gap/2.}else{0.},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
             if show_score {
+                let y = if highlight { 23 } else { 21 };
+                if let Some(k) = good {
+                    write!(
+                        names,
+                        r##"<use class="good" href="#i-{}" x="{}" y="{}" width="13" height="13"/>"##,
+                        art::GOOD_ICONS[k],
+                        width / 2. - 53.,
+                        y - 11
+                    )
+                    .unwrap();
+                }
+                let sign = if status > 0 { "+" } else { "" };
                 write!(
                     names,
-                    r##"<text x="{}" y="{}" font-size="12" fill="{hue}">{status:+}</text>"##,
-                    width / 2. - 20.,
-                    if highlight { 23 } else { 21 }
+                    r##"<text x="{}" y="{y}" font-size="12" fill="{hue}">{sign}{status}</text>"##,
+                    width / 2. - 20.
                 )
                 .unwrap();
             }
@@ -635,7 +643,9 @@ impl App {
         }
         self.districts(occupied);
         if self.layer == 1 {
-            self.road_markers(&mut names)
+            // Under the names, so that every number stays readable.
+            self.road_markers(&mut markers);
+            self.depot_markers(&mut names)
         }
         html("labels", &(markers + &names))
     }
@@ -1277,7 +1287,7 @@ impl App {
                 load.terms.to
             };
             write!(lines,r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-            write!(s,r##"<g class="town vehicle" data-action="node:{a}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##,self.g.speed>0,x+(u-x)*f,y+(v-y)*f,1./self.scale,((v-y)/self.pitch()).atan2(u-x)).unwrap()
+            write!(s,r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##,self.site_link(a),self.g.speed>0,x+(u-x)*f,y+(v-y)*f,1./self.scale,((v-y)/self.pitch()).atan2(u-x)).unwrap()
         }
     }
 }

@@ -119,9 +119,11 @@ pub enum Action {
 }
 impl Commerce {
     pub fn next(&self) -> Option<i64> {
+        // Every midnight closes a step, so what ends then needs no stop of its own.
         self.listings
             .iter()
             .map(|l| l.until)
+            .filter(|t| t % 1440 != 0)
             .chain(self.routes.iter().map(|r| r.next))
             .chain(self.loads.iter().map(|l| l.end))
             .min()
@@ -140,6 +142,9 @@ impl Commerce {
             .sum()
     }
 }
+/// What a computer government keeps of a good before it sells any, and how much it offers.
+const SURPLUS: i64 = 150;
+const PARCEL: i64 = 50;
 fn amount(k: usize, n: i64) -> Result {
     if k >= GOODS.len() || !(1..=MAX_STOCK).contains(&n) {
         return Err("Choose a resource and a positive quantity up to 9,999".into());
@@ -411,6 +416,43 @@ impl Game {
         }
         Ok(())
     }
+    /// Computer governments offer some of what they have plenty of, so every good is for sale.
+    /// The more they have, the less they ask.
+    pub(crate) fn sell_surplus(&mut self) {
+        for r in 0..20 {
+            if r == self.region || self.human(r) {
+                continue;
+            }
+            let Some(province) = self.provinces.iter().position(|p| p.owner == r) else {
+                continue;
+            };
+            for (good, price) in PRICES.surplus_price.into_iter().enumerate().skip(3) {
+                let held = self.network.regions[r].reserve[good];
+                let c = &self.network.commerce;
+                if price == 0
+                    || held < SURPLUS + PARCEL
+                    || c.listings.iter().any(|l| l.seller == r && l.good == good)
+                {
+                    continue;
+                }
+                self.network.regions[r].reserve[good] -= PARCEL;
+                let id = self.network.key();
+                self.network.commerce.listings.push(Listing {
+                    id,
+                    seller: r,
+                    province,
+                    good,
+                    qty: PARCEL,
+                    unit: (price * (200 - held.min(1000) / 10) / 100).max(1),
+                    until: self.now + HOURS_48,
+                })
+            }
+        }
+        self.network
+            .commerce
+            .listings
+            .sort_by_key(|l| (l.unit, l.id))
+    }
     fn wallet(&mut self, r: usize, pay: Currency) -> &mut i64 {
         match pay {
             Currency::Money => &mut self.regions[r].gold,
@@ -481,6 +523,9 @@ impl Game {
         for l in std::mem::take(&mut self.network.commerce.listings) {
             if l.until <= self.now {
                 self.return_stock(l.seller, l.province, l.good, l.qty);
+                if !self.human(l.seller) {
+                    continue;
+                }
                 self.whisper(
                     "coins",
                     format!("Sale expired · {} {} returned", l.qty, GOODS[l.good]),

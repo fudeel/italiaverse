@@ -186,11 +186,16 @@ fn market_orders_are_price_sorted_partial_immediate_and_expire() {
     let unchanged = reload(&g, &w);
     assert!(g.apply(&w, buy).is_err());
     assert_eq!(g, unchanged);
+    // Computer governments sell their own surplus on the same market.
+    let own = |g: &Game| {
+        let listings = g.network.commerce.listings.iter();
+        listings.filter(|l| g.human(l.seller)).count()
+    };
     g.tick(&w, HOURS_48 - 1);
-    assert_eq!(g.network.commerce.listings.len(), 3);
+    assert_eq!(own(&g), 3);
     let stock = g.network.regions[LAZIO].reserve[3];
     g.tick(&w, 1);
-    assert!(g.network.commerce.listings.is_empty());
+    assert_eq!(own(&g), 0);
     assert_eq!(g.network.regions[LAZIO].reserve[3], stock + 23);
 }
 #[test]

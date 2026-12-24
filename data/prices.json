@@ -2,6 +2,7 @@
   "starting_tokens": 40,
   "warehouse_capacity": 2500,
   "deposit_per_day": 24,
+  "surplus_price": [0, 0, 0, 6, 5, 12, 9, 8],
   "exchange": {
     "food_lot":24, "wood_lot":30, "stone_lot":36,
     "spread":2, "base_freight":2, "km_per_gold":140,

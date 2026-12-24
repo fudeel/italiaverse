@@ -42,7 +42,6 @@ impl App {
         let (model, name) = match id {
             "market_hall" => ("bank", "Market hall"),
             "fountains" => ("fountain", "Public fountains"),
-            "warehouse" => ("warehouse", "Warehouse"),
             "barricade" => ("barricade", "Barricade"),
             "trap" => ("trap", "Trap"),
             _ => {
@@ -146,7 +145,7 @@ impl App {
             "march-now" if id < self.w.areas.len() => return self.command(id),
             "marketplace" => {
                 self.mode(1);
-                self.economy_tab = 3;
+                self.economy_tab = 0;
                 let i = if self.show && self.g.owns(self.selected) {
                     self.selected
                 } else {
@@ -156,6 +155,7 @@ impl App {
             }
             "pool" => {
                 self.market_good = id.min(GOODS.len() - 1);
+                self.trade_side = super::warehouse::BUY;
                 return self.panel();
             }
             "choose" => {
@@ -208,21 +208,13 @@ impl App {
                         self.tab = 3;
                         self.choose_force(self.g.camps[i].army)
                     }
-                    "market" => {
-                        self.layer = 1;
-                        self.economy_tab = 3
-                    }
                     "budget" => {
                         self.layer = 1;
                         self.economy_tab = 2
                     }
-                    "stock" => {
+                    "stock" | "market" => {
                         self.layer = 1;
                         self.economy_tab = 0
-                    }
-                    "fleet" => {
-                        self.layer = 1;
-                        self.economy_tab = 1
                     }
                     "happiness" => self.layer = 2,
                     "spy" => self.open("espionage"),
@@ -370,7 +362,6 @@ impl App {
                 let (cmd, label) = match site {
                     Site::Market => (format!("quick:market:{i}"), "Market"),
                     Site::Fountains => (format!("quick:happiness:{i}"), "Services"),
-                    Site::Warehouse => (format!("node:{a}"), "Storage"),
                     _ => (format!("node:{a}"), "Defenses"),
                 };
                 s += &wheel_action("move", &cmd, label, true);

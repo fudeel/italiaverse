@@ -661,7 +661,8 @@ impl Game {
             self.finish_site(w, a)
         }
         if self.now % 1440 == 0 {
-            self.dig(w)
+            self.dig(w);
+            self.sell_surplus()
         }
         self.finish_commerce(w)
     }
