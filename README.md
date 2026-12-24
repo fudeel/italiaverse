@@ -24,13 +24,15 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 ## Play
 
-**Windows** — Double-click `ItaliaVersalis.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Credits** to try simulated purchases, then open the coin button in the game to spend coins. No keys are needed locally.
+**Windows** — Double-click `ItaliaVersalis.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
 
-**Simulator** — Open [/admin](http://127.0.0.1:8080/admin) on the host computer for the original simulator with its editor, time controls and separate saves. **Menu → Manage campaigns** opens [the local console](http://127.0.0.1:8080/admin/manage). Manage profiles, sessions, sign-in access, recovery, ownership and region assignments there. These tools are local-only and disabled on a configured public host.
+**Simulator** — Open [/admin](http://127.0.0.1:8080/admin) on the host computer for the original simulator with its editor, time controls and separate saves. The simulator is local-only and disabled on a configured public host.
+
+**Administration** — [/admin/manage](http://127.0.0.1:8080/admin/manage) manages the whole platform: players and their tokens, every game and what each region owns in it, the token store, the website and a log of every change. It opens without a sign-in on the host computer. On a public host it opens for accounts with the administrator role. Give the first one that role on the server with `--admin` and the email of the account. See [the platform guide](doc/player-platform.md#administration).
 
 If port 8080 is busy, the default local launcher selects a free port. Use the address printed in the console for all pages, including `/admin`. Double-click the launcher again to reopen the running game.
 
-**Account games** start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard.
+**Account games** start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. The host of a game can pause it for everyone, run it up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
 **Linux** — Run the native `./ItaliaVersalis` host or use the self-building `./ItaliaVersalis-linux.run` bundle. See [Linux setup](doc/player-platform.md#linux) for prerequisites and public hosting.
 
@@ -206,6 +208,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | 1–5 | Region, Political, Economy, Happiness and Weather. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
+| Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
 | Eye button | Show the map buttons: 2D or 3D, weather and effects, natural colors, zoom and fit Italy. |
@@ -229,7 +232,7 @@ The local simulator keeps `saves/admin.json` and `saves/players.json`. It saves 
 
 The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the low-poly terrain, models, shadows and animations from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
-The host defaults to loopback. Account games use expiring session cookies and server-side authorization. Only the simulator uses the legacy browser token and admin controls. Unclaimed governments defend their provinces, run their economies and answer deals.
+The host defaults to loopback. Account games use expiring session cookies and server-side authorization. Only the simulator uses the legacy browser token and admin controls. The landing page draws the same terrain, models and light as the game in a worker, and shows a picture of them on a device without WebGL 2, without a graphics card or with data saving on. Unclaimed governments defend their provinces, run their economies and answer deals.
 
 [GUIDE.md](GUIDE.md) covers tests, release builds and a map of the source. [HANDOFF.md](HANDOFF.md) records each release, how it was verified and the remaining work.
 
@@ -254,7 +257,8 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play on a local network with one seat per region, private proposals and notifications, and a continuous clock.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
-- [x] Local SQLite, PostgreSQL export, coin history, boosts and simulated or Stripe Checkout purchases.
+- [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.
+- [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens and the store.
 - [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and battles between ships at sea.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and load tests.
 

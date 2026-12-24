@@ -521,7 +521,8 @@ fn people(
             let reason = v["reason"].as_str().unwrap_or("");
             billing::adjust(&tx, cfg, uid, amount, reason)?;
             let what = if amount > 0 { "Gave" } else { "Took back" };
-            format!("{what} {} tokens {reason}", amount.abs())
+            let why = if reason.is_empty() { "" } else { " · " };
+            format!("{what} {} tokens{why}{reason}", amount.abs())
         }
         "erase" => {
             auth::erase(&tx, w, uid)?;

@@ -178,7 +178,7 @@ fn serve(req: Request, mime: &'static str, bytes: &'static [u8]) {
         let zip = header(&req, "Accept-Encoding").contains("gzip");
         let small = file.small.as_deref().filter(|_| zip);
         let data = if known { &[] } else { small.unwrap_or(bytes) };
-        let age = if matches!(mime, "image/png" | "image/jpeg" | "font/ttf") {
+        let age = if matches!(mime, "image/png" | "image/webp" | "font/ttf") {
             "public, max-age=3600"
         } else {
             "no-cache"
@@ -394,9 +394,13 @@ fn handle(
         return reply(req, 405, "text/plain", b"Unsupported method");
     }
     let (mime, bytes): (&'static str, &'static [u8]) = match req.url().split('?').next().unwrap() {
-        "/" | "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits"
-        | "/game/login" | "/game/register" | "/game/recover" | "/game/join" | "/dashboard"
-        | "/account" | "/credits" | "/game/manage" => (
+        "/" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../web/home.html"),
+        ),
+        "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits" | "/game/login"
+        | "/game/register" | "/game/recover" | "/game/join" | "/game/manage" | "/dashboard"
+        | "/account" | "/credits" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/portal.html"),
         ),
@@ -405,6 +409,15 @@ fn handle(
             include_bytes!("../web/manage.html"),
         ),
         "/admin/manage.js" => ("text/javascript", include_bytes!("../web/manage.js")),
+        "/admin/manage.css" => ("text/css", include_bytes!("../web/manage.css")),
+        "/home.js" => ("text/javascript", include_bytes!("../web/home.js")),
+        "/home.css" => ("text/css", include_bytes!("../web/home.css")),
+        "/kit.js" => ("text/javascript", include_bytes!("../web/kit.js")),
+        "/stage.js" => ("text/javascript", include_bytes!("../web/stage.js")),
+        "/regions.js" => ("text/javascript", include_bytes!("../web/regions.js")),
+        "/poster.webp" => ("image/webp", include_bytes!("../web/poster.webp")),
+        "/poster-tall.webp" => ("image/webp", include_bytes!("../web/poster-tall.webp")),
+        "/night.webp" => ("image/webp", include_bytes!("../web/night.webp")),
         "/hud.css" => ("text/css", include_bytes!("../web/hud.css")),
         "/portal.js" => ("text/javascript", include_bytes!("../web/portal.js")),
         "/portal.css" => ("text/css", include_bytes!("../web/portal.css")),

@@ -61,6 +61,7 @@ h3{font-size:1.08rem;font-weight:700;overflow-wrap:anywhere}
 .page{max-width:1240px;margin:0 auto;padding:clamp(18px,4vh,46px) var(--gutter) 90px}
 .page>*{animation:rise .55s both cubic-bezier(.2,.8,.2,1)}
 .page>*:nth-child(2){animation-delay:.06s}.page>*:nth-child(3){animation-delay:.12s}.page>*:nth-child(n+4){animation-delay:.18s}
+.still>*,.still .meter i{animation:none}
 .page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:26px}
 .page-heading p{margin-top:6px}
 .crumb{display:inline-flex;align-items:center;gap:7px;color:#bfe6ec;font-weight:650;margin-bottom:10px}

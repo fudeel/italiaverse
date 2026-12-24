@@ -8,29 +8,48 @@ The launcher prefers port 8080. If another program is using it, the local launch
 
 | Address | What you can do |
 | --- | --- |
-| [Home](http://127.0.0.1:8080/) | Choose a region from the animated map, read how to play and explore nine victory paths. |
-| [Campaigns](http://127.0.0.1:8080/game) | Create an account, sign in, resume a game or manage invitations. |
-| [New game](http://127.0.0.1:8080/game/new) | Choose a name, region and solo or invitation access. |
+| [Home](http://127.0.0.1:8080/) | Fly over Italy in seven scenes, pick a region on the map and explore nine victory paths. |
+| [My games](http://127.0.0.1:8080/game) | Create an account, sign in, resume a game or join one with a code. Each game has its own page with standings, news, players, the clock and invites. |
+| [New game](http://127.0.0.1:8080/game/new) | Choose a region on the map, a name and solo or invitation access. |
 | [Account](http://127.0.0.1:8080/game/account) | Edit the name and email, change the password, set up recovery and revoke sessions. |
-| [Credits](http://127.0.0.1:8080/game/credits) | Check the wallet, buy coins and review the last 100 entries. |
+| [Tokens](http://127.0.0.1:8080/game/credits) | Check the wallet, buy tokens and review the last 100 entries. |
 | [Simulator](http://127.0.0.1:8080/admin) | Test scenarios with the local save, clock, editor and reset tools. |
-| [Administration](http://127.0.0.1:8080/admin/manage) | Create accounts and campaigns, edit profiles, suspend sign-ins, end sessions, issue one-use recovery codes and manage every campaign roster. |
+| [Administration](http://127.0.0.1:8080/admin/manage) | Manage players, tokens, games, the store and the website, and change anything inside a running game. |
 
 Use the same address you used before for the simulator. The browser keeps its simulator seat under the original local storage key. Changing between localhost and 127.0.0.1 changes that storage. The simulator is restricted to direct loopback access. A configured public host disables it entirely. Run a separate local copy for testing.
 
 ### First campaign
 
-1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Generate code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
-2. Select **New game**. Each new region starts with the existing 15 troops and 12 workers. Select **Invite friends** to allow other players. The campaign owner can copy its invite code from the dashboard. Friends sign in on the same host, select **Join game** and enter the code.
-3. The clock starts on creation at 08:00. One simulated minute takes one real second. A full day takes 24 minutes. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
-4. Open the coin button in the top bar. Pick a boost, check its cost and confirm. Coins belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
+1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
+2. Select **New game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join a game** and enter the code.
+3. The clock starts on creation at 08:00. One simulated minute takes one real second. A full day takes 24 minutes. The host of the game can pause the clock for everyone or run it at 2×, 5× or 10×. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
+4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
 5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
 
-### Managing a campaign
+### Hosting a game
 
-Open **Menu → Manage campaigns** in the simulator. The console uses the same direct local access as the simulator. Anyone who can access that local address can administer the database. Keep it on a trusted machine. The console is disabled when a public URL is configured.
+The player who creates a game is its host. **My games → the name of the game** opens its page. There the host sets the clock, renews or turns off the invite, removes a player, hands the game to another player, and renames, closes, reopens or deletes it. A closed game stops for everyone. Other players can leave, and the computer takes over their region.
 
-Select an owner and region when creating a game. **Assign** adds a player or moves them to a free region. Resources stay with the region. Transfer ownership before removing an owner. Closing a campaign freezes it for everyone until an administrator reopens it. Suspending an account revokes its sessions and leaves its regions reserved.
+## Administration
+
+[/admin/manage](http://127.0.0.1:8080/admin/manage) opens without a sign-in on the computer that runs the host, as long as no public URL is configured. Anyone who can use that computer can administer the database, so keep it on a trusted machine. Everywhere else it opens for accounts with the administrator role, and those players find **Admin** in their menu and in the token menu of a game. Create the account on the website first, then give it the role on the server. An administrator can give the role to others in the page of a player.
+
+```sh
+./ItaliaVersalis --admin you@example.org
+```
+
+| Page | What you can do |
+| --- | --- |
+| Overview | Players online, running games, sales and new players of the last 30 days, and the latest changes. |
+| Players | Search, create accounts, edit the name and email, give or take tokens with a reason the player sees, refund a purchase, issue a one-use recovery code, sign out every device, suspend, delete, and give the administrator role. |
+| Games → World | Click a province on the map to change its owner, population, happiness, taxes, troops, workers, stores and buildings. Change the gold, influence, tokens, reserves, troop levels and research of any region. Send a gift or a message to one player or to everyone. |
+| Games → Players | Add a player, move one to a free region, remove one, hand over the game and manage the invite. Resources stay with the region. |
+| Games → Clock and rules | Pause, change the speed, skip ahead, edit the campaign rules, and continue a finished game in free play. |
+| Token store | Open or close the store, set the packs and their prices, and choose what tokens buy in a game. |
+| Website | Write an announcement for every page, open or close new accounts, and set the links to the terms, the privacy policy and the support address. |
+| Activity | Every change by an administrator, a host or Stripe, with its time and author. |
+
+Players read what an administrator changed in the news of their game. Suspending an account signs it out and leaves its regions reserved.
 
 ### Touch controls
 
@@ -56,22 +75,22 @@ Copy `.env.example` to `.env` next to the executable if configuration is needed.
 
 Use `--port 8123` to change the listening port. `--no-open` suppresses the browser. `--open` also works on a Linux desktop with xdg-open. `--online` binds to all IPv4 interfaces for testing with other machines. Direct LAN traffic uses HTTP, so use disposable passwords and a trusted private network. Keep the default loopback binding on a public server and terminate HTTPS in a local reverse proxy. Preserve the public Host header and request body, and forward the Stripe-Signature header. Configure rate limiting at the proxy, especially for sign-in and checkout. Run under an unprivileged user with a writable data directory.
 
-## Stripe and coins
+## Stripe and tokens
 
-The host checks Stripe at startup when both keys are present and valid in form. It contacts Stripe through the system curl executable and uses hosted Checkout. An outage leaves the game available. An incomplete configuration disables purchases. A failed Stripe call never switches to simulated fulfillment. Without keys the default local host offers clearly marked simulated purchases. The test, live and local ledgers are separate. Use a separate production database so simulated campaign advantages also stay in development.
+The host checks Stripe at startup when both keys are present and valid in form. It contacts Stripe through the system curl executable and uses hosted Checkout. An outage leaves the game available. An incomplete configuration disables purchases. With live keys the store also stays closed until an administrator saves the links to the terms and the privacy policy and a support address, then opens it under **Token store**. A failed Stripe call never switches to simulated fulfillment. Without keys the default local host offers clearly marked simulated purchases. The test, live and local ledgers are separate. Use a separate production database so simulated campaign advantages also stay in development.
 
-| Pack | Coins | One-time price |
+| Pack | Tokens | One-time price |
 | --- | ---: | ---: |
 | Pocket | 100 | €1.99 |
 | Reserve | 300 | €4.99 |
 | Vault | 700 | €9.99 |
 
-50 coins buy 500 regional gold. 30 coins buy 25 influence. Change the pack and boost tables in `src/platform/billing.rs` and rebuild to change these defaults. Clients submit a product code. Prices and amounts come from the server.
+50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the packs and boosts under **Administration → Token store**. The defaults are in `data/prices.json`. Clients submit a product code. Prices and amounts come from the server.
 
 1. For a local Stripe test, set a test secret key and use the webhook secret printed by `stripe listen --forward-to http://127.0.0.1:8080/api/stripe/webhook`. Use the default 127.0.0.1 address in the browser so the return URL has the same cookie. The Stripe CLI is optional and used only when testing Stripe webhooks locally.
-2. For live Checkout, set the public HTTPS origin, register `/api/stripe/webhook` in Stripe for `checkout.session.completed` and `checkout.session.async_payment_succeeded`, and supply the matching live key and endpoint secret. The host requires HTTPS configuration for live mode.
+2. For live Checkout, set the public HTTPS origin, register `/api/stripe/webhook` in Stripe for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`, and supply the matching live key and endpoint secret. The host requires HTTPS configuration for live mode.
 3. The host verifies webhook signatures over the raw body within five minutes. It checks the stored session ID, reference, currency, amount, payment status and live/test mode. The return page can also request confirmation from Stripe. A unique ledger constraint prevents a duplicate credit. Pending sessions are visible for a day with a manual check option.
-4. Test with Stripe test keys and verify webhooks on the deployed host before accepting money. Refunds, disputes and chargebacks need manual reconciliation. This version does not automatically reverse spent boosts.
+4. Test with Stripe test keys and verify webhooks on the deployed host before accepting money. A full refund or a dispute takes the tokens of that purchase back, also when the player already spent some, so a balance can go below zero. A dispute you win returns them. A refund from the page of a player is sent to Stripe as well. Partial refunds and spent boosts are left as they are.
 
 ## Linux
 
@@ -85,7 +104,7 @@ The portable Windows and Linux outputs are ignored by Git. Both use the executab
 
 ## Moving to PostgreSQL or Supabase
 
-SQLite is the runtime database in this version. The host does not connect to Supabase yet. The initial DDL in `migrations/001_platform.sql` is shared with PostgreSQL. All IDs are generated by the host. Game state is versioned JSON text, and account, membership, purchase and wallet data is relational.
+SQLite is the runtime database in this version. The host does not connect to Supabase yet. The DDL in `migrations/` is shared with PostgreSQL. All IDs are generated by the host. Game state is versioned JSON text, and account, membership, purchase and wallet data is relational.
 
 1. Stop the host and back up the database. Test on a new, empty PostgreSQL database or Supabase project first.
 2. Run `python scripts/export-postgres.py saves/italia.sqlite3 saves/private-import.sql`. The exporter opens a read-only snapshot, checks integrity and emits a transaction for psql. It refuses to overwrite an existing export. Protect the file as carefully as the database.

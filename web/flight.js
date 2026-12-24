@@ -435,14 +435,19 @@ export function flight(canvas,start,tell) {
   function frame(now) {
     queued=false;
     if(!state.run)return;
-    const dt=Math.min(.1,(now-last)*.001);
-    if(now-last<400&&++frames>30) {
-      slow=Math.max(0,slow+(now-last>30?1:-1));
-      if(slow>40&&level<2){stage.resize(steps[++level]);slow=frames=0}
+    const gap=now-last,dt=Math.min(.1,gap*.001);
+    // Fewer pixels when frames take long, and only the picture where nothing helps.
+    if(!state.calm&&gap<1500&&++frames>12) {
+      slow=Math.max(0,slow+(gap>30?Math.min(8,gap/24):-1));
+      if(slow>(level<2?70:260)) {
+        if(level===2&&gap>150){state.run=false;return tell({fail:"No graphics card",still:true})}
+        if(level<2)stage.resize(steps[++level]);
+        slow=frames=0;
+      }
     }
     last=now;
     if(!state.calm)clock+=dt;
-    const follow=state.calm?1:1-Math.exp(-dt*4.2);
+    const follow=state.calm?1:1-Math.exp(-Math.min(.5,gap*.001)*4.2);
     state.p+=(state.goal-state.p)*follow;
     for(const k of [0,1])state.lean[k]+=(state.aim[k]-state.lean[k])*(1-Math.exp(-dt*2.4));
     stage.pick(state.region);

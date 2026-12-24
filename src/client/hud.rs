@@ -49,6 +49,14 @@ pub struct Spot {
 /// Notifications kept for the stack.
 const NOTES: usize = 12;
 
+/// The clock in words. `normal` stands for one game minute a second.
+fn pace(speed: u32, normal: &str) -> String {
+    match speed {
+        0 => "Paused".into(),
+        1 => normal.into(),
+        n => format!("{n}×"),
+    }
+}
 impl App {
     /// Whether this seat controls the clock and the admin tools.
     pub fn host(&self) -> bool {
@@ -225,23 +233,19 @@ impl App {
             .unwrap()
         }
         if self.portal {
-            write!(s,"<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>",date(g.now),time(g.now),if g.victory.finished(){"Final"}else{"Live"}).unwrap();
+            write!(s,"<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>",date(g.now),time(g.now),if g.victory.finished(){"Final".into()}else{pace(g.speed,"Live")}).unwrap();
         } else {
             write!(
             s,
             "<button class='calendar' data-action='open:time' title='Clock'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>",
             date(g.now),
             time(g.now),
-            if g.speed == 0 {
-                "Paused".into()
-            } else {
-                format!("{}×", g.speed)
-            }
+            pace(g.speed, "1×")
         )
         .unwrap();
         }
         if self.portal {
-            write!(s,"<button class='wallet-link' data-portal='menu' title='Coins and campaign boosts'>{}<b id='coin-count'></b></button>",icon("coins")).unwrap();
+            write!(s,"<button class='wallet-link' data-portal='menu' title='Your tokens and this game'>{}<b id='coin-count'></b></button>",icon("token")).unwrap();
         } else if self.host() {
             s += &button("open:admin", "settings", "Host tools", "only")
         }
@@ -353,7 +357,7 @@ impl App {
             put("launch extra", action, k, label, label, badge)
         }
         if self.host() {
-            s += "<a class='launch extra manage-link' href='/admin/manage'>Manage campaigns</a>";
+            s += "<a class='launch extra manage-link' href='/admin/manage'>Administration</a>";
         }
         s
     }

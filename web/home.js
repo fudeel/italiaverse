@@ -26,6 +26,7 @@ $("#rail").innerHTML=scenes.map((s,i)=>`<a href="#${s.id}" aria-label="${names[i
 const world=raise($("#world"),{goal:0,region},message=>{
   if(message.provinces){provinces=message.provinces;show(region)}
   if("over" in message)hover(message.over,message.click);
+  if(message.fail)$("#region-help").textContent="Flip through all twenty.";
 });
 
 function show(next) {

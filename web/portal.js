@@ -30,7 +30,8 @@ function header() {
 }
 function page(title,html,{lead="",controls="",back=""}={}) {
   document.title=title+" · ItaliaVersalis";
-  main.innerHTML=`<section class="page"><div class="page-heading"><div>${back?`<a class="crumb" href="${back}">${icon("back")}My games</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div>
+  const still=!!$(".page");
+  main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="${back}">${icon("back")}My games</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div>
     <div class="line">${controls}</div></div>${html}</section>`;
 }
 const dot=r=>`<i class="dot" style="background:${HUES[r]}"></i>`;

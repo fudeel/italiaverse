@@ -252,7 +252,9 @@ The light follows the campaign clock from dawn to night, when towns light their 
 6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
-9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Invite friends** in the first profile and copy the dashboard code. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the owner can advance time. Restart and sign in again to check that both accounts keep their regions.
+9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.
+
+10. **Administration** — Open `/admin/manage`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
 
 ## 5. Build, test and package
 
@@ -286,7 +288,14 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | Location | Responsibility |
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
-| `web/portal.js`, `web/atlas.js`, `web/portal.css` | Landing page, region picker, dashboard, account and credits |
+| `src/platform/rooms.rs` | The page of one game: standings, news, clock, invites and players |
+| `src/platform/admin.rs`, `src/platform/settings.rs`, `src/platform/audit.rs` | Administration, what it can change without a restart, and the log of every change |
+| `src/steward.rs`, `tests/steward.rs` | What an administrator may change inside a running game, and tests that it leaves a world the rules accept |
+| `web/home.html`, `web/home.js`, `web/home.css` | Landing page: seven scenes over one flight |
+| `web/flight.js`, `web/stage.js` | The 3D flight over Italy and the region picker of a new game, in a worker where the browser allows it |
+| `web/portal.js`, `web/portal.css` | The players' pages: games, tokens, account and the page of a game. The stylesheet also carries the look of the other two |
+| `web/manage.js`, `web/manage.css` | Administration pages |
+| `web/kit.js`, `web/atlas.js`, `web/regions.js` | Icons, requests, messages and dialogs, the flat maps, and the colors and capitals of the regions, shared by all three |
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
@@ -323,6 +332,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Province panel, orders, dialogs, admin forms and SVG icons |
 | `src/client/map.rs` | Camera, projections, interactive paths, label placement, units and moving order overlays |
 | `web/scene.js` | WebGL 2 scene: reads the markers Rust places, draws armies, models, shadows and daylight, adapts its detail and recovers a lost context |
+| `web/models.js` | Meshes and shaders that the game and the landing page both draw with |
 | `web/terrain.js`, `web/ribbons.js`, `web/camera.js` | Faceted ground and sea, territory colors, roads, rivers, borders and routes, and the camera and light the shaders share |
 | `web/scatter.js`, `web/life.js` | Where woods, farms and streets stand, and what moves: smoke, fire, fireworks, wakes, boats, cars, gulls and mist |
 | `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, resource sites and small moving things |
@@ -348,8 +358,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 - [x] Weather that changes marches, attacks and sight, with a forecast and troops trained for it. Only troops on foot conquer.
 - [x] Add forms of government with policy cards, a ledger with loans and bankruptcy, declared wars with casus belli and war score, truces, treaties, deals and rankings.
 - [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only from the host computer.
-- [ ] Add persistent user accounts and server-side authorization in place of browser keys.
-- [ ] Introduce a match ID and an active-game list. Associate authenticated accounts with their active matches.
-- [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, rate limits and load testing. Keep the current deterministic solo scenarios as regression tests.
+- [x] Add persistent user accounts, server-side authorization and a list of active games.
+- [x] Manage players, games, tokens and the store from an administration, and change anything inside a running game.
+- [ ] Load test the host with many games. Keep the current deterministic solo scenarios as regression tests.
 - [ ] Add autonomous opponents that declare wars and propose deals of their own. Battles between ships at sea remain open work.
 

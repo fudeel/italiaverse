@@ -122,6 +122,20 @@ To make comuni the playable unit later, the grouping already maps every comune t
 
 On 24 December 2026 all 156 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs` (which now loads the comuni and zooms over Rome), `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In headless Chrome, as Lazio, checked the comune borders and names at 10 and 21 pixels per map unit in the 3D view, the Political view and the flat map, and the note under the pointer.
 
+### Website, accounts and administration
+
+Three applications share one theme and one toolkit, `web/portal.css` and `web/kit.js`: the landing page at `/` (`web/home.*`), the players' pages under `/game` (`web/portal.*`) and the administration at `/admin/manage` (`web/manage.*`). The players' pages and the game call the currency tokens. The database, the packs and the API still say `coins`.
+
+`web/flight.js` draws the landing page. It takes the terrain, ribbons, scenery and shaders of the game and flies through the seven stops of `TOUR`, one per scene of the page: Italy, a region, trade, war, the coast, night and the celebration. `CHOICE` is the still camera of the region picker on the page for a new game. `web/stage.js` runs it in a worker, or on the page where a worker cannot draw. The pictures `web/poster.webp`, `web/poster-tall.webp` and `web/night.webp` were taken from the flight and stay underneath. They are all a visitor sees with data saving on, without WebGL 2 or where a processor has to draw the scene. After a change to the look of the map, take them again.
+
+`src/steward.rs` holds what an administrator may change inside a running game: `Region` and `Province` replace what they own, `Gift` adds to it, and `Notice` writes to the news. `Game::steward` checks every limit before it changes anything. A new owner goes through `change_owner`, as after a conquest. Work that an edit replaces is cancelled and paid back. The page sends the fields that were touched on top of fresh values, so a change by a player in the meantime survives.
+
+`src/platform/admin.rs` answers `/api/admin` for accounts in `admins` and for the host computer itself. Every change writes one line to `audit`. Administrators cannot suspend, demote or delete themselves there. `adjustments` holds the tokens that did not come from a purchase or a boost, refunds and disputes included, and `billing::balance` adds them to the ledger. `paces` holds the clock of a game, from paused to 10×. `src/platform/settings.rs` keeps packs, boosts, the announcement, the links and the switches for the store and new accounts. A missing setting falls back to `data/prices.json`.
+
+With live Stripe keys the store stays closed until an administrator opens it, and it refuses to open without links to the terms and the privacy policy and a support address. No real payment has been made with this version: the Stripe calls are tested with signed fixtures only.
+
+On 24 December 2026 all 177 Rust tests, formatting, native and WASM Clippy, `tests/portal.mjs` (which now follows every file the pages name), `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In headless Chrome, went through sign-up from a region picked on the landing page, a new game, an invite link in a second browser, the clock, renaming, handing over, leaving, deleting, a purchase, recovery, a wrong password and deleting the account. In the administration, changed tokens, refunded a purchase, edited a region and a province from the map, changed its owner, sent a gift and a message, moved a player, changed the clock and the rules, edited the store and the announcement, and created, promoted, suspended and deleted an account. Looked at every page at 1440 and 390 pixels wide. That browser renders in software, so the frame rate of the landing page on a real graphics card is still to be measured.
+
 ## Version 8
 
 Politics and economy now follow Civilization VI and Europa Universalis, and the campaign can be played online. Save version 8.
@@ -204,7 +218,7 @@ Run instructions, release commands and the source map are in GUIDE.md. The proje
 
 Current boundaries and possible next work
 
-- One campaign per host. Online seats use a random key kept in each browser, with no accounts or passwords, so `--online` is for trusted networks. Computer governments defend, run their economies and answer deals, but never declare wars or propose deals themselves.
+- The simulator keeps one campaign with a random key in each browser. Account games have their own page, clock and players. Computer governments defend, run their economies and answer deals, but never declare wars or propose deals themselves.
 - The province map is a local tactical layout. The Italy map uses province borders, generated local areas, generated roads and the sea lanes of `data/sea.json`. Roads are straight links between area centers, not a real street network. AI governments answer passage requests by opinion alone and never ask for passage themselves. Attacks fight one battle with the whole garrison, then occupy without further combat unless defenders return. One posted detachment can be positioned per province. Local job changes take effect immediately, while worker transfers travel between town halls.
 - If expanding combat, decide how multiple independent formations should share the garrison and fort cover. Keep the existing deterministic arrival tests and add tests for the chosen policy before replacing the one-post rule.
 - Check physical touch devices, browser zoom, small landscape screens and accessibility with a screen reader. Test older saves with the actual dataset order intact.

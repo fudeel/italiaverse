@@ -7,12 +7,14 @@ export function raise(box,start,tell=()=>{}) {
   const shape=()=>({w:box.clientWidth,h:box.clientHeight,dpr:devicePixelRatio});
   const rest={calm:calm.matches,light:matchMedia("(pointer: coarse)").matches||(navigator.hardwareConcurrency||8)<5};
   const answer=message=>{
-    if(message.ready)requestAnimationFrame(()=>box.classList.add("live"));
+    if(message.ready)requestAnimationFrame(()=>{box.classList.remove("still");box.classList.add("live")});
     if(message.fail) {
       console.warn("Map: "+message.fail);
       box.classList.remove("live");
+      box.classList.add("still");
+      if(message.still){worker?.terminate();worker=steer=null;canvas?.remove();return tell(message)}
       // A canvas that went to a worker cannot come back: start over on this thread, once.
-      if(worker){worker.terminate();worker=null;canvas.remove();here()}
+      if(worker){worker.terminate();worker=null;canvas.remove();return begin(false)}
     }
     tell(message);
   };
@@ -44,13 +46,13 @@ export function raise(box,start,tell=()=>{}) {
   const run=()=>send({run:seen&&wanted});
   document.addEventListener("visibilitychange",()=>{seen=!document.hidden;run()});
   calm.addEventListener("change",()=>send({calm:calm.matches}));
-  const begin=()=>{
-    if(navigator.connection?.saveData)return tell({fail:"Data saving"});
-    if(self.Worker&&HTMLCanvasElement.prototype.transferControlToOffscreen)there();
+  const begin=(threads=!!self.Worker)=>{
+    if(navigator.connection?.saveData)return answer({fail:"Data saving",still:true});
+    if(threads&&HTMLCanvasElement.prototype.transferControlToOffscreen)there();
     else here().catch(error=>answer({fail:String(error)}));
   };
   // The words of the page come first.
   if(document.readyState==="complete")begin();
-  else addEventListener("load",begin,{once:true});
+  else addEventListener("load",()=>begin(),{once:true});
   return {send,rest(value){if(wanted===value){wanted=!value;run()}}};
 }

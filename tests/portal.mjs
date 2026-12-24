@@ -59,7 +59,22 @@ try {
   await start();
   assert.match(await (await fetch(url+"/admin")).text(),/bridge.js/);
   assert.equal((await fetch(url+"/admin",{headers:{"X-Forwarded-For":"127.0.0.1"}})).status,403);
-  for(const path of ["/","/game","/game/credits","/game/account"])assert.match(await (await fetch(url+path)).text(),/portal.js/);
+  // Every file that the pages, their styles and their modules name is in the executable.
+  const pages={"/":/home.js/,"/game":/portal.js/,"/game/credits":/portal.js/,"/game/account":/portal.js/,"/admin/manage":/manage.js/};
+  const files=new Set();
+  for(const [path,script] of Object.entries(pages)) {
+    const page=await (await fetch(url+path)).text();
+    assert.match(page,script);
+    for(const [,name] of page.matchAll(/(?:src|href)="(\/[^"]*\.\w+)"/g))files.add(name);
+  }
+  for(const name of files) {
+    const res=await fetch(url+name);
+    assert.equal(res.status,200,name);
+    if(!/\.(css|js)$/.test(name))continue;
+    const text=await res.text();
+    for(const [,next] of text.matchAll(/(?:url\(|from |import\(|Worker\()["']?([./]*\/[\w/-]+\.\w+)/g))files.add(new URL(next,url+name).pathname);
+  }
+  for(const name of ["/flight.js","/models.js","/kit.js","/poster.webp","/night.webp"])assert(files.has(name),name);
   assert.equal((await a("session")).mode,"local");
   await a("games",undefined,401);
   await a("register",credentials,403,{Origin:"https://other.invalid"});

@@ -5,6 +5,8 @@ body.home{background:none}
 #world img{animation:arrive 2.4s cubic-bezier(.15,.7,.2,1) both}
 #world canvas{opacity:0;transition:opacity 1.2s}
 #world.live canvas{opacity:1}
+#world.still:after{content:"";position:absolute;inset:0;background:url(/night.webp) 60% 50%/cover;opacity:0;transition:opacity .9s}
+[data-scene="5"] #world.still:after,[data-scene="6"] #world.still:after{opacity:1}
 #shade{z-index:-1;pointer-events:none}
 #shade i{position:absolute;inset:0;opacity:0;transition:opacity .9s}
 #shade .left{background:linear-gradient(90deg,#03202ee6,#04263699 34%,#04263600 64%)}

@@ -87,22 +87,25 @@ async function request(body, boost) {
 }
 function walletMenu() {
   el("coin-balance").textContent=balance;
-  el("wallet-info").textContent=wallet.mode==="disabled" ? "Payments are unavailable." :
-    (wallet.mode==="live"?"":wallet.mode==="local"?"Simulated coins. ":"Stripe test coins. ")+
-    "Boosts apply immediately to your region in this campaign. Other players can see them in history.";
+  el("wallet-info").textContent=(wallet.mode==="local"?"Test tokens. ":wallet.mode==="test"?"Stripe test tokens. ":"")+
+    "Your region gets them at once. Other players see it in the history.";
   el("buy-coins").href="/game/credits?game="+encodeURIComponent(campaign);
+  el("buy-coins").textContent=wallet.store?"Get tokens":"Tokens";
+  el("manage-game").href="/game/manage?id="+encodeURIComponent(campaign);
+  el("manage-world").href="/admin/manage#game/"+encodeURIComponent(campaign);
+  el("manage-world").hidden=!wallet.admin;
   el("boost-list").replaceChildren();
   for (const boost of wallet.boosts) {
     const button=document.createElement("button");
-    const award=boost.tokens ? "+"+boost.tokens+" campaign tokens" : boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
-    button.textContent=award+" · "+boost.cost+" coins";
+    const award=boost.tokens ? "+"+boost.tokens+" tokens for this region" : boost.gold ? "+"+boost.gold+" gold" : "+"+boost.power+" influence";
+    button.textContent=award+" · costs "+boost.cost;
     button.disabled=boost.cost>balance;
     let order;
     button.onclick=async()=>{
       if (!order) {
         el("boost-result").textContent="";
         order={boost:boost.code,nonce:nonce()};
-        button.textContent="Confirm "+award+" for "+boost.cost+" coins";
+        button.textContent="Confirm "+award+" for "+boost.cost+" of your tokens";
         el("boost-list").replaceChildren(button);
         const cancel=document.createElement("button");
         cancel.textContent="Cancel";

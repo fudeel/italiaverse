@@ -110,7 +110,7 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
         changed.push("support address".into());
     }
     if !v["packs"].is_null() {
-        let list: Vec<Pack> = serde_json::from_value(v["packs"].clone())
+        let mut list: Vec<Pack> = serde_json::from_value(v["packs"].clone())
             .map_err(|_| Error::invalid("Fill in every token pack."))?;
         if !(1..=6).contains(&list.len())
             || !unique(list.iter().map(|p| p.code.as_str()))
@@ -123,6 +123,7 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
                 "Use 1 to 6 packs with their own codes, at least 1 token and €0.50 each.",
             ));
         }
+        list.sort_by_key(|p| p.coins);
         write(db, "packs", &json!(list))?;
         changed.push("token packs".into());
     }
