@@ -93,16 +93,12 @@ impl World {
     /// province forms one road network, so the road never leaves the province.
     pub fn invasion(&self, entry: usize) -> Vec<usize> {
         let p = self.areas[entry].province;
-        let open: Vec<bool> = self.areas.iter().map(|a| a.province == p).collect();
+        let open: Vec<bool> = (0..self.areas.len()).map(|a| self.within(a, p)).collect();
         self.path(entry, self.depot(p), &open).0.stops
     }
     /// The march up to the first local area of the target province.
     pub fn border(&self, trip: &Trip, to: usize) -> Trip {
-        match trip
-            .stops
-            .iter()
-            .position(|&a| self.areas[a].province == to)
-        {
+        match trip.stops.iter().position(|&a| self.within(a, to)) {
             Some(k) => trip.prefix(self, k + 1),
             None => trip.clone(),
         }

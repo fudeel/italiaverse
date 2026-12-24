@@ -246,6 +246,7 @@ impl Technology {
             .map(|id| match id.as_str() {
                 "rangers" => "Unlocks rangers, at their best in bad weather".into(),
                 "amphibians" => "Unlocks amphibians, at their best in the rain".into(),
+                "siege_ship" => "Unlocks siege ships, which shell enemy ports".into(),
                 _ => format!("Unlocks {}", id.replace('_', " ")),
             })
             .collect();

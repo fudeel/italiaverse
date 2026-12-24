@@ -1,6 +1,6 @@
 //! Local areas split every province into districts around its seat. Roads join neighbouring
-//! areas, cross every shared border and follow the six ferry links. Only basic arithmetic is
-//! used, so the host and the WebAssembly client build identical networks.
+//! areas and cross every shared border. Harbors and sea lanes follow in `sea`. Only basic
+//! arithmetic is used, so the host and the WebAssembly client build identical networks.
 use crate::geo::{FERRIES, Point, World, distance};
 
 pub const DIRECTIONS: [&str; 8] = [
@@ -16,23 +16,50 @@ pub const DIRECTIONS: [&str; 8] = [
 /// Map units between road crossings sampled along a shared border.
 const CROSSING: f32 = 24.;
 
+/// What a leg of a trip runs along.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Way {
+    Road,
+    /// Open water between two crossings.
+    Lane,
+    /// Between a harbor and the open water. Loading and unloading take their time.
+    Boarding,
+    /// Straight from one harbor to another.
+    Crossing,
+    /// A ferry from city to city, from before the harbors. Trips under way when a campaign was
+    /// saved still follow it. New ones do not.
+    Retired,
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Road {
     pub to: usize,
     pub km: u32,
     pub ferry: bool,
+    pub way: Way,
 }
 impl Road {
     pub fn minutes(self) -> i64 {
-        if self.ferry {
-            45 + 2 * self.km as i64
-        } else {
-            4 + self.km as i64
+        let km = self.km as i64;
+        match self.way {
+            Way::Road => 4 + km,
+            Way::Lane => 2 * km,
+            Way::Boarding => 22 + 2 * km,
+            Way::Crossing | Way::Retired => 45 + 2 * km,
         }
     }
 }
+/// Where an area lies. Only land can be held, built on or crossed on foot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ground {
+    Land,
+    /// The waterfront of a city close to the sea.
+    Harbor,
+    /// A crossing of sea lanes. It belongs to nobody; its province is only the nearest one.
+    Sea,
+}
 pub struct Area {
     pub name: String,
+    pub ground: Ground,
     pub province: usize,
     pub center: Point,
     /// Voronoi cell around the center. The map clips it to the province outline.
@@ -164,15 +191,17 @@ impl World {
     pub fn ferry(&self, a: usize, b: usize) -> bool {
         self.road(a, b).is_some_and(|r| r.ferry)
     }
-    fn join(&mut self, a: usize, b: usize, ferry: bool) {
+    pub(crate) fn join(&mut self, a: usize, b: usize, way: Way) {
         if a == b || self.road(a, b).is_some() {
             return;
         }
         let km = (distance(self.areas[a].center, self.areas[b].center) * 1.12)
             .round()
             .max(1.) as u32;
-        self.areas[a].roads.push(Road { to: b, km, ferry });
-        self.areas[b].roads.push(Road { to: a, km, ferry });
+        let ferry = way != Way::Road;
+        for (a, to) in [(a, b), (b, a)] {
+            self.areas[a].roads.push(Road { to, km, ferry, way })
+        }
     }
     pub(crate) fn subdivide(&mut self) {
         for i in 0..self.places.len() {
@@ -239,6 +268,7 @@ impl World {
                 };
                 self.areas.push(Area {
                     name,
+                    ground: Ground::Land,
                     province: i,
                     center,
                     cell,
@@ -259,7 +289,7 @@ impl World {
                         .count();
                     let mid = ((a.0 + c.0) * 0.5, (a.1 + c.1) * 0.5);
                     if shared >= 2 && contains(main, mid) {
-                        self.join(base + k, base + j, false);
+                        self.join(base + k, base + j, Way::Road);
                         let (from, to) = (group[j], group[k]);
                         group
                             .iter_mut()
@@ -276,7 +306,7 @@ impl World {
                         distance(seeds[a], seeds[b]).total_cmp(&distance(seeds[c], seeds[d]))
                     });
                 let Some((k, j)) = link else { break };
-                self.join(base + k, base + j, false);
+                self.join(base + k, base + j, Way::Road);
                 let (from, to) = (group[j], group[k]);
                 group
                     .iter_mut()
@@ -317,12 +347,12 @@ impl World {
                 crossings.push((side(p), side(q)))
             }
             for (u, v) in crossings {
-                self.join(u, v, false)
+                self.join(u, v, Way::Road)
             }
         }
         for (a, b) in FERRIES {
             let (a, b) = (self.depot(self.id(a)), self.depot(self.id(b)));
-            self.join(a, b, true)
+            self.join(a, b, Way::Retired)
         }
     }
 }
@@ -343,7 +373,7 @@ fn every_province_splits_into_connected_areas_with_border_roads() {
         let mut q = vec![w.depot(i)];
         while let Some(a) = q.pop() {
             for r in &w.areas[a].roads {
-                if w.areas[r.to].province == i && !seen.contains(&r.to) {
+                if w.land(r.to) && w.areas[r.to].province == i && !seen.contains(&r.to) {
                     seen.push(r.to);
                     q.push(r.to)
                 }

@@ -122,6 +122,7 @@ impl Game {
                 c.post = None;
             }
         }
+        g.hide_harbors(r, |i| self.insight(i, r) == crate::sight::View::Troops);
         for n in g.network.nodes.values_mut() {
             if g.provinces[n.province].owner != r {
                 if !self.intel(r, n.province, crate::espionage::Operation::Secrets) {

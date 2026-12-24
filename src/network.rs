@@ -6,7 +6,6 @@ use crate::{
     game::{Game, Mission, Order},
     geo::World,
     logistics::Commerce,
-    passage::Travel,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -132,9 +131,11 @@ pub enum RoadOrder {
 }
 impl World {
     pub fn junction(&self, a: usize) -> bool {
-        self.areas
-            .get(a)
-            .is_some_and(|x| a != self.depot(x.province) && x.roads.len() >= 2)
+        self.areas.get(a).is_some_and(|x| {
+            x.ground == crate::areas::Ground::Land
+                && a != self.depot(x.province)
+                && x.roads.len() >= 2
+        })
     }
     pub fn deposit(&self, a: usize) -> Option<usize> {
         if !self.junction(a) {
@@ -428,15 +429,8 @@ impl Game {
     pub fn road_route(&self, w: &World, a: usize, b: usize) -> (crate::shipping::Trip, Vec<usize>) {
         let to = w.areas[b].province;
         let attack = self.military_owner(w, b) != self.region;
-        let mut open = self.open_areas(
-            w,
-            Travel::Troops {
-                region: self.region,
-                target: attack.then_some(to),
-            },
-        );
+        let mut open = self.open_way(w, self.region, b);
         open[a] = true;
-        open[b] = true;
         let (mut trip, mut closed) = w.path(a, b, &open);
         if attack && b == w.depot(to) {
             trip = if w.areas[a].province == to {
@@ -488,6 +482,9 @@ impl Game {
             return Err("Garrison full".into());
         }
         let (trip, closed) = self.road_route(w, a, b);
+        if let Some(why) = self.harbor_block(w, r, &trip, &closed) {
+            return Err(why);
+        }
         if !trespass && !closed.is_empty() {
             return Err(format!("Passage needed · {}", self.closure(w, &closed)));
         }
@@ -540,6 +537,9 @@ impl Game {
                 Some(o.to),
                 &[o.region],
             );
+            return true;
+        }
+        if o.kind == Mission::Attack && owner != o.region && self.turned_away(w, o) {
             return true;
         }
         if owner != o.region

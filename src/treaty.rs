@@ -624,7 +624,10 @@ impl Game {
                 return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
             }
             if o.passage.iter().enumerate().any(|(i, &a)| {
-                a >= w.areas.len() || o.passage[..i].contains(&a) || self.area_owner(w, a) != to
+                a >= w.areas.len()
+                    || !w.land(a)
+                    || o.passage[..i].contains(&a)
+                    || self.area_owner(w, a) != to
             }) {
                 return Err("Choose local areas held by that government".into());
             }
@@ -983,7 +986,10 @@ impl Game {
             || d.proposals.iter().any(|p| {
                 bad_pair(p.from, p.offer.to)
                     || p.id >= d.next_proposal
-                    || p.offer.passage.iter().any(|&a| a >= w.areas.len())
+                    || p.offer
+                        .passage
+                        .iter()
+                        .any(|&a| a >= w.areas.len() || !w.land(a))
                     || p.offer
                         .give
                         .iter()

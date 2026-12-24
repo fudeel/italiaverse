@@ -1,6 +1,7 @@
 //! Deterministic road and ferry itineraries between local areas. The server and the map use the
 //! same leg durations.
 use crate::{
+    areas::Way,
     camp::SUPPLIES,
     economy::{Deal, GOODWILL, Quote, Trade},
     game::{Game, MAX_FUNDS},
@@ -50,9 +51,15 @@ impl World {
             if i == to {
                 break;
             }
-            for road in &self.areas[i].roads {
+            for road in self.areas[i].roads.iter().filter(|r| r.way != Way::Retired) {
                 let j = road.to;
-                let next = c + road.minutes() + if closed(j) { toll } else { 0 };
+                // A closed harbor is no matter of permission. Use one only without another way.
+                let toll = match (closed(j), self.land(j)) {
+                    (false, _) => 0,
+                    (true, true) => toll,
+                    (true, false) => TOLL,
+                };
+                let next = c + road.minutes() + toll;
                 if next < cost[j] {
                     cost[j] = next;
                     previous[j] = i;
@@ -87,7 +94,7 @@ impl World {
     }
     /// Attacks halt in a local area of their target.
     pub fn valid_attack(&self, t: &Trip, from: usize, to: usize) -> bool {
-        self.valid_road(t, self.depot(from), |a| self.areas[a].province == to)
+        self.valid_road(t, self.depot(from), |a| self.within(a, to))
     }
     pub fn valid_path(&self, t: &Trip, a: usize, b: usize) -> bool {
         self.valid_road(t, a, |last| last == b)
@@ -95,7 +102,7 @@ impl World {
     pub fn valid_march(&self, t: &Trip, from: usize, to: usize) -> bool {
         t.stops.first().is_some_and(|&a| {
             self.areas.get(a).is_some_and(|x| x.province == from)
-                && self.valid_road(t, a, |b| self.areas[b].province == to)
+                && self.valid_road(t, a, |b| self.within(b, to))
         })
     }
     fn valid_road(&self, t: &Trip, from: usize, end: impl Fn(usize) -> bool) -> bool {
@@ -133,10 +140,11 @@ impl Trip {
     pub fn duration(&self, pct: u32) -> i64 {
         (self.elapsed.last().unwrap() * pct as i64 / 100).max(1)
     }
+    /// Voyages by sea, each from one shore to another.
     pub fn crossings(&self, w: &World) -> usize {
-        self.stops
-            .windows(2)
-            .filter(|a| w.ferry(a[0], a[1]))
+        let sea: Vec<bool> = self.stops.windows(2).map(|a| w.ferry(a[0], a[1])).collect();
+        (0..sea.len())
+            .filter(|&i| sea[i] && (i == 0 || !sea[i - 1]))
             .count()
     }
     /// Index of the current leg and the fraction along it at a share of the journey.

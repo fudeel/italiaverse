@@ -636,6 +636,8 @@ impl Game {
         }
         self.check_network(w)?;
         self.check_field()?;
+        self.found_ports(w);
+        self.check_harbors(w)?;
         self.check_sieges(w)?;
         self.check_diplomacy()?;
         self.check_treaties(w)?;
@@ -786,6 +788,7 @@ impl Game {
             let old = self.provinces[i].owner;
             self.provinces[i].owner = region;
             self.lost_nodes(i, old);
+            self.seize_port(i);
             self.close_invalid_routes();
             if !self.active_region(old) {
                 self.retire_region(old);
@@ -822,6 +825,7 @@ impl Game {
                     .map(|c| c.disrupted_until - self.now),
             )
             .chain(self.field_events())
+            .chain(self.harbor_events())
             .chain(self.trade.shipments.iter().map(|s| s.end - self.now))
             .chain(
                 self.sieges
@@ -1220,6 +1224,9 @@ impl Game {
             // Without consent to trespass, a closed area blocks the march. Attacks halt at
             // the border of their target and take it area by area.
             let (route, blocked) = self.march_route(w, from, to, travel);
+            if let Some(why) = self.harbor_block(w, self.region, &route, &blocked) {
+                return Err(why);
+            }
             if !trespass && !blocked.is_empty() {
                 return Err(format!(
                     "No permitted route · {}",

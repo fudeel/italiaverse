@@ -1,4 +1,5 @@
 use versalis::{
+    areas::{Ground, Way},
     camp::{Army, Building, Kind},
     game::{Command::*, Game, Mission::*},
     geo::World,
@@ -20,7 +21,11 @@ fn within(w: &World, a: usize, far: usize) -> Vec<usize> {
     let mut seen = vec![a];
     for _ in 0..far {
         for k in 0..seen.len() {
-            for road in w.areas[seen[k]].roads.iter().filter(|r| !r.ferry) {
+            for road in w.areas[seen[k]]
+                .roads
+                .iter()
+                .filter(|r| r.way != Way::Retired)
+            {
                 if !seen.contains(&road.to) {
                     seen.push(road.to)
                 }
@@ -46,7 +51,7 @@ fn a_region_sees_its_own_land_and_one_intersection_beyond() {
     let (w, g) = campaign();
     let sight = g.sight(&w, LAZIO);
     for (a, area) in w.areas.iter().enumerate() {
-        if g.owns(area.province) {
+        if g.owns(area.province) && area.ground != Ground::Sea {
             assert_eq!(sight.view(a), View::Troops, "{}", area.name);
         }
     }
@@ -55,6 +60,9 @@ fn a_region_sees_its_own_land_and_one_intersection_beyond() {
     for i in 0..w.places.len() {
         if g.owns(i) {
             near.extend(within(&w, w.depot(i), STANDARD));
+            if g.has_port(i) {
+                near.extend(within(&w, w.places[i].harbor.unwrap(), STANDARD))
+            }
             for &a in &w.places[i].areas {
                 if !g.sites_at(&w, a).is_empty() {
                     near.extend(within(&w, a, LOOKOUT))
@@ -63,7 +71,7 @@ fn a_region_sees_its_own_land_and_one_intersection_beyond() {
         }
     }
     for (a, area) in w.areas.iter().enumerate() {
-        if !g.owns(area.province) {
+        if !g.owns(area.province) || area.ground == Ground::Sea {
             assert_eq!(sight.lit(a), near.contains(&a), "{}", area.name);
         }
     }

@@ -272,6 +272,9 @@ pub struct Game {
     /// Battles and occupations under way, in the order they began.
     #[serde(default)]
     pub sieges: Vec<crate::siege::Siege>,
+    /// Ports and the siege ships at sea.
+    #[serde(default)]
+    pub harbors: crate::harbor::Harbors,
     /// Garrison troops of each region that a player's map leaves out. The host keeps none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unseen: Vec<u32>,
@@ -285,6 +288,7 @@ pub enum Command {
     Spy(usize, crate::espionage::Operation),
     Rush(usize, u32),
     Junction(crate::network::RoadOrder),
+    Harbor(crate::harbor::Action),
     CoalitionOrder(crate::coalitions::Action),
     Trade(crate::logistics::Action),
     /// Before starting the clock, optionally focus on a single victory type.
@@ -492,9 +496,11 @@ impl Game {
             ],
             orders: vec![],
             sieges: vec![],
+            harbors: Default::default(),
             unseen: vec![],
             log: vec![],
         };
+        g.found_ports(w);
         g.record(
             "flag",
             format!(
@@ -636,6 +642,7 @@ impl Game {
             Spy(i, op) => self.send_spy(w, i, op)?,
             Rush(i, key) => self.rush(w, i, key)?,
             Junction(order) => self.road_order(w, order)?,
+            Harbor(action) => self.harbor_order(w, action)?,
             CoalitionOrder(action) => self.coalition_order(action)?,
             Trade(action) => self.trade_order(w, action)?,
             VictoryFocus(path) => {
@@ -878,6 +885,7 @@ impl Game {
             self.work(w, self.now - before);
             self.finish_field(w);
             self.finish_network(w);
+            self.finish_harbors(w);
             if self.now == night {
                 self.trade.yesterday = std::mem::take(&mut self.trade.today);
                 self.trade.partners = [0; 20];

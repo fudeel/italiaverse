@@ -10,19 +10,19 @@ const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 const TOSCANA: usize = 8;
 const ABRUZZO: usize = 12;
-const LIGURIA: usize = 6;
+const LOMBARDIA: usize = 2;
 const MARCH: Travel = Travel::Troops {
     region: LAZIO,
     target: None,
 };
-/// Lazio holds Pisa, cut off from Rome by Toscana.
+/// Lazio holds Prato, cut off from Rome by Toscana.
 fn exclave() -> (World, Game, usize, usize) {
     let w = World::new(include_str!("../data/italy.topo.json"));
     let mut g = Game::new(&w, LAZIO);
-    let (rome, pisa) = (w.id("RM"), w.id("PI"));
-    g.change_owner(pisa, LAZIO);
+    let (rome, prato) = (w.id("RM"), w.id("PO"));
+    g.change_owner(prato, LAZIO);
     g.diplomacy.opinion[TOSCANA][LAZIO] = 42;
-    (w, g, rome, pisa)
+    (w, g, rome, prato)
 }
 /// Ask every government on the suggested corridor and return the areas requested.
 fn negotiate(w: &World, g: &mut Game, from: usize, to: usize, travel: Travel) -> Vec<usize> {
@@ -43,13 +43,13 @@ fn transfer(from: usize, to: usize, men: u32) -> versalis::game::Command {
 
 #[test]
 fn troops_cross_foreign_areas_only_after_the_owner_grants_passage() {
-    let (w, mut g, rome, pisa) = exclave();
+    let (w, mut g, rome, prato) = exclave();
     let before = g.clone();
-    let err = g.apply(&w, transfer(rome, pisa, 1)).unwrap_err();
+    let err = g.apply(&w, transfer(rome, prato, 1)).unwrap_err();
     assert!(err.contains("Toscana"), "{err}");
     assert_eq!(g, before);
-    assert!(!g.reachable(&w, rome)[pisa]);
-    let (_, closed) = g.route(&w, rome, pisa, MARCH);
+    assert!(!g.reachable(&w, rome)[prato]);
+    let (_, closed) = g.route(&w, rome, prato, MARCH);
     let groups = g.closed_by_owner(&w, &closed);
     assert_eq!(groups.len(), 1);
     let (owner, areas) = groups[0].clone();
@@ -66,19 +66,19 @@ fn troops_cross_foreign_areas_only_after_the_owner_grants_passage() {
         assert_eq!(g.passage_until(&w, a, UMBRIA), None);
     }
     assert!(g.log[0].message.contains("granted"));
-    assert!(g.reachable(&w, rome)[pisa]);
-    let trip = g.passable(&w, rome, pisa, MARCH).unwrap();
+    assert!(g.reachable(&w, rome)[prato]);
+    let trip = g.passable(&w, rome, prato, MARCH).unwrap();
     assert!(trip.stops.iter().any(|a| areas.contains(a)));
-    g.apply(&w, transfer(rome, pisa, 1)).unwrap();
+    g.apply(&w, transfer(rome, prato, 1)).unwrap();
     let order = g.orders[0].clone();
     assert_eq!(order.trip.as_ref(), Some(&trip));
     assert_eq!(
         order.end - order.start,
         march_minutes(g.rules.marching(&trip), order.army)
     );
-    let troops = g.provinces[pisa].troops;
+    let troops = g.provinces[prato].troops;
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.provinces[pisa].troops, troops + 1);
+    assert_eq!(g.provinces[prato].troops, troops + 1);
     assert!(
         g.apply(&w, Passage(TOSCANA, areas)).is_err(),
         "already granted"
@@ -120,15 +120,15 @@ fn rivals_refuse_and_hear_a_new_request_only_after_a_day() {
 
 #[test]
 fn passage_lapses_at_midnight_and_closes_with_hostility_capture_or_revocation() {
-    let (w, mut g, rome, pisa) = exclave();
-    let granted = negotiate(&w, &mut g, rome, pisa, MARCH);
+    let (w, mut g, rome, prato) = exclave();
+    let granted = negotiate(&w, &mut g, rome, prato, MARCH);
     let until = g.diplomacy.passage[0].until;
     let mut lapse = g.clone();
     lapse.tick(&w, until - lapse.now - 1);
-    assert!(lapse.passable(&w, rome, pisa, MARCH).is_ok());
+    assert!(lapse.passable(&w, rome, prato, MARCH).is_ok());
     lapse.tick(&w, 1);
     assert!(lapse.diplomacy.passage.is_empty());
-    assert!(lapse.passable(&w, rome, pisa, MARCH).is_err());
+    assert!(lapse.passable(&w, rome, prato, MARCH).is_err());
     assert!(lapse.log.iter().any(|e| {
         e.message
             .contains("Passage through Toscana for Lazio ended")
@@ -178,7 +178,7 @@ fn passage_lapses_at_midnight_and_closes_with_hostility_capture_or_revocation() 
 
 #[test]
 fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
-    let (w, mut g, rome, pisa) = exclave();
+    let (w, mut g, rome, prato) = exclave();
     let florence = Deal {
         region: LAZIO,
         home: rome,
@@ -195,15 +195,15 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
             .all(|&a| [LAZIO, TOSCANA].contains(&g.area_owner(&w, a)))
     );
     assert!(g.quote(&w, florence).is_ok());
-    let genoa = Deal {
-        other: w.id("GE"),
-        partner: LIGURIA,
+    let milan = Deal {
+        other: w.id("MI"),
+        partner: LOMBARDIA,
         ..florence
     };
-    let err = g.quote(&w, genoa).unwrap_err();
+    let err = g.quote(&w, milan).unwrap_err();
     assert!(err.starts_with("No permitted route"), "{err}");
     let home = Deal {
-        other: pisa,
+        other: prato,
         partner: LAZIO,
         import: false,
         ..florence
@@ -213,7 +213,7 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
         &w,
         &mut g,
         rome,
-        pisa,
+        prato,
         Travel::Cargo {
             region: LAZIO,
             partner: LAZIO,
@@ -222,7 +222,7 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
     let q = g.quote(&w, home).unwrap();
     g.apply(&w, Exchange(home, q.net(home), true)).unwrap();
     let shipment = &g.trade.shipments[0];
-    assert!(w.valid_trip(&shipment.trip, rome, pisa));
+    assert!(w.valid_trip(&shipment.trip, rome, prato));
     assert_eq!(shipment.trip, g.cargo_route(&w, home).unwrap());
     g.apply(&w, ForeignPolicy(TOSCANA, Embargo)).unwrap();
     assert!(g.diplomacy.passage.is_empty());
@@ -243,9 +243,9 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
 
 #[test]
 fn rights_and_road_marches_survive_reload_and_legacy_cargo_is_rerouted() {
-    let (w, mut g, rome, pisa) = exclave();
-    negotiate(&w, &mut g, rome, pisa, MARCH);
-    g.apply(&w, transfer(rome, pisa, 1)).unwrap();
+    let (w, mut g, rome, prato) = exclave();
+    negotiate(&w, &mut g, rome, prato, MARCH);
+    g.apply(&w, transfer(rome, prato, 1)).unwrap();
     let mut copy: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     copy.migrate(&w).unwrap();
     assert_eq!(copy, g);
@@ -297,7 +297,9 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
     let (w, mut g, rome, _) = exclave();
     let reach = g.reachable(&w, rome);
     let aquila = w.id("AQ");
-    assert!(reach[aquila] && reach[w.id("OT")] && !reach[w.id("MI")]);
+    assert!(reach[aquila] && !reach[w.id("MI")]);
+    // By sea, the port of Olbia keeps attackers away. Oristano has none.
+    assert!(!reach[w.id("OT")] && reach[w.id("OR")]);
     let attack = |to| Send {
         from: rome,
         to,
@@ -319,7 +321,7 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
 
 #[test]
 fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts() {
-    let (w, mut g, rome, pisa) = exclave();
+    let (w, mut g, rome, prato) = exclave();
     let army = [g.camps[rome].army[0].div_ceil(2), 0, 0, 0, 0];
     let march = |to, kind, trespass| March {
         from: rome,
@@ -329,13 +331,13 @@ fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts()
         trespass,
     };
     let before = g.clone();
-    assert!(g.apply(&w, march(pisa, Transfer, false)).is_err());
+    assert!(g.apply(&w, march(prato, Transfer, false)).is_err());
     assert_eq!(g, before);
-    let (route, closed) = g.route(&w, rome, pisa, MARCH);
+    let (route, closed) = g.route(&w, rome, prato, MARCH);
     let old = g.diplomacy.opinion[TOSCANA][LAZIO];
     let preview = g.provocations(&w, LAZIO, None, &closed);
     assert_eq!(preview, vec![(TOSCANA, trespass(old), Cause::Trespassed)]);
-    g.apply(&w, march(pisa, Transfer, true)).unwrap();
+    g.apply(&w, march(prato, Transfer, true)).unwrap();
     assert_eq!(g.orders[0].trip.as_ref(), Some(&route));
     assert_eq!(g.diplomacy.opinion[TOSCANA][LAZIO], trespass(old));
     assert!(g.diplomacy.block(TOSCANA, LAZIO).is_some());

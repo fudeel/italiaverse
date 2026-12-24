@@ -28,6 +28,7 @@ pub const CAPITALS: [&str; 20] = [
     "TO", "AO", "MI", "TN", "VE", "TS", "GE", "BO", "FI", "PG", "AN", "RM", "AQ", "CB", "NA", "BA",
     "PZ", "CZ", "PA", "CA",
 ];
+/// Ferry lines from before the harbors. Their cities start a campaign with a port.
 pub const FERRIES: [(&str, &str); 6] = [
     ("RC", "ME"),
     ("NA", "PA"),
@@ -57,6 +58,8 @@ pub struct Place {
     pub rings: Vec<Vec<i32>>,
     /// Local areas of this province. The first is the seat area.
     pub areas: Vec<usize>,
+    /// The harbor of a city close to the sea.
+    pub harbor: Option<usize>,
 }
 impl Place {
     pub fn capital(&self) -> bool {
@@ -233,6 +236,7 @@ impl World {
                 rings,
                 neighbors: vec![],
                 areas: vec![],
+                harbor: None,
             });
         }
         for arc in &w.arcs {
@@ -245,6 +249,7 @@ impl World {
             connect(&mut w.places, a, b)
         }
         w.subdivide();
+        w.chart();
         w
     }
     pub fn id(&self, s: &str) -> usize {

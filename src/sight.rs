@@ -4,6 +4,7 @@
 //! too: they show its buildings, and from a little further its troops. The host leaves out of a
 //! player's world whatever that player cannot see, and the client darkens the same places.
 use crate::{
+    areas::Way,
     camp::{Army, Kind, PLOTS, count},
     catalog::TREE,
     espionage::Operation,
@@ -62,6 +63,7 @@ impl World {
     /// The local area nearest to a point, for whoever travels off the roads.
     fn nearest_area(&self, p: Point) -> usize {
         (0..self.areas.len())
+            .filter(|&a| self.land(a))
             .min_by(|&a, &b| {
                 distance(self.areas[a].center, p).total_cmp(&distance(self.areas[b].center, p))
             })
@@ -137,6 +139,9 @@ impl Game {
                     eyes.push((hall, Eye::Building(Some(Site::Plot(slot, b)))))
                 }
             }
+            if let Some(h) = p.harbor.filter(|_| self.has_port(i)) {
+                eyes.push((h, Eye::Building(None)))
+            }
             for &a in &p.areas {
                 for site in self.sites_at(w, a) {
                     eyes.push((a, Eye::Building(Some(site))))
@@ -156,6 +161,9 @@ impl Game {
         for s in self.sieges.iter().filter(|s| s.region == r) {
             eyes.push((s.area(), Eye::Troops(s.army)))
         }
+        for x in self.harbors.raids.iter().filter(|x| x.region == r) {
+            eyes.push((x.area(self.now), Eye::Building(None)))
+        }
         eyes.retain(|(_, e)| !matches!(e, Eye::Troops(army) if count(*army) == 0));
         eyes
     }
@@ -168,7 +176,7 @@ impl Game {
             } else {
                 self.insight(i, r)
             };
-            for &a in &p.areas {
+            for &a in p.areas.iter().chain(&p.harbor) {
                 s.show(a, view)
             }
         }
@@ -178,8 +186,12 @@ impl Game {
             let mut edge = 0..1;
             for _ in 0..self.sight_range(r, eye, self.weather_on(w, a, self.now)) {
                 for k in edge.clone() {
-                    // Nobody sees the far shore from a ferry port.
-                    for road in w.areas[seen[k]].roads.iter().filter(|r| !r.ferry) {
+                    // A harbor looks out to the nearest crossings, never to the far shore.
+                    for road in w.areas[seen[k]]
+                        .roads
+                        .iter()
+                        .filter(|r| r.way != Way::Retired)
+                    {
                         if !seen.contains(&road.to) {
                             seen.push(road.to)
                         }
@@ -210,6 +222,11 @@ impl Game {
         g.log.retain(|e| {
             e.icon != "swords" || e.notifies(r) || e.place.is_none_or(|i| sight.troops(w.depot(i)))
         });
+        g.harbors.clone_from(&self.harbors);
+        g.hide_harbors(r, |i| w.places[i].harbor.is_some_and(|h| sight.troops(h)));
+        g.harbors
+            .raids
+            .retain(|x| x.region == r || sight.troops(x.area(self.now)));
         g.unseen = vec![0; 20];
         for (i, p) in g.provinces.iter_mut().enumerate() {
             if p.owner == r {

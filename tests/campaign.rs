@@ -310,6 +310,8 @@ fn attack_fails_at_defense_and_can_win_from_island() {
     let (w, mut g) = campaign();
     let to = w.id("OT");
     let from = w.id("RM");
+    // Nobody lands where a port stands.
+    g.harbors.ports.remove(&to);
     g.set_army(to, [3, 0, 0, 0, 0]);
     g.set_army(from, [7, 0, 0, 0, 0]);
     let troops = g.provinces[to].troops;

@@ -215,9 +215,13 @@ impl Game {
         let t = &TERRAIN[province];
         sky(self.climate, t.seat, t.altitude, t.fog, when)
     }
-    /// The weather in a local area: the sky of its province.
+    /// The weather in a local area: the sky of its province, or the one over the open sea.
     pub fn weather_on(&self, w: &World, area: usize, when: i64) -> Weather {
-        self.weather(w.areas[area].province, when)
+        let a = &w.areas[area];
+        if a.ground == crate::areas::Ground::Sea {
+            return sky(self.climate, a.center, 0., 0., when);
+        }
+        self.weather(a.province, when)
     }
     /// Minutes until the weather may change.
     pub fn weather_change(&self) -> i64 {

@@ -2,6 +2,7 @@
 //! cargo cross foreign areas only where the owner granted passage. Owners answer a request
 //! from their opinion of the guest, so the forecast and the reply always agree.
 use crate::{
+    areas::{Ground, Way},
     game::Game,
     geo::{REGIONS, World},
     shipping::Trip,
@@ -88,6 +89,22 @@ impl Game {
                 open[p.area] = true
             }
         }
+        // Nobody owns the open sea. Goods come ashore wherever they may enter the city. Troops
+        // need a port, or a hostile shore without one.
+        for (a, area) in w.areas.iter().enumerate() {
+            open[a] = match (area.ground, travel) {
+                (Ground::Land, _) => continue,
+                (Ground::Sea, _) => true,
+                (_, Travel::Cargo { .. }) => open[w.depot(area.province)],
+                (_, Travel::Troops { region, .. }) => {
+                    let i = area.province;
+                    self.may_board(region, i)
+                        || target == Some(i)
+                            && self.provinces[i].owner != region
+                            && !self.has_port(i)
+                }
+            }
+        }
         open
     }
     /// Best road itinerary between two province seats and the closed areas it still needs.
@@ -105,13 +122,18 @@ impl Game {
         if closed.is_empty() {
             Ok(trip)
         } else {
-            Err(format!("No permitted route · {}", self.closure(w, &closed)))
+            let sea = match travel {
+                Travel::Troops { region, .. } => self.harbor_block(w, region, &trip, &closed),
+                Travel::Cargo { .. } => None,
+            };
+            Err(sea.unwrap_or_else(|| format!("No permitted route · {}", self.closure(w, &closed))))
         }
     }
-    /// Closed areas grouped by the government that can open them, in route order.
+    /// Closed areas grouped by the government that can open them, in route order. Harbors follow
+    /// their city and need no passage of their own.
     pub fn closed_by_owner(&self, w: &World, closed: &[usize]) -> Vec<(usize, Vec<usize>)> {
         let mut groups: Vec<(usize, Vec<usize>)> = vec![];
-        for &a in closed {
+        for &a in closed.iter().filter(|&&a| w.land(a)) {
             let owner = self.area_owner(w, a);
             match groups.iter_mut().find(|g| g.0 == owner) {
                 Some(group) => group.1.push(a),
@@ -148,11 +170,14 @@ impl Game {
         seen[w.depot(from)] = true;
         let mut out = vec![false; self.provinces.len()];
         while let Some(a) = queue.pop() {
-            for road in &w.areas[a].roads {
+            for road in w.areas[a].roads.iter().filter(|x| x.way != Way::Retired) {
                 let b = road.to;
                 let p = w.areas[b].province;
-                // An attack may enter any province that borders a reachable area.
-                if self.provinces[p].owner != r {
+                // An attack may enter any province that borders a reachable area, and land at any
+                // harbor without a port.
+                if self.provinces[p].owner != r
+                    && (w.land(b) || w.harbor_of(b).is_some() && !self.has_port(p))
+                {
                     out[p] = true
                 }
                 if open[b] && !seen[b] {
@@ -186,7 +211,10 @@ impl Game {
             return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
         }
         if areas.iter().enumerate().any(|(i, &a)| {
-            a >= w.areas.len() || areas[..i].contains(&a) || self.area_owner(w, a) != owner
+            a >= w.areas.len()
+                || !w.land(a)
+                || areas[..i].contains(&a)
+                || self.area_owner(w, a) != owner
         }) {
             return Err("Choose local areas held by that government".into());
         }
@@ -323,6 +351,7 @@ impl Game {
         let n = self.provinces.len();
         if d.passage.iter().enumerate().any(|(i, p)| {
             p.area >= w.areas.len()
+                || !w.land(p.area)
                 || p.owner >= 20
                 || p.guest >= 20
                 || p.owner == p.guest

@@ -105,17 +105,12 @@ impl Game {
         let ([behind, ahead], f) = o.leg(self.now)?;
         let p = w.areas[to].province;
         let attack = self.military_owner(w, to) != o.region;
-        let mut open = self.open_areas(
-            w,
-            Travel::Troops {
-                region: o.region,
-                target: attack.then_some(p),
-            },
-        );
-        open[to] = true;
-        // The way already taken stays open.
+        let mut open = self.open_way(w, o.region, to);
+        // The way already taken stays open. A harbor ahead may have closed.
+        let mut passed = true;
         for &a in &o.trip.as_ref()?.stops {
-            open[a] = true
+            passed &= a != ahead;
+            open[a] |= passed || w.land(a)
         }
         [([behind, ahead], f), ([ahead, behind], 1. - f)]
             .into_iter()
@@ -124,7 +119,7 @@ impl Game {
                 let mut stops = [vec![a], rest.stops].concat();
                 if attack && to == w.depot(p) {
                     // A city attack halts at the first local area of the province.
-                    if let Some(k) = stops[1..].iter().position(|&s| w.areas[s].province == p) {
+                    if let Some(k) = stops[1..].iter().position(|&s| w.within(s, p)) {
                         stops.truncate(k + 2)
                     }
                     closed.retain(|x| stops.contains(x));
@@ -259,6 +254,9 @@ impl Game {
         let c = self
             .redirection(w, &o, to)
             .ok_or("This column cannot change course")?;
+        if let Some(why) = self.harbor_block(w, r, &c.trip, &c.closed) {
+            return Err(why);
+        }
         if !trespass && !c.closed.is_empty() {
             return Err(format!("Passage needed · {}", self.closure(w, &c.closed)));
         }
