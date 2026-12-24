@@ -1,0 +1,29 @@
+{
+  "language": "English",
+  "locale": "en-GB",
+  "opening": ["Italy, 2026.", "Twenty regions.", "Twenty governments."],
+  "tagline": "A strategy game on the real map of Italy",
+  "pick": "Pick your region",
+  "zoom": [
+    {"number": 110, "label": "provinces"},
+    {"number": 7896, "label": "municipalities"}
+  ],
+  "trade": {"title": "Put it to work", "line": "Hire workers, open markets and send goods by road and by sea."},
+  "economy": {"title": "Feed your cities. Sell the rest.", "line": "Eight kinds of goods, from wood to electronics."},
+  "research": {"title": "Unlock what comes next", "line": "Siege ships, rangers, satellites."},
+  "hearts": {"title": "Win them over", "line": "When a province loves you, it joins without a fight."},
+  "weather": {"title": "Watch the sky", "line": "Rain, storms, fog and snow change every battle."},
+  "sight": {"title": "See what your troops see", "line": "Beyond them, the map stays dark."},
+  "attack": {"title": "Choose your moment", "line": "Know your chances before you give the order."},
+  "war": {"title": "Take the high ground", "line": "March infantry, tanks and artillery over the Apennines."},
+  "sea": {"title": "Own the coast", "line": "Build ports. Shell a rival’s harbor with siege ships."},
+  "friends": {"title": "Bring your friends", "line": "Everyone plays on one map. The computer runs the empty regions."},
+  "ways": {
+    "title": "Nine ways to win",
+    "names": ["Diplomacy", "Trade", "Culture", "Prosperity", "Science", "Coalition", "Dominance", "Unification", "World score"]
+  },
+  "united": "provinces under one flag",
+  "question": ["Can you", "unify Italy?"],
+  "invite": "Play it in your browser",
+  "site": ""
+}
