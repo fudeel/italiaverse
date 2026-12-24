@@ -24,7 +24,7 @@ def build():
             # Whitelist source files. No saves, environment, compiler caches or credentials.
             files = [Path("Cargo.toml"), Path("Cargo.lock"), WASM, Path("README.md")]
             for pattern in ("src/**/*.rs", "migrations/*.sql", "web/*.css", "web/*.html", "web/*.js",
-                            "web/*.ttf", "web/*OFL.txt", "data/*.json", "data/seats.csv"):
+                            "web/*.ttf", "web/*OFL.txt", "data/*.json", "data/*.csv"):
                 files.extend(sorted(ROOT.glob(pattern)))
             files.extend(Path("web") / f for f in ("landscape.png", "meadow.png", "relief.png"))
             for path in files:
