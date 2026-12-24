@@ -6,6 +6,7 @@ pub(super) struct User {
     pub email: String,
     pub created: i64,
     pub recovery: bool,
+    pub admin: bool,
 }
 pub(super) fn email(v: &Value) -> Result<String> {
     let value = field(v, "email")?.trim().to_ascii_lowercase();
@@ -57,7 +58,7 @@ pub(super) fn session(req: &Request, cfg: &Config) -> String {
 pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
     Ok(db
         .query_row(
-            "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL FROM accounts a
+            "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL,EXISTS(SELECT 1 FROM admins WHERE account_id=a.id) FROM accounts a
         JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND s.expires>?2 AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
             params![session, now()],
             |r| {
@@ -67,6 +68,7 @@ pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
                     email: r.get(2)?,
                     created: r.get(3)?,
                     recovery: r.get(4)?,
+                    admin: r.get(5)?,
                 })
             },
         )
@@ -86,6 +88,9 @@ pub(super) fn sign_in(
     let value = field(v, "password")?;
     let registering = path == "/api/register";
     let recovering = path == "/api/recover";
+    if registering && !settings::signups(db)? {
+        return Err(Error(403, "New accounts are closed for now.".into()));
+    }
     let new_hash = if registering || recovering {
         crypto::password(value)?
     } else {
@@ -105,6 +110,7 @@ pub(super) fn sign_in(
             let hash = record
                 .as_ref()
                 .map(|r| r.1.as_str())
+                .filter(|s| !s.is_empty())
                 .unwrap_or("pbkdf2-sha256$600000$dummy$invalid");
             if !crypto::verify(value, hash)? {
                 return Err(wrong());
@@ -160,8 +166,29 @@ pub(super) fn logout(
     Ok(json!({}))
 }
 
+/// Delete an account for good. Its regions go on under the computer and the wallet entries stay
+/// for the books, without a name or an address.
+pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<()> {
+    let games: Vec<String> = tx
+        .prepare("SELECT campaign_id FROM seats WHERE account_id=?1 UNION SELECT id FROM campaigns WHERE owner_id=?1 AND state<>''")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for game in games {
+        rooms::Room::open(tx, w, &game)?.forget(tx, id)?;
+    }
+    for table in ["sessions", "admins", "suspended_accounts"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE account_id=?1"), [id])?;
+    }
+    tx.execute(
+        "UPDATE accounts SET email=?1,name='Former player',password_hash='',recovery_hash=NULL WHERE id=?2",
+        params![format!("deleted-{id}"), id],
+    )?;
+    Ok(())
+}
+
 pub(super) fn change(
     db: &mut Connection,
+    w: &World,
     u: &User,
     session: &str,
     path: &str,
@@ -201,6 +228,19 @@ pub(super) fn change(
         tx.execute(
             "UPDATE accounts SET email=?1,name=?2 WHERE id=?3",
             params![email, name(v)?, u.id],
+        )?;
+    } else if path == "/api/delete-account" {
+        erase(&tx, w, &u.id)?;
+        let about = audit::About {
+            user: Some(&u.id),
+            ..Default::default()
+        };
+        audit::note(
+            &tx,
+            "Former player",
+            about,
+            "erase",
+            "Deleted their own account",
         )?;
     } else if path == "/api/recovery-code" {
         let code = crypto::random();

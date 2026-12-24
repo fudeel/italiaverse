@@ -8,50 +8,155 @@ use std::{
 };
 use versalis::game::MAX_FUNDS;
 
-use versalis::catalog::PRICES;
 fn unavailable() -> Error {
     Error(
         503,
         "Payments unavailable. Check your purchase history before retrying.".into(),
     )
 }
+/// Purchases and boosts are in the ledger, corrections in the adjustments.
 pub(super) fn balance(db: &Connection, cfg: &Config, id: &str) -> Result<i64> {
-    Ok(db.query_row(
-        "SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=?1 AND mode=?2",
-        params![id, cfg.mode],
-        |r| r.get(0),
-    )?)
+    Ok(db
+        .prepare_cached(
+            "SELECT (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=?1 AND mode=?2)
+            +(SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE account_id=?1 AND mode=?2)",
+        )?
+        .query_row(params![id, cfg.wallet()], |r| r.get(0))?)
 }
-pub(super) fn history(db: &Connection, cfg: &Config, u: &User) -> Result<Value> {
+pub(super) fn history(db: &Connection, cfg: &Config, id: &str) -> Result<Value> {
     let mut stmt = db.prepare(
-        "SELECT l.amount,l.description,l.created,c.title,p.cents FROM ledger l
-        LEFT JOIN campaigns c ON c.id=l.campaign_id LEFT JOIN purchases p ON p.id=l.purchase_id
-        WHERE l.account_id=?1 AND l.mode=?2 ORDER BY l.created DESC,l.id DESC LIMIT 100",
+        "SELECT l.amount,l.description,l.created,c.title,p.cents,p.id,
+            p.id IS NOT NULL AND (SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=p.id)<0
+        FROM ledger l LEFT JOIN campaigns c ON c.id=l.campaign_id LEFT JOIN purchases p ON p.id=l.purchase_id
+        WHERE l.account_id=?1 AND l.mode=?2
+        UNION ALL SELECT amount,reason,created,NULL,NULL,NULL,0 FROM adjustments WHERE account_id=?1 AND mode=?2
+        ORDER BY 3 DESC,1 LIMIT 100",
     )?;
-    let entries=stmt.query_map(params![u.id,cfg.mode],|r|Ok(json!({
+    let entries=stmt.query_map(params![id,cfg.wallet()],|r|Ok(json!({
         "amount":r.get::<_,i64>(0)?,"description":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,
-        "campaign":r.get::<_,Option<String>>(3)?,"cents":r.get::<_,Option<i64>>(4)?
+        "campaign":r.get::<_,Option<String>>(3)?,"cents":r.get::<_,Option<i64>>(4)?,
+        "purchase":r.get::<_,Option<String>>(5)?,"refunded":r.get::<_,bool>(6)?
     })))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut stmt=db.prepare("SELECT p.id,p.coins FROM purchases p LEFT JOIN ledger l ON l.purchase_id=p.id
         WHERE p.account_id=?1 AND p.mode=?2 AND p.checkout IS NOT NULL AND l.id IS NULL AND p.created>?3 ORDER BY p.created DESC LIMIT 10")?;
     let pending = stmt
-        .query_map(params![u.id, cfg.mode, now() - 86400], |r| {
+        .query_map(params![id, cfg.wallet(), now() - 86400], |r| {
             Ok(json!({"id":r.get::<_,String>(0)?,"coins":r.get::<_,i64>(1)?}))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(json!({"entries":entries,"pending":pending,"balance":balance(db,cfg,&u.id)?}))
+    Ok(json!({"entries":entries,"pending":pending,"balance":balance(db,cfg,id)?}))
+}
+/// Give tokens to an account or take some back, never more than it has.
+pub(super) fn adjust(
+    tx: &rusqlite::Transaction,
+    cfg: &Config,
+    id: &str,
+    amount: i64,
+    reason: &str,
+) -> Result<()> {
+    if amount == 0 || amount.unsigned_abs() > 1_000_000 {
+        return Err(Error::invalid("Use an amount from 1 to 1,000,000 tokens."));
+    }
+    if amount < 0 && balance(tx, cfg, id)? < -amount {
+        return Err(Error::invalid("This wallet holds fewer tokens."));
+    }
+    let reason = reason.trim();
+    if reason.chars().count() > 80 || reason.chars().any(char::is_control) {
+        return Err(Error::invalid("Keep the reason under 80 characters."));
+    }
+    let (kind, usual) = if amount > 0 {
+        ("grant", "Gift from the administrator")
+    } else {
+        ("deduct", "Correction by the administrator")
+    };
+    let reason = if reason.is_empty() { usual } else { reason };
+    tx.execute(
+        "INSERT INTO adjustments(id,account_id,mode,amount,kind,reason,created) VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        params![crypto::random(), id, cfg.wallet(), amount, kind, reason, now()],
+    )?;
+    Ok(())
+}
+/// Take back the tokens of a paid order once, or restore them after a dispute was won.
+fn reverse(tx: &rusqlite::Transaction, purchase: &str, kind: &str) -> Result<bool> {
+    let taken: i64 = tx.query_row(
+        "SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=?1",
+        [purchase],
+        |r| r.get(0),
+    )?;
+    let back = kind == "restored";
+    if (taken < 0) != back {
+        return Ok(false);
+    }
+    let reason = match kind {
+        "refund" => "Purchase refunded",
+        "dispute" => "Payment disputed",
+        _ => "Dispute resolved",
+    };
+    Ok(tx.execute(
+        "INSERT INTO adjustments(id,account_id,mode,amount,kind,purchase_id,reason,created)
+        SELECT ?1,account_id,mode,?2*amount,?3,purchase_id,?4,?5 FROM ledger WHERE purchase_id=?6
+        ON CONFLICT(purchase_id,kind) DO NOTHING",
+        params![
+            crypto::random(),
+            if back { 1 } else { -1 },
+            kind,
+            reason,
+            now(),
+            purchase
+        ],
+    )? == 1)
+}
+/// Refund an order in full. Stripe returns the money before the tokens leave the wallet.
+pub(super) fn refund(db: &mut Connection, cfg: &Config, purchase: &str) -> Result<i64> {
+    let (coins, intent, checkout): (i64, Option<String>, Option<String>) = db
+        .query_row(
+            "SELECT l.amount,y.intent,p.checkout FROM purchases p JOIN ledger l ON l.purchase_id=p.id
+            LEFT JOIN payments y ON y.purchase_id=p.id WHERE p.id=?1 AND p.mode=?2
+            AND (SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=p.id)=0",
+            params![purchase, cfg.wallet()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| Error::invalid("This purchase cannot be refunded again."))?;
+    if cfg.wallet() != "local" {
+        // Orders from before payments were recorded name only their Checkout session.
+        let intent = match (intent, checkout) {
+            (Some(id), _) => id,
+            (None, Some(sid)) => {
+                let session = stripe(cfg, &format!("checkout/sessions/{sid}"), None)?;
+                reference(&session).ok_or_else(unavailable)?.to_owned()
+            }
+            _ => return Err(unavailable()),
+        };
+        let order = (
+            format!("refund-{purchase}"),
+            format!("payment_intent={intent}"),
+        );
+        let refund = stripe(cfg, "refunds", Some((&order.0, order.1)))?;
+        if !matches!(refund["status"].as_str(), Some("succeeded" | "pending")) {
+            return Err(Error(502, "Stripe did not accept the refund.".into()));
+        }
+    }
+    let tx = transaction(db)?;
+    reverse(&tx, purchase, "refund")?;
+    tx.commit()?;
+    Ok(coins)
+}
+/// The payment of a Checkout session, by which Stripe names its refunds and disputes.
+fn reference(v: &Value) -> Option<&str> {
+    v["payment_intent"].as_str().filter(|s| {
+        s.starts_with("pi_") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    })
 }
 fn request_id(u: &User, cfg: &Config, v: &Value, category: &str) -> Result<String> {
-    if cfg.mode == "disabled" {
-        return Err(unavailable());
-    }
     let nonce = field(v, "nonce")?;
     if nonce.len() != 32 || !nonce.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(Error::invalid("Invalid request ID."));
     }
     Ok(crypto::digest(&format!(
         "{category}:{}:{}:{nonce}",
-        cfg.mode, u.id
+        cfg.wallet(),
+        u.id
     )))
 }
 pub(super) fn spend(
@@ -69,13 +174,13 @@ pub(super) fn spend(
     if g.victory.finished() || !g.active_region(g.region) {
         return Err(Error::invalid("Select a region in an active campaign."));
     }
-    let boost = PRICES
-        .boosts
+    let boosts = settings::boosts(tx)?;
+    let boost = boosts
         .iter()
         .find(|b| v["boost"] == b.code)
         .ok_or_else(|| Error::invalid("Unknown boost."))?;
     if balance(tx, cfg, &u.id)? < boost.cost {
-        return Err(Error::invalid("You need more coins for this boost."));
+        return Err(Error::invalid("You need more tokens for this boost."));
     }
     let funds = &mut g.regions[g.region];
     if funds.gold > MAX_FUNDS - boost.gold || funds.power > MAX_FUNDS - boost.power {
@@ -102,7 +207,7 @@ pub(super) fn spend(
         None,
     );
     tx.execute("INSERT INTO ledger(id,account_id,mode,amount,campaign_id,description,created) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![key,u.id,cfg.mode,-boost.cost,id,boost.label,now()])?;
+        params![key,u.id,cfg.wallet(),-boost.cost,id,boost.label,now()])?;
     Ok(())
 }
 
@@ -178,9 +283,12 @@ fn encode(s: &str) -> String {
         .collect()
 }
 pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -> Result<Value> {
+    if !settings::store(db, cfg)? {
+        return Err(unavailable());
+    }
     let key = request_id(u, cfg, v, "purchase")?;
-    let pack = PRICES
-        .packs
+    let packs = settings::packs(db)?;
+    let pack = packs
         .iter()
         .find(|p| v["pack"] == p.code)
         .ok_or_else(|| Error::invalid("Unknown pack."))?;
@@ -206,7 +314,7 @@ pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -
     let success = encode(&format!("{}/game/credits?order={key}", cfg.base));
     let cancel = encode(&format!("{}/game/credits?cancelled=1", cfg.base));
     let form = format!(
-        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]=ItaliaVersalis%20{}%20coins",
+        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]=ItaliaVersalis%20{}%20tokens",
         pack.cents, pack.coins
     );
     let response = stripe(cfg, "checkout/sessions", Some((&key, form)))?;
@@ -272,6 +380,12 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
     let paid = session["payment_status"] == "paid" && session["status"] == "complete";
     if paid {
         credit(&tx, key, cfg.mode)?;
+        if let Some(intent) = reference(session) {
+            tx.execute(
+                "INSERT INTO payments(purchase_id,intent) VALUES (?1,?2) ON CONFLICT DO NOTHING",
+                params![key, intent],
+            )?;
+        }
     }
     tx.commit()?;
     Ok(json!({"credited":paid}))
@@ -313,8 +427,46 @@ pub(super) fn webhook(
         Some("checkout.session.completed" | "checkout.session.async_payment_succeeded") => {
             settle(db, cfg, &event["data"]["object"])
         }
-        _ => Ok(json!({})),
+        Some(kind) => reversal(db, cfg, kind, &event["data"]["object"]),
+        None => Ok(json!({})),
     }
+}
+/// Refunds made in the Stripe dashboard and disputes opened by a bank.
+fn reversal(db: &mut Connection, cfg: &Config, event: &str, v: &Value) -> Result<Value> {
+    let kind = match event {
+        "charge.refunded" if v["refunded"] == true => "refund",
+        "charge.dispute.created" => "dispute",
+        "charge.dispute.closed" if v["status"] == "won" => "restored",
+        _ => return Ok(json!({})),
+    };
+    if v["livemode"] != (cfg.mode == "live") {
+        return Err(Error::invalid("Unexpected payment details."));
+    }
+    let Some(intent) = reference(v) else {
+        return Ok(json!({}));
+    };
+    let tx = transaction(db)?;
+    let order: Option<(String, String)> = tx
+        .query_row(
+            "SELECT p.id,p.account_id FROM payments y JOIN purchases p ON p.id=y.purchase_id
+            WHERE y.intent=?1 AND p.mode=?2",
+            params![intent, cfg.mode],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((purchase, account)) = order else {
+        return Ok(json!({}));
+    };
+    let changed = reverse(&tx, &purchase, kind)?;
+    if changed {
+        let about = audit::About {
+            user: Some(&account),
+            ..Default::default()
+        };
+        audit::note(&tx, "Stripe", about, kind, "Reported by Stripe")?;
+    }
+    tx.commit()?;
+    Ok(json!({"changed":changed}))
 }
 
 #[cfg(test)]
@@ -324,8 +476,7 @@ mod tests {
     #[test]
     fn signed_payments_are_exact_idempotent_and_isolated() {
         let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../migrations/001_platform.sql"))
-            .unwrap();
+        migrate(&db).unwrap();
         db.execute_batch("INSERT INTO accounts(id,email,name,password_hash,created) VALUES('buyer','a@example.invalid','Ada','x',1);
             INSERT INTO purchases VALUES('order','buyer','test',100,199,'cs_test_checkout',2);").unwrap();
         let mut cfg = Config {
@@ -369,11 +520,93 @@ mod tests {
                 true
             );
         }
+        payment["payment_intent"] = json!("pi_sample");
         settle(&mut db, &cfg, &payment).unwrap();
         assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 100);
+
+        // Refunds and disputes take the tokens back once, even after the player spent some.
+        let send = |db: &mut Connection, kind: &str, object: Value| {
+            let event = json!({"type":kind,"data":{"object":object}}).to_string();
+            let time = now();
+            let mac =
+                crypto::signature(&cfg.webhook, format!("{time}.{event}").as_bytes()).unwrap();
+            webhook(db, &cfg, &format!("t={time},v1={mac}"), event.as_bytes())
+        };
+        let charge = |full: bool, live: bool| json!({"payment_intent":"pi_sample","refunded":full,"livemode":live});
+        assert!(send(&mut db, "charge.refunded", charge(true, true)).is_err());
+        send(&mut db, "charge.refunded", charge(false, false)).unwrap();
+        let other = json!({"payment_intent":"pi_other","refunded":true,"livemode":false});
+        send(&mut db, "charge.refunded", other).unwrap();
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 100);
+        let dispute =
+            |status| json!({"payment_intent":"pi_sample","livemode":false,"status":status});
+        send(&mut db, "charge.dispute.created", dispute("needs_response")).unwrap();
+        send(&mut db, "charge.refunded", charge(true, false)).unwrap();
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 0);
+        send(&mut db, "charge.dispute.closed", dispute("lost")).unwrap();
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 0);
+        for _ in 0..2 {
+            send(&mut db, "charge.dispute.closed", dispute("won")).unwrap();
+        }
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 100);
+        for _ in 0..2 {
+            send(&mut db, "charge.refunded", charge(true, false)).unwrap();
+        }
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 0);
+        let wallet = history(&db, &cfg, "buyer").unwrap();
+        assert_eq!(wallet["entries"].as_array().unwrap().len(), 4);
+        assert!(refund(&mut db, &cfg, "order").is_err());
+
+        let tx = transaction(&mut db).unwrap();
+        adjust(&tx, &cfg, "buyer", 40, "").unwrap();
+        assert!(adjust(&tx, &cfg, "buyer", -41, "").is_err());
+        adjust(&tx, &cfg, "buyer", -15, "Typo").unwrap();
+        tx.commit().unwrap();
+        assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 25);
         cfg.mode = "live";
         assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 0);
         cfg.mode = "local";
         assert_eq!(balance(&db, &cfg, "buyer").unwrap(), 0);
+    }
+
+    #[test]
+    fn a_live_store_opens_only_with_its_legal_links() {
+        let db = Connection::open_in_memory().unwrap();
+        migrate(&db).unwrap();
+        let mut cfg = Config {
+            db: Default::default(),
+            public: Some("https://play.example.org".into()),
+            base: String::new(),
+            mode: "live",
+            secret: String::new(),
+            webhook: String::new(),
+        };
+        let open = json!({"store":true});
+        assert!(!settings::store(&db, &cfg).unwrap());
+        assert!(settings::change(&db, &cfg, &open).is_err());
+        let links = json!({"terms":"https://example.org/terms","privacy":"https://example.org/privacy",
+            "support":"help@example.org"});
+        settings::change(&db, &cfg, &links).unwrap();
+        settings::change(&db, &cfg, &open).unwrap();
+        assert!(settings::store(&db, &cfg).unwrap());
+        // Without keys there is no store, but gifts still have a wallet to go to.
+        cfg.mode = "disabled";
+        assert!(!settings::store(&db, &cfg).unwrap());
+        assert_eq!(cfg.wallet(), "live");
+        for bad in [
+            json!({"terms":"javascript:alert(1)"}),
+            json!({"packs":[]}),
+            json!({"packs":[{"code":"a","coins":0,"cents":199}]}),
+            json!({"packs":[{"code":"a","coins":5,"cents":10}]}),
+            json!({"boosts":[{"code":"a","label":"<b>","cost":5,"gold":5,"power":0}]}),
+            json!({"boosts":[{"code":"a","label":"Both","cost":5,"gold":5,"power":5}]}),
+            json!({"signups":"no"}),
+            json!({}),
+        ] {
+            assert!(settings::change(&db, &cfg, &bad).is_err());
+        }
+        let packs = json!({"packs":[{"code":"starter","coins":120,"cents":249}]});
+        settings::change(&db, &cfg, &packs).unwrap();
+        assert_eq!(settings::packs(&db).unwrap()[0].coins, 120);
     }
 }

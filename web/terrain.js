@@ -6,9 +6,8 @@ const WIDTH=2000,HEIGHT=1700,PEAK=16;
 const CHUNK=28; // cells per side of one culling block
 
 export function landscape(image) {
-  const canvas=document.createElement("canvas");
-  canvas.width=WIDTH;
-  canvas.height=HEIGHT;
+  // The flight over the home page runs in a worker, which has no document.
+  const canvas=self.document?Object.assign(document.createElement("canvas"),{width:WIDTH,height:HEIGHT}):new OffscreenCanvas(WIDTH,HEIGHT);
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
   ctx.drawImage(image,0,0);
   const data=ctx.getImageData(0,0,WIDTH,HEIGHT).data;

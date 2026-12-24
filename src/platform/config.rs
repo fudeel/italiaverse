@@ -81,6 +81,14 @@ impl Config {
             webhook,
         }
     }
+    /// The wallet in use. Without payments, tokens from an administrator still work.
+    pub fn wallet(&self) -> &'static str {
+        match self.mode {
+            "disabled" if self.public.is_some() => "live",
+            "disabled" => "local",
+            mode => mode,
+        }
+    }
     pub fn stripe(&self) -> bool {
         matches!(self.mode, "test" | "live")
     }

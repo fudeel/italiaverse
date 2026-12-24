@@ -1,184 +1,563 @@
-//! Local management console. HTTP access is gated by the simulator's loopback checks.
+//! The administration of players, campaigns, the token store and the worlds themselves. It
+//! answers to accounts with the administrator role and to the computer that runs the host.
 use super::*;
+use audit::{About, Actor};
+use auth::User;
+use rooms::Room;
+use rusqlite::types::ToSql;
 
-fn inventory(db: &mut Connection, w: &World, cfg: &Config) -> Result<Value> {
-    games::refresh(db, w, None)?;
-    let tx = db.transaction()?;
-    let mut users = Vec::new();
-    let mut campaigns = Vec::new();
-    {
-        let mut query=tx.prepare("SELECT id,name,email,created,EXISTS(SELECT 1 FROM suspended_accounts WHERE account_id=a.id),(SELECT COUNT(*) FROM sessions WHERE account_id=a.id AND expires>?1) FROM accounts a ORDER BY name,email")?;
-        let mut rows = query.query([now()])?;
-        while let Some(row) = rows.next()? {
-            let id: String = row.get(0)?;
-            users.push(json!({"id":id,"name":row.get::<_,String>(1)?,"email":row.get::<_,String>(2)?,"created":row.get::<_,i64>(3)?,"suspended":row.get::<_,bool>(4)?,"sessions":row.get::<_,usize>(5)?,"coins":billing::balance(&tx,cfg,&id)?}));
-        }
-        let mut query=tx.prepare("SELECT id,title,owner_id,invite,state,archived FROM campaigns ORDER BY updated DESC,id")?;
-        let mut rows = query.query([])?;
-        let mut seats = tx.prepare(
-            "SELECT account_id,region,seen_ms FROM seats WHERE campaign_id=?1 ORDER BY region",
-        )?;
-        while let Some(row) = rows.next()? {
-            let id: String = row.get(0)?;
-            let g = games::decode(&row.get::<_, String>(4)?, w)?;
-            let players=seats.query_map([&id],|s|Ok(json!({"id":s.get::<_,String>(0)?,"region":s.get::<_,usize>(1)?,"online":s.get::<_,i64>(2)?>now_ms()-6000})))?.collect::<rusqlite::Result<Vec<_>>>()?;
-            let free: Vec<_> = (0..20)
-                .filter(|&r| {
-                    g.active_region(r) && !g.human(r) && !players.iter().any(|p| p["region"] == r)
-                })
-                .collect();
-            campaigns.push(json!({"id":id,"title":row.get::<_,String>(1)?,"owner":row.get::<_,String>(2)?,"invite":row.get::<_,Option<String>>(3)?,"closed":row.get::<_,bool>(5)?,"finished":g.victory.finished(),"minute":g.now,"players":players,"free":free}));
-        }
-    }
-    tx.commit()?;
-    Ok(json!({"users":users,"games":campaigns,"regions":REGIONS}))
+const DAY: i64 = 86400;
+const DAYS: usize = 30;
+
+fn number(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<i64> {
+    Ok(db.prepare_cached(sql)?.query_row(params, |r| r.get(0))?)
 }
-pub(super) fn manage(db: &mut Connection, w: &World, cfg: &Config, v: &Value) -> Result<Value> {
-    let op = field(v, "op")?;
-    if op == "list" {
-        return inventory(db, w, cfg);
-    }
-    if op == "register" {
-        let hash = crypto::password(field(v, "password")?)?;
-        let id = crypto::random();
-        if db.execute("INSERT INTO accounts(id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING", params![id,auth::email(v)?,auth::name(v)?,hash,now()])?==0 {
-            return Err(Error::invalid("Email already registered."));
+/// One value for each of the last thirty days, the oldest first.
+fn daily(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<i64>> {
+    let mut days = vec![0; DAYS];
+    let mut query = db.prepare_cached(sql)?;
+    let mut rows = query.query(params)?;
+    let today = now() / DAY;
+    while let Some(row) = rows.next()? {
+        let age = today - row.get::<_, i64>(0)?;
+        if (0..DAYS as i64).contains(&age) {
+            days[DAYS - 1 - age as usize] = row.get(1)?;
         }
-        return Ok(json!({"user":id}));
     }
-    let uid = field(v, "user")?;
-    let u = db
+    Ok(days)
+}
+fn overview(db: &Connection, cfg: &Config) -> Result<Value> {
+    let mode = cfg.wallet();
+    let since = (now() / DAY - DAYS as i64 + 1) * DAY;
+    let week = now() - 7 * DAY;
+    let paid = "FROM ledger l JOIN purchases p ON p.id=l.purchase_id WHERE l.mode=?1 AND (SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=p.id)=0";
+    let count = |sql: &str| number(db, sql, &[]);
+    Ok(json!({
+        "players":count("SELECT COUNT(*) FROM accounts WHERE password_hash<>''")?,
+        "joined":number(db,"SELECT COUNT(*) FROM accounts WHERE created>=?1 AND password_hash<>''",&[&week])?,
+        "online":number(db,"SELECT COUNT(DISTINCT account_id) FROM seats WHERE seen_ms>?1",&[&(now_ms()-60_000)])?,
+        "active":number(db,"SELECT COUNT(DISTINCT account_id) FROM seats WHERE seen_ms>?1",&[&(now_ms()-DAY*1000)])?,
+        "games":count("SELECT COUNT(*) FROM campaigns WHERE archived=0 AND finished=0")?,
+        "finished":count("SELECT COUNT(*) FROM campaigns WHERE finished=1 AND state<>''")?,
+        "orders":number(db,&format!("SELECT COUNT(*) {paid}"),&[&mode])?,
+        "cents":number(db,&format!("SELECT COALESCE(SUM(p.cents),0) {paid}"),&[&mode])?,
+        "sold":number(db,&format!("SELECT COALESCE(SUM(p.coins),0) {paid}"),&[&mode])?,
+        "spent":number(db,"SELECT COALESCE(-SUM(amount),0) FROM ledger WHERE amount<0 AND mode=?1",&[&mode])?,
+        "held":number(db,"SELECT (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE mode=?1)+(SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE mode=?1)",&[&mode])?,
+        "sales":daily(db,&format!("SELECT l.created/86400,SUM(p.cents) {paid} AND l.created>=?2 GROUP BY 1"),&[&mode,&since])?,
+        "signups":daily(db,"SELECT created/86400,COUNT(*) FROM accounts WHERE created>=?1 GROUP BY 1",&[&since])?,
+        "today":now()/DAY,"log":audit::recent(db,About::default(),i64::MAX,8)?
+    }))
+}
+const PAGE: usize = 50;
+fn page(v: &Value) -> (String, usize) {
+    let text = v["search"].as_str().unwrap_or("").trim().to_lowercase();
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    let page = v["page"].as_u64().unwrap_or(0).min(100_000) as usize;
+    (format!("%{escaped}%"), page * PAGE)
+}
+fn users(db: &Connection, cfg: &Config, v: &Value) -> Result<Value> {
+    let (like, skip) = page(v);
+    let filter = match v["filter"].as_str() {
+        Some("admins") => "AND d.account_id IS NOT NULL",
+        Some("suspended") => "AND x.account_id IS NOT NULL",
+        Some("buyers") => {
+            "AND EXISTS(SELECT 1 FROM purchases p JOIN ledger l ON l.purchase_id=p.id WHERE p.account_id=a.id AND p.mode=?2)"
+        }
+        _ => "",
+    };
+    let from = format!(
+        "FROM accounts a LEFT JOIN admins d ON d.account_id=a.id LEFT JOIN suspended_accounts x ON x.account_id=a.id
+        WHERE a.password_hash<>'' AND (LOWER(a.name) LIKE ?1 ESCAPE '\\' OR a.email LIKE ?1 ESCAPE '\\') AND ?2=?2 {filter}"
+    );
+    let mode = cfg.wallet();
+    let total = number(db, &format!("SELECT COUNT(*) {from}"), &[&like, &mode])?;
+    let mut query = db.prepare(&format!(
+        "SELECT a.id,a.name,a.email,a.created,x.account_id IS NOT NULL,d.account_id IS NOT NULL,
+            (SELECT COUNT(*) FROM seats WHERE account_id=a.id),(SELECT MAX(seen_ms) FROM seats WHERE account_id=a.id),
+            (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE account_id=a.id AND mode=?2)
+            +(SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE account_id=a.id AND mode=?2)
+        {from} ORDER BY a.created DESC,a.id LIMIT {PAGE} OFFSET ?3"
+    ))?;
+    let rows = query
+        .query_map(params![like, mode, skip], |r| {
+            Ok(json!({
+                "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,
+                "created":r.get::<_,i64>(3)?,"suspended":r.get::<_,bool>(4)?,"admin":r.get::<_,bool>(5)?,
+                "games":r.get::<_,usize>(6)?,"seen":r.get::<_,Option<i64>>(7)?,"tokens":r.get::<_,i64>(8)?
+            }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"users":rows,"total":total,"size":PAGE}))
+}
+fn account(db: &Connection, cfg: &Config, id: &str) -> Result<Value> {
+    let mut u = db
         .query_row(
-            "SELECT id,name,email,created FROM accounts WHERE id=?1",
-            [uid],
+            "SELECT id,name,email,created,recovery_hash IS NOT NULL,
+                EXISTS(SELECT 1 FROM suspended_accounts WHERE account_id=a.id),EXISTS(SELECT 1 FROM admins WHERE account_id=a.id),
+                (SELECT COUNT(*) FROM sessions WHERE account_id=a.id AND expires>?2)
+            FROM accounts a WHERE id=?1 AND password_hash<>''",
+            params![id, now()],
             |r| {
-                Ok(auth::User {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    email: r.get(2)?,
-                    created: r.get(3)?,
-                    recovery: false,
-                })
+                Ok(json!({
+                    "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,
+                    "created":r.get::<_,i64>(3)?,"recovery":r.get::<_,bool>(4)?,"suspended":r.get::<_,bool>(5)?,
+                    "admin":r.get::<_,bool>(6)?,"sessions":r.get::<_,usize>(7)?
+                }))
             },
         )
         .optional()?
-        .ok_or_else(Error::missing)?;
+        .ok_or_else(|| Error(404, "This account no longer exists.".into()))?;
+    let mut query = db.prepare(
+        "SELECT c.id,c.title,s.region,c.owner_id=s.account_id,c.game_minute,c.finished,c.archived,s.seen_ms
+        FROM seats s JOIN campaigns c ON c.id=s.campaign_id WHERE s.account_id=?1 ORDER BY s.seen_ms DESC",
+    )?;
+    let games = query
+        .query_map([id], |r| {
+            Ok(json!({
+                "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"region":r.get::<_,usize>(2)?,
+                "host":r.get::<_,bool>(3)?,"minute":r.get::<_,i64>(4)?,"finished":r.get::<_,bool>(5)?,
+                "closed":r.get::<_,bool>(6)?,"seen":r.get::<_,i64>(7)?
+            }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let about = About {
+        user: Some(id),
+        ..Default::default()
+    };
+    u["games"] = json!(games);
+    u["wallet"] = billing::history(db, cfg, id)?;
+    u["log"] = audit::recent(db, about, i64::MAX, 12)?;
+    Ok(u)
+}
+fn games(db: &Connection, v: &Value) -> Result<Value> {
+    let (like, skip) = page(v);
+    let filter = match v["filter"].as_str() {
+        Some("live") => "AND c.archived=0 AND c.finished=0",
+        Some("finished") => "AND c.finished=1",
+        Some("closed") => "AND c.archived=1",
+        Some("shared") => "AND (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id)>1",
+        _ => "",
+    };
+    let from = format!(
+        "FROM campaigns c JOIN accounts a ON a.id=c.owner_id LEFT JOIN paces p ON p.campaign_id=c.id
+        WHERE c.state<>'' AND (LOWER(c.title) LIKE ?1 ESCAPE '\\' OR LOWER(a.name) LIKE ?1 ESCAPE '\\') {filter}"
+    );
+    let total = number(db, &format!("SELECT COUNT(*) {from}"), &[&like])?;
+    let mut query = db.prepare(&format!(
+        "SELECT c.id,c.title,a.id,a.name,c.game_minute,c.finished,c.archived,COALESCE(p.pace,1),c.invite IS NOT NULL,
+            (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),(SELECT MAX(seen_ms) FROM seats WHERE campaign_id=c.id)
+        {from} ORDER BY 11 DESC,c.updated DESC,c.id LIMIT {PAGE} OFFSET ?2"
+    ))?;
+    let rows = query
+        .query_map(params![like, skip], |r| {
+            Ok(json!({
+                "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"owner":r.get::<_,String>(2)?,
+                "host":r.get::<_,String>(3)?,"minute":r.get::<_,i64>(4)?,"finished":r.get::<_,bool>(5)?,
+                "closed":r.get::<_,bool>(6)?,"pace":r.get::<_,i64>(7)?,"open":r.get::<_,bool>(8)?,
+                "players":r.get::<_,usize>(9)?,"seen":r.get::<_,Option<i64>>(10)?
+            }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"games":rows,"total":total,"size":PAGE}))
+}
+/// The whole world of a campaign, with every value the editor can change.
+fn world(db: &Connection, w: &World, room: &Room) -> Result<Value> {
+    let g = &room.game;
+    let board = g.victory_board(w);
+    let regions: Vec<_> = (0..20)
+        .map(|r| {
+            json!({
+                "name":REGIONS[r],"holdings":g.holdings(r),"income":g.income(r),"score":g.score(r),
+                "land":board.regions[r].land,"troops":g.garrisons(r),
+                "level":g.network.regions[r].level(),
+                "capital":g.active_region(r).then(||g.capital(r))
+            })
+        })
+        .collect();
+    let provinces: Vec<_> = w
+        .places
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            json!({"name":p.city(),"code":p.code,"home":p.region,"harbor":p.harbor.is_some(),"estate":g.estate(w,i)})
+        })
+        .collect();
+    let about = About {
+        game: Some(&room.id),
+        ..Default::default()
+    };
+    Ok(json!({
+        "id":room.id,"title":room.title,"owner":room.owner,"invite":room.invite,"closed":room.closed,
+        "finished":g.victory.finished(),"result":g.victory.result.as_ref().map(|c|c.summary()),
+        "minute":g.now,"pace":room.pace,"paces":rooms::PACES,"rules":g.rules,
+        "players":room.players(db)?,"free":room.free(db)?,"regions":regions,"provinces":provinces,
+        "events":g.log.iter().take(20).map(|e|json!({"at":e.at,"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),
+        "log":audit::recent(db,about,i64::MAX,12)?
+    }))
+}
+/// Names and limits of what the editor offers.
+fn choices() -> Value {
+    let kinds: Vec<_> = versalis::camp::KINDS
+        .iter()
+        .map(|k| json!({"id":k,"name":k.name()}))
+        .collect();
+    let research: Vec<_> = versalis::catalog::TREE
+        .iter()
+        .map(|t| json!({"id":t.id,"name":t.name,"requires":t.requires,"level":t.level}))
+        .collect();
+    json!({"goods":versalis::catalog::GOODS,"units":versalis::camp::UNITS,"kinds":kinds,"research":research})
+}
+fn user(db: &Connection, id: &str) -> Result<User> {
+    db.query_row(
+        "SELECT id,name,email,created FROM accounts WHERE id=?1 AND password_hash<>''",
+        [id],
+        |r| {
+            Ok(User {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                email: r.get(2)?,
+                created: r.get(3)?,
+                recovery: false,
+                admin: false,
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| Error(404, "This account no longer exists.".into()))
+}
+
+pub(super) fn manage(
+    db: &mut Connection,
+    w: &World,
+    cfg: &Config,
+    actor: &Actor,
+    v: &Value,
+) -> Result<Value> {
+    let op = field(v, "op")?;
+    match op {
+        "overview" => return overview(db, cfg),
+        "users" => return users(db, cfg, v),
+        "user" => return account(db, cfg, field(v, "user")?),
+        "games" => return games(db, v),
+        "choices" => return Ok(choices()),
+        "log" => {
+            let before = v["before"].as_i64().unwrap_or(i64::MAX);
+            return audit::recent(db, About::default(), before, 60);
+        }
+        "settings" => {
+            let mut s = settings::public(db, cfg)?;
+            (s["mode"], s["public"]) = (json!(cfg.mode), json!(cfg.public.is_some()));
+            return Ok(s);
+        }
+        "game" => {
+            let tx = transaction(db)?;
+            let room = Room::open(&tx, w, field(v, "id")?)?;
+            room.save(&tx)?;
+            let view = world(&tx, w, &room)?;
+            tx.commit()?;
+            return Ok(view);
+        }
+        "register" => {
+            let hash = crypto::password(field(v, "password")?)?;
+            let id = crypto::random();
+            let name = auth::name(v)?;
+            if db.execute("INSERT INTO accounts(id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING", params![id,auth::email(v)?,name,hash,now()])?==0 {
+                return Err(Error::invalid("Email already registered."));
+            }
+            let about = About {
+                user: Some(&id),
+                ..Default::default()
+            };
+            audit::note(
+                db,
+                &actor.name,
+                about,
+                op,
+                &format!("Created the account of {name}"),
+            )?;
+            return Ok(json!({"user":id}));
+        }
+        "save-settings" => {
+            let tx = transaction(db)?;
+            let changed = settings::change(&tx, cfg, v)?;
+            audit::note(
+                &tx,
+                &actor.name,
+                About::default(),
+                "settings",
+                &format!("Saved {changed}"),
+            )?;
+            tx.commit()?;
+            return Ok(json!({}));
+        }
+        "refund" => {
+            let id = field(v, "purchase")?;
+            let coins = billing::refund(db, cfg, id)?;
+            let owner: String =
+                db.query_row("SELECT account_id FROM purchases WHERE id=?1", [id], |r| {
+                    r.get(0)
+                })?;
+            let about = About {
+                user: Some(&owner),
+                ..Default::default()
+            };
+            audit::note(
+                db,
+                &actor.name,
+                about,
+                op,
+                &format!("Refunded a purchase of {coins} tokens"),
+            )?;
+            return Ok(json!({}));
+        }
+        _ => (),
+    }
+    if let Some(done) = campaign(db, w, actor, op, v)? {
+        return Ok(done);
+    }
+    people(db, w, cfg, actor, op, v)
+}
+/// Changes to one campaign. None when the operation concerns an account.
+fn campaign(
+    db: &mut Connection,
+    w: &World,
+    actor: &Actor,
+    op: &str,
+    v: &Value,
+) -> Result<Option<Value>> {
+    if !matches!(
+        op,
+        "rename"
+            | "invite"
+            | "revoke"
+            | "pace"
+            | "close"
+            | "reopen"
+            | "assign"
+            | "remove"
+            | "transfer"
+            | "skip"
+            | "rules"
+            | "continue"
+            | "world"
+            | "discard"
+    ) {
+        return Ok(None);
+    }
+    let tx = transaction(db)?;
+    let mut room = Room::open(&tx, w, field(v, "id")?)?;
+    let member = v["user"].as_str();
+    let who = || member.ok_or_else(|| Error::invalid("Choose a player."));
+    let command = |room: &mut Room, cmd: Command| room.game.apply(w, cmd).map_err(Error::invalid);
+    let detail = match op {
+        "rename" => room.rename(&tx, v)?,
+        "invite" => room.invite(&tx, true)?,
+        "revoke" => room.invite(&tx, false)?,
+        "pace" => room.set_pace(&tx, v, "set by an administrator")?,
+        "close" => room.close(&tx, true)?,
+        "reopen" => room.close(&tx, false)?,
+        "assign" => room.assign(&tx, &user(&tx, who()?)?, games::region(v)?)?,
+        "remove" => room.remove(&tx, who()?)?,
+        "transfer" => room.transfer(&tx, who()?)?,
+        "skip" => {
+            let hours = v["hours"]
+                .as_i64()
+                .filter(|h| (1..=720).contains(h))
+                .ok_or_else(|| Error::invalid("Skip between 1 hour and 30 days."))?;
+            command(&mut room, Command::Advance(hours * 60))?;
+            format!("Skipped {hours} hours")
+        }
+        "rules" => {
+            let rules = serde_json::from_value(v["rules"].clone())
+                .map_err(|_| Error::invalid("Fill in every rule."))?;
+            command(&mut room, Command::Configure(rules))?;
+            "Changed the rules".into()
+        }
+        "continue" => {
+            command(&mut room, Command::FreePlay)?;
+            // The time since the result does not count.
+            room.clock = now_ms();
+            "Continued in free play".into()
+        }
+        "world" => {
+            let order: versalis::steward::Order = serde_json::from_value(v["order"].clone())
+                .map_err(|_| Error::invalid("Fill in every field with a valid number."))?;
+            use versalis::steward::Order;
+            let list = |regions: &[usize]| {
+                if regions.len() == 20 {
+                    return "everyone".to_owned();
+                }
+                let names: Vec<_> = regions
+                    .iter()
+                    .filter_map(|&r| REGIONS.get(r))
+                    .copied()
+                    .collect();
+                names.join(", ")
+            };
+            let text = match &order {
+                Order::Region(r, _) => format!("Edited {}", list(&[*r])),
+                Order::Province(i, _) => format!(
+                    "Edited {}",
+                    w.places.get(*i).map_or("a province", |p| p.city())
+                ),
+                Order::Gift(regions, _) => format!("Sent a gift to {}", list(regions)),
+                Order::Notice(regions, text) => format!("Told {}: {text}", list(regions)),
+            };
+            command(&mut room, Command::Steward(order))?;
+            text
+        }
+        _ => {
+            let (id, title) = (room.id.clone(), room.title.clone());
+            room.discard(&tx)?;
+            let about = About {
+                game: Some(&id),
+                ..Default::default()
+            };
+            audit::note(&tx, &actor.name, about, op, &format!("Deleted {title}"))?;
+            tx.commit()?;
+            return Ok(Some(json!({})));
+        }
+    };
+    room.save(&tx)?;
+    let about = About {
+        user: member,
+        game: Some(&room.id),
+    };
+    audit::note(&tx, &actor.name, about, op, &detail)?;
+    let invite = room.invite.clone();
+    tx.commit()?;
+    Ok(Some(json!({"invite":invite})))
+}
+/// Changes to one account.
+fn people(
+    db: &mut Connection,
+    w: &World,
+    cfg: &Config,
+    actor: &Actor,
+    op: &str,
+    v: &Value,
+) -> Result<Value> {
+    let u = user(db, field(v, "user")?)?;
+    let uid = u.id.as_str();
+    let about = About {
+        user: Some(uid),
+        ..Default::default()
+    };
     if op == "create" {
-        return games::create(db, w, &u, v);
+        let game = games::create(db, w, &u, v)?;
+        let about = About {
+            game: game["id"].as_str(),
+            ..about
+        };
+        audit::note(db, &actor.name, about, op, "Created a game")?;
+        return Ok(game);
+    }
+    if matches!(op, "suspend" | "demote" | "erase") && actor.id.as_deref() == Some(uid) {
+        return Err(Error::invalid(
+            "Another administrator has to do this to your own account.",
+        ));
     }
     let tx = transaction(db)?;
     let mut result = json!({});
-    match op {
+    let detail = match op {
         "profile" => {
+            let (email, name) = (auth::email(v)?, auth::name(v)?);
             if exists(
                 &tx,
                 "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
-                params![auth::email(v)?, uid],
+                params![email, uid],
             )? {
                 return Err(Error::invalid("Email already registered."));
             }
             tx.execute(
                 "UPDATE accounts SET name=?1,email=?2 WHERE id=?3",
-                params![auth::name(v)?, auth::email(v)?, uid],
+                params![name, email, uid],
             )?;
+            "Changed the profile".into()
         }
         "resume" => {
             tx.execute("DELETE FROM suspended_accounts WHERE account_id=?1", [uid])?;
+            "Allowed to sign in again".into()
         }
         "suspend" | "logout" | "recovery" => {
+            tx.execute("DELETE FROM sessions WHERE account_id=?1", [uid])?;
             if op == "suspend" {
                 tx.execute(
                     "INSERT INTO suspended_accounts(account_id) VALUES (?1) ON CONFLICT DO NOTHING",
                     [uid],
                 )?;
-            }
-            if op == "recovery" {
+                "Suspended the account".into()
+            } else if op == "recovery" {
                 let code = crypto::random();
                 tx.execute(
                     "UPDATE accounts SET recovery_hash=?1 WHERE id=?2",
                     params![crypto::digest(&code), uid],
                 )?;
                 result = json!({"code":code});
-            }
-            tx.execute("DELETE FROM sessions WHERE account_id=?1", [uid])?;
-        }
-        "assign" | "remove" | "transfer" | "close" | "reopen" => {
-            let id = field(v, "id")?;
-            let (owner, s, mut clock, closed): (String, String, i64, bool) = tx
-                .query_row(
-                    "SELECT owner_id,state,tick_ms,archived FROM campaigns WHERE id=?1",
-                    [id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()?
-                .ok_or_else(Error::missing)?;
-            let mut g = games::decode(&s, w)?;
-            if !closed {
-                games::advance(&mut g, w, &mut clock, now_ms());
-            }
-            let current: Option<usize> = tx
-                .query_row(
-                    "SELECT region FROM seats WHERE campaign_id=?1 AND account_id=?2",
-                    params![id, uid],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if matches!(op, "close" | "reopen") {
-                if closed != (op == "reopen") {
-                    return Err(Error::invalid(
-                        "Refresh to see the current campaign status.",
-                    ));
-                }
-                tx.execute(
-                    "UPDATE campaigns SET archived=?1 WHERE id=?2",
-                    params![!closed, id],
-                )?;
-                if closed {
-                    clock = now_ms();
-                }
-            } else if g.victory.finished() {
-                return Err(Error::invalid("Finished campaign rosters are locked."));
-            } else if op == "transfer" {
-                let r = current.ok_or_else(Error::missing)?;
-                if !g.human(r) {
-                    return Err(Error::invalid("Choose an active player."));
-                }
-                for p in &mut g.players {
-                    p.host = p.region == r;
-                }
-                g.region = r;
-                tx.execute(
-                    "UPDATE campaigns SET owner_id=?1 WHERE id=?2",
-                    params![uid, id],
-                )?;
+                "Issued a recovery code".into()
             } else {
-                if op == "remove" && owner == uid {
-                    return Err(Error::invalid(
-                        "Transfer ownership before removing the owner.",
-                    ));
-                }
-                if let Some(old) = current {
-                    g.unseat(old);
-                    tx.execute(
-                        "DELETE FROM seats WHERE campaign_id=?1 AND account_id=?2",
-                        params![id, uid],
-                    )?;
-                } else if op == "remove" {
-                    return Err(Error::missing());
-                }
-                if op == "assign" {
-                    let r = games::region(v)?;
-                    g.seat(r, &u.name, owner == uid).map_err(Error::invalid)?;
-                    games::seat(&tx, id, &u, r)?;
-                    if owner == uid {
-                        g.region = r;
-                    }
-                }
+                "Signed out every device".to_owned()
             }
-            games::save(&tx, id, &g, clock)?;
+        }
+        "promote" => {
+            tx.execute(
+                "INSERT INTO admins(account_id,created) VALUES (?1,?2) ON CONFLICT DO NOTHING",
+                params![uid, now()],
+            )?;
+            "Made an administrator".into()
+        }
+        "demote" => {
+            tx.execute("DELETE FROM admins WHERE account_id=?1", [uid])?;
+            "No longer an administrator".into()
+        }
+        "tokens" => {
+            let amount = v["amount"]
+                .as_i64()
+                .ok_or_else(|| Error::invalid("Enter a number of tokens."))?;
+            let reason = v["reason"].as_str().unwrap_or("");
+            billing::adjust(&tx, cfg, uid, amount, reason)?;
+            let what = if amount > 0 { "Gave" } else { "Took back" };
+            format!("{what} {} tokens {reason}", amount.abs())
+        }
+        "erase" => {
+            auth::erase(&tx, w, uid)?;
+            "Deleted an account".into()
         }
         _ => return Err(Error::invalid("Unknown admin operation.")),
-    }
+    };
+    audit::note(&tx, &actor.name, about, op, detail.trim())?;
     tx.commit()?;
     Ok(result)
+}
+/// Give the role to an account that exists, from the command line of the host.
+pub(super) fn appoint(db: &Connection, email: &str) -> Result<()> {
+    let id: String = db
+        .query_row(
+            "SELECT id FROM accounts WHERE email=?1 AND password_hash<>''",
+            [email.trim().to_ascii_lowercase()],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            Error::invalid("No account with this email. Create it on the website first.")
+        })?;
+    db.execute(
+        "INSERT INTO admins(account_id,created) VALUES (?1,?2) ON CONFLICT DO NOTHING",
+        params![id, now()],
+    )?;
+    let about = About {
+        user: Some(&id),
+        ..Default::default()
+    };
+    audit::note(
+        db,
+        "This computer",
+        about,
+        "promote",
+        "Made an administrator",
+    )
 }

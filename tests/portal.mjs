@@ -133,14 +133,57 @@ try {
   assert.equal((await read(a,id)).speed,1);
   assert.ok((await read(a,id)).now>atExit);
   assert.equal((await a("wallet")).balance,20);
+  // The host of a game manages it. Guests see their own side of it and can leave.
+  const room=await a("room",{id});
+  assert.equal(room.host,true);
+  assert.equal(room.players.length,2);
+  assert.ok(!JSON.stringify(room.players).includes("test.invalid")&&!("id" in room.players[0]));
+  assert.equal((await b("room",{id})).invite,null);
+  assert.equal((await b("room",{id})).region,2);
+  await c("room",{id},404);
+  await b("manage",{id,op:"pace",pace:0},403);
+  await a("manage",{id,op:"pace",pace:3},422);
+  await a("manage",{id,op:"pace",pace:0});
+  const halted=(await read(b,id)).now;
+  await delay(1100);
+  assert.equal((await read(b,id)).now,halted);
+  assert.equal((await read(b,id)).speed,0);
+  await a("manage",{id,op:"pace",pace:10});
+  await delay(1100);
+  const quick=(await read(b,id)).now-halted;
+  assert.ok(quick>=10&&quick<=30,"Ten minutes a second, without the time spent paused: "+quick);
+  await a("manage",{id,op:"pace",pace:1});
+  await a("manage",{id,op:"rename",title:"Old friends"});
+  await a("manage",{id,op:"revoke"});
+  await c("invite",{invite},404);
+  const fresh=(await a("manage",{id,op:"invite"})).invite;
+  await c("join",{invite:fresh,region:4});
+  await a("manage",{id,op:"remove",region:11},422);
+  await a("manage",{id,op:"remove",region:4});
+  await c("state",{id},404);
+  await a("manage",{id,op:"leave"},422);
+  await a("manage",{id,op:"delete"},422);
+  await a("manage",{id,op:"transfer",region:2});
+  await a("manage",{id,op:"pace",pace:1},403);
+  await b("manage",{id,op:"transfer",region:11});
+  await a("manage",{id,op:"close"});
+  await b("state",{id},404);
+  await a("manage",{id,op:"reopen"});
+  await b("state",{id});
+
   assert.equal((await fetch(url+"/admin/manage")).status,200);
-  assert.equal((await fetch(url+"/api/admin",{method:"POST",headers:{"X-Forwarded-For":"127.0.0.1"}})).status,403);
+  // Without the direct line to this computer, the administration needs the role.
+  await a("admin",{op:"overview"},403,{"X-Forwarded-For":"127.0.0.1"});
+  await client()("admin",{op:"overview"},401,{"X-Forwarded-For":"127.0.0.1"});
   const admin=(op,v={},status)=>a("admin",{op,...v},status);
-  const data=await admin("list");
-  assert.equal(data.users.length,3);
-  assert.equal(data.games.length,2);
+  const data=await admin("users");
+  assert.equal(data.total,3);
+  assert.equal((await admin("games")).total,2);
   assert.ok(!JSON.stringify(data).includes("_hash"));
   const lucia=data.users.find(u=>u.name==="Lucia").id;
+  const giulia=data.users.find(u=>u.name==="Giulia").id;
+  assert.equal((await admin("users",{search:"LUC"})).users[0].id,lucia);
+  assert.equal((await admin("users",{search:"%"})).total,0);
   const {user}=await admin("register",{...credentials,email:"new@test.invalid"});
   await admin("profile",{user,email:"updated@test.invalid",name:"Maria"});
   const game=await admin("create",{user,title:"Roster test",region:7});
@@ -156,17 +199,77 @@ try {
   assert.equal(after.players.length,1);
   assert.equal(after.region,3);
   assert.equal(after.players[0].host,true);
-  await admin("close",{user:lucia,...game});
+
+  // The world of a campaign: everything a region owns, and only valid values.
+  const world=await admin("game",game);
+  assert.equal(world.regions.length,20);
+  assert.equal(world.provinces.length,110);
+  const holdings={...world.regions[3].holdings,gold:7777,tokens:55};
+  await admin("world",{...game,order:{Region:[3,holdings]}});
+  assert.equal((await read(c,game.id)).regions[3].gold,7777);
+  await admin("world",{...game,order:{Region:[3,{...holdings,gold:-1}]}},422);
+  await admin("world",{...game,order:{Region:[3,{gold:1}]}},422);
+  const town=world.provinces.findIndex(p=>p.home===8);
+  const estate={...world.provinces[town].estate,owner:3,army:[20,2,0,0,0],market:true};
+  await admin("world",{...game,order:{Province:[town,estate]}});
+  const taken=(await read(c,game.id)).provinces[town];
+  assert.equal(taken.owner,3);
+  assert.equal(taken.troops,22);
+  await admin("world",{...game,order:{Gift:[[3],{gold:223}]}});
+  assert.equal((await read(c,game.id)).regions[3].gold,8000);
+  await admin("world",{...game,order:{Notice:[[3],"Hello <b>"]}},422);
+  await admin("skip",{...game,hours:24});
+  assert.ok((await read(c,game.id)).now>=1440+480);
+  await c("order",{...game,command:{Steward:{Gift:[[3],{gold:5}]}}},403);
+
+  // Tokens: gifts, corrections, refunds and the switches of the store.
+  await admin("tokens",{user:lucia,amount:80,reason:"Welcome"});
+  await admin("tokens",{user:lucia,amount:-90},422);
+  await admin("tokens",{user:lucia,amount:-30});
+  assert.equal((await c("wallet")).balance,50);
+  const paid=(await a("wallet")).entries.find(e=>e.purchase);
+  await admin("refund",{purchase:paid.purchase});
+  await admin("refund",{purchase:paid.purchase},422);
+  assert.equal((await a("wallet")).balance,-80);
+  assert.equal((await a("wallet")).entries.find(e=>e.purchase).refunded,true);
+  await a("spend",{id,boost:"tokens",nonce:nonce()},422);
+  await admin("save-settings",{store:false,signups:false,notice:"Back at noon"});
+  await a("checkout",{pack:"pocket",nonce:nonce()},503);
+  await client()("register",{...credentials,email:"late@test.invalid"},403);
+  assert.equal((await b("session")).notice,"Back at noon");
+  await admin("save-settings",{store:true,signups:true,notice:""});
+  assert.equal((await admin("overview")).players,4);
+  assert.ok((await admin("log")).length>20);
+
+  await admin("close",game);
   await c("state",game,404);
-  await admin("reopen",{user:lucia,...game});
+  await admin("reopen",game);
   await c("state",game);
   await admin("suspend",{user:lucia});
   await c("games",undefined,401);
   await c("login",{...credentials,email:"c@test.invalid"},401);
   await admin("resume",{user:lucia});
   await c("login",{...credentials,email:"c@test.invalid"});
-  await admin("logout",{user:lucia});
+  // An administrator works from any computer, but not on their own role.
+  await admin("promote",{user:lucia});
+  const away={"X-Forwarded-For":"203.0.113.7"};
+  assert.equal((await c("session",undefined,200,away)).admin,true);
+  await c("admin",{op:"overview"},200,away);
+  await c("admin",{op:"demote",user:lucia},422,away);
+  await c("admin",{op:"pace",...game,pace:0},200,away);
+  await admin("demote",{user:lucia});
+  await c("admin",{op:"overview"},403,away);
+  // A deleted account leaves its games to the others and its wallet to the books.
+  await c("delete-account",{current:"wrong password"},422);
+  await c("delete-account",{current:credentials.password});
   await c("games",undefined,401);
+  await c("login",{...credentials,email:"c@test.invalid"},401);
+  await admin("game",game,404);
+  await admin("user",{user:lucia},404);
+  await admin("user",{user:giulia});
+  await admin("logout",{user:giulia});
+  await a("games",undefined,401);
+  await a("login",credentials);
   const reset=await admin("recovery",{user});
   await c("recover",{...credentials,email:"updated@test.invalid",code:reset.code});
   assert.equal((await c("session")).user.name,"Maria");
@@ -184,13 +287,25 @@ try {
   const origin=url.replace("http:","https:");
   await start({IV_PUBLIC_URL:origin});
   assert.equal((await a("session")).mode,"disabled");
-  for(const path of ["/admin","/admin/manage","/api/admin","/api/game","/api/command"])assert.equal((await fetch(url+path)).status,403);
+  for(const path of ["/admin","/api/game","/api/command"])assert.equal((await fetch(url+path)).status,403);
+  // The host's own computer has no special rights on a public server, only its administrators.
+  await client()("admin",{op:"overview"},401,{Origin:origin});
   const login=await fetch(url+"/api/login",{
     method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(credentials)
   });
   assert.equal(login.status,200);
   assert.match(login.headers.get("set-cookie"),/^__Host-iv=.*HttpOnly; SameSite=Lax; Secure/);
-  console.log("Passed authentication, campaign isolation, invitations, wallet, concurrency, restart and recovery.");
+  const appoint=async email=>{
+    const cli=spawn(file,["--admin",email],{cwd:dir,windowsHide:true,stdio:"ignore",env:{...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:origin}});
+    return (await once(cli,"exit"))[0];
+  };
+  const signed={Cookie:login.headers.get("set-cookie").split(";")[0],Origin:origin,"Content-Type":"application/json"};
+  const ask=()=>fetch(url+"/api/admin",{method:"POST",headers:signed,body:JSON.stringify({op:"overview"})});
+  assert.equal((await ask()).status,403);
+  assert.equal(await appoint("nobody@test.invalid"),1);
+  assert.equal(await appoint(credentials.email),0);
+  assert.equal((await ask()).status,200);
+  console.log("Passed authentication, campaign isolation, invitations, wallet, concurrency, restart, recovery, game settings and administration.");
 }finally{
   await stop();
   for(const name of ["test.sqlite3","test.sqlite3-wal","test.sqlite3-shm",exe])rmSync(join(dir,name),{force:true});

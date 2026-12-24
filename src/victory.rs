@@ -266,6 +266,21 @@ impl Game {
         board
     }
 
+    /// How much of a path is done, in percent.
+    pub fn path_share(&self, board: &Board, r: usize, path: Path) -> u32 {
+        let goals = self.goals(board, r, path);
+        let part = |goal: &Goal| {
+            if goal.met() {
+                100
+            } else if goal.binary {
+                0
+            } else {
+                (goal.value as f32 * 100. / (goal.target as f32).max(1.)).clamp(0., 99.) as u32
+            }
+        };
+        goals.iter().map(part).sum::<u32>() / (goals.len() as u32).max(1)
+    }
+
     pub fn coalition(&self, r: usize) -> u32 {
         self.membership(r)
             .map_or(1 << r, |c| crate::game::bits(&c.members))

@@ -67,13 +67,13 @@ impl Item {
         ]
     }
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Pack {
     pub code: String,
     pub coins: i64,
     pub cents: i64,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Boost {
     pub code: String,
     pub label: String,

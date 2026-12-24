@@ -22,6 +22,7 @@ base64 = "0.22"
 tiny_http = "0.12"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
+flate2 = "1"
 
 [profile.release]
 opt-level = 3

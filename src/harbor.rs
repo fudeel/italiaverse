@@ -287,7 +287,7 @@ impl Game {
         Ok(p)
     }
     /// Siege ships at anchor and those on their way back to this port.
-    fn fleet(&self, i: usize) -> u32 {
+    pub(crate) fn fleet(&self, i: usize) -> u32 {
         let away: u32 = self
             .harbors
             .raids

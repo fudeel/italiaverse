@@ -22,6 +22,7 @@ pub mod sea;
 pub mod shipping;
 pub mod siege;
 pub mod sight;
+pub mod steward;
 pub mod treasury;
 pub mod treaty;
 pub mod victory;

@@ -156,7 +156,7 @@ impl App {
         .into_iter()
         .filter(|&p| v.enabled(p))
         .collect();
-        paths.sort_by_key(|&p| std::cmp::Reverse(self.path_share(&board, p)));
+        paths.sort_by_key(|&p| std::cmp::Reverse(g.path_share(&board, g.region, p)));
         s += "<p class='tip'>Reach the targets of one path and hold them for the nights shown.</p><div class='goal-grid'>";
         for path in paths {
             s += &self.path_card(&board, path);
@@ -165,20 +165,6 @@ impl App {
         s
     }
 
-    /// How much of a path is done, in percent.
-    fn path_share(&self, board: &Board, path: Path) -> u32 {
-        let goals = self.g.goals(board, self.g.region, path);
-        let part = |goal: &crate::victory::Goal| {
-            if goal.met() {
-                100
-            } else if goal.binary {
-                0
-            } else {
-                (goal.value as f32 * 100. / (goal.target as f32).max(1.)).clamp(0., 99.) as u32
-            }
-        };
-        goals.iter().map(part).sum::<u32>() / (goals.len() as u32).max(1)
-    }
     fn path_card(&self, board: &Board, path: Path) -> String {
         let g = &self.g;
         let r = g.region;
@@ -220,7 +206,7 @@ impl App {
         write!(
             s,
             "</header><p>{hint}</p><div class='track'><i style='width:{}%'></i></div><details><summary>Targets</summary>",
-            self.path_share(board, path)
+            g.path_share(board, r, path)
         )
         .unwrap();
         for goal in g.goals(board, r, path) {

@@ -1,12 +1,14 @@
 //! Portable host for the player portal and the independent local simulator.
 mod platform;
+use flate2::{Compression, write::GzEncoder};
 use std::{
     collections::{BTreeMap, HashMap},
-    fs, io,
+    fs,
+    io::{self, Write},
     net::TcpListener,
     path::Path,
     process::Command as Process,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -105,6 +107,7 @@ fn admin_only(cmd: &Command) -> bool {
             | Command::Reset(_)
             | Command::Edit { .. }
             | Command::Funds { .. }
+            | Command::Steward(_)
     )
 }
 fn save(g: &Game) -> io::Result<()> {
@@ -141,14 +144,75 @@ fn load(w: &World) -> Game {
 fn reply(req: Request, status: u16, mime: &str, data: &[u8]) {
     respond(req, status, mime, data, None)
 }
+/// A file of the web client, ready to send: its fingerprint and a smaller copy for browsers
+/// that unpack it.
+struct Packed {
+    etag: String,
+    small: Option<Vec<u8>>,
+}
+fn pack(path: &str, mime: &str, bytes: &[u8]) -> Arc<Packed> {
+    use sha2::Digest;
+    static PACKED: Mutex<BTreeMap<String, Arc<Packed>>> = Mutex::new(BTreeMap::new());
+    if let Some(p) = PACKED.lock().unwrap().get(path) {
+        return p.clone();
+    }
+    let hash = sha2::Sha256::digest(bytes);
+    let etag = hash[..12].iter().map(|b| format!("{b:02x}")).collect();
+    let small = (!mime.starts_with("image/")).then(|| {
+        let mut out = GzEncoder::new(Vec::new(), Compression::default());
+        out.write_all(bytes).unwrap();
+        out.finish().unwrap()
+    });
+    let p = Arc::new(Packed { etag, small });
+    PACKED.lock().unwrap().insert(path.to_owned(), p.clone());
+    p
+}
+/// Send a file of the web client from its own thread, so a visitor on a slow line holds up
+/// nobody else. Browsers keep it and ask again only whether it has changed.
+fn serve(req: Request, mime: &'static str, bytes: &'static [u8]) {
+    std::thread::spawn(move || {
+        let path = req.url().split('?').next().unwrap().to_owned();
+        let file = pack(&path, mime, bytes);
+        let tag = format!("\"{}\"", file.etag);
+        let known = header(&req, "If-None-Match").contains(&tag);
+        let zip = header(&req, "Accept-Encoding").contains("gzip");
+        let small = file.small.as_deref().filter(|_| zip);
+        let data = if known { &[] } else { small.unwrap_or(bytes) };
+        let age = if matches!(mime, "image/png" | "image/jpeg" | "font/ttf") {
+            "public, max-age=3600"
+        } else {
+            "no-cache"
+        };
+        let mut res = secure(Response::from_data(data), mime, age)
+            .with_status_code(if known { 304 } else { 200 })
+            .with_header(Header::from_bytes("ETag", tag).unwrap())
+            .with_header(Header::from_bytes("Vary", "Accept-Encoding").unwrap());
+        if small.is_some() && !known {
+            res.add_header(Header::from_bytes("Content-Encoding", "gzip").unwrap());
+        }
+        let _ = req.respond(res);
+    });
+}
+/// The headers every answer carries.
+fn secure<R: io::Read>(res: Response<R>, mime: &str, cache: &str) -> Response<R> {
+    [
+        ("Content-Type", mime),
+        ("Cache-Control", cache),
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "same-origin"),
+        ("Cross-Origin-Resource-Policy", "same-origin"),
+        (
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'",
+        ),
+    ]
+    .into_iter()
+    .fold(res, |res, (name, value)| {
+        res.with_header(Header::from_bytes(name, value).unwrap())
+    })
+}
 fn respond(req: Request, status: u16, mime: &str, data: &[u8], cookie: Option<String>) {
-    let mut res=Response::from_data(data).with_status_code(status)
- .with_header(Header::from_bytes("Content-Type",mime).unwrap())
- .with_header(Header::from_bytes("Cache-Control",if mime=="image/png"||mime=="font/ttf"{"private, max-age=3600"}else{"no-store"}).unwrap())
- .with_header(Header::from_bytes("X-Content-Type-Options","nosniff").unwrap())
- .with_header(Header::from_bytes("Referrer-Policy","same-origin").unwrap())
- .with_header(Header::from_bytes("Cross-Origin-Resource-Policy","same-origin").unwrap())
- .with_header(Header::from_bytes("Content-Security-Policy","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'").unwrap());
+    let mut res = secure(Response::from_data(data), mime, "no-store").with_status_code(status);
     if let Some(value) = cookie {
         res.add_header(Header::from_bytes("Set-Cookie", value).unwrap());
     }
@@ -242,7 +306,7 @@ fn handle(
     g: &mut Game,
     lobby: &mut Lobby,
     w: &World,
-    wasm: &[u8],
+    wasm: &'static [u8],
     port: u16,
     portal: &platform::Portal,
 ) {
@@ -261,11 +325,8 @@ fn handle(
         .iter()
         .all(|h| header(&req, h).is_empty());
     let path = req.url().split('?').next().unwrap();
-    if (path.starts_with("/admin")
-        || path.starts_with("/api/admin")
-        || matches!(path, "/api/game" | "/api/command"))
-        && !admin
-    {
+    // The simulator belongs to this computer. The administration checks accounts itself.
+    if matches!(path, "/admin" | "/admin/" | "/api/game" | "/api/command") && !admin {
         return reply(
             req,
             403,
@@ -291,7 +352,7 @@ fn handle(
             "/api/map" | "/api/comuni" | "/api/game" | "/api/command"
         )
     {
-        return portal.submit(req);
+        return portal.submit(req, admin);
     }
     let token = token(&req);
     let seat = token
@@ -332,10 +393,10 @@ fn handle(
     if req.method() != &Method::Get {
         return reply(req, 405, "text/plain", b"Unsupported method");
     }
-    let (mime, bytes): (&str, &[u8]) = match req.url().split('?').next().unwrap() {
+    let (mime, bytes): (&'static str, &'static [u8]) = match req.url().split('?').next().unwrap() {
         "/" | "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits"
         | "/game/login" | "/game/register" | "/game/recover" | "/game/join" | "/dashboard"
-        | "/account" | "/credits" => (
+        | "/account" | "/credits" | "/game/manage" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/portal.html"),
         ),
@@ -384,7 +445,7 @@ fn handle(
         "/dm.ttf" => ("font/ttf", include_bytes!("../web/dm.ttf")),
         _ => return reply(req, 404, "text/plain", b"Not found"),
     };
-    reply(req, 200, mime, bytes)
+    serve(req, mime, bytes)
 }
 #[cfg(not(feature = "portable"))]
 fn client() -> Vec<u8> {
@@ -506,9 +567,19 @@ fn main() {
         .map(|p| p.parse::<u16>().expect("Invalid port"));
     let port = requested.unwrap_or(PORT);
     let online = std::env::args().any(|a| a == "--online");
-    let wasm = client();
+    let wasm: &'static [u8] = client().leak();
     versalis::catalog::load_files();
     let mut config = platform::Config::load(port, online);
+    if let Some(email) = std::env::args().skip_while(|a| a != "--admin").nth(1) {
+        match platform::appoint(&config, &email) {
+            Ok(()) => println!("{email} can now open {}/admin/manage", config.base),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1)
+            }
+        }
+        return;
+    }
     let auto = requested.is_none() && !online && config.public.is_none();
     let _instance = if auto {
         let Some(lock) = local_instance().expect("Cannot access the local game folder") else {
@@ -550,6 +621,7 @@ fn main() {
     println!("ItaliaVersalis • player portal at {}/", portal.config.base);
     if portal.config.public.is_none() {
         println!("Local simulator: http://127.0.0.1:{port}/admin");
+        println!("Administration: http://127.0.0.1:{port}/admin/manage");
     }
     if online && portal.config.public.is_none() {
         // The address other computers use. Connecting a UDP socket sends no packet.
@@ -584,7 +656,7 @@ fn main() {
             }
         }
         if let Some(req) = req {
-            handle(req, &mut g, &mut lobby, &w, &wasm, port, &portal)
+            handle(req, &mut g, &mut lobby, &w, wasm, port, &portal)
         }
     }
 }

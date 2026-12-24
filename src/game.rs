@@ -408,6 +408,8 @@ pub enum Command {
         gold: i64,
         power: i64,
     },
+    /// An administrator changes a region or a province, or sends gifts and notices.
+    Steward(crate::steward::Order),
 }
 fn initial_levels() -> [Levels; 20] {
     [[1; 3]; 20]
@@ -889,6 +891,7 @@ impl Game {
                 self.regions[n] = Region { gold, power };
                 self.record("coins", format!("{} reserves updated", REGIONS[n]), None);
             }
+            Steward(order) => self.steward(w, order)?,
         }
         Ok(())
     }

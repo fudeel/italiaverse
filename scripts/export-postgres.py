@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sqlite3
 
-SCHEMA = Path(__file__).resolve().parents[1] / "migrations/001_platform.sql"
+SCHEMA = sorted((Path(__file__).resolve().parents[1] / "migrations").glob("*.sql"))
 # Force a new sign-in on the destination. Never transfer live session tokens.
 TABLES = {
     "accounts": "id,email,name,password_hash,recovery_hash,created",
@@ -14,6 +14,12 @@ TABLES = {
     "hidden_games": "campaign_id,account_id",
     "purchases": "id,account_id,mode,coins,cents,checkout,created",
     "ledger": "id,account_id,mode,amount,purchase_id,campaign_id,description,created",
+    "adjustments": "id,account_id,mode,amount,kind,purchase_id,reason,created",
+    "payments": "purchase_id,intent",
+    "paces": "campaign_id,pace",
+    "admins": "account_id,created",
+    "settings": "name,value",
+    "audit": "id,created,actor,account_id,campaign_id,action,detail",
 }
 
 def copy_value(value):
@@ -32,7 +38,8 @@ def export(source, output):
             out.write("\\set ON_ERROR_STOP on\nBEGIN;\nSET client_encoding='UTF8';\n")
             out.write("CREATE SCHEMA italiaversalis;\nREVOKE ALL ON SCHEMA italiaversalis FROM PUBLIC;\n")
             out.write("SET LOCAL search_path=italiaversalis,pg_catalog;\n")
-            out.write(SCHEMA.read_text(encoding="utf-8") + "\n")
+            for schema in SCHEMA:
+                out.write(schema.read_text(encoding="utf-8") + "\n")
             for table, columns in TABLES.items():
                 out.write(f"COPY {table} ({columns}) FROM STDIN;\n")
                 for row in db.execute(f"SELECT {columns} FROM {table}"):

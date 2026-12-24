@@ -1,0 +1,450 @@
+//! One campaign from the outside: its roster, invitation, clock and status. The host of a game
+//! and the administrators change them through the same functions.
+use super::*;
+use audit::About;
+use auth::User;
+use versalis::victory::{PATHS, TRACKS};
+
+/// Clock speeds a host can choose, in campaign minutes per second. Zero stops the clock.
+pub(super) const PACES: [i64; 5] = [0, 1, 2, 5, 10];
+
+pub(super) struct Room {
+    pub id: String,
+    pub owner: String,
+    pub title: String,
+    pub invite: Option<String>,
+    pub closed: bool,
+    pub game: Game,
+    pub clock: i64,
+    pub pace: i64,
+}
+pub(super) fn title(v: &Value) -> Result<&str> {
+    let title = field(v, "title")?.trim();
+    if !(1..=48).contains(&title.chars().count()) || title.chars().any(char::is_control) {
+        return Err(Error::invalid(
+            "Give this campaign a name of 1–48 characters.",
+        ));
+    }
+    Ok(title)
+}
+pub(super) fn code() -> String {
+    crypto::random()[..20].to_owned()
+}
+pub(super) fn pace_name(pace: i64) -> String {
+    match pace {
+        0 => "Clock paused".into(),
+        1 => "Clock at normal speed".into(),
+        n => format!("Clock at {n}×"),
+    }
+}
+impl Room {
+    /// Load a campaign and bring its world up to the present.
+    pub fn open(db: &Connection, w: &World, id: &str) -> Result<Self> {
+        let (state, mut room) = db
+            .query_row(
+                "SELECT c.state,c.owner_id,c.title,c.invite,c.archived,c.tick_ms,COALESCE(p.pace,1)
+                FROM campaigns c LEFT JOIN paces p ON p.campaign_id=c.id WHERE c.id=?1 AND c.state<>''",
+                [id],
+                |r| {
+                    let room = Self {
+                        id: id.to_owned(),
+                        owner: r.get(1)?,
+                        title: r.get(2)?,
+                        invite: r.get(3)?,
+                        closed: r.get(4)?,
+                        clock: r.get(5)?,
+                        pace: r.get(6)?,
+                        game: Game::new(w, 0),
+                    };
+                    Ok((r.get::<_, String>(0)?, room))
+                },
+            )
+            .optional()?
+            .ok_or_else(Error::missing)?;
+        room.game = games::decode(&state, w)?;
+        if !room.closed {
+            games::advance(&mut room.game, w, &mut room.clock, now_ms(), room.pace);
+        }
+        Ok(room)
+    }
+    pub fn save(&self, db: &Connection) -> Result<()> {
+        games::save(db, &self.id, &self.game, self.clock)
+    }
+    /// The region an account holds in this campaign.
+    pub fn region(&self, db: &Connection, account: &str) -> Result<Option<usize>> {
+        Ok(db
+            .query_row(
+                "SELECT region FROM seats WHERE campaign_id=?1 AND account_id=?2",
+                params![self.id, account],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+    pub fn account(&self, db: &Connection, region: usize) -> Result<String> {
+        db.query_row(
+            "SELECT account_id FROM seats WHERE campaign_id=?1 AND region=?2",
+            params![self.id, region],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::invalid("That player already left."))
+    }
+    /// Regions a new player can take.
+    pub fn free(&self, db: &Connection) -> Result<Vec<usize>> {
+        let mut query = db.prepare("SELECT region FROM seats WHERE campaign_id=?1")?;
+        let taken: Vec<usize> = query
+            .query_map([&self.id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let g = &self.game;
+        Ok((0..20)
+            .filter(|&r| g.active_region(r) && !g.human(r) && !taken.contains(&r))
+            .collect())
+    }
+    pub fn players(&self, db: &Connection) -> Result<Vec<Value>> {
+        let mut query = db.prepare(
+            "SELECT s.account_id,s.region,s.seen_ms,a.name FROM seats s JOIN accounts a ON a.id=s.account_id
+            WHERE s.campaign_id=?1 ORDER BY s.account_id=?2 DESC,s.region",
+        )?;
+        let time = now_ms();
+        Ok(query
+            .query_map(params![self.id, self.owner], |r| {
+                let (id, seen): (String, i64) = (r.get(0)?, r.get(2)?);
+                Ok(json!({
+                    "host":id==self.owner,"id":id,"region":r.get::<_,usize>(1)?,"seen":seen,
+                    "online":seen>time-6000,"name":r.get::<_,String>(3)?
+                }))
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+    fn running(&self) -> Result<()> {
+        if self.closed || self.game.victory.finished() {
+            return Err(Error::invalid(if self.closed {
+                "Reopen this campaign first."
+            } else {
+                "This campaign is over."
+            }));
+        }
+        Ok(())
+    }
+    fn roster(&self) -> Result<()> {
+        if self.game.victory.finished() {
+            return Err(Error::invalid("Finished campaign rosters are locked."));
+        }
+        Ok(())
+    }
+    pub fn rename(&mut self, db: &Connection, v: &Value) -> Result<String> {
+        self.title = title(v)?.to_owned();
+        db.execute(
+            "UPDATE campaigns SET title=?1 WHERE id=?2",
+            params![self.title, self.id],
+        )?;
+        Ok(format!("Renamed to {}", self.title))
+    }
+    /// Open the campaign to friends with a new code, or withdraw the code.
+    pub fn invite(&mut self, db: &Connection, open: bool) -> Result<String> {
+        if open {
+            self.running()?;
+        }
+        self.invite = open.then(code);
+        db.execute(
+            "UPDATE campaigns SET invite=?1 WHERE id=?2",
+            params![self.invite, self.id],
+        )?;
+        Ok(if open {
+            "New invite code"
+        } else {
+            "Invite code withdrawn"
+        }
+        .into())
+    }
+    pub fn set_pace(&mut self, db: &Connection, v: &Value, who: &str) -> Result<String> {
+        self.running()?;
+        let pace = v["pace"]
+            .as_i64()
+            .filter(|p| PACES.contains(p))
+            .ok_or_else(|| Error::invalid("Choose a clock speed."))?;
+        db.execute(
+            "INSERT INTO paces(campaign_id,pace) VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET pace=excluded.pace",
+            params![self.id, pace],
+        )?;
+        if pace != self.pace {
+            let text = format!("{} · {who}", pace_name(pace));
+            self.game.record("settings", text, None);
+        }
+        self.pace = pace;
+        self.game.speed = pace as u32;
+        Ok(pace_name(pace))
+    }
+    /// A closed campaign stands still for everyone until it is reopened.
+    pub fn close(&mut self, db: &Connection, close: bool) -> Result<String> {
+        if self.closed == close {
+            return Err(Error::invalid(
+                "Refresh to see the current campaign status.",
+            ));
+        }
+        db.execute(
+            "UPDATE campaigns SET archived=?1 WHERE id=?2",
+            params![close, self.id],
+        )?;
+        self.closed = close;
+        if !close {
+            self.clock = now_ms();
+        }
+        Ok(if close { "Closed" } else { "Reopened" }.into())
+    }
+    pub fn transfer(&mut self, db: &Connection, account: &str) -> Result<String> {
+        self.roster()?;
+        let r = self.region(db, account)?.ok_or_else(Error::missing)?;
+        if !self.game.human(r) {
+            return Err(Error::invalid("Choose an active player."));
+        }
+        for p in &mut self.game.players {
+            p.host = p.region == r;
+        }
+        self.game.region = r;
+        self.owner = account.to_owned();
+        db.execute(
+            "UPDATE campaigns SET owner_id=?1 WHERE id=?2",
+            params![account, self.id],
+        )?;
+        Ok(format!("{} hosts now", REGIONS[r]))
+    }
+    /// The region goes on under the computer. Its land and resources stay with it.
+    pub fn remove(&mut self, db: &Connection, account: &str) -> Result<String> {
+        self.roster()?;
+        if self.owner == account {
+            return Err(Error::invalid(
+                "Transfer ownership before removing the owner.",
+            ));
+        }
+        let r = self.region(db, account)?.ok_or_else(Error::missing)?;
+        self.game.unseat(r);
+        self.vacate(db, account)?;
+        Ok(format!("{} is free", REGIONS[r]))
+    }
+    fn vacate(&self, db: &Connection, account: &str) -> Result<()> {
+        db.execute(
+            "DELETE FROM seats WHERE campaign_id=?1 AND account_id=?2",
+            params![self.id, account],
+        )?;
+        Ok(())
+    }
+    /// Give a player a free region, or move them to another one.
+    pub fn assign(&mut self, db: &Connection, u: &User, r: usize) -> Result<String> {
+        self.roster()?;
+        if let Some(old) = self.region(db, &u.id)? {
+            self.game.unseat(old);
+            self.vacate(db, &u.id)?;
+        }
+        let host = self.owner == u.id;
+        self.game.seat(r, &u.name, host).map_err(Error::invalid)?;
+        games::seat(db, &self.id, u, r)?;
+        if host {
+            self.game.region = r;
+        }
+        Ok(format!("{} plays {}", u.name, REGIONS[r]))
+    }
+    /// Take an account out of a campaign, whatever its state. The oldest guest becomes the
+    /// host, and a campaign without players is deleted.
+    pub fn forget(mut self, db: &Connection, account: &str) -> Result<()> {
+        let r = self.region(db, account)?;
+        if self.owner == account {
+            let heir: Option<String> = db
+                .query_row(
+                    "SELECT account_id FROM seats WHERE campaign_id=?1 AND account_id<>?2 ORDER BY seen_ms DESC,region LIMIT 1",
+                    params![self.id, account],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(heir) = heir else {
+                return self.discard(db);
+            };
+            db.execute(
+                "UPDATE campaigns SET owner_id=?1 WHERE id=?2",
+                params![heir, self.id],
+            )?;
+            if let Some(next) = self.region(db, &heir)? {
+                for p in &mut self.game.players {
+                    p.host = p.region == next;
+                }
+                self.game.region = next;
+            }
+        }
+        if let Some(r) = r {
+            if self.game.victory.finished() {
+                for p in self.game.players.iter_mut().filter(|p| p.region == r) {
+                    p.name = "Former player".into();
+                }
+            } else {
+                self.game.unseat(r);
+            }
+            self.vacate(db, account)?;
+        }
+        self.save(db)
+    }
+    /// Delete a campaign. Wallet entries keep pointing at an empty shell of it.
+    pub fn discard(self, db: &Connection) -> Result<()> {
+        for table in ["seats", "paces"] {
+            db.execute(
+                &format!("DELETE FROM {table} WHERE campaign_id=?1"),
+                [&self.id],
+            )?;
+        }
+        if exists(db, "SELECT 1 FROM ledger WHERE campaign_id=?1", [&self.id])? {
+            db.execute(
+                "UPDATE campaigns SET state='',title='Deleted campaign',invite=NULL,archived=1 WHERE id=?1",
+                [&self.id],
+            )?;
+        } else {
+            db.execute("DELETE FROM campaigns WHERE id=?1", [&self.id])?;
+        }
+        Ok(())
+    }
+}
+
+/// The game page of a player: their region, the race for victory and the roster.
+pub(super) fn view(db: &mut Connection, w: &World, u: &User, v: &Value) -> Result<Value> {
+    let tx = transaction(db)?;
+    let room = Room::open(&tx, w, field(v, "id")?)?;
+    let r = room.region(&tx, &u.id)?.ok_or_else(Error::missing)?;
+    room.save(&tx)?;
+    let host = room.owner == u.id;
+    let mut players = room.players(&tx)?;
+    let mut free = vec![];
+    if !room.closed && !room.game.victory.finished() {
+        free = room.free(&tx)?;
+    }
+    let boosts: i64 = tx.query_row(
+        "SELECT COALESCE(-SUM(amount),0) FROM ledger WHERE campaign_id=?1 AND account_id=?2",
+        params![room.id, u.id],
+        |r| r.get(0),
+    )?;
+    tx.commit()?;
+    for p in &mut players {
+        p["you"] = json!(p["region"] == r);
+        // Accounts stay private. The page names players by region.
+        p.as_object_mut().unwrap().remove("id");
+    }
+    // Only what this player may know of the world.
+    let g = room.game.look(w, r);
+    let board = g.victory_board(w);
+    let mine = || g.provinces.iter().filter(|p| p.owner == r);
+    let land = mine().count();
+    let goals: Vec<_> = PATHS
+        .into_iter()
+        .filter(|&p| g.victory.enabled(p))
+        .map(|p| {
+            let track = TRACKS.iter().position(|&(t, _)| t == p);
+            json!({
+                "title":p.title(),"share":g.path_share(&board,r,p),
+                "nights":track.map(|k|TRACKS[k].1),
+                "streak":track.map(|k|g.victory.progress[r].streaks[k]),
+                "goals":g.goals(&board,r,p).iter().map(|x|json!({"label":x.label,"value":x.value,
+                    "target":x.target,"met":x.met(),"binary":x.binary})).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let standings: Vec<_> = g
+        .ranking()
+        .into_iter()
+        .map(|r| json!({"region":r,"score":g.score(r),"land":board.regions[r].land}))
+        .collect();
+    let events: Vec<_> = g
+        .log
+        .iter()
+        .take(14)
+        .map(|e| json!({"at":e.at,"icon":e.icon,"text":e.message,"mine":e.notifies(r)}))
+        .collect();
+    let owners: Vec<_> = g.provinces.iter().map(|p| p.owner).collect();
+    let average =
+        |f: fn(&versalis::game::Province) -> u32| mine().map(f).sum::<u32>() / (land as u32).max(1);
+    Ok(json!({
+        "id":room.id,"title":room.title,"host":host,"invite":if host {room.invite}else{None},
+        "closed":room.closed,"finished":g.victory.finished(),
+        "result":g.victory.result.as_ref().map(|c|json!({"text":c.summary(),"won":c.won(r)})),
+        "minute":g.now,"pace":room.pace,"paces":PACES,"region":r,"players":players,"free":free,
+        "you":{"gold":g.regions[r].gold,"income":g.income(r),"power":g.regions[r].power,
+            "tokens":g.network.regions[r].tokens,"troops":g.garrisons(r),"land":land,"spent":boosts,
+            "happiness":average(|p|p.happiness),"jobs":average(|p|p.jobs),
+            "capital":(land>0).then(||w.places[g.capital(r)].city())},
+        "goals":goals,"standings":standings,"events":events,"owners":owners
+    }))
+}
+
+/// Changes a host makes to their game, and a guest's own exit.
+pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Result<Value> {
+    let op = field(v, "op")?;
+    let tx = transaction(db)?;
+    let mut room = Room::open(&tx, w, field(v, "id")?)?;
+    let me = room.region(&tx, &u.id)?.ok_or_else(Error::missing)?;
+    let host = room.owner == u.id;
+    let id = room.id.clone();
+    let note = |detail: &str| {
+        let about = About {
+            game: Some(&id),
+            user: Some(&u.id),
+        };
+        audit::note(&tx, &u.name, about, op, detail)
+    };
+    if op == "leave" {
+        if host {
+            return Err(Error::invalid(
+                "Make another player the host first, or delete the game.",
+            ));
+        }
+        // A finished game only disappears from the player's own list.
+        if room.game.victory.finished() {
+            room.vacate(&tx, &u.id)?;
+        } else {
+            room.remove(&tx, &u.id)?;
+            room.save(&tx)?;
+        }
+        note(&format!("{} left {}", u.name, REGIONS[me]))?;
+        tx.commit()?;
+        return Ok(json!({}));
+    }
+    if !host {
+        return Err(Error::denied());
+    }
+    let guest = |room: &Room| {
+        let r = games::region(v)?;
+        if r == me {
+            return Err(Error::invalid("Choose another player."));
+        }
+        room.account(&tx, r)
+    };
+    let detail = match op {
+        "rename" => room.rename(&tx, v)?,
+        "invite" => room.invite(&tx, true)?,
+        "revoke" => room.invite(&tx, false)?,
+        "pace" => room.set_pace(&tx, v, &format!("set by {}", u.name))?,
+        "close" => room.close(&tx, true)?,
+        "reopen" => room.close(&tx, false)?,
+        "remove" => {
+            let account = guest(&room)?;
+            room.remove(&tx, &account)?
+        }
+        "transfer" => {
+            let account = guest(&room)?;
+            room.transfer(&tx, &account)?
+        }
+        "delete" => {
+            if room.players(&tx)?.len() > 1 {
+                return Err(Error::invalid(
+                    "Other players are in this game. Make one of them the host and leave, or close it.",
+                ));
+            }
+            let title = room.title.clone();
+            room.discard(&tx)?;
+            note(&format!("Deleted {title}"))?;
+            tx.commit()?;
+            return Ok(json!({}));
+        }
+        _ => return Err(Error::invalid("Unknown change.")),
+    };
+    room.save(&tx)?;
+    note(&detail)?;
+    let invite = room.invite.clone();
+    tx.commit()?;
+    Ok(json!({"invite":invite}))
+}
