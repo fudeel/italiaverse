@@ -421,6 +421,8 @@ fn handle(
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
         "/scatter.js" => ("text/javascript", include_bytes!("../web/scatter.js")),
         "/life.js" => ("text/javascript", include_bytes!("../web/life.js")),
+        "/models.js" => ("text/javascript", include_bytes!("../web/models.js")),
+        "/flight.js" => ("text/javascript", include_bytes!("../web/flight.js")),
         "/landscape.png" => ("image/png", include_bytes!("../web/landscape.png")),
         "/style.css" => ("text/css", include_bytes!("../web/style.css")),
         "/game.wasm" => ("application/wasm", wasm),

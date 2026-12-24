@@ -1,76 +1,101 @@
-// The landing atlas and region picker share the simulation's TopoJSON projection.
-const palette = ["#839c74","#9fb499","#b6a26b","#b78256","#769682","#b5a471","#739995",
-  "#b97451","#b4985e","#86a777","#c29f6a","#bb6952","#899459","#ba925a","#7f9e89",
-  "#c2945a","#ab7954","#969c71","#c28556","#699690"];
-const cities = [
-  ["Milano",9.19,45.46,2],["Venezia",12.34,45.44,4],["Roma",12.49,41.9,11],
-  ["Napoli",14.27,40.85,14],["Cagliari",9.12,39.22,19],["Palermo",13.36,38.12,18],
-  ["Bari",16.87,41.12,15],["Genova",8.94,44.41,6],["Firenze",11.25,43.77,8]
-];
-const project = (x,y) => [Math.round((x-12.5)*750)/10,Math.round((42-y)*1000)/10];
-const coords = cities.map(([,x,y])=>project(x,y));
-const paths = [[7,4,-465,-30],[4,2,-112,82],[4,5,-170,435],[5,3,118,288],[1,6,320,-285],[6,5,565,435],[7,2,-135,-125]];
+// Flat maps of Italy, drawn from the same file as the borders of the game: small ones for the
+// pages that list or manage games, and a picker for devices that cannot show the 3D map.
+import {HUES} from "./regions.js";
+
+const project=(x,y)=>[(x-12.5)*75,(42-y)*100];
 let atlas;
-async function provinces() {
-  const {transform:{scale,translate},arcs,objects} = await fetch("/api/map").then(r=>r.json());
-  const sections=arcs.map(points=>{
-    let x=0,y=0;
-    return points.map(([dx,dy])=>project((x+=dx)*scale[0]+translate[0],(y+=dy)*scale[1]+translate[1]));
+export function geography() {
+  return atlas??=fetch("/api/map").then(r=>r.json()).then(({transform:{scale,translate},arcs,objects})=>{
+    const lines=arcs.map(points=>{
+      let x=0,y=0;
+      return points.map(([dx,dy])=>project((x+=dx)*scale[0]+translate[0],(y+=dy)*scale[1]+translate[1]));
+    });
+    const sides=lines.map(()=>[]);
+    const provinces=objects.provinces.geometries.map((g,id)=>{
+      const box=[1e9,1e9,-1e9,-1e9];
+      const d=(g.type==="Polygon"?g.arcs:g.arcs.flat()).map(ring=>"M"+ring.flatMap(n=>{
+        const i=n<0?~n:n;
+        sides[i].push(id);
+        for(const [x,y] of lines[i]){box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],y)}
+        return n<0?[...lines[i]].reverse():lines[i];
+      }).map(([x,y])=>x.toFixed(1)+" "+y.toFixed(1)).join("L")+"Z").join("");
+      return {name:g.properties.prov_name,code:g.properties.prov_acr,region:g.properties.reg_istat_code_num-1,box,shape:new Path2D(d),d};
+    });
+    const strokes=lines.map(run=>new Path2D("M"+run.map(p=>p.join(" ")).join("L")));
+    return {provinces,strokes,sides};
   });
-  const land=Array.from({length:20},()=>[]);
-  const sides=arcs.map(()=>new Set());
-  const uses=arcs.map(()=>0);
-  for(const g of objects.provinces.geometries){
-    const region=g.properties.reg_istat_code_num-1;
-    const rings=g.type==="Polygon"?g.arcs:g.arcs.flat();
-    land[region].push(rings.map(ring=>"M"+ring.flatMap(n=>{
-      const i=n<0?~n:n;
-      sides[i].add(region);
-      uses[i]++;
-      return n<0?[...sections[i]].reverse():sections[i];
-    }).join(" ")+"Z").join(""));
-  }
-  const lines=sections.map((points,i)=>sides[i].size>1||uses[i]===1?"M"+points.join(" "):"").join("");
-  return {land,lines};
 }
-function fleets(){
-  const moving=!matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return paths.map(([a,b,x,y],i)=>{
-    const d="M"+coords[a]+"Q"+x+" "+y+" "+coords[b];
-    return '<path d="'+d+'" stroke="#fbd495" stroke-width="1.8" opacity=".8" fill="none" stroke-dasharray="4 7"/>'+
-      (moving?'<circle r="3.3" fill="#fff3ba" class="ship"><animateMotion path="'+d+'" dur="'+(7+i%3)+'s" begin="-'+(i*1.4)+'s" repeatCount="indefinite"/></circle>':"");
-  }).join("");
+
+// Who holds what, on a canvas that fills `node`. `mine` gets a golden border and, unless
+// `whole` asks for the country, the middle of the picture. Returns a test for a point.
+export async function draw(node,owners,{mine=-1,whole=false,pick=-1,hues=HUES}={}) {
+  const {provinces,strokes,sides}=await geography();
+  let canvas=node.querySelector("canvas");
+  if(!canvas){canvas=document.createElement("canvas");canvas.className="mini";node.prepend(canvas)}
+  let frame=()=>{};
+  const paint=()=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight,ratio=Math.min(2,devicePixelRatio);
+    if(!w||!h)return;
+    canvas.width=w*ratio;
+    canvas.height=h*ratio;
+    let box=[-440,-505,452,655];
+    const own=provinces.filter((_,i)=>owners[i]===mine);
+    if(!whole&&own.length)box=own.reduce((b,p)=>[Math.min(b[0],p.box[0]),Math.min(b[1],p.box[1]),Math.max(b[2],p.box[2]),Math.max(b[3],p.box[3])],[1e9,1e9,-1e9,-1e9]);
+    const pad=whole?1.06:1.5,least=whole?0:330;
+    const zoom=Math.min(w/Math.max(least*w/h,(box[2]-box[0])*pad),h/Math.max(least,(box[3]-box[1])*pad));
+    const x=w/2-(box[0]+box[2])/2*zoom,y=h/2-(box[1]+box[3])/2*zoom;
+    frame=(px,py)=>[(px-x)/zoom,(py-y)/zoom];
+    const ctx=canvas.getContext("2d"),px=1/zoom;
+    ctx.setTransform(zoom*ratio,0,0,zoom*ratio,x*ratio,y*ratio);
+    ctx.lineJoin=ctx.lineCap="round";
+    const coast=strokes.filter((_,i)=>sides[i].length===1);
+    // Shallow water around the coast, as on the big map.
+    for(const [width,ink] of [[22,"#3fc3d21f"],[12,"#55d3dc33"],[5,"#9af0ee5c"]]) {
+      ctx.lineWidth=width*Math.max(px,.35);
+      ctx.strokeStyle=ink;
+      coast.forEach(p=>ctx.stroke(p));
+    }
+    provinces.forEach((p,i)=>{
+      ctx.fillStyle=ctx.strokeStyle=hues[owners[i]]||"#8fa7ab";
+      ctx.lineWidth=.6*px;
+      ctx.globalAlpha=mine<0||owners[i]===mine?1:.62;
+      ctx.fill(p.shape);
+      ctx.stroke(p.shape);
+    });
+    ctx.globalAlpha=1;
+    const stroke=(test,width,ink)=>{
+      ctx.lineWidth=width*px;
+      ctx.strokeStyle=ink;
+      strokes.forEach((p,i)=>test(sides[i])&&ctx.stroke(p));
+    };
+    stroke(s=>s.length>1&&owners[s[0]]===owners[s[1]],.7,"#0c3f5547");
+    stroke(s=>s.length>1&&owners[s[0]]!==owners[s[1]],1.5,"#fffdf0c9");
+    const edge=s=>s.some(i=>owners[i]===mine)&&(s.length===1||s.some(i=>owners[i]!==mine));
+    if(mine>=0){stroke(edge,5,"#06293ab3");stroke(edge,2.6,"#ffd766")}
+    if(pick>=0){stroke(s=>s.includes(pick),6,"#06293ab3");stroke(s=>s.includes(pick),3,"#fff")}
+  };
+  paint();
+  const watch=new ResizeObserver(paint);
+  watch.observe(canvas);
+  const test=canvas.getContext("2d");
+  return {
+    set(next){if("owners" in next)owners=next.owners;if("mine" in next)mine=next.mine;if("pick" in next)pick=next.pick;paint()},
+    // The province under a point of the page, or -1.
+    at(event) {
+      const r=canvas.getBoundingClientRect(),[x,y]=frame(event.clientX-r.left,event.clientY-r.top);
+      test.save();
+      test.resetTransform();
+      const found=provinces.findIndex(p=>test.isPointInPath(p.shape,x,y));
+      test.restore();
+      return found;
+    }
+  };
 }
-function markers(){
-  return coords.map(([x,y],i)=>{
-    const left=[4,5,7].includes(i), roma=i===2;
-    const offset=i===0||i===8?0:left?-20:22;
-    return '<g transform="translate('+x+' '+y+')" class="city '+(roma?"capital":"")+'">'+
-      '<circle class="beacon" r="13" style="animation-delay:-'+i*.73+'s"/>'+
-      '<circle r="'+(roma?17:10)+'" stroke="#ffe0a2" stroke-width="2" fill="#162425"/>'+
-      (roma?'<path d="M0 -12 3 -4 12 -4 5 2 7 11 0 6 -7 11 -5 2 -12 -4 -3 -4Z" fill="#ffda87"/>':'<circle r="4.5" fill="#ffdc93"/>')+
-      '<text x="'+offset+'" y="'+(offset?7:-20)+'" text-anchor="'+(offset?(left?"end":"start"):"middle")+'">'+cities[i][0]+'</text></g>';
-  }).join("");
-}
-export async function drawAtlas(node,names,select,free,active) {
-  const {land,lines}=await (atlas??=provinces());
-  const picker=!!select;
-  const regions=land.map((shapes,i)=>{
-    const unavailable=free&&!free.includes(i);
-    return '<g data-region="'+i+'" class="territory '+(unavailable?"taken":i===active?"selected":"")+'" fill="'+palette[i]+'"><title>'+
-      names[i]+(unavailable?" · Unavailable":"")+'</title>'+shapes.map(d=>'<path d="'+d+'"/>').join("")+'</g>';
-  }).join("");
-  node.innerHTML='<svg class="atlas" viewBox="-615 -595 1230 1210" xmlns="http://www.w3.org/2000/svg" aria-label="Map of Italian regions">'+
-    '<image href="/relief.png" x="-1000" y="-850" width="2000" height="1700" opacity=".64"/>'+
-    '<g class="land">'+regions+'</g><g class="routes">'+
-    '<path d="'+lines+'" fill="none" stroke-width="2" stroke="#ffdfa1" opacity=".83"/>'+
-    (picker?"":'<text class="sea" x="190" y="-300" transform="rotate(39 190 -300)">Adriatic Sea</text><text class="sea" x="-177" y="215" transform="rotate(-24 -177 215)">Tyrrhenian Sea</text>'+fleets()+markers())+
-    '</g></svg>';
-  node.addEventListener("click",event=>{
-    const region=event.target.closest("[data-region]");
-    if(!region || region.classList.contains("taken"))return;
-    if(select)select(+region.dataset.region);
-    else location.href="/game/new?region="+region.dataset.region;
-  });
-  return land.map(list=>list.length);
+
+// The regions as shapes to click.
+export async function regions(node,names,select,free) {
+  const {provinces}=await geography();
+  node.insertAdjacentHTML("afterbegin",`<svg viewBox="-480 -540 980 1230" role="group" aria-label="Map of the regions">${names.map((name,r)=>
+    `<path data-region="${r}" class="${free.includes(r)?"":"taken"}" fill="${HUES[r]}" d="${provinces.filter(p=>p.region===r).map(p=>p.d).join("")}"><title>${name}</title></path>`).join("")}</svg>`);
+  node.querySelectorAll("path").forEach(p=>p.onclick=()=>select(+p.dataset.region));
 }
