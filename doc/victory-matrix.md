@@ -9,7 +9,7 @@
 | Path | What you need | When you win | Where to start |
 | --- | --- | --- | --- |
 | **Diplomacy** | 8 active partners at +30 or more both ways and 4 active trade pacts | 5 consecutive peaceful midnights | Set Support, earn computer support through visits or negotiate with players. |
-| **Trade leadership** | 2,000 units of foreign goods delivered, 4 distinct trading partners | 3 consecutive peaceful midnights | In **Economy**, choose a good and **Dispatch**. Check **Routes** for deliveries. |
+| **Trade leadership** | 2,000 units of foreign goods delivered, 4 distinct trading partners | 3 consecutive peaceful midnights | In **Economy**, choose a good and press an offer under **Buy** or **Sell**. Check **Routes** for deliveries. |
 | **Cultural influence** | 6 foreign governments with at least +60 opinion of you, the **Cultural exchange** card active and average happiness of at least 75% | 4 consecutive peaceful midnights | Pick the card in **Government**. Use state visits abroad and food relief at home. |
 | **Civic prosperity** | A completed market hall and public fountains in every province you own, average employment and happiness each at least 85% | 5 consecutive peaceful midnights | Open **Jobs & markets** and **Fountains & relief** from the trophy screen. Check shortages in **Economy**. |
 | **Scientific breakthrough** | Complete all 3 stages of the satellite program. At least one province you own must have both a market and fountains. | 9 peaceful midnights of funded work, split into 2 + 3 + 4 | Build both services in the same province. Press **V** to fund each stage. |

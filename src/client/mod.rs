@@ -26,6 +26,7 @@ mod sky;
 mod treaties;
 mod ui;
 mod victory;
+mod warehouse;
 mod works;
 use crate::{game::*, geo::*};
 use std::cell::RefCell;
@@ -108,6 +109,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 goods: None,
                 deal: None,
                 weekly: false,
+                trade_side: 0,
+                trade_qty: 100,
                 tracking: None,
                 economy_tab: 0,
                 inclined: true,
@@ -154,6 +157,7 @@ struct App {
     selected: usize,
     show: bool,
     node: Option<usize>,
+    /// The good selected in the Economy panel.
     market_good: usize,
     initialized: bool,
     center: Point,
@@ -164,9 +168,14 @@ struct App {
     layer: usize,
     group: Option<usize>,
     tax_draft: Option<u32>,
+    /// The good on the Economy map, or wealth.
     goods: Option<usize>,
     deal: Option<crate::economy::Deal>,
+    /// Trade every day instead of once.
     weekly: bool,
+    /// What the trade desk does with the selected good, and how much of it.
+    trade_side: usize,
+    trade_qty: i64,
     tracking: Option<(u32, bool)>,
     economy_tab: usize,
     inclined: bool,
@@ -499,7 +508,7 @@ impl App {
             || !self.g.network.spies.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
-            || self.layer == 1 && self.economy_tab == 3
+            || self.layer == 1 && self.economy_tab == 0
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
             || fresh
@@ -527,9 +536,7 @@ impl App {
     fn pick(&mut self, id: usize, focus: bool) {
         self.open("");
         self.tracking = None;
-        if self.economy_tab == 1 {
-            self.economy_tab = 0;
-        }
+        self.weekly = false;
         self.reset_selection();
 
         self.tab = 1;
@@ -885,7 +892,7 @@ impl App {
             }
             "economy_tab" => {
                 self.economy_tab = id;
-                if self.tracking.take().is_some() && id != 1 {
+                if self.tracking.take().is_some() {
                     self.focus(self.selected);
                     self.view();
                 }
@@ -956,15 +963,30 @@ impl App {
                 self.peer = self.g.provinces[id].owner;
                 self.open("relations")
             }
-            "goods" => {
-                self.economy_tab = 0;
-                if self.tracking.take().is_some() {
-                    self.focus(self.selected);
-                    self.view();
-                }
-                self.goods = (id < 3).then_some(id);
+            // The panel and the map can show different goods until one is chosen in the panel.
+            "goods" if id < crate::catalog::GOODS.len() => {
+                self.market_good = id;
+                self.goods = Some(id);
                 self.redraw()
             }
+            "lens-goods" => {
+                self.goods = (id < crate::catalog::GOODS.len()).then_some(id);
+                self.market_good = self.goods.unwrap_or(self.market_good);
+                self.redraw()
+            }
+            "trade-side" => {
+                self.trade_side = id;
+                self.panel()
+            }
+            "trade-qty" if id > 0 => {
+                self.trade_qty = id as i64;
+                self.panel()
+            }
+            "trade-daily" => {
+                self.weekly = id == 1;
+                self.panel()
+            }
+            "plan-trade" => self.plan_trade(),
             "trade" => self.start_trade(id),
             "stockroom" => {
                 if let Some((i, k)) = data.split_once(':')
@@ -972,7 +994,9 @@ impl App {
                     && self.g.owns(i)
                     && k < 3
                 {
+                    self.market_good = k;
                     self.goods = Some(k);
+                    self.layer = 1;
                     self.economy_tab = 0;
                     self.pick(i, true);
                     self.redraw();

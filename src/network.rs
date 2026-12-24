@@ -1,11 +1,12 @@
 //! Road nodes use the existing area IDs. A military outpost can be occupied independently of its province.
 use crate::{
     camp::{Army, MAX_STOCK, count, keep_foot, resize},
-    catalog::{Development, GOODS, Item, PRICES, Stock, item},
+    catalog::{Development, GOODS, Item, Stock, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
     geo::World,
     logistics::Commerce,
+    warehouse::MAX_TRUCKS,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -48,7 +49,10 @@ pub struct Node {
     pub army: Army,
     pub barricade: bool,
     pub trap: bool,
+    /// Only the main town of a province has one, with its trucks.
     pub warehouse: bool,
+    #[serde(default)]
+    pub trucks: u32,
     pub stock: Stock,
     pub job: Option<Construction>,
 }
@@ -217,7 +221,9 @@ impl Game {
     fn manage_site(&mut self, w: &World, a: usize, site: Site, action: SiteAction) -> Result {
         use crate::camp::Task;
         // The player can leave a wheel open while another order finishes.
-        if !self.controls_site(w, a) || !self.sites_at(w, a).contains(&site) {
+        if !(self.controls_site(w, a) || self.holds_town(w, a))
+            || !self.sites_at(w, a).contains(&site)
+        {
             return Err("Structure changed. Select it again".into());
         }
         let i = w.areas[a].province;
@@ -247,18 +253,23 @@ impl Game {
                 }
             }
             Site::Trap | Site::Warehouse | Site::Barricade => {
+                let out = self.trucks_out(i);
                 let n = self.network.nodes.get_mut(&a).unwrap();
                 match site {
                     Site::Warehouse => {
                         let c = &self.network.commerce;
-                        if n.stock.iter().any(|&v| v > 0)
-                            || c.loads.iter().any(|l| l.from == a || l.terms.to == a)
+                        let ours = |x: usize| w.areas[x].province == i;
+                        if out > 0
+                            || n.job.is_some()
+                            || n.stock.iter().any(|&v| v > 0)
+                            || c.loads.iter().any(|l| ours(l.from) || ours(l.terms.to))
                             || c.offers.iter().any(|o| o.to == a)
                             || c.routes.iter().any(|s| s.from == a)
                         {
-                            return Err("Empty the warehouse and finish all deliveries, schedules and requests first".into());
+                            return Err("Empty the warehouse and finish all deliveries, routes and requests first".into());
                         }
                         n.warehouse = false;
+                        n.trucks = 0;
                     }
                     Site::Trap => n.trap = false,
                     _ => n.barricade = false,
@@ -273,7 +284,11 @@ impl Game {
         Ok(())
     }
     pub fn node_plan(&self, w: &World, a: usize, id: &str) -> Result<Item> {
-        if !self.controls_site(w, a) {
+        let stored = matches!(id, "warehouse" | "truck");
+        if stored && !self.holds_town(w, a) {
+            return Err("Warehouses stand only in the capital of your provinces".into());
+        }
+        if !stored && !self.controls_site(w, a) {
             return Err("Select a road intersection you control".into());
         }
         let n = self.network.nodes.get(&a);
@@ -284,6 +299,13 @@ impl Game {
             "warehouse" => n.is_some_and(|n| n.warehouse),
             "barricade" => n.is_some_and(|n| n.barricade),
             "trap" => n.is_some_and(|n| n.trap),
+            "truck" => match n {
+                Some(n) if n.warehouse && n.trucks >= MAX_TRUCKS => {
+                    return Err(format!("A warehouse keeps {MAX_TRUCKS} trucks at most"));
+                }
+                Some(n) if n.warehouse => false,
+                _ => return Err("Build a warehouse first".into()),
+            },
             _ => return Err("Unknown road structure".into()),
         };
         if placed {
@@ -363,8 +385,8 @@ impl Game {
                 trespass,
             } => return self.road_march(w, [*from, *to], *army, *attack, *trespass),
         };
-        if !w.junction(a) || self.area_owner(w, a) != r {
-            return Err("Select your own road intersection".into());
+        if !(w.junction(a) || w.town(a)) || self.area_owner(w, a) != r {
+            return Err("Select your own town or road intersection".into());
         }
         let i = w.areas[a].province;
         if let RoadOrder::Build(_, id) = order {
@@ -415,6 +437,7 @@ impl Game {
         match j.id.as_str() {
             "warehouse" => n.warehouse = true,
             "barricade" => n.barricade = true,
+            "truck" => n.trucks += 1,
             _ => n.trap = true,
         }
         let i = n.province;
@@ -611,6 +634,7 @@ impl Game {
     pub(crate) fn lost_nodes(&mut self, i: usize, old: usize) {
         // Intelligence on the former government cannot reveal the new owner's forces.
         self.network.spies.retain(|m| m.target != i);
+        self.lose_trucks(i);
         for n in self.network.nodes.values_mut().filter(|n| n.province == i) {
             if n.occupier != Some(self.provinces[i].owner) {
                 n.army = Army::default();
@@ -637,17 +661,8 @@ impl Game {
             self.finish_site(w, a)
         }
         if self.now % 1440 == 0 {
-            for a in 0..w.areas.len() {
-                if let Some(k) = w.deposit(a) {
-                    let i = w.areas[a].province;
-                    let r = self.provinces[i].owner;
-                    let rate = PRICES.deposit_per_day;
-                    {
-                        let v = &mut self.network.regions[r].reserve[k];
-                        *v += rate.min((MAX_STOCK - *v).max(0))
-                    }
-                }
-            }
+            self.dig(w);
+            self.sell_surplus()
         }
         self.finish_commerce(w)
     }
@@ -661,8 +676,13 @@ impl Game {
                 .flatten()
                 .any(|&a| !w.junction(a) || w.areas[a].province != i)
         }) || self.network.nodes.iter().any(|(&a, n)| {
-            !w.junction(a)
+            // The garrison of a town is in its camp, so only the warehouse is here.
+            let town = w.town(a);
+            !(w.junction(a) || town)
                 || w.areas[a].province != n.province
+                || town && (n.barricade || n.trap || n.occupier.is_some() || count(n.army) > 0)
+                || !town && n.warehouse
+                || n.trucks > if n.warehouse { MAX_TRUCKS } else { 0 }
                 || n.occupier.is_some_and(|r| {
                     r >= 20 || r == self.provinces[n.province].owner || count(n.army) == 0
                 })
@@ -670,7 +690,12 @@ impl Game {
                 || n.job.as_ref().is_some_and(|j| {
                     j.start > self.now
                         || j.end <= self.now
-                        || !matches!(j.id.as_str(), "warehouse" | "barricade" | "trap")
+                        || match j.id.as_str() {
+                            "warehouse" => !town,
+                            "truck" => !n.warehouse || n.trucks >= MAX_TRUCKS,
+                            "barricade" | "trap" => town,
+                            _ => true,
+                        }
                 })
         }) || self.network.regions.iter().any(|d| {
             d.tokens < 0

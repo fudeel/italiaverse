@@ -584,9 +584,9 @@ impl App {
                 )
             }
         }
+        s += &self.depot_row();
         s += "<h3>On the road</h3>";
         for (id, name, detail) in [
-            ("warehouse", "Warehouse", "Stores and ships goods"),
             ("barricade", "Barricade", "+15 defense at one crossing"),
             ("trap", "Trap", "Stops one attacker"),
         ] {

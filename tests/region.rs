@@ -188,11 +188,16 @@ fn market_orders_are_price_sorted_partial_immediate_and_expire() {
     let unchanged = reload(&g, &w);
     assert!(g.apply(&w, buy).is_err());
     assert_eq!(g, unchanged);
+    // Computer governments sell their own surplus on the same market.
+    let own = |g: &Game| {
+        let listings = g.network.commerce.listings.iter();
+        listings.filter(|l| g.human(l.seller)).count()
+    };
     g.tick(&w, HOURS_48 - 1);
-    assert_eq!(g.network.commerce.listings.len(), 3);
+    assert_eq!(own(&g), 3);
     let stock = g.network.regions[LAZIO].reserve[3];
     g.tick(&w, 1);
-    assert!(g.network.commerce.listings.is_empty());
+    assert_eq!(own(&g), 0);
     assert_eq!(g.network.regions[LAZIO].reserve[3], stock + 23);
 }
 #[test]
@@ -249,8 +254,8 @@ fn five_member_limit_applies_to_approvals_and_invitations() {
 #[test]
 fn shipment_pays_on_arrival_repeats_and_refunds_on_capture() {
     let (w, mut g) = setup();
-    let a = junction(&w, w.id("RI"));
-    let b = junction(&w, w.id("TR"));
+    let a = w.depot(w.id("RI"));
+    let b = w.depot(w.id("TR"));
     warehouse(&w, &mut g, a);
     g.apply(
         &w,
@@ -425,8 +430,8 @@ fn hidden_traps_stop_a_single_invader_once() {
 #[test]
 fn weekly_shipments_reserve_space_and_close_without_cancelling_cargo() {
     let (w, mut g) = setup();
-    let a = junction(&w, w.id("RI"));
-    let b = junction(&w, w.id("TR"));
+    let a = w.depot(w.id("RI"));
+    let b = w.depot(w.id("TR"));
     warehouse(&w, &mut g, a);
     let initial = g.network.regions[LAZIO].reserve[3];
     g.apply(
@@ -735,11 +740,12 @@ fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
     assert!(g.camps[i].empty(0));
     assert!(g.sites_at(&w, a).is_empty());
     assert_eq!(g.at_node(&w, a), [1, 0, 0, 0, 0]);
-    warehouse(&w, &mut g, a);
-    let remove = manage(a, Site::Warehouse, Demolish);
-    g.network.nodes.get_mut(&a).unwrap().stock[0] = 1;
+    let town = w.depot(i);
+    warehouse(&w, &mut g, town);
+    let remove = manage(town, Site::Warehouse, Demolish);
+    g.network.nodes.get_mut(&town).unwrap().stock[0] = 1;
     assert!(g.apply(&w, remove.clone()).is_err());
-    g.network.nodes.get_mut(&a).unwrap().stock[0] = 0;
+    g.network.nodes.get_mut(&town).unwrap().stock[0] = 0;
     g.apply(&w, remove).unwrap();
-    assert!(!g.network.nodes[&a].warehouse);
+    assert!(!g.network.nodes[&town].warehouse);
 }

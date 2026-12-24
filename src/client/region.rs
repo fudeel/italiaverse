@@ -4,7 +4,6 @@ use crate::{
     catalog::{GOODS, PRICES, item},
     coalitions::Action as Group,
     logistics::{Action as Trade, Currency, Frequency},
-    network::RoadOrder,
 };
 use std::fmt::Write;
 
@@ -62,7 +61,7 @@ impl App {
                 .unwrap_or_default()
         };
         let i = self.selected;
-        let a = self.node.unwrap_or(usize::MAX);
+        let a = self.w.depot(i);
         let qty = value("qty") as i64;
         let good = value("good");
         let id = value("id") as u32;
@@ -79,17 +78,6 @@ impl App {
                 good,
                 qty,
                 unit: value("unit") as i64,
-            },
-            "buy" => Trade::Buy {
-                province: i,
-                listing: id,
-                qty,
-            },
-            "store" => Trade::Store {
-                area: a,
-                good,
-                qty,
-                withdraw: value("withdraw") == 1,
             },
             "request" => Trade::Request {
                 to: a,
@@ -215,80 +203,6 @@ impl App {
         let stock = std::array::from_fn(|k| self.g.available_stock(r, self.selected, k));
         self.stock_grid(stock)
     }
-    pub fn marketplace(&self) -> String {
-        let g = &self.g;
-        let r = g.region;
-        let i = self.selected;
-        if !g.owns(i) {
-            return button("home", "focus", "Trade from home", "secondary");
-        }
-        let k = self.market_good;
-        let good = title_case(GOODS[k]);
-        let mut s = String::from("<div class='stock-grid pick'>");
-        for (j, name) in GOODS.iter().enumerate() {
-            write!(
-                s,
-                "<button data-action='pool:{j}' aria-pressed='{}' title='{name}' aria-label='{name}'>{}<b>{}</b></button>",
-                j == k,
-                art::icon(art::GOOD_ICONS[j]),
-                number(g.available_stock(r, i, j))
-            )
-            .unwrap()
-        }
-        s += "</div>";
-        for (j, name) in GOODS.iter().enumerate().take(3) {
-            let n = g.network.regions[r].reserve[j];
-            if n > 0 {
-                s += &action(
-                    Command::Trade(Trade::Claim(i, j)),
-                    &format!("Claim {n} {name} from reserve"),
-                )
-            }
-        }
-        write!(s, "<h3>Sell {}</h3>", GOODS[k]).unwrap();
-        s += &form(
-            &format!("sell-{i}-{k}"),
-            "sell",
-            hidden("good", k)
-                + &field("Quantity", "qty", 1, 9999)
-                + &field("Gold each", "unit", 1, 100000),
-            "Sell",
-        );
-        write!(s, "<h3>Buy {}</h3>", GOODS[k]).unwrap();
-        let listings = &g.network.commerce.listings;
-        if !listings.iter().any(|l| l.good == k) {
-            write!(s, "<p class='tip'>Nobody sells {good} now</p>").unwrap()
-        }
-        for l in listings.iter().filter(|l| l.good == k) {
-            write!(s,"<article class='operation-card'><div class='oprow'><b>{} · {} units</b><strong>{} gold / unit</strong></div><small>{} left</small>",REGIONS[l.seller],l.qty,l.unit,duration(l.until-g.now)).unwrap();
-            if l.seller == r {
-                s += "<b>Your listing</b>"
-            } else {
-                s += &form(
-                    &format!("listing-{}", l.id),
-                    "buy",
-                    hidden("id", l.id) + &field("Quantity", "qty", 1, l.qty),
-                    "Buy",
-                )
-            }
-            s += "</article>"
-        }
-        if listings.iter().any(|l| l.seller == r) {
-            s += "<h3>My sales</h3>"
-        }
-        for l in listings.iter().filter(|l| l.seller == r) {
-            write!(
-                s,
-                "<div class='oprow'><b>{} {} × {}</b><small>{} left</small></div>",
-                l.qty,
-                GOODS[l.good],
-                l.unit,
-                duration(l.until - g.now)
-            )
-            .unwrap()
-        }
-        s
-    }
     /// The intersections of the province, folded away. The map shows them too.
     pub fn road_list(&self) -> String {
         let mut s = String::from("<details class='roads'><summary>Road intersections</summary>");
@@ -365,22 +279,12 @@ impl App {
                 s += &button(&format!("manage-site:{slot}"), "map", &name, "secondary");
             }
         }
-        if node.is_some_and(|n| n.warehouse) {
-            s += &self.warehouse(a)
-        }
         s += "<h3>Build here</h3>";
         s += &self.balances();
         if let Some(job) = node.and_then(|n| n.job.as_ref()) {
-            write!(s,"<div class='job'><div><b>{}</b><small>{}</small><div class='track'><i style='width:{}%'></i></div></div>",title_case(&job.id),duration(job.end-g.now),(g.now-job.start)*100/(job.end-job.start).max(1)).unwrap();
-            s += &action(
-                Command::Junction(RoadOrder::Rush(a, job.key)),
-                &format!("Finish · {} {}", job.paid.rush_tokens, art::icon("token")),
-            );
-            s += &action(Command::Junction(RoadOrder::Cancel(a, job.key)), "Cancel");
-            s += "</div>";
+            s += &self.job_bar(a, job)
         }
         for (id, name, desc) in [
-            ("warehouse", "Warehouse", "Stores and ships goods"),
             ("barricade", "Barricade", "+15 defense at this crossing"),
             ("trap", "Trap", "Stops one attacker"),
         ] {
@@ -421,26 +325,16 @@ impl App {
         );
         s + "</section>"
     }
-    fn warehouse(&self, a: usize) -> String {
+    /// Deliveries between the warehouses of players who work together.
+    pub fn partner_requests(&self, a: usize) -> String {
         let g = &self.g;
         let c = &g.network.commerce;
         let r = g.region;
-        let mut s = format!(
-            "<h3>Warehouse</h3><small>{} / {} spaces free · {} inbound</small>",
-            g.storage_room(a),
-            PRICES.warehouse_capacity,
-            c.reserved(a)
-        );
-        s += &self.stock_grid(g.network.nodes[&a].stock);
-        s += &form(
-            &format!("store-{a}"),
-            "store",
-            resources(0)
-                + &field("Quantity", "qty", 1, 9999)
-                + "<label>Direction<select name='withdraw'><option value='0'>Deposit</option><option value='1'>Withdraw</option></select></label>",
-            "Transfer",
-        );
-        s += "<h3>Send resources</h3>";
+        if !g.players.iter().any(|p| p.region != r) {
+            return String::new();
+        }
+        let mut s =
+            String::from("<details class='roads'><summary>Requests from other players</summary>");
         let mut found = false;
         for o in c.offers.iter().filter(|o| g.cooperating(r, o.receiver)) {
             found = true;
@@ -469,7 +363,7 @@ impl App {
             )
             .unwrap();
             if g.network.nodes[&a].stock[o.good] < o.qty {
-                s += "<small>Deposit the requested goods before sending.</small></article>";
+                s += "<small>Store the goods in your warehouse first.</small></article>";
                 continue;
             }
             s += &form(
@@ -532,7 +426,7 @@ impl App {
             )
             .unwrap()
         }
-        s
+        s + "</details>"
     }
     pub fn cooperation_screen(&self) -> String {
         let g = &self.g;

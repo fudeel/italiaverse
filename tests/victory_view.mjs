@@ -231,30 +231,46 @@ try {
   send("mode:3");send("pick:"+aosta);
   const site = html.get("panel").match(/data-action='(node:\d+)'/)[1];
   send(site);
-  const build = "place-at:"+site.slice(5);
-  assert.match(html.get("panel"),/site:warehouse/);
+  // Warehouses stand only in the main town. The rest of the road network keeps its own buildings.
+  assert.doesNotMatch(html.get("panel"),/site:warehouse/);
   send("deselect");send("pick:"+aosta);
-  assert.match(html.get("panel"),/place:warehouse/);
+  assert.doesNotMatch(html.get("panel"),/place:warehouse/);
   submitted=null;
-  send("place:warehouse");
+  send("place:barricade");
   assert.equal(submitted,null);
-  assert.equal(attrs.get("game.data-placement"),"warehouse");
-  assert.match(html.get("ghost-model"),/mwarehouse/);
+  assert.equal(attrs.get("game.data-placement"),"barricade");
+  assert.match(html.get("ghost-model"),/mbarricade/);
   assert.ok(html.get("labels").includes('data-site="true" data-action="'+site+'"'));
   send("cancel-placement");
   assert.equal(attrs.get("game.data-placement"),"");
   assert.equal(submitted,null);
-  send("place:warehouse");
-  const built = await state(action(build));
+  const order = what => html.get("panel").match(new RegExp("data-action='(act:[^']+"+what+"[^']*)'"))[1];
+  const build = action(order('"warehouse"'));
+  const depot = build.Junction.Build[0];
+  const built = await state(build);
   assert.equal(built.regions[1].gold,team.regions[1].gold-213);
-  const rush = html.get("panel").match(/data-action='(act:[^']+Rush[^']+)'/)[1];
-  const ready = await state(action(rush));
-  assert.equal(ready.network.nodes[site.slice(5)].warehouse,true);
-  send("radial:"+site);
-  assert.match(html.get("radial"),/Storage/);
-  assert.doesNotMatch(html.get("radial"),/Train |march-now/);
+  const stocked = await state(action(order("Rush")));
+  assert.equal(stocked.network.nodes[depot].warehouse,true);
+  // The warehouse opens in the Economy view, over its trucks and one desk for every good.
+  send("quick:stock:"+aosta);
+  assert.equal(html.get("panel").match(/data-action='goods:\d'/g).length,8);
+  assert.match(html.get("panel"),/No trucks yet/);
   assert.match(html.get("panel"),/Find \/ Apply for Cooperation/);
   assert.match(html.get("panel"),/Publish request/);
+  await state(action(order('"truck"')));
+  const ready = await state(action(order("Rush")));
+  assert.equal(ready.network.nodes[depot].trucks,1);
+  assert.match(html.get("panel"),/1 of 1 trucks free/);
+  // One press trades at the price on the button, once or every day.
+  send("goods:1");send("trade-qty:50");
+  const once = action(order("Exchange")).Exchange;
+  assert.deepEqual([once[0].home,once[0].good,once[0].amount,once[0].import,once[2]],[aosta,1,50,true,false]);
+  send("trade-daily:1");send("trade-side:2");
+  const daily = action(order("Exchange")).Exchange;
+  assert.deepEqual([daily[0].import,daily[2]],[false,true]);
+  send("trade-side:3");
+  assert.deepEqual(action(order("Store")).Trade.Store,{area:depot,good:1,qty:50,withdraw:false});
+  send("trade-side:0");send("trade-daily:0");send("trade-qty:100");
   send("open:research");
   const investment=()=>Array.from(overlay().matchAll(/data-action='(act:[^']+ballistics[^']+)'/g),m=>m[1]);
   const first = await state(action(investment()[0]));
@@ -283,8 +299,9 @@ try {
   const later = await state({Advance:2880});
   assert.deepEqual(later.camps[spyTarget].army,[0,0,0,0,0]);
   assert.deepEqual(later.network.regions[1].completed,["ballistics"]);
-  assert.equal(later.network.commerce.listings.length,0);
-  assert.ok(later.network.regions[1].reserve[3] >= reset.network.regions[1].reserve[3]-5);
+  // Only the offers of computer governments are left.
+  assert.ok(later.network.commerce.listings.every(l=>![1,2].includes(l.seller)));
+  assert.ok(later.network.regions[1].reserve[3] >= reset.network.regions[1].reserve[3]-7);
   // Run the same WASM client as a campaign owner. No clock path should submit anything.
   wasm = (await WebAssembly.instantiate(binary,{host})).instance.exports;
   send("catalog:"+catalog);
@@ -417,9 +434,8 @@ try {
     assert.equal(placement.area,Number(node.slice(5)));
     assert.equal(placement.kind,"Tower");
     send("deselect");send(node);
-    assert.match(html.get("panel"),/Warehouse/);
-    assert.match(html.get("panel"),/>213</);
-    assert.deepEqual(action("site:warehouse").Junction.Build,[Number(node.slice(5)),"warehouse"]);
+    assert.doesNotMatch(html.get("panel"),/site:warehouse/);
+    assert.deepEqual(action("site:barricade").Junction.Build,[Number(node.slice(5)),"barricade"]);
     send("marketplace");send("pool:3");assert.match(html.get("panel"),/Buy oil/i);
     assert.deepEqual(action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}').Trade.Sell,{province:aosta,good:3,qty:7,unit:6});
     // A column on the road can be selected, redirected and called back.
@@ -452,7 +468,7 @@ try {
     const food=((36+12*(crew.assigned[0]+2*crew.fishing))*24).toLocaleString("en-US");
     for(const mode of ["mode:0","mode:1"]) {
       send(mode);
-      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["deposit:"+well,"+24"],["site:"+site.slice(5)+":0","spaces free"]]) {
+      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["deposit:"+well,"+24"],["site:"+depot+":0","spaces free"]]) {
         send("peek:"+key);
         assert.ok(html.get("peek").includes(made),key);
         send("building:"+key);
@@ -460,7 +476,7 @@ try {
         assert.ok(html.get("panel").includes(made),key);
       }
       send("pick:"+aosta);
-      send("economy_tab:0");
+      send("economy_tab:0");send("goods:0");
       assert.ok(html.get("panel").includes("+"+food));
     }
     send("peek:nothing:1");
@@ -481,12 +497,13 @@ try {
     assert.deepEqual(recalled.camps[aosta].army,later.camps[aosta].army);
     send("deselect");
     assert.equal(attrs.get("game.data-armed"),"");
-    // A barracks shares one junction with a working warehouse.
+    // A barracks shares one junction with a barricade.
     const campus=structuredClone(ready);
     const area=Number(site.slice(5));
     const camp=campus.camps[aosta];
     assert.equal(camp.plots[0].kind,"Barracks");
     camp.sites[0]=area;
+    campus.network.nodes[area]={...campus.network.nodes[depot],warehouse:false,trucks:0,barricade:true};
     campus.regions[1].gold=5000;
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
@@ -502,7 +519,7 @@ try {
     assert.equal(action(upgrade).Junction.Manage.site.Plot[0],0);
     const next=wheel.match(/data-action='(radial:node:[^']+)'/)[1];
     send(next);
-    assert.match(html.get("radial"),/Storage/);
+    assert.match(html.get("radial"),/Barricade/);
     const confirm=wheel.match(/data-action='(radial:confirm:[^']+)'/)[1];
     submitted=null;
     send(confirm);

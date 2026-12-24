@@ -54,14 +54,6 @@ The Weather view is `src/client/sky.rs`. `atmosphere` in `src/client/effects.rs`
 
 Run `cargo test --locked --test weather` for these rules. On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign a force of vehicles from Rieti beat the garrison of L'Aquila and waited, infantry and rangers joined it, and the city fell twelve hours later. A ranger was queued in Roma, an attack on Teramo in the rain showed its delay, and the Weather view was read in 3D, on the flat map and in a phone-sized window. Over a year of twelve climates the sky is clear 57 to 67% of the time.
 
-### Government and Research screens
-
-`src/client/cabinet.rs` draws the government of the whole region. `PLANS` holds the four goals, each a form with its cards, best first. A plan only fills `App::reform`, the same draft the tiles change, and `Command::Reform` sends it. `App::desk` is the tile that is open: 0 for the form, then one per slot. `effects` lists every field of `Modifiers` once, for the tags at the top and for the difference in the bar, so a new modifier needs one line there. **Welfare state** belongs to the Happiness view: `fill` keeps it first through every plan and change of form, the policy lists leave it out, and its tile opens that view.
-
-`src/client/research.rs` follows the research screen of Conflict of Nations. Tabs, rows and columns come from `branch`, `track` and `level` in `data/research.json`, and `model` names the picture. `Technology::effects` in `src/catalog.rs` writes the benefits as text, so add a line there with any new effect. `App::lab` is the open tab and `App::study` the selected project, or `unit:n` for a unit upgrade. `training_sites` finds the city that pays for one. The rules and prices of research are unchanged.
-
-On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. `tests/victory_view.mjs` drafts a plan, takes a policy out and follows a missing requirement. In an isolated campaign as Toscana a plan was applied, Welfare state stayed through a second plan and its tile opened Happiness, projects were paid in part and unlocked, and both screens were read at 1440, 1024 and 390 pixels wide.
-
 ### Reputation, capital and happiness
 
 `src/reputation.rs` turns `Province::support` into a reputation from 0 to 100 for every government. `conquest_pct` multiplies happiness, reputation and the capital, and `src/siege.rs` stores the result in `Siege::duration_pct` when the attack arrives, so later changes leave a siege alone. `resistance_pct` scales the defense in `battle_at`. `defections` runs after the province day and moves provinces at `Rules::threshold`, which is 100 now. It saves as `joins_at`, so the 75 of older campaigns is ignored. The neutral reputation is 30 because a new campaign starts between 13 and 53 with a mean of 25, which keeps the old balance.
@@ -71,6 +63,24 @@ On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and 
 `src/client/happiness.rs` is the only place that changes happiness: taxes (`TaxRegion` sets every province), services, supply programs, jobs, the **Welfare state** card, the capital, and missions abroad. Economy shows the tax rate and links there, and Political links there through `mood_link`. Every button is a `Deed`, which shows its price or the reason it is not available. Numbers are in `data/conquest.json` and at the top of the two rule files. `cargo test --locked --test reputation` covers the rules.
 
 On 24 December 2026 all 147 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In isolated campaigns Emilia-Romagna moved its capital to Parma and switched Welfare state on, and Lazio won Terni with two missions and set one tax everywhere. The panel was read at 1024 and 390 pixels wide.
+
+### Government and Research screens
+
+`src/client/cabinet.rs` draws the government of the whole region. `PLANS` holds the four goals, each a form with its cards, best first. A plan only fills `App::reform`, the same draft the tiles change, and `Command::Reform` sends it. `App::desk` is the tile that is open: 0 for the form, then one per slot. `effects` lists every field of `Modifiers` once, for the tags at the top and for the difference in the bar, so a new modifier needs one line there. **Welfare state** belongs to the Happiness view: `fill` keeps it first through every plan and change of form, the policy lists leave it out, and its tile opens that view.
+
+`src/client/research.rs` follows the research screen of Conflict of Nations. Tabs, rows and columns come from `branch`, `track` and `level` in `data/research.json`, and `model` names the picture. `Technology::effects` in `src/catalog.rs` writes the benefits as text, so add a line there with any new effect. `App::lab` is the open tab and `App::study` the selected project, or `unit:n` for a unit upgrade. `training_sites` finds the city that pays for one. The rules and prices of research are unchanged.
+
+On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. `tests/victory_view.mjs` drafts a plan, takes a policy out and follows a missing requirement. In an isolated campaign as Toscana a plan was applied, Welfare state stayed through a second plan and its tile opened Happiness, projects were paid in part and unlocked, and both screens were read at 1440, 1024 and 390 pixels wide.
+
+### Economy panel, warehouses and trucks
+
+`src/client/warehouse.rs` draws the whole Goods tab: the eight goods with `Game::daily_net`, the warehouse and its trucks, and one desk for Buy, Send, Sell and Store. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
+
+`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Deliveries between players do not use trucks and still have no freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock, requests and schedules. `SAVE_VERSION` is unchanged.
+
+Wood from deposits now goes to the stock of the town at midnight (`Game::dig`), so use `Game::tonight` and not `forecast_stock` when deposits matter. `Game::sell_surplus` lets computer governments sell goods 3 to 7. Tests that count listings must leave their sellers out.
+
+Run `cargo test --locked --test warehouse` for these rules. On 24 December 2026, with the reputation, capital, Government and Research work merged in, all 155 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign Roma built a warehouse and a truck, stored food, sent food to Rieti for seven days, bought food from Terni and oil from Toscana, and sold wood to Grosseto. The panel was read on a wide and a phone-sized window.
 
 ### Sea lanes and ports
 
@@ -142,7 +152,7 @@ The campaign calendar now starts in 2026. Older campaigns retain their elapsed m
 
 The simulation in `src/shipping.rs` computes a time-weighted route over province adjacency and the six ferry links. A launch reserves storage and treasury capacity, removes cargo and debits the buyer. At delivery it credits goods to the destination and protected proceeds to the original seller. Changes in ownership and trade restrictions affect future dispatches. Only eligible arrivals generate goodwill. Recheck reservations whenever adding sources of stock or gold.
 
-In Economy, Goods, Fleet and Budget share the inspector. `src/client/fleet.rs` handles route framing, tracking, leg direction and the inspector. `src/client/models.rs` builds meshes and projects each vehicle at twelve headings into cached SVG image definitions. The browser interpolates rendered positions between server updates. The regions, cities, routes and picking use the same camera pitch. Rebuild the release WASM first and the portable binary second, as described in GUIDE.md.
+In Economy, Goods and Budget share the inspector. `src/client/fleet.rs` handles route framing, tracking, leg direction and the inspector. `src/client/models.rs` builds meshes and projects each vehicle at twelve headings into cached SVG image definitions. The browser interpolates rendered positions between server updates. The regions, cities, routes and picking use the same camera pitch. Rebuild the release WASM first and the portable binary second, as described in GUIDE.md.
 
 On 20 December 2026 all 46 Rust tests passed, including contract timing, arrival, migration, protected payments, storage reservations and route pricing. Formatting and native and WASM Clippy checks passed. Tested the Windows portable build in WebKit using a separate save directory. Verified v4 migration, v5 transit after restart, direct vehicle selection, reverse route labels, ferry travel, narrow layout, cancellation after midnight, receipts, budgets, switching regions and Army commands. The game map uses stylized links between seats, with no street-level routing or free orbit camera.
 

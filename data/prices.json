@@ -2,6 +2,7 @@
   "starting_tokens": 40,
   "warehouse_capacity": 2500,
   "deposit_per_day": 24,
+  "surplus_price": [0, 0, 0, 6, 5, 12, 9, 8],
   "exchange": {
     "food_lot":24, "wood_lot":30, "stone_lot":36,
     "spread":2, "base_freight":2, "km_per_gold":140,
@@ -24,6 +25,7 @@
     "radar": {"gold":90,"wood":40,"stone":80,"electronics":6,"silicon":4,"minutes":150,"rush_tokens":4},
     "bunker": {"gold":380,"wood":150,"stone":240,"iron":24,"electronics":8,"minutes":540,"rush_tokens":12},
     "warehouse": {"gold":150,"wood":90,"stone":60,"iron":8,"minutes":180,"rush_tokens":5},
+    "truck": {"gold":60,"iron":6,"oil":2,"minutes":60,"rush_tokens":2},
     "barricade": {"gold":80,"wood":60,"stone":40,"iron":4,"minutes":120,"rush_tokens":3},
     "port": {"gold":260,"wood":140,"stone":120,"iron":14,"minutes":360,"rush_tokens":9},
     "siege_ship": {"gold":320,"wood":160,"iron":30,"oil":14,"electronics":6,"minutes":300,"rush_tokens":8},

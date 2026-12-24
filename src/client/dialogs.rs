@@ -156,7 +156,7 @@ impl App {
                 s += &self.manifest(false);
                 s += &self.routes(false, false);
                 if s.is_empty() {
-                    s += "<p class='tip'>No contracts yet · pick 7 deliveries in an exchange</p>"
+                    s += "<p class='tip'>No contracts yet · choose every day when you trade</p>"
                 } else if self.host() {
                     s += &btn(
                         &format!("jump:{}", 1440 - g.now % 1440),
@@ -165,9 +165,9 @@ impl App {
                     )
                 }
                 s += &button(
-                    &format!("trade:{}", self.goods.unwrap_or(0)),
+                    &format!("trade:{}", self.market_good),
                     "coins",
-                    "New exchange",
+                    "New trade",
                     "primary",
                 );
                 "Shipments &amp; contracts".into()
@@ -574,7 +574,7 @@ impl App {
                 && g.owns(n.province)
             {
                 add(
-                    format!("inspect-node:{a}"),
+                    self.site_link(a),
                     "clock",
                     &region::title_case(&job.id),
                     &self.w.areas[a].name,
@@ -605,7 +605,7 @@ impl App {
             let o = &load.terms;
             let a = if r == load.sender { load.from } else { o.to };
             add(
-                format!("inspect-node:{a}"),
+                self.site_link(a),
                 "truck",
                 &format!("{} {}", o.qty, crate::catalog::GOODS[o.good]),
                 &format!(
@@ -627,6 +627,14 @@ impl App {
         }
         rows.sort_by_key(|row| row.0);
         rows
+    }
+    /// Opens an intersection, or the warehouse of a town.
+    pub fn site_link(&self, a: usize) -> String {
+        if self.w.town(a) {
+            format!("quick:stock:{}", self.w.areas[a].province)
+        } else {
+            format!("inspect-node:{a}")
+        }
     }
     /// Mount a dialog. Route planners dock over the inspector so the whole road stays in view.
     fn show_dialog(&self, title: String, s: String) {

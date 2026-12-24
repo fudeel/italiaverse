@@ -38,8 +38,8 @@ impl App {
             self.show = true;
             self.node = None;
             self.tracking = Some((id, gold && !s.deal.domestic()));
-            self.economy_tab = 1;
-            self.goods = Some(s.deal.good);
+            self.economy_tab = 0;
+            self.market_good = s.deal.good;
             self.frame_shipment();
             self.view()
         } else {
@@ -89,7 +89,7 @@ impl App {
             write!(rows,"<button class='freight-row' data-action='track:{}'>{}<span><b>{} → {}</b><small>{} · {}</small><span class='track'><i style='width:{:.2}%'></i></span></span>{}</button>",s.id,vehicle(s.deal.good),self.w.places[a].city(),self.w.places[b].city(),load(s,false),duration(s.end-self.g.now),100.*s.progress(self.g.now),icon("right")).unwrap();
         }
         if !rows.is_empty() {
-            rows.insert_str(0, "<h3>In transit</h3>")
+            rows.insert_str(0, "<h3>On the road</h3>")
         }
         rows
     }
@@ -134,38 +134,10 @@ impl App {
                 "Fit entire route",
                 "secondary",
             );
-            out += &button("deselect", "layers", "Local shipments", "secondary");
+            out += &button("economy_tab:0", "layers", "Back to the town", "secondary");
             return out;
         }
-        let mut out = self.manifest(true);
-        if out.is_empty() {
-            write!(out,"<div class='empty-fleet'>{}<h2>No shipments in transit</h2><p>Dispatch a truck to track its journey. Foreign trades include an armored truck carrying payment back to the seller.</p></div>",vehicle(1)).unwrap()
-        }
-        out += &button(
-            &format!("trade:{}", self.goods.unwrap_or(1)),
-            "truck",
-            "New shipment",
-            "primary",
-        );
-        out += &self.routes(false, true);
-        let mut receipts = g
-            .log
-            .iter()
-            .filter(|e| {
-                e.place == Some(self.selected)
-                    && e.receipt.is_some_and(|pair| pair.contains(&g.region))
-            })
-            .take(5)
-            .peekable();
-        if receipts.peek().is_some() {
-            out += "<h3>Recent deliveries</h3>";
-            for event in receipts {
-                if let Some(i) = event.place.filter(|&i| i < g.provinces.len()) {
-                    write!(out,"<button class='policy' data-action='go:{i}'><div><b>{}</b><small>{} · {} · View city stock</small></div>{}</button>",event.message,date(event.at),time(event.at),icon("right")).unwrap();
-                }
-            }
-        }
-        out
+        String::new()
     }
 
     fn trace(&self, lines: &mut String, s: &Shipment, selected: Option<bool>) {

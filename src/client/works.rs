@@ -58,7 +58,9 @@ impl App {
             "works" if town => Some(Building::Works(id)),
             "port" if town && self.w.places[id].harbor.is_some() => Some(Building::Port(id)),
             "deposit" => self.w.deposit(id).map(|_| Building::Deposit(id)),
-            "site" if self.w.junction(id) => Some(Building::Site(id, parts.next()?.parse().ok()?)),
+            "site" if self.w.junction(id) || self.w.town(id) => {
+                Some(Building::Site(id, parts.next()?.parse().ok()?))
+            }
             _ => None,
         }
     }
@@ -133,6 +135,9 @@ impl App {
                 product(&icon(GOOD_ICONS[k]), GOODS[k], &rate, "every day")
             }),
             Building::Site(a, n) => match self.g.sites_at(&self.w, a).get(n) {
+                Some(Site::Warehouse) if !self.g.owns(self.w.areas[a].province) => {
+                    product(&icon("layers"), "Storage", "Goods", "and trucks")
+                }
                 Some(Site::Warehouse) => {
                     let room = number(self.g.storage_room(a));
                     product(&icon("layers"), "Storage", &room, "spaces free")
@@ -228,6 +233,9 @@ impl App {
             }
             Building::Deposit(a) if g.controls_site(&self.w, a) => {
                 Some((format!("node:{a}"), "plus", "Build here"))
+            }
+            Building::Site(a, _) if g.holds_town(&self.w, a) => {
+                Some((self.site_link(a), "layers", "Open warehouse"))
             }
             Building::Site(a, _) if g.controls_site(&self.w, a) => {
                 Some((format!("node:{a}"), "map", "Open"))

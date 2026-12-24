@@ -119,9 +119,11 @@ pub enum Action {
 }
 impl Commerce {
     pub fn next(&self) -> Option<i64> {
+        // Every midnight closes a step, so what ends then needs no stop of its own.
         self.listings
             .iter()
             .map(|l| l.until)
+            .filter(|t| t % 1440 != 0)
             .chain(self.routes.iter().map(|r| r.next))
             .chain(self.loads.iter().map(|l| l.end))
             .min()
@@ -131,14 +133,18 @@ impl Commerce {
             .iter()
             .any(|pair| pair.contains(&a) && pair.contains(&b) && a != b)
     }
-    pub fn reserved(&self, a: usize) -> i64 {
+    /// Goods on the road to the warehouse of a province.
+    pub fn reserved(&self, i: usize) -> i64 {
         self.loads
             .iter()
-            .filter(|l| l.terms.to == a)
+            .filter(|l| l.terms.province == i)
             .map(|l| l.terms.qty)
             .sum()
     }
 }
+/// What a computer government keeps of a good before it sells any, and how much it offers.
+const SURPLUS: i64 = 150;
+const PARCEL: i64 = 50;
 fn amount(k: usize, n: i64) -> Result {
     if k >= GOODS.len() || !(1..=MAX_STOCK).contains(&n) {
         return Err("Choose a resource and a positive quantity up to 9,999".into());
@@ -156,9 +162,10 @@ impl Game {
             && (self.network.commerce.linked(r, b) || self.partners(r, b))
     }
     pub fn storage_room(&self, a: usize) -> i64 {
+        let n = &self.network.nodes[&a];
         PRICES.warehouse_capacity
-            - self.network.nodes[&a].stock.iter().sum::<i64>()
-            - self.network.commerce.reserved(a)
+            - n.stock.iter().sum::<i64>()
+            - self.network.commerce.reserved(n.province)
     }
     fn depot_check(&self, w: &World, a: usize, r: usize) -> Result<usize> {
         if !self.network.nodes.get(&a).is_some_and(|n| n.warehouse) || self.area_owner(w, a) != r {
@@ -409,6 +416,43 @@ impl Game {
         }
         Ok(())
     }
+    /// Computer governments offer some of what they have plenty of, so every good is for sale.
+    /// The more they have, the less they ask.
+    pub(crate) fn sell_surplus(&mut self) {
+        for r in 0..20 {
+            if r == self.region || self.human(r) {
+                continue;
+            }
+            let Some(province) = self.provinces.iter().position(|p| p.owner == r) else {
+                continue;
+            };
+            for (good, price) in PRICES.surplus_price.into_iter().enumerate().skip(3) {
+                let held = self.network.regions[r].reserve[good];
+                let c = &self.network.commerce;
+                if price == 0
+                    || held < SURPLUS + PARCEL
+                    || c.listings.iter().any(|l| l.seller == r && l.good == good)
+                {
+                    continue;
+                }
+                self.network.regions[r].reserve[good] -= PARCEL;
+                let id = self.network.key();
+                self.network.commerce.listings.push(Listing {
+                    id,
+                    seller: r,
+                    province,
+                    good,
+                    qty: PARCEL,
+                    unit: (price * (200 - held.min(1000) / 10) / 100).max(1),
+                    until: self.now + HOURS_48,
+                })
+            }
+        }
+        self.network
+            .commerce
+            .listings
+            .sort_by_key(|l| (l.unit, l.id))
+    }
     fn wallet(&mut self, r: usize, pay: Currency) -> &mut i64 {
         match pay {
             Currency::Money => &mut self.regions[r].gold,
@@ -479,6 +523,9 @@ impl Game {
         for l in std::mem::take(&mut self.network.commerce.listings) {
             if l.until <= self.now {
                 self.return_stock(l.seller, l.province, l.good, l.qty);
+                if !self.human(l.seller) {
+                    continue;
+                }
                 self.whisper(
                     "coins",
                     format!("Sale expired · {} {} returned", l.qty, GOODS[l.good]),
@@ -496,11 +543,14 @@ impl Game {
             }
             let o = load.terms;
             let (r, b) = (load.sender, o.receiver);
-            let ok = self.depot_check(w, o.to, b).is_ok()
+            // Older deliveries left from and headed for a warehouse beside the road.
+            let from = w.depot(w.areas[load.from].province);
+            let to = w.depot(o.province);
+            let ok = self.depot_check(w, to, b).is_ok()
                 && (!matches!(o.pay, Currency::Money)
                     || self.regions[r].gold + o.reward <= self.trade.gold_limit(r));
             if ok {
-                self.network.nodes.get_mut(&o.to).unwrap().stock[o.good] += o.qty;
+                self.network.nodes.get_mut(&to).unwrap().stock[o.good] += o.qty;
                 *self.wallet(r, o.pay) += o.reward;
                 for (a, peer) in [(r, b), (b, r)] {
                     let p = &mut self.victory.progress[a];
@@ -509,10 +559,8 @@ impl Game {
                 }
             } else {
                 *self.wallet(b, o.pay) += o.reward;
-                if self.depot_check(w, load.from, r).is_ok()
-                    && self.storage_room(load.from) >= o.qty
-                {
-                    self.network.nodes.get_mut(&load.from).unwrap().stock[o.good] += o.qty;
+                if self.depot_check(w, from, r).is_ok() && self.storage_room(from) >= o.qty {
+                    self.network.nodes.get_mut(&from).unwrap().stock[o.good] += o.qty;
                 } else {
                     self.return_stock(r, w.areas[load.from].province, o.good, o.qty)
                 }
@@ -552,9 +600,10 @@ impl Game {
     }
     pub fn check_commerce(&self, w: &World) -> Result {
         let c = &self.network.commerce;
+        let place = |a: usize| w.junction(a) || w.town(a);
         let invalid = |o: &Offer| {
             o.receiver >= 20
-                || !w.junction(o.to)
+                || !place(o.to)
                 || o.province != w.areas[o.to].province
                 || amount(o.good, o.qty).is_err()
                 || !(0..=1_000_000).contains(&o.reward)
@@ -565,17 +614,17 @@ impl Game {
                 || l.until <= self.now
                 || amount(l.good, l.qty).is_err()
                 || !(1..=100_000).contains(&l.unit)
-        }) || c.offers.iter().any(invalid)
+        }) || c.offers.iter().any(|o| invalid(o) || !w.town(o.to))
             || c.loads.iter().any(|l| {
                 l.sender >= 20
                     || invalid(&l.terms)
-                    || !w.junction(l.from)
+                    || !place(l.from)
                     || l.end <= self.now
                     || !w.valid_path(&l.trip, l.from, l.terms.to)
             })
             || c.routes.iter().any(|s| {
                 s.sender >= 20
-                    || !w.junction(s.from)
+                    || !w.town(s.from)
                     || s.frequency == Frequency::Once
                     || s.next <= self.now
             })

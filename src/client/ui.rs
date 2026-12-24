@@ -97,33 +97,19 @@ impl App {
             )
         };
         if self.layer == 1 {
-            let count = g
-                .trade
-                .shipments
-                .iter()
-                .filter(|s| {
-                    let (a, b) = s.deal.endpoints();
-                    s.visible(r) && [a, b].contains(&i)
-                })
-                .count();
             s += "<nav class='economy_tab' aria-label='Economy'>";
-            for (j, key) in ["Goods", "Fleet", "Budget", "Market"].iter().enumerate() {
+            for (j, key) in [(0, "Goods"), (2, "Budget")] {
                 write!(
                     s,
-                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
-                    self.economy_tab == j,
-                    if j == 1 {
-                        format!("<b>{count}</b>")
-                    } else {
-                        String::new()
-                    }
+                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}</button>",
+                    self.economy_tab == j
                 )
                 .unwrap();
             }
             s += "</nav>"
         }
         let mut body = String::new();
-        if self.layer == 0 || self.layer == 1 && self.economy_tab == 0 {
+        if self.layer == 0 {
             body += "<div class='line goods-head'><h3>Makes every day</h3></div>";
             body += &self.town_output(i)
         }
@@ -173,14 +159,8 @@ impl App {
         }
         match self.layer {
             0 => body += &self.politics_panel(),
-            1 if self.economy_tab == 0 => {
-                if own {
-                    body += &button("economy_tab:3", "coins", "Buy and sell", "primary");
-                }
-                body += &self.inventory()
-            }
-            1 if self.economy_tab == 3 => body += &self.marketplace(),
-            1 if self.economy_tab == 1 => body += &self.fleet_panel(),
+            1 if self.tracking.is_some() => body += &self.fleet_panel(),
+            1 if self.economy_tab == 0 => body += &self.goods_panel(),
             1 => {
                 for (k, v) in [
                     ("Taxes", g.province_taxes(i)),
@@ -327,7 +307,7 @@ impl App {
             (
                 stores.clone().any(|n| n.province == i && n.warehouse),
                 Site::Warehouse,
-                "Stores and ships goods",
+                "Stores goods and runs trucks",
             ),
         ] {
             if built {
