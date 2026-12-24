@@ -1,99 +1,23 @@
-//! Portable host for the player portal and the independent local simulator.
+//! Portable host for the website, the players' games, the administration and its simulation.
 mod platform;
+mod simulator;
 use flate2::{Compression, write::GzEncoder};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fs,
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     net::TcpListener,
-    path::Path,
     process::Command as Process,
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tiny_http::{Header, Method, Request, Response, Server};
-use versalis::{
-    game::{Command, Game, Scale},
-    geo::World,
-};
+use versalis::{game::Command, geo::World};
 const MAP: &str = include_str!("../data/italy.topo.json");
 const COMUNI: &str = include_str!("../data/comuni.topo.json");
-const SAVE: &str = "saves/admin.json";
-const PLAYERS: &str = "saves/players.json";
 const PORT: u16 = 8080;
-/// Players who polled this recently show as online.
-const ONLINE: Duration = Duration::from_secs(6);
 
-/// Browsers and the regions they command. Tokens stay on the host and are never served.
-#[derive(Default)]
-struct Lobby {
-    tokens: BTreeMap<String, usize>,
-    seen: HashMap<String, Instant>,
-    online: bool,
-}
-impl Lobby {
-    fn load(g: &Game) -> Self {
-        let mut tokens: BTreeMap<String, usize> = fs::read(PLAYERS)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
-        tokens.retain(|_, r| g.human(*r));
-        Self {
-            tokens,
-            ..Default::default()
-        }
-    }
-    fn save(&self) {
-        let _ = fs::create_dir_all("saves");
-        if let Err(e) = fs::write(PLAYERS, serde_json::to_vec(&self.tokens).unwrap()) {
-            eprintln!("Could not save players: {e}");
-        }
-    }
-    fn recent(&self, r: usize, within: Duration) -> bool {
-        self.tokens
-            .iter()
-            .any(|(t, &s)| s == r && self.seen.get(t).is_some_and(|at| at.elapsed() < within))
-    }
-    /// Connection status is only for display. A disconnect never releases a seat.
-    fn free(&self, g: &Game, r: usize) -> bool {
-        r < 20 && g.active_region(r) && !g.human(r)
-    }
-    /// Hand a region to a browser, releasing whatever it held before.
-    fn assign(&mut self, token: &str, r: usize) {
-        self.tokens.retain(|t, s| t != token && *s != r);
-        self.tokens.insert(token.to_owned(), r);
-        self.seen.insert(token.to_owned(), Instant::now());
-    }
-    fn lobby(&self, g: &Game, admin: bool) -> Vec<u8> {
-        let admin = admin && !g.players.iter().any(|s| s.host);
-        let regions: Vec<_> = (0..20)
-            .map(|r| {
-                serde_json::json!({
-                    "provinces": g.provinces.iter().filter(|p| p.owner == r).count(),
-                    "player": g.player(r).map(|s| s.name.clone()),
-                    "free": self.free(g, r),
-                })
-            })
-            .collect();
-        serde_json::to_vec(&serde_json::json!({"lobby": true, "admin": admin, "regions": regions, "result": g.victory.result, "units": g.scale == Scale::Units}))
-            .unwrap()
-    }
-    /// The world from one seat, with who is online now.
-    fn view(&self, g: &Game, w: &World, r: usize) -> Vec<u8> {
-        let mut v = g.look(w, r);
-        for s in &mut v.players {
-            s.online = self.recent(s.region, ONLINE);
-        }
-        serde_json::to_vec(&v).unwrap()
-    }
-}
-/// Browsers name themselves with a random token kept in local storage.
-fn token(req: &Request) -> Option<String> {
-    let t = header(req, "X-Player");
-    ((16..=64).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-        .then(|| t.to_owned())
-}
-/// Commands that steer the shared clock or edit the world belong to the host machine.
+/// Commands that steer the clock or edit the world. Only the simulation takes them as they are.
 fn admin_only(cmd: &Command) -> bool {
     matches!(
         cmd,
@@ -109,37 +33,6 @@ fn admin_only(cmd: &Command) -> bool {
             | Command::Funds { .. }
             | Command::Steward(_)
     )
-}
-fn save(g: &Game) -> io::Result<()> {
-    fs::create_dir_all("saves")?;
-    let tmp = "saves/admin.json.tmp";
-    fs::write(tmp, serde_json::to_vec(g)?)?;
-    fs::rename(tmp, SAVE)
-}
-/// A different climate for every new campaign.
-fn moment() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(1, |t| t.as_nanos() as u64)
-}
-fn load(w: &World) -> Game {
-    if !Path::new(SAVE).exists() {
-        let mut g = Game::new(w, 11);
-        g.settle_climate(moment());
-        return g;
-    }
-    let mut g: Game = serde_json::from_slice(&fs::read(SAVE).expect("read admin save"))
-        .expect("Invalid admin save. Back it up before resetting.");
-    if g.version < versalis::game::SAVE_VERSION {
-        let backup = format!("saves/admin-v{}.backup.json", g.version);
-        if !Path::new(&backup).exists() {
-            fs::copy(SAVE, backup).expect("Could not back up original save");
-        }
-    }
-    g.migrate(w).expect("Invalid campaign");
-    g.settle_climate(moment());
-    g.speed = 0;
-    g
 }
 fn reply(req: Request, status: u16, mime: &str, data: &[u8]) {
     respond(req, status, mime, data, None)
@@ -224,176 +117,50 @@ fn header<'a>(req: &'a Request, name: &'static str) -> &'a str {
         .find(|h| h.field.equiv(name))
         .map_or("", |h| h.value.as_str())
 }
-/// Run one player's command from their seat. Returns the new world or the reason it failed.
-fn command(
-    g: &Game,
-    w: &World,
-    lobby: &mut Lobby,
-    token: &str,
-    seat: Option<usize>,
-    admin: bool,
-    cmd: Command,
-) -> Result<(Game, usize), (u16, String)> {
-    let refuse = |code: u16, msg: &str| Err((code, msg.to_owned()));
-    let mut next = g.clone();
-    let Some(r) = seat else {
-        let Command::Join { region, ref name } = cmd else {
-            return refuse(401, "Choose a region first");
-        };
-        if !lobby.free(g, region) {
-            return refuse(409, "That region is taken. Choose another");
-        }
-        next.apply(
-            w,
-            Command::Join {
-                region,
-                name: name.clone(),
-            },
-        )
-        .map_err(|e| (422, e))?;
-        // A second browser on the host machine plays as a guest.
-        if admin && !g.players.iter().any(|s| s.host) {
-            next.players.last_mut().unwrap().host = true;
-        } else {
-            next.region = g.region;
-        }
-        lobby.assign(token, region);
-        return Ok((next, region));
-    };
-    if admin_only(&cmd) && (!admin || !g.player(r).is_some_and(|s| s.host)) {
-        return refuse(403, "Only the host controls the clock and admin tools");
-    }
-    match cmd {
-        Command::Join { .. } => refuse(409, "You already command a region"),
-        Command::Switch(n) => {
-            if n == r {
-                return refuse(409, "You already command that region");
-            }
-            if !lobby.free(g, n) {
-                return refuse(409, "Another player commands that region");
-            }
-            let (name, host) = g
-                .player(r)
-                .map_or(("Host".into(), admin), |s| (s.name.clone(), s.host));
-            next.unseat(r);
-            next.region = r;
-            next.apply(w, Command::Switch(n)).map_err(|e| (422, e))?;
-            next.seat(n, &name, host).map_err(|e| (422, e))?;
-            if !host {
-                next.region = g.region;
-            }
-            lobby.assign(token, n);
-            Ok((next, n))
-        }
-        Command::Reset(n) => {
-            next.apply(w, Command::Reset(n)).map_err(|e| (422, e))?;
-            next.seat(n, g.player(r).map_or("Host", |p| &p.name), true)
-                .map_err(|e| (422, e))?;
-            lobby.tokens.clear();
-            lobby.assign(token, n);
-            Ok((next, n))
-        }
-        cmd => {
-            next.region = r;
-            next.apply(w, cmd).map_err(|e| (422, e))?;
-            next.region = g.region;
-            Ok((next, r))
-        }
-    }
-}
 fn handle(
-    mut req: Request,
-    g: &mut Game,
-    lobby: &mut Lobby,
-    w: &World,
+    req: Request,
     wasm: &'static [u8],
     port: u16,
+    online: bool,
     portal: &platform::Portal,
+    simulator: &simulator::Simulator,
 ) {
-    let host = header(&req, "Host").to_owned();
-    let local_host = host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}");
-    let admin = local_host
-        && req.remote_addr().is_some_and(|a| a.ip().is_loopback())
-        && portal.config.public.is_none()
-        && [
-            "Forwarded",
-            "X-Forwarded-For",
-            "X-Real-IP",
-            "X-Forwarded-Host",
-            "X-Forwarded-Proto",
-        ]
-        .iter()
-        .all(|h| header(&req, h).is_empty());
+    let host = header(&req, "Host");
+    let here = match &portal.config.public {
+        Some(origin) => origin
+            .strip_prefix("https://")
+            .is_some_and(|name| name == host),
+        // Players reach an open server under any name it has. Without it, only this computer
+        // can connect, and a page elsewhere cannot pretend to be it.
+        None => {
+            online || host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
+        }
+    };
+    if !here {
+        let text: &[u8] = if portal.config.public.is_some() {
+            b"Use the configured public URL."
+        } else {
+            b"Local access only"
+        };
+        return reply(req, 403, "text/plain", text);
+    }
     let path = req.url().split('?').next().unwrap();
-    // The simulator belongs to this computer. The administration checks accounts itself.
-    if matches!(path, "/admin" | "/admin/" | "/api/game" | "/api/command") && !admin {
-        return reply(
-            req,
-            403,
-            "text/plain",
-            b"Simulator only available directly on this computer.",
-        );
+    if matches!(path, "/api/game" | "/api/command") {
+        return simulator.submit(req);
     }
-    if let Some(origin) = &portal.config.public {
-        if origin != &format!("https://{host}") {
-            return reply(req, 403, "text/plain", b"Use the configured public URL.");
-        }
-    } else if !local_host
-        && !(lobby.online
-            && host
-                .strip_suffix(&format!(":{port}"))
-                .is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok()))
-    {
-        return reply(req, 403, "text/plain", b"Local access only");
-    }
-    if path.starts_with("/api/")
-        && !matches!(
-            path,
-            "/api/map" | "/api/comuni" | "/api/game" | "/api/command"
-        )
-    {
-        return portal.submit(req, admin);
-    }
-    let token = token(&req);
-    let seat = token
-        .as_ref()
-        .and_then(|t| lobby.tokens.get(t))
-        .copied()
-        .filter(|&r| g.human(r));
-    if let (Some(t), Some(_)) = (&token, seat) {
-        lobby.seen.insert(t.clone(), Instant::now());
-    }
-    if req.method() == &Method::Post && req.url() == "/api/command" {
-        let origin = header(&req, "Origin");
-        if (!origin.is_empty() && origin != format!("http://{host}"))
-            || header(&req, "Content-Type") != "application/json"
-            || req.body_length().unwrap_or(16385) > 16384
-        {
-            return reply(req, 403, "text/plain", b"JSON commands from this page only");
-        }
-        let Some(t) = token else {
-            return reply(req, 401, "text/plain", b"Reload the page to join");
-        };
-        let Ok(cmd) = serde_json::from_reader::<_, Command>(req.as_reader()) else {
-            return reply(req, 400, "text/plain", b"Invalid command");
-        };
-        let (next, r) = match command(g, w, lobby, &t, seat, admin, cmd) {
-            Ok(done) => done,
-            Err((code, e)) => return reply(req, code, "text/plain", e.as_bytes()),
-        };
-        if let Err(e) = save(&next) {
-            eprintln!("Save failed: {e}");
-            return reply(req, 500, "text/plain", b"Save failed. Command rolled back.");
-        }
-        lobby.tokens.retain(|_, s| next.human(*s));
-        lobby.save();
-        *g = next;
-        return reply(req, 200, "application/json", &lobby.view(g, w, r));
+    if path.starts_with("/api/") && !matches!(path, "/api/map" | "/api/comuni") {
+        return portal.submit(req);
     }
     if req.method() != &Method::Get {
         return reply(req, 405, "text/plain", b"Unsupported method");
     }
-    let (mime, bytes): (&'static str, &'static [u8]) = match req.url().split('?').next().unwrap() {
+    // The administration had this address before. A browser keeps the part after the #.
+    if path == "/admin/manage" {
+        let to = Header::from_bytes("Location", "/admin").unwrap();
+        let _ = req.respond(Response::empty(308).with_header(to));
+        return;
+    }
+    let (mime, bytes): (&'static str, &'static [u8]) = match path {
         "/" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/home.html"),
@@ -404,7 +171,7 @@ fn handle(
             "text/html; charset=utf-8",
             include_bytes!("../web/portal.html"),
         ),
-        "/admin/manage" => (
+        "/admin" | "/admin/" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/manage.html"),
         ),
@@ -423,7 +190,7 @@ fn handle(
         "/portal.css" => ("text/css", include_bytes!("../web/portal.css")),
         "/atlas.js" => ("text/javascript", include_bytes!("../web/atlas.js")),
         "/cin.ttf" => ("font/ttf", include_bytes!("../web/cin.ttf")),
-        "/game/play" | "/admin" | "/admin/" => (
+        "/game/play" | "/admin/game-simulation" => (
             "text/html; charset=utf-8",
             include_bytes!("../web/index.html"),
         ),
@@ -450,12 +217,6 @@ fn handle(
         }
         "/api/map" => ("application/json", MAP.as_bytes()),
         "/api/comuni" => ("application/json", COMUNI.as_bytes()),
-        "/api/game" => {
-            return match seat {
-                Some(r) => reply(req, 200, "application/json", &lobby.view(g, w, r)),
-                None => reply(req, 401, "application/json", &lobby.lobby(g, admin)),
-            };
-        }
         "/meadow.png" => ("image/png", include_bytes!("../web/meadow.png")),
         "/relief.png" => ("image/png", include_bytes!("../web/relief.png")),
         "/dm.ttf" => ("font/ttf", include_bytes!("../web/dm.ttf")),
@@ -576,19 +337,120 @@ fn listen(bind: &str, port: u16, auto: bool) -> io::Result<TcpListener> {
     TcpListener::bind((bind, 0))
 }
 
+/// The value after an option on the command line.
+fn option(name: &str) -> Option<String> {
+    std::env::args().skip_while(|a| a != name).nth(1)
+}
+fn flag(name: &str) -> bool {
+    std::env::args().any(|a| a == name)
+}
+const HELP: &str = "\
+Garibaldi: the website, the games, the administration and their database in one file.
+
+  Garibaldi                    Play on this computer
+  Garibaldi --online           Let other computers connect
+      --port 8123              Listen on another port (usually 8080)
+      --no-open                Do not open a browser
+  Garibaldi --password NAME    Set a new password. NAME is admin or the email of an account
+  Garibaldi --admin EMAIL      Make an account an administrator
+  Garibaldi --backup           Save a copy of the database, also while the server runs
+  Garibaldi --restore FILE     Put a copy back. Stop the server first
+  Garibaldi --service          Print a systemd service that starts the server with Linux
+                               and keeps it running. Options such as --port go along
+
+The database and all saves are in the folder saves beside this file.";
+
+/// Ask for a new password without showing it, or read it from another program.
+fn secret() -> io::Result<String> {
+    let terminal = io::stdin().is_terminal();
+    let echo = |on: &str| {
+        if terminal && cfg!(unix) {
+            let _ = Process::new("stty").arg(on).status();
+        }
+    };
+    if terminal {
+        print!("New password, at least 12 characters: ");
+        io::stdout().flush()?;
+    }
+    echo("-echo");
+    let mut text = String::new();
+    let read = io::stdin().read_line(&mut text);
+    echo("echo");
+    if terminal {
+        println!();
+    }
+    read?;
+    Ok(text.trim_end_matches(['\r', '\n']).to_owned())
+}
+/// The one-off jobs of the command line. None when the server should start.
+fn task() -> Option<platform::Task> {
+    use platform::Task;
+    if let Some(who) = option("--admin") {
+        return Some(Task::Appoint(who));
+    }
+    if let Some(who) = option("--password") {
+        return Some(Task::Password(who, secret().expect("No password")));
+    }
+    if let Some(file) = option("--restore") {
+        return Some(Task::Restore(file));
+    }
+    flag("--backup").then_some(Task::Backup)
+}
+/// A systemd unit for this file, this folder and the user who asks.
+fn service() -> io::Result<String> {
+    let file = std::env::current_exe()?;
+    let folder = file.parent().unwrap_or(&file).display().to_string();
+    let options: Vec<_> = std::env::args()
+        .skip(1)
+        .filter(|a| a != "--service")
+        .collect();
+    let user = Process::new("id").arg("-un").output()?.stdout;
+    // Linux keeps the ports below 1024, such as 80 for the web, for programs with this right.
+    let web = option("--port").is_some_and(|p| p.parse().is_ok_and(|p: u16| p < 1024));
+    let right = if web {
+        "AmbientCapabilities=CAP_NET_BIND_SERVICE\n"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "[Unit]
+Description=Garibaldi game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={}
+WorkingDirectory={folder}
+ExecStart=\"{}\" --no-open {}
+Restart=always
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+{right}
+[Install]
+WantedBy=multi-user.target",
+        String::from_utf8_lossy(&user).trim(),
+        file.display(),
+        options.join(" ")
+    ))
+}
+
 fn main() {
-    let requested = std::env::args()
-        .skip_while(|a| a != "--port")
-        .nth(1)
-        .map(|p| p.parse::<u16>().expect("Invalid port"));
+    if flag("--help") || flag("-h") {
+        return println!("{HELP}");
+    }
+    if flag("--service") {
+        return println!("{}", service().expect("Cannot describe the service"));
+    }
+    let requested = option("--port").map(|p| p.parse::<u16>().expect("Invalid port"));
     let port = requested.unwrap_or(PORT);
-    let online = std::env::args().any(|a| a == "--online");
+    let online = flag("--online");
     let wasm: &'static [u8] = client().leak();
     versalis::catalog::load_files();
     let mut config = platform::Config::load(port, online);
-    if let Some(email) = std::env::args().skip_while(|a| a != "--admin").nth(1) {
-        match platform::appoint(&config, &email) {
-            Ok(()) => println!("{email} can now open {}/admin/manage", config.base),
+    if let Some(task) = task() {
+        match platform::perform(&config, task) {
+            Ok(text) => println!("{text}"),
             Err(e) => {
                 eprintln!("{e}");
                 std::process::exit(1)
@@ -615,7 +477,13 @@ fn main() {
         .expect("Could not read the server address")
         .port();
     if config.public.is_none() {
-        config.base = format!("http://127.0.0.1:{port}");
+        // The address other computers use. Connecting a UDP socket sends no packet.
+        let lan = std::net::UdpSocket::bind("0.0.0.0:0")
+            .and_then(|s| s.connect("192.0.2.1:9").and(s.local_addr()))
+            .map(|a| a.ip().to_string())
+            .ok()
+            .filter(|_| online);
+        config.base = format!("http://{}:{port}", lan.as_deref().unwrap_or("127.0.0.1"));
     }
     if auto && port != PORT {
         println!("Port {PORT} is unavailable. Using port {port}.");
@@ -623,56 +491,25 @@ fn main() {
     let server = Server::from_listener(listener, None).expect("Could not start HTTP server");
     let w = Arc::new(World::new(MAP));
     let portal = platform::Portal::start(config, w.clone());
-    let mut g = if portal.config.public.is_none() {
-        load(&w)
-    } else {
-        Game::new(&w, 11)
-    };
-    let mut lobby = if portal.config.public.is_none() {
-        Lobby::load(&g)
-    } else {
-        Lobby::default()
-    };
-    lobby.online = online;
+    let simulator = simulator::Simulator::start(portal.config.clone(), w);
     println!("Garibaldi • player portal at {}/", portal.config.base);
+    println!("Administration: {}/admin", portal.config.base);
     if portal.config.public.is_none() {
-        println!("Local simulator: http://127.0.0.1:{port}/admin");
-        println!("Administration: http://127.0.0.1:{port}/admin/manage");
-    }
-    if online && portal.config.public.is_none() {
-        // The address other computers use. Connecting a UDP socket sends no packet.
-        let lan = std::net::UdpSocket::bind("0.0.0.0:0")
-            .and_then(|s| s.connect("192.0.2.1:9").and(s.local_addr()))
-            .map(|a| a.ip().to_string())
-            .unwrap_or_else(|_| "this-computer".into());
-        println!("Online • other players join at http://{lan}:{port} and pick a free region");
+        println!(
+            "{}",
+            if online {
+                "Online: other computers can connect, also under any other name or address of this\n\
+                one. Passwords travel without encryption. Use HTTPS on the internet, see README."
+            } else {
+                "Only this computer can connect. Start with --online to let others in."
+            }
+        );
     }
     if auto {
         fs::write(READY_PORT, port.to_string()).expect("Cannot publish the game address");
     }
     open_browser(&portal.config.base);
-    let mut last = Instant::now();
-    let mut saved = last;
-    let mut fraction = 0.;
-    loop {
-        let req = server.recv_timeout(Duration::from_millis(100)).unwrap();
-        let now = Instant::now();
-        fraction += (now - last).as_secs_f64() * 10. * g.speed as f64;
-        last = now;
-        if fraction >= 1. {
-            let dt = fraction.floor() as i64;
-            fraction -= dt as f64;
-            g.tick(&w, dt);
-            if saved.elapsed().as_secs() >= 2 || g.speed == 0 {
-                if let Err(e) = save(&g) {
-                    eprintln!("Save failed, pausing clock: {e}");
-                    g.speed = 0
-                }
-                saved = now;
-            }
-        }
-        if let Some(req) = req {
-            handle(req, &mut g, &mut lobby, &w, wasm, port, &portal)
-        }
+    for req in server.incoming_requests() {
+        handle(req, wasm, port, online, &portal, &simulator)
     }
 }

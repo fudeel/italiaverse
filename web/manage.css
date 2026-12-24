@@ -5,6 +5,8 @@
 #side a:not(.brand){display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:12px;font-weight:650;color:#c5e2e8;transition:background-color .2s,color .2s}
 #side a:not(.brand):hover{background:#ffffff12;color:#fff}
 #side a.on{background:linear-gradient(90deg,#1b7694,#14506b);color:#fff;box-shadow:inset 0 1px #c9f6fb38}
+#side button{display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:12px;font-weight:650;color:#c5e2e8;transition:background-color .2s,color .2s}
+#side button:hover{background:#ffffff12;color:#fff}
 #side .rest{margin-top:auto;display:grid;gap:4px}
 .admin #content{padding:26px clamp(16px,3vw,44px) 70px;min-width:0}
 .admin h1{font-size:clamp(26px,2.6vw,38px);overflow-wrap:anywhere}
@@ -73,6 +75,10 @@ legend{padding:0 0 9px;font-weight:750;color:#fff}
 .save{position:sticky;bottom:10px;z-index:3;display:flex;align-items:center;gap:12px;padding:10px;margin:0 -6px -4px;border-radius:15px;background:#0a3148;border:1px solid var(--rule)}
 .save small{flex:1}
 .note{padding:11px 14px;border-radius:12px;background:#ffd57a1a;border:1px solid #ffd57a47;color:#ffe9ba}
+.alarm{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;padding:12px 16px;margin-bottom:16px;border-radius:14px;background:#ff8d7526;border:1px solid #ff8d758c;color:#ffd9d0}
+.alarm span{flex:1;min-width:220px}.alarm b{color:#fff}
+.tabs.wrap{flex-wrap:wrap;width:auto}
+p code{font:600 .88rem ui-monospace,Menlo,Consolas,monospace;color:var(--foam);overflow-wrap:anywhere}
 .offer-rows{display:grid;gap:10px}
 .offer-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 44px;gap:10px;align-items:end}
 .offer-row.five{grid-template-columns:1.6fr .8fr 1fr .8fr 44px}
@@ -85,7 +91,7 @@ legend{padding:0 0 9px;font-weight:750;color:#fff}
   .admin{display:block}
   #side{position:sticky;z-index:15;height:auto;flex-direction:row;overflow-x:auto;padding:8px 12px;scrollbar-width:none;background:#04202ff5;border:0;border-bottom:1px solid var(--rule)}
   #side .brand{margin:0 4px 0 0}#side .brand span{display:none}
-  #side a:not(.brand){padding:9px 12px;white-space:nowrap}
+  #side a:not(.brand),#side button{padding:9px 12px;white-space:nowrap}
   #side .rest{display:flex;margin:0}
   .offer-row{grid-template-columns:1fr 1fr 1fr 38px;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
   .offer-row.five{grid-template-columns:1fr 1fr 38px}

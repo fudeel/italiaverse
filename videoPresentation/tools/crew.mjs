@@ -79,7 +79,13 @@ export async function camera(browser,url,{width=1920,height=1080,scale=1}={}) {
     await cdp("Fetch.fulfillRequest",{requestId:m.requestId,responseCode:200,
       responseHeaders:[{name:"Content-Type",value:"text/javascript"}],body:Buffer.from(text).toString("base64")});
   });
+  // The film shows the simulation, which opens for administrators. This copy of the game is new,
+  // so its administrator still has the first password.
   await page.go(url+"/admin");
+  const signed=await page.eval(`fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:'{"email":"admin","password":"admin"}'}).then(r=>r.ok)`);
+  if(!signed)throw Error("The administrator could not sign in to the copy of the game");
+  await page.go(url+"/admin/game-simulation");
   await page.until(`!document.querySelector("#load")&&!!window.__crew?.send`);
   await page.eval(POINTER);
 

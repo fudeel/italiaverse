@@ -1,9 +1,10 @@
 // Exercise the real packaged host and Wasm UI in a private, disposable campaign.
 // Build the release wasm and portable binary first, as in update.ps1.
+// The simulation is for administrators, so everybody in this test signs in as the first one.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmdirSync, rmSync} from "node:fs";
+import {copyFileSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync} from "node:fs";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -56,6 +57,13 @@ async function stop() {
     await exit;
   }
 }
+async function sign(path, data) {
+  const response = await fetch(url + "/api/" + path, {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
+  });
+  assert.equal(response.status, 200, path);
+  return response.headers.get("set-cookie").split(";")[0];
+}
 async function state(cmd) {
   const response = await fetch(url + (cmd ? "/api/command" : "/api/game"), {
     headers, method: cmd ? "POST" : "GET", body: JSON.stringify(cmd)
@@ -69,7 +77,7 @@ const overlay = () => html.get("overlay");
 // The red button of the order in review: Attack, or Attack anyway across closed land.
 const confirmOrder = () => action(html.get("panel").match(/class='danger' data-action='(launch|trespass)'/)[1]);
 try {
-  copyFileSync(join("target", "release", exe), hostPath);
+  copyFileSync(process.env.IV_TEST_HOST||join("target", "release", exe), hostPath);
   mkdirSync(join(dir,"data"));
   const prices = JSON.parse(readFileSync("data/prices.json","utf8"));
   const tree = JSON.parse(readFileSync("data/research.json","utf8"));
@@ -90,6 +98,15 @@ try {
   send("catalog:"+catalog);
   send("geo:" + await (await fetch(url + "/api/map")).text());
   send("resize");
+  // Neither a visitor nor a player with an account gets into the simulation.
+  const player = await sign("register", {name:"Player", email:"player@test.invalid", password:"sample password 123"});
+  for (const Cookie of ["", player]) {
+    assert.equal((await fetch(url + "/api/game", {headers: {...headers, Cookie}})).status, 403);
+    assert.equal((await fetch(url + "/api/command", {
+      method: "POST", headers: {...headers, Cookie}, body: '{"Join":{"region":3,"name":"Player"}}'
+    })).status, 403);
+  }
+  headers.Cookie = await sign("login", {email:"admin", password:"admin"});
   const lobby = await fetch(url + "/api/game", {headers});
   assert.equal(lobby.status, 401);
   send("lobby:" + await lobby.text());
@@ -108,6 +125,19 @@ try {
   assert.equal(seats.regions[11].free, false);
   assert.equal(seats.regions[11].player, "Marco");
   assert.equal((await guest({Join: {region: 11, name: "Guest"}})).status, 409);
+  // The clock obeys the administrator from the first moment. It stands until they start it.
+  assert.equal(opening.speed, 0);
+  assert.match(html.get("action"), /data-action='play'.+>Play</);
+  assert.equal((await state(action("play"))).speed, 1);
+  assert.match(html.get("action"), /data-action='play'.+>Pause</);
+  for (const speed of [5, 20, 100]) {
+    const running = await state(action("speed:" + speed));
+    assert.equal(running.speed, speed);
+    await delay(300);
+    assert.ok((await state()).now > running.now, "The clock runs at " + speed);
+  }
+  assert.equal((await state(action("play"))).speed, 0);
+  await state({Reset: 11});
   assert.match(html.get("launch"), /open:victory/);
   send("key:w");
   assert.match(overlay(), /open:victory/);
@@ -158,21 +188,22 @@ try {
   const guestState = await (await guest({Join: {region: 9, name: "Guest"}})).json();
   send("state:" + JSON.stringify(guestState));
   assert.match(overlay(), /Final results/);
-  assert.doesNotMatch(overlay(), /data-action="free-play"/);
-  assert.equal((await guest("FreePlay")).status, 403);
+  // Whoever is in the simulation runs it, also from a second browser.
+  assert.equal(guestState.players.find(p => p.region === 9).host, true);
+  assert.match(overlay(), /free-play/);
   await state();
   send("key:Escape");
   send("key: ");
   assert.match(overlay(), /Continue in free play/);
   await stop();
   await start();
-  // Neither player has connected since restart. Offline seats still belong to them.
+  // Neither browser has connected since the restart, so another one may take over from them.
   const newBrowser = {...headers, "X-Player":"victory-test-newcomer"};
   const reserved = await (await fetch(url + "/api/game", {headers:newBrowser})).json();
-  assert.equal(reserved.regions[11].free, false);
-  assert.equal(reserved.regions[9].free, false);
-  assert.equal((await guest({Switch:11})).status, 409);
+  assert.deepEqual([reserved.regions[11].free, reserved.regions[11].player], [true, "Marco"]);
+  assert.deepEqual([reserved.regions[9].free, reserved.regions[9].player], [true, "Guest"]);
   const saved = await state();
+  assert.equal((await guest({Switch:11})).status, 409);
   assert.equal(saved.now, 9*1440);
   assert.equal(saved.speed, 0);
   assert.equal(saved.victory.result.wins[0].path, "Science");
@@ -194,7 +225,9 @@ try {
   assert.equal(reset.camps[aosta].workers, 12);
   assert.deepEqual(reset.levels[1], [1, 1, 1]);
   assert.equal((await guest({Join: {region: 9, name:"Guest"}})).status, 200);
-  assert.equal((await guest({Reset:11})).status, 403);
+  // The second browser starts and stops the clock as well.
+  assert.equal((await (await guest({Speed:5})).json()).speed, 5);
+  assert.equal((await (await guest({Speed:0})).json()).speed, 0);
   assert.equal((await guest({Switch:2})).status, 200);
   const switched = await (await fetch(url + "/api/game", {headers:newBrowser})).json();
   assert.equal(switched.regions[9].free, true);
@@ -542,14 +575,6 @@ try {
   console.log("Passed multiplayer market, invitations, price overrides, funding, espionage, placement, junction preview, simulator victory, live clock and desktop and mobile-width controls.");
 } finally {
   await stop();
-  for (const file of ["admin.json", "players.json", "admin.json.tmp", "italia.sqlite3", "italia.sqlite3-shm", "italia.sqlite3-wal"]) {
-    rmSync(join(dir, "saves", file), {force:true});
-  }
-  rmSync(join(dir,"data","prices.json"),{force:true});
-  rmSync(join(dir,"data","research.json"),{force:true});
-  rmSync(join(dir,"data","conquest.json"),{force:true});
-  rmdirSync(join(dir,"data"));
-  rmSync(hostPath, {force:true});
-  try { rmdirSync(join(dir, "saves")); } catch (e) { if (e.code !== "ENOENT") throw e; }
-  rmdirSync(dir);
+  // Only the folder that this test made for itself.
+  rmSync(dir, {recursive:true, force:true});
 }

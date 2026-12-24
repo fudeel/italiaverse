@@ -36,8 +36,6 @@ pub const TIES: [(&str, &str, &str); 8] = [
 pub struct Lobby {
     pub units: bool,
     pub result: Option<crate::victory::ResultCard>,
-    #[serde(default)]
-    pub admin: bool,
     pub regions: Vec<Spot>,
 }
 #[derive(Deserialize)]
@@ -58,10 +56,10 @@ fn pace(speed: u32, normal: &str) -> String {
     }
 }
 impl App {
-    /// Whether this seat controls the clock and the admin tools.
+    /// Whether this page controls the clock and the admin tools. Everybody in the test
+    /// simulation is an administrator. In the games of players the clock has its own page.
     pub fn host(&self) -> bool {
         !self.portal
-            && (self.g.players.is_empty() || self.g.player(self.g.region).is_some_and(|s| s.host))
     }
     /// The tie between the player and government `b`, an index into TIES.
     pub fn tie(&self, b: usize) -> usize {
@@ -247,7 +245,7 @@ impl App {
         if self.portal {
             write!(s,"<button class='wallet-link' data-portal='menu' title='Your tokens and this game'>{}<b id='coin-count'></b></button>",icon("token")).unwrap();
         } else if self.host() {
-            s += &button("open:admin", "settings", "Host tools", "only")
+            s += &button("open:admin", "settings", "Admin tools", "only")
         }
         s += "</div>";
         html("bar", &s)
@@ -364,7 +362,7 @@ impl App {
             put("launch extra", action, k, label, label, badge)
         }
         if self.host() {
-            s += "<a class='launch extra manage-link' href='/admin/manage'>Administration</a>";
+            s += "<a class='launch extra manage-link' href='/admin'>Administration</a>";
         }
         s
     }
@@ -498,17 +496,6 @@ impl App {
             ("ask", "open:proposals", "deal", "Answer a proposal".into())
         } else if self.portal {
             return String::new();
-        } else if !self.host() {
-            (
-                "watch",
-                "open:time",
-                "clock",
-                if g.speed == 0 {
-                    "Paused by the host".into()
-                } else {
-                    format!("Running at {}×", g.speed)
-                },
-            )
         } else if g.speed == 0 {
             ("run", "play", "play", "Play".to_owned())
         } else {
@@ -662,6 +649,7 @@ impl App {
                 continue;
             }
             let who = match &spot.player {
+                Some(n) if spot.free => format!("Continue as {n}"),
                 Some(n) => format!("Taken · {n}"),
                 None => "Available".into(),
             };
@@ -675,15 +663,12 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>Your region stays reserved when you leave. Return in this browser to resume.</p>";
-        s += "<a class='secondary manage-link' href='/admin/manage'>Manage accounts and campaigns</a>";
-        if lobby.admin {
-            s += "<p class='tip'>As host, you control the clock and the admin tools.</p>"
-        }
+        s += "</div><p class='tip'>This is the test simulation. Administrators control its clock and can change everything in it. The games of players are not affected.</p>";
+        s += "<a class='secondary manage-link' href='/admin'>Back to the administration</a>";
         html(
             "overlay",
             &format!(
-                r#"<section class="frame dialog lobby" role="dialog" aria-modal="true" aria-label="Join the campaign"><div class="title"><h2>Join the campaign</h2></div><div class="content" data-scroll id="dialog-lobby">{s}</div></section>"#
+                r#"<section class="frame dialog lobby" role="dialog" aria-modal="true" aria-label="Game simulation"><div class="title"><h2>Game simulation</h2></div><div class="content" data-scroll id="dialog-lobby">{s}</div></section>"#
             ),
         );
     }

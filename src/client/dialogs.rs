@@ -57,10 +57,6 @@ impl App {
                 s += "<a class='secondary' href='/game'>Back to campaigns</a>";
                 "Campaign menu".into()
             }
-            _ if admin && !self.host() => {
-                s += "<p>Only the player at the host machine edits the world and the rules.</p>";
-                "Admin controls".into()
-            }
             "governments" | "diplomacy" => {
                 s += &self.diplomacy_screen();
                 "Diplomacy".into()
@@ -181,14 +177,15 @@ impl App {
                 for (i, label) in REGIONS.iter().enumerate() {
                     let count = g.provinces.iter().filter(|p| p.owner == i).count();
                     let seat = g.player(i);
-                    let taken = i == r || seat.is_some();
+                    let taken = i == r || seat.is_some_and(|s| s.online);
                     write!(s,r#"<button class="{}" data-action="switch:{i}" {}>{}<span>{label}<small>{}</small></span><b>{count}</b></button>"#,if i==r{"chosen"}else{""},if taken||count==0{"disabled"}else{""},crest(i),seat.map_or("AI".into(),|p|p.name.clone())).unwrap()
                 }
-                s += "</div><p class='tip'>Switching releases your current region. Claimed regions stay reserved while players are offline.</p>";
+                s += "</div><p class='tip'>Switching releases your current region. A region that is open in another browser stays taken.</p>";
                 "Choose your region".into()
             }
             "admin" => {
-                s += "<a class='secondary manage-link' href='/admin/manage'>Manage accounts and campaigns</a>";
+                s +=
+                    "<a class='secondary manage-link' href='/admin'>Back to the administration</a>";
                 s += &item(
                     "open:time",
                     "clock",
@@ -318,21 +315,6 @@ impl App {
                     "Update reserves",
                 );
                 format!("{} reserves", REGIONS[r])
-            }
-            "time" if !self.host() => {
-                write!(
-                    s,
-                    "<p>{} {} · {}</p><p class='tip'>The campaign host runs the shared clock. Everyone sees the same time.</p>",
-                    date(g.now),
-                    time(g.now),
-                    if g.speed == 0 {
-                        "Paused".into()
-                    } else {
-                        format!("Running at {}×", g.speed)
-                    }
-                )
-                .unwrap();
-                "Simulation clock".into()
             }
             "time" => {
                 write!(

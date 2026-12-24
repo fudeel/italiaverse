@@ -5,8 +5,59 @@ use audit::About;
 use auth::User;
 use versalis::victory::{PATHS, TRACKS};
 
-/// Clock speeds a host can choose, in campaign minutes per second. Zero stops the clock.
-pub(super) const PACES: [i64; 5] = [0, 1, 2, 5, 10];
+/// Clock speeds a host can choose, in campaign minutes per real minute. Zero stops the clock.
+pub(super) const RATES: [i64; 5] = [0, 60, 120, 300, 600];
+/// Administrators can also run games for weeks. At the slowest a day takes a real day.
+pub(super) const SLOW: [i64; 4] = [1, 4, 12, 24];
+/// The same speeds as the pages know them: campaign minutes per real second.
+pub(super) fn pace(rate: i64) -> f64 {
+    rate as f64 / 60.
+}
+pub(super) fn paces() -> Vec<f64> {
+    let mut all = [&RATES[..], &SLOW].concat();
+    all.sort();
+    all.into_iter().map(pace).collect()
+}
+/// The clock speed in a request.
+pub(super) fn rate(v: &Value, slow: bool) -> Result<i64> {
+    v["pace"]
+        .as_f64()
+        .map(|p| (p * 60.).round() as i64)
+        .filter(|r| RATES.contains(r) || slow && SLOW.contains(r))
+        .ok_or_else(|| Error::invalid("Choose a clock speed."))
+}
+
+/// What a public game shows to everybody, and who may join it.
+pub(super) struct Listing {
+    pub about: String,
+    pub places: usize,
+    pub boosts: bool,
+    pub joining: bool,
+}
+impl Listing {
+    pub fn read(v: &Value) -> Result<Self> {
+        let about = field(v, "about")?.trim();
+        if about.chars().count() > 200 || about.chars().any(char::is_control) {
+            return Err(Error::invalid("Keep the description under 200 characters."));
+        }
+        let places = v["places"].as_u64().filter(|n| (1..=20).contains(n));
+        Ok(Self {
+            about: about.to_owned(),
+            places: places.ok_or_else(|| Error::invalid("Allow 1 to 20 players."))? as usize,
+            boosts: v["boosts"] == true,
+            joining: v["joining"] != false,
+        })
+    }
+    pub fn save(&self, db: &Connection, game: &str) -> Result<()> {
+        db.execute(
+            "INSERT INTO public_games(campaign_id,about,places,boosts,joining) VALUES (?1,?2,?3,?4,?5)
+            ON CONFLICT(campaign_id) DO UPDATE SET about=excluded.about,places=excluded.places,
+                boosts=excluded.boosts,joining=excluded.joining",
+            params![game, self.about, self.places, self.boosts, self.joining],
+        )?;
+        Ok(())
+    }
+}
 
 pub(super) struct Room {
     pub id: String,
@@ -16,7 +67,9 @@ pub(super) struct Room {
     pub closed: bool,
     pub game: Game,
     pub clock: i64,
-    pub pace: i64,
+    pub rate: i64,
+    /// Only public games have one. The administrators run them, so no player is the host.
+    pub listing: Option<Listing>,
 }
 pub(super) fn title(v: &Value) -> Result<&str> {
     let title = field(v, "title")?.trim();
@@ -30,11 +83,14 @@ pub(super) fn title(v: &Value) -> Result<&str> {
 pub(super) fn code() -> String {
     crypto::random()[..20].to_owned()
 }
-pub(super) fn pace_name(pace: i64) -> String {
-    match pace {
+fn pace_name(rate: i64) -> String {
+    match rate {
         0 => "Clock paused".into(),
-        1 => "Clock at normal speed".into(),
-        n => format!("Clock at {n}×"),
+        1 => "A day takes a real day".into(),
+        24 => "A day takes an hour".into(),
+        2..60 => format!("A day takes {} hours", 24 / rate),
+        60 => "Clock at normal speed".into(),
+        n => format!("Clock at {}×", n / 60),
     }
 }
 impl Room {
@@ -42,10 +98,21 @@ impl Room {
     pub fn open(db: &Connection, w: &World, id: &str) -> Result<Self> {
         let (state, mut room) = db
             .query_row(
-                "SELECT c.state,c.owner_id,c.title,c.invite,c.archived,c.tick_ms,COALESCE(p.pace,1)
-                FROM campaigns c LEFT JOIN paces p ON p.campaign_id=c.id WHERE c.id=?1 AND c.state<>''",
+                "SELECT c.state,c.owner_id,c.title,c.invite,c.archived,c.tick_ms,COALESCE(p.rate,60),
+                    g.about,g.places,g.boosts,g.joining FROM campaigns c LEFT JOIN speeds p ON p.campaign_id=c.id
+                LEFT JOIN public_games g ON g.campaign_id=c.id WHERE c.id=?1 AND c.state<>''",
                 [id],
                 |r| {
+                    let about: Option<String> = r.get(7)?;
+                    let listing = match about {
+                        Some(about) => Some(Listing {
+                            about,
+                            places: r.get(8)?,
+                            boosts: r.get(9)?,
+                            joining: r.get(10)?,
+                        }),
+                        None => None,
+                    };
                     let room = Self {
                         id: id.to_owned(),
                         owner: r.get(1)?,
@@ -53,7 +120,8 @@ impl Room {
                         invite: r.get(3)?,
                         closed: r.get(4)?,
                         clock: r.get(5)?,
-                        pace: r.get(6)?,
+                        rate: r.get(6)?,
+                        listing,
                         game: Game::new(w, 0),
                     };
                     Ok((r.get::<_, String>(0)?, room))
@@ -63,12 +131,16 @@ impl Room {
             .ok_or_else(Error::missing)?;
         room.game = games::decode(&state, w)?;
         if !room.closed {
-            games::advance(&mut room.game, w, &mut room.clock, now_ms(), room.pace);
+            games::advance(&mut room.game, w, &mut room.clock, now_ms(), room.rate);
         }
         Ok(room)
     }
     pub fn save(&self, db: &Connection) -> Result<()> {
         games::save(db, &self.id, &self.game, self.clock)
+    }
+    /// Whether this account runs the campaign as its host.
+    pub fn hosts(&self, account: &str) -> bool {
+        self.listing.is_none() && self.owner == account
     }
     /// The region an account holds in this campaign.
     pub fn region(&self, db: &Connection, account: &str) -> Result<Option<usize>> {
@@ -100,6 +172,16 @@ impl Room {
             .filter(|&r| g.active_region(r) && !g.human(r) && !taken.contains(&r))
             .collect())
     }
+    /// Regions that a player can take without the help of an administrator. A public game has
+    /// a number of places and can stop taking players.
+    pub fn vacant(&self, db: &Connection) -> Result<Vec<usize>> {
+        if let Some(l) = &self.listing
+            && (!l.joining || self.players(db)?.len() >= l.places)
+        {
+            return Ok(vec![]);
+        }
+        self.free(db)
+    }
     pub fn players(&self, db: &Connection) -> Result<Vec<Value>> {
         let mut query = db.prepare(
             "SELECT s.account_id,s.region,s.seen_ms,a.name FROM seats s JOIN accounts a ON a.id=s.account_id
@@ -110,7 +192,7 @@ impl Room {
             .query_map(params![self.id, self.owner], |r| {
                 let (id, seen): (String, i64) = (r.get(0)?, r.get(2)?);
                 Ok(json!({
-                    "host":id==self.owner,"id":id,"region":r.get::<_,usize>(1)?,"seen":seen,
+                    "host":self.hosts(&id),"id":id,"region":r.get::<_,usize>(1)?,"seen":seen,
                     "online":seen>time-6000,"name":r.get::<_,String>(3)?
                 }))
             })?
@@ -123,6 +205,14 @@ impl Room {
             } else {
                 "This campaign is over."
             }));
+        }
+        Ok(())
+    }
+    fn private(&self) -> Result<()> {
+        if self.listing.is_some() {
+            return Err(Error::invalid(
+                "Everybody can join a public game, and the administrators run it.",
+            ));
         }
         Ok(())
     }
@@ -142,6 +232,7 @@ impl Room {
     }
     /// Open the campaign to friends with a new code, or withdraw the code.
     pub fn invite(&mut self, db: &Connection, open: bool) -> Result<String> {
+        self.private()?;
         if open {
             self.running()?;
         }
@@ -157,23 +248,29 @@ impl Room {
         }
         .into())
     }
-    pub fn set_pace(&mut self, db: &Connection, v: &Value, who: &str) -> Result<String> {
+    pub fn set_pace(&mut self, db: &Connection, rate: i64, who: &str) -> Result<String> {
         self.running()?;
-        let pace = v["pace"]
-            .as_i64()
-            .filter(|p| PACES.contains(p))
-            .ok_or_else(|| Error::invalid("Choose a clock speed."))?;
         db.execute(
-            "INSERT INTO paces(campaign_id,pace) VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET pace=excluded.pace",
-            params![self.id, pace],
+            "INSERT INTO speeds(campaign_id,rate) VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET rate=excluded.rate",
+            params![self.id, rate],
         )?;
-        if pace != self.pace {
-            let text = format!("{} · {who}", pace_name(pace));
+        if rate != self.rate {
+            let text = format!("{} · {who}", pace_name(rate));
             self.game.record("settings", text, None);
         }
-        self.pace = pace;
-        self.game.speed = pace as u32;
-        Ok(pace_name(pace))
+        self.rate = rate;
+        self.game.speed = games::speed(rate);
+        Ok(pace_name(rate))
+    }
+    /// Change what a public game shows and who may join it.
+    pub fn relist(&mut self, db: &Connection, v: &Value) -> Result<String> {
+        if self.listing.is_none() {
+            return Err(Error::invalid("This is a private game."));
+        }
+        let listing = Listing::read(v)?;
+        listing.save(db, &self.id)?;
+        self.listing = Some(listing);
+        Ok("Changed the public page".into())
     }
     /// A closed campaign stands still for everyone until it is reopened.
     pub fn close(&mut self, db: &Connection, close: bool) -> Result<String> {
@@ -193,6 +290,7 @@ impl Room {
         Ok(if close { "Closed" } else { "Reopened" }.into())
     }
     pub fn transfer(&mut self, db: &Connection, account: &str) -> Result<String> {
+        self.private()?;
         self.roster()?;
         let r = self.region(db, account)?.ok_or_else(Error::missing)?;
         if !self.game.human(r) {
@@ -212,7 +310,7 @@ impl Room {
     /// The region goes on under the computer. Its land and resources stay with it.
     pub fn remove(&mut self, db: &Connection, account: &str) -> Result<String> {
         self.roster()?;
-        if self.owner == account {
+        if self.hosts(account) {
             return Err(Error::invalid(
                 "Transfer ownership before removing the owner.",
             ));
@@ -236,7 +334,7 @@ impl Room {
             self.game.unseat(old);
             self.vacate(db, &u.id)?;
         }
-        let host = self.owner == u.id;
+        let host = self.hosts(&u.id);
         self.game.seat(r, &u.name, host).map_err(Error::invalid)?;
         games::seat(db, &self.id, u, r)?;
         if host {
@@ -248,7 +346,13 @@ impl Room {
     /// host, and a campaign without players is deleted.
     pub fn forget(mut self, db: &Connection, account: &str) -> Result<()> {
         let r = self.region(db, account)?;
-        if self.owner == account {
+        if self.listing.is_some() && self.owner == account {
+            // Another administrator takes over a public game. Its players stay.
+            db.execute(
+                "UPDATE campaigns SET owner_id=(SELECT account_id FROM admins WHERE account_id<>?1 ORDER BY created LIMIT 1) WHERE id=?2",
+                params![account, self.id],
+            )?;
+        } else if self.owner == account {
             let heir: Option<String> = db
                 .query_row(
                     "SELECT account_id FROM seats WHERE campaign_id=?1 AND account_id<>?2 ORDER BY seen_ms DESC,region LIMIT 1",
@@ -285,7 +389,7 @@ impl Room {
     }
     /// Delete a campaign. Wallet entries keep pointing at an empty shell of it.
     pub fn discard(self, db: &Connection) -> Result<()> {
-        for table in ["seats", "paces"] {
+        for table in ["seats", "speeds", "public_games"] {
             db.execute(
                 &format!("DELETE FROM {table} WHERE campaign_id=?1"),
                 [&self.id],
@@ -309,11 +413,11 @@ pub(super) fn view(db: &mut Connection, w: &World, u: &User, v: &Value) -> Resul
     let room = Room::open(&tx, w, field(v, "id")?)?;
     let r = room.region(&tx, &u.id)?.ok_or_else(Error::missing)?;
     room.save(&tx)?;
-    let host = room.owner == u.id;
+    let host = room.hosts(&u.id);
     let mut players = room.players(&tx)?;
     let mut free = vec![];
     if !room.closed && !room.game.victory.finished() {
-        free = room.free(&tx)?;
+        free = room.vacant(&tx)?;
     }
     let boosts: i64 = tx.query_row(
         "SELECT COALESCE(-SUM(amount),0) FROM ledger WHERE campaign_id=?1 AND account_id=?2",
@@ -360,10 +464,11 @@ pub(super) fn view(db: &mut Connection, w: &World, u: &User, v: &Value) -> Resul
     let average =
         |f: fn(&versalis::game::Province) -> u32| mine().map(f).sum::<u32>() / (land as u32).max(1);
     Ok(json!({
-        "id":room.id,"title":room.title,"host":host,"invite":if host {room.invite}else{None},
+        "id":room.id,"title":room.title,"public":room.listing.is_some(),
+        "about":room.listing.as_ref().map(|l|&l.about),"host":host,"invite":if host {room.invite}else{None},
         "closed":room.closed,"finished":g.victory.finished(),
         "result":g.victory.result.as_ref().map(|c|json!({"text":c.summary(),"won":c.won(r)})),
-        "minute":g.now,"pace":room.pace,"paces":PACES,"region":r,"players":players,"free":free,
+        "minute":g.now,"pace":pace(room.rate),"paces":RATES.map(pace),"region":r,"players":players,"free":free,
         "you":{"gold":g.regions[r].gold,"income":g.income(r),"power":g.regions[r].power,
             "tokens":g.network.regions[r].tokens,"troops":g.garrisons(r),"land":land,"spent":boosts,
             "happiness":average(|p|p.happiness),"jobs":average(|p|p.jobs),
@@ -378,7 +483,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     let tx = transaction(db)?;
     let mut room = Room::open(&tx, w, field(v, "id")?)?;
     let me = room.region(&tx, &u.id)?.ok_or_else(Error::missing)?;
-    let host = room.owner == u.id;
+    let host = room.hosts(&u.id);
     let id = room.id.clone();
     let note = |detail: &str| {
         let about = About {
@@ -418,7 +523,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         "rename" => room.rename(&tx, v)?,
         "invite" => room.invite(&tx, true)?,
         "revoke" => room.invite(&tx, false)?,
-        "pace" => room.set_pace(&tx, v, &format!("set by {}", u.name))?,
+        "pace" => room.set_pace(&tx, rate(v, false)?, &format!("set by {}", u.name))?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,
         "remove" => {

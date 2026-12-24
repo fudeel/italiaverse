@@ -62,7 +62,9 @@ async function request(body, boost) {
       result=data.state;
       balance=data.balance;
     } else result=await response.text();
-    // An online game asks a new browser to pick a free region first.
+    // The simulation belongs to the administrators.
+    if (!portal && response.status===403) return location.replace("/admin?next=simulation");
+    // It asks a new browser to pick a region first.
     if (!portal && !body && response.status===401) {
       if (previous!==result) send("lobby:"+result);
       previous = result;
@@ -95,7 +97,7 @@ function walletMenu() {
   el("buy-coins").href="/game/credits?game="+encodeURIComponent(campaign);
   el("buy-coins").textContent=wallet.store?"Get tokens":"Tokens";
   el("manage-game").href="/game/manage?id="+encodeURIComponent(campaign);
-  el("manage-world").href="/admin/manage#game/"+encodeURIComponent(campaign);
+  el("manage-world").href="/admin#game/"+encodeURIComponent(campaign);
   el("manage-world").hidden=!wallet.admin;
   el("boost-list").replaceChildren();
   for (const boost of wallet.boosts) {

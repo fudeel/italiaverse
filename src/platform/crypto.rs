@@ -1,32 +1,13 @@
-//! The same password format on both hosts. Use the OS crypto libraries for
-//! PBKDF2 and Stripe's HMAC, including explicit lengths for UTF-8 input.
+//! Tokens, password hashes and Stripe's signatures. The code is the same on every system and
+//! needs no library of the computer it runs on.
 use super::{Error, Result};
+use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
 pub fn random() -> String {
     let mut bytes = [0; 32];
-    // Both OS providers fill the whole buffer on success. Never issue a token
-    // when the system's random source cannot be used.
-    #[cfg(windows)]
-    let ok = {
-        #[link(name = "bcrypt")]
-        unsafe extern "system" {
-            fn BCryptGenRandom(h: *mut std::ffi::c_void, buf: *mut u8, len: u32, flags: u32)
-            -> i32;
-        }
-        // SAFETY: BCRYPT_USE_SYSTEM_PREFERRED_RNG accepts a null handle.
-        unsafe { BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), 32, 2) == 0 }
-    };
-    #[cfg(not(windows))]
-    let ok = {
-        #[link(name = "crypto")]
-        unsafe extern "C" {
-            fn RAND_bytes(buf: *mut u8, len: i32) -> i32;
-        }
-        // SAFETY: the output length is exactly the writable slice length.
-        unsafe { RAND_bytes(bytes.as_mut_ptr(), 32) == 1 }
-    };
-    assert!(ok, "OS random source unavailable");
+    // Never issue a token when the system's random source cannot be used.
+    getrandom::fill(&mut bytes).expect("OS random source unavailable");
     hex(&bytes)
 }
 pub fn digest(text: &str) -> String {
@@ -47,6 +28,7 @@ pub fn equal(a: &str, b: &str) -> bool {
 }
 
 const ROUNDS: u32 = 600_000;
+/// The hash of a password that somebody chose.
 pub fn password(value: &str) -> Result<String> {
     if value.chars().count() < 12 || value.len() > 512 {
         return Err(Error(
@@ -54,170 +36,52 @@ pub fn password(value: &str) -> Result<String> {
             "Use at least 12 characters and at most 512 bytes.".into(),
         ));
     }
-    let salt = random();
-    Ok(format!(
-        "pbkdf2-sha256${ROUNDS}${salt}${}",
-        hex(&derive(value.as_bytes(), salt.as_bytes(), ROUNDS)?)
-    ))
+    Ok(hash(value))
 }
-pub fn verify(value: &str, saved: &str) -> Result<bool> {
+pub fn hash(value: &str) -> String {
+    let salt = random();
+    let key = hex(&derive(value.as_bytes(), salt.as_bytes(), ROUNDS));
+    format!("pbkdf2-sha256${ROUNDS}${salt}${key}")
+}
+pub fn verify(value: &str, saved: &str) -> bool {
     let parts: Vec<_> = saved.split('$').collect();
     let ["pbkdf2-sha256", count, salt, hash] = parts.as_slice() else {
-        return Ok(false);
+        return false;
     };
     let rounds = count.parse().unwrap_or(0);
     if !(1..=5_000_000).contains(&rounds) || value.len() > 512 {
-        return Ok(false);
+        return false;
     }
-    Ok(equal(
-        &hex(&derive(value.as_bytes(), salt.as_bytes(), rounds)?),
+    equal(
+        &hex(&derive(value.as_bytes(), salt.as_bytes(), rounds)),
         hash,
-    ))
+    )
 }
-pub fn signature(secret: &str, message: &[u8]) -> Result<String> {
-    derive(secret.as_bytes(), message, 0).map(|mac| hex(&mac))
+pub fn signature(secret: &str, message: &[u8]) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("Any length is a key");
+    mac.update(message);
+    hex(&mac.finalize().into_bytes())
 }
-
-#[cfg(windows)]
-fn derive(key: &[u8], data: &[u8], rounds: u32) -> Result<[u8; 32]> {
-    type Handle = *mut std::ffi::c_void;
-    #[link(name = "bcrypt")]
-    unsafe extern "system" {
-        fn BCryptOpenAlgorithmProvider(
-            h: *mut Handle,
-            name: *const u16,
-            provider: *const u16,
-            flags: u32,
-        ) -> i32;
-        fn BCryptCloseAlgorithmProvider(h: Handle, flags: u32) -> i32;
-        fn BCryptDeriveKeyPBKDF2(
-            h: Handle,
-            key: *const u8,
-            k: u32,
-            data: *const u8,
-            n: u32,
-            rounds: u64,
-            out: *mut u8,
-            len: u32,
-            flags: u32,
-        ) -> i32;
-        fn BCryptHash(
-            h: Handle,
-            key: *const u8,
-            k: u32,
-            data: *const u8,
-            n: u32,
-            out: *mut u8,
-            len: u32,
-        ) -> i32;
-    }
-    let name: Vec<_> = "SHA256\0".encode_utf16().collect();
-    let mut h = std::ptr::null_mut();
-    let mut out = [0; 32];
-    // SAFETY: NUL-terminated provider name, input slices live through the calls,
-    // output is an owned 32-byte buffer. The HMAC provider is closed on both paths.
-    unsafe {
-        if BCryptOpenAlgorithmProvider(&mut h, name.as_ptr(), std::ptr::null(), 8) != 0 {
-            return Err(Error::internal());
-        }
-        let status = if rounds == 0 {
-            BCryptHash(
-                h,
-                key.as_ptr(),
-                key.len() as _,
-                data.as_ptr(),
-                data.len() as _,
-                out.as_mut_ptr(),
-                32,
-            )
-        } else {
-            BCryptDeriveKeyPBKDF2(
-                h,
-                key.as_ptr(),
-                key.len() as _,
-                data.as_ptr(),
-                data.len() as _,
-                rounds.into(),
-                out.as_mut_ptr(),
-                32,
-                0,
-            )
-        };
-        BCryptCloseAlgorithmProvider(h, 0);
-        if status != 0 {
-            return Err(Error::internal());
-        }
-    }
-    Ok(out)
-}
-
-#[cfg(not(windows))]
-fn derive(key: &[u8], data: &[u8], rounds: u32) -> Result<[u8; 32]> {
-    type Md = *const std::ffi::c_void;
-    #[link(name = "crypto")]
-    unsafe extern "C" {
-        fn EVP_sha256() -> Md;
-        fn PKCS5_PBKDF2_HMAC(
-            key: *const u8,
-            k: i32,
-            data: *const u8,
-            n: i32,
-            rounds: i32,
-            md: Md,
-            len: i32,
-            out: *mut u8,
-        ) -> i32;
-        fn HMAC(
-            md: Md,
-            key: *const u8,
-            k: i32,
-            data: *const u8,
-            n: usize,
-            out: *mut u8,
-            len: *mut u32,
-        ) -> *mut u8;
-    }
-    let mut out = [0; 32];
-    // SAFETY: explicit bounded input lengths and 32 bytes of private storage for SHA-256.
-    let ok = unsafe {
-        let md = EVP_sha256();
-        if rounds == 0 {
-            let mut size = 0;
-            !HMAC(
-                md,
-                key.as_ptr(),
-                key.len() as _,
-                data.as_ptr(),
-                data.len(),
-                out.as_mut_ptr(),
-                &mut size,
-            )
-            .is_null()
-                && size == 32
-        } else {
-            PKCS5_PBKDF2_HMAC(
-                key.as_ptr(),
-                key.len() as _,
-                data.as_ptr(),
-                data.len() as _,
-                rounds as _,
-                md,
-                32,
-                out.as_mut_ptr(),
-            ) == 1
-        }
-    };
-    if ok { Ok(out) } else { Err(Error::internal()) }
+fn derive(key: &[u8], salt: &[u8], rounds: u32) -> [u8; 32] {
+    pbkdf2::pbkdf2_hmac_array::<Sha256, 32>(key, salt, rounds)
 }
 
 #[test]
 fn standard_vectors() {
     assert_eq!(
-        hex(&derive(b"password", b"salt", 1).unwrap()),
+        hex(&derive(b"password", b"salt", 1)),
         "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
     );
     assert_eq!(
-        signature("key", b"The quick brown fox jumps over the lazy dog").unwrap(),
+        signature("key", b"The quick brown fox jumps over the lazy dog"),
         "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
     );
+}
+/// Earlier releases used the crypto libraries of the system. Their passwords still open.
+#[test]
+fn passwords_of_earlier_releases() {
+    let saved = "pbkdf2-sha256$600000$c63dcc32fd61d1a26c804c201ea8b95d8d850289cbc94f12963b47beeaf43057$7741fc3fe2367fbe94aea9d32b924aab558a22bdb117d60602b89a5ba166981e";
+    assert!(verify("sample password 123", saved));
+    assert!(!verify("sample password 124", saved));
+    assert!(verify("admin", &hash("admin")));
 }

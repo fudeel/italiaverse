@@ -1,11 +1,6 @@
 //! The record of what administrators, hosts and Stripe changed.
 use super::*;
 
-/// Who is behind a change: a signed-in administrator, or the computer that runs the host.
-pub(super) struct Actor {
-    pub name: String,
-    pub id: Option<String>,
-}
 #[derive(Default, Clone, Copy)]
 pub(super) struct About<'a> {
     pub user: Option<&'a str>,

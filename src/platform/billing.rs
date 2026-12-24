@@ -174,6 +174,13 @@ pub(super) fn spend(
     if g.victory.finished() || !g.active_region(g.region) {
         return Err(Error::invalid("Select a region in an active campaign."));
     }
+    if exists(
+        tx,
+        "SELECT 1 FROM public_games WHERE campaign_id=?1 AND boosts=0",
+        [id],
+    )? {
+        return Err(Error::invalid("Tokens cannot be spent in this game."));
+    }
     let boosts = settings::boosts(tx)?;
     let boost = boosts
         .iter()
@@ -415,7 +422,7 @@ pub(super) fn webhook(
         return Err(invalid());
     }
     let message = [t.as_bytes(), b".", bytes].concat();
-    let mac = crypto::signature(&cfg.webhook, &message)?;
+    let mac = crypto::signature(&cfg.webhook, &message);
     if !parts
         .filter_map(|s| s.strip_prefix("v1="))
         .any(|s| crypto::equal(s, &mac))
@@ -506,8 +513,7 @@ mod tests {
         let event =
             json!({"type":"checkout.session.completed","data":{"object":payment}}).to_string();
         let signed = |time: i64| {
-            let mac =
-                crypto::signature(&cfg.webhook, format!("{time}.{event}").as_bytes()).unwrap();
+            let mac = crypto::signature(&cfg.webhook, format!("{time}.{event}").as_bytes());
             format!("t={time},v1=old,v1={mac}")
         };
         let header = signed(now());
@@ -528,8 +534,7 @@ mod tests {
         let send = |db: &mut Connection, kind: &str, object: Value| {
             let event = json!({"type":kind,"data":{"object":object}}).to_string();
             let time = now();
-            let mac =
-                crypto::signature(&cfg.webhook, format!("{time}.{event}").as_bytes()).unwrap();
+            let mac = crypto::signature(&cfg.webhook, format!("{time}.{event}").as_bytes());
             webhook(db, &cfg, &format!("t={time},v1={mac}"), event.as_bytes())
         };
         let charge = |full: bool, live: bool| json!({"payment_intent":"pi_sample","refunded":full,"livemode":live});

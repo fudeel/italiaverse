@@ -1,10 +1,11 @@
 //! The administration of players, campaigns, the token store and the worlds themselves. It
-//! answers to accounts with the administrator role and to the computer that runs the host.
+//! answers only to accounts with the administrator role.
 use super::*;
-use audit::{About, Actor};
+use audit::About;
 use auth::User;
 use rooms::Room;
 use rusqlite::types::ToSql;
+use versalis::setup::Setup;
 
 const DAY: i64 = 86400;
 const DAYS: usize = 30;
@@ -139,26 +140,33 @@ fn games(db: &Connection, v: &Value) -> Result<Value> {
         Some("live") => "AND c.archived=0 AND c.finished=0",
         Some("finished") => "AND c.finished=1",
         Some("closed") => "AND c.archived=1",
+        Some("public") => "AND g.campaign_id IS NOT NULL",
         Some("shared") => "AND (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id)>1",
         _ => "",
     };
     let from = format!(
-        "FROM campaigns c JOIN accounts a ON a.id=c.owner_id LEFT JOIN paces p ON p.campaign_id=c.id
-        WHERE c.state<>'' AND (LOWER(c.title) LIKE ?1 ESCAPE '\\' OR LOWER(a.name) LIKE ?1 ESCAPE '\\') {filter}"
+        "FROM campaigns c JOIN accounts a ON a.id=c.owner_id LEFT JOIN speeds p ON p.campaign_id=c.id
+        LEFT JOIN public_games g ON g.campaign_id=c.id WHERE c.state<>'' AND (LOWER(c.title) LIKE ?1 ESCAPE '\\' OR LOWER(a.name) LIKE ?1 ESCAPE '\\') {filter}"
     );
     let total = number(db, &format!("SELECT COUNT(*) {from}"), &[&like])?;
     let mut query = db.prepare(&format!(
-        "SELECT c.id,c.title,a.id,a.name,c.game_minute,c.finished,c.archived,COALESCE(p.pace,1),c.invite IS NOT NULL,
-            (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),(SELECT MAX(seen_ms) FROM seats WHERE campaign_id=c.id)
+        "SELECT c.id,c.title,a.id,a.name,c.game_minute,c.finished,c.archived,COALESCE(p.rate,60),c.invite IS NOT NULL,
+            (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),(SELECT MAX(seen_ms) FROM seats WHERE campaign_id=c.id),
+            g.campaign_id IS NOT NULL,g.places,c.tick_ms
         {from} ORDER BY 11 DESC,c.updated DESC,c.id LIMIT {PAGE} OFFSET ?2"
     ))?;
+    let time = now_ms();
     let rows = query
         .query_map(params![like, skip], |r| {
+            let over = r.get::<_, bool>(5)? || r.get::<_, bool>(6)?;
+            let rate = if over { 0 } else { r.get(7)? };
+            let minute = games::today(r.get(4)?, r.get(13)?, rate, time);
             Ok(json!({
                 "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"owner":r.get::<_,String>(2)?,
-                "host":r.get::<_,String>(3)?,"minute":r.get::<_,i64>(4)?,"finished":r.get::<_,bool>(5)?,
-                "closed":r.get::<_,bool>(6)?,"pace":r.get::<_,i64>(7)?,"open":r.get::<_,bool>(8)?,
-                "players":r.get::<_,usize>(9)?,"seen":r.get::<_,Option<i64>>(10)?
+                "host":r.get::<_,String>(3)?,"minute":minute,"finished":r.get::<_,bool>(5)?,
+                "closed":r.get::<_,bool>(6)?,"pace":rooms::pace(r.get(7)?),"open":r.get::<_,bool>(8)?,
+                "players":r.get::<_,usize>(9)?,"seen":r.get::<_,Option<i64>>(10)?,
+                "public":r.get::<_,bool>(11)?,"places":r.get::<_,Option<usize>>(12)?
             }))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -193,7 +201,9 @@ fn world(db: &Connection, w: &World, room: &Room) -> Result<Value> {
     Ok(json!({
         "id":room.id,"title":room.title,"owner":room.owner,"invite":room.invite,"closed":room.closed,
         "finished":g.victory.finished(),"result":g.victory.result.as_ref().map(|c|c.summary()),
-        "minute":g.now,"pace":room.pace,"paces":rooms::PACES,"rules":g.rules,
+        "minute":g.now,"pace":rooms::pace(room.rate),"rules":g.rules,
+        "focus":g.victory.focus,"deadline":g.victory.deadline,
+        "listing":room.listing.as_ref().map(|l|json!({"about":l.about,"places":l.places,"boosts":l.boosts,"joining":l.joining})),
         "players":room.players(db)?,"free":room.free(db)?,"regions":regions,"provinces":provinces,
         "events":g.log.iter().take(20).map(|e|json!({"at":e.at,"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),
         "log":audit::recent(db,about,i64::MAX,12)?
@@ -209,7 +219,46 @@ fn choices() -> Value {
         .iter()
         .map(|t| json!({"id":t.id,"name":t.name,"requires":t.requires,"level":t.level}))
         .collect();
-    json!({"goods":versalis::catalog::GOODS,"units":versalis::camp::UNITS,"kinds":kinds,"research":research})
+    let goals: Vec<_> = versalis::victory::PATHS
+        .iter()
+        .map(|p| json!({"id":p,"name":p.title()}))
+        .collect();
+    json!({
+        "goods":versalis::catalog::GOODS,"units":versalis::camp::UNITS,"kinds":kinds,"research":research,
+        "goals":goals,"paces":rooms::paces(),"setup":Setup::default()
+    })
+}
+/// A game that every player can join. It starts without players: the computer runs a region
+/// until somebody takes it.
+fn publish(db: &mut Connection, w: &World, actor: &User, v: &Value) -> Result<Value> {
+    let title = rooms::title(v)?;
+    let listing = rooms::Listing::read(v)?;
+    let rate = rooms::rate(v, true)?;
+    let setup: Setup = serde_json::from_value(v["setup"].clone())
+        .map_err(|_| Error::invalid("Fill in every field with a valid number."))?;
+    let g = Game::with(w, 0, &setup).map_err(Error::invalid)?;
+    let tx = transaction(db)?;
+    let id = games::found(&tx, &actor.id, title, None, g, rate)?;
+    listing.save(&tx, &id)?;
+    let about = About {
+        game: Some(&id),
+        ..Default::default()
+    };
+    audit::note(&tx, &actor.name, about, "publish", "Opened a public game")?;
+    tx.commit()?;
+    Ok(json!({"id":id}))
+}
+/// The state of the server itself, for the page that looks after it.
+fn server(cfg: &Config) -> Value {
+    let copies: Vec<_> = backup::list(cfg)
+        .into_iter()
+        .map(|(name, bytes, at)| json!({"name":name,"bytes":bytes,"at":at}))
+        .collect();
+    let path = std::path::absolute(&cfg.db).unwrap_or_else(|_| cfg.db.clone());
+    json!({
+        "database":path.display().to_string(),"copies":copies,"address":cfg.base,
+        "bytes":std::fs::metadata(&cfg.db).map_or(0,|f|f.len()),"secure":cfg.public.is_some()
+    })
 }
 fn user(db: &Connection, id: &str) -> Result<User> {
     db.query_row(
@@ -234,7 +283,7 @@ pub(super) fn manage(
     db: &mut Connection,
     w: &World,
     cfg: &Config,
-    actor: &Actor,
+    actor: &User,
     v: &Value,
 ) -> Result<Value> {
     let op = field(v, "op")?;
@@ -244,6 +293,19 @@ pub(super) fn manage(
         "user" => return account(db, cfg, field(v, "user")?),
         "games" => return games(db, v),
         "choices" => return Ok(choices()),
+        "publish" => return publish(db, w, actor, v),
+        "server" => return Ok(server(cfg)),
+        "backup" => {
+            backup::now(db, cfg, "")?;
+            audit::note(
+                db,
+                &actor.name,
+                About::default(),
+                op,
+                "Saved a copy of the database",
+            )?;
+            return Ok(server(cfg));
+        }
         "log" => {
             let before = v["before"].as_i64().unwrap_or(i64::MAX);
             return audit::recent(db, About::default(), before, 60);
@@ -325,7 +387,7 @@ pub(super) fn manage(
 fn campaign(
     db: &mut Connection,
     w: &World,
-    actor: &Actor,
+    actor: &User,
     op: &str,
     v: &Value,
 ) -> Result<Option<Value>> {
@@ -344,6 +406,7 @@ fn campaign(
             | "rules"
             | "continue"
             | "world"
+            | "listing"
             | "discard"
     ) {
         return Ok(None);
@@ -357,7 +420,8 @@ fn campaign(
         "rename" => room.rename(&tx, v)?,
         "invite" => room.invite(&tx, true)?,
         "revoke" => room.invite(&tx, false)?,
-        "pace" => room.set_pace(&tx, v, "set by an administrator")?,
+        "pace" => room.set_pace(&tx, rooms::rate(v, true)?, "set by an administrator")?,
+        "listing" => room.relist(&tx, v)?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,
         "assign" => room.assign(&tx, &user(&tx, who()?)?, games::region(v)?)?,
@@ -437,7 +501,7 @@ fn people(
     db: &mut Connection,
     w: &World,
     cfg: &Config,
-    actor: &Actor,
+    actor: &User,
     op: &str,
     v: &Value,
 ) -> Result<Value> {
@@ -456,7 +520,7 @@ fn people(
         audit::note(db, &actor.name, about, op, "Created a game")?;
         return Ok(game);
     }
-    if matches!(op, "suspend" | "demote" | "erase") && actor.id.as_deref() == Some(uid) {
+    if matches!(op, "suspend" | "demote" | "erase") && actor.id == uid {
         return Err(Error::invalid(
             "Another administrator has to do this to your own account.",
         ));
@@ -465,7 +529,7 @@ fn people(
     let mut result = json!({});
     let detail = match op {
         "profile" => {
-            let (email, name) = (auth::email(v)?, auth::name(v)?);
+            let (email, name) = (auth::address(v, &u.email)?, auth::name(v)?);
             if exists(
                 &tx,
                 "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
@@ -534,31 +598,66 @@ fn people(
     tx.commit()?;
     Ok(result)
 }
-/// Give the role to an account that exists, from the command line of the host.
-pub(super) fn appoint(db: &Connection, email: &str) -> Result<()> {
-    let id: String = db
-        .query_row(
-            "SELECT id FROM accounts WHERE email=?1 AND password_hash<>''",
-            [email.trim().to_ascii_lowercase()],
-            |r| r.get(0),
-        )
-        .optional()?
-        .ok_or_else(|| {
-            Error::invalid("No account with this email. Create it on the website first.")
-        })?;
+/// The account that a person at the command line of the server means.
+fn named(db: &Connection, who: &str) -> Result<String> {
+    db.query_row(
+        "SELECT id FROM accounts WHERE email=?1 AND password_hash<>''",
+        [who.trim().to_ascii_lowercase()],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(|| Error::invalid(format!("There is no account named {who}.")))
+}
+/// Give the role to an account that exists, from the command line of the server.
+pub(super) fn appoint(db: &Connection, who: &str) -> Result<()> {
+    let id = named(db, who)?;
     db.execute(
         "INSERT INTO admins(account_id,created) VALUES (?1,?2) ON CONFLICT DO NOTHING",
         params![id, now()],
     )?;
+    console(db, &id, "promote", "Made an administrator")
+}
+/// Give an account a new password from the command line of the server.
+pub(super) fn set_password(db: &Connection, who: &str, new: &str) -> Result<()> {
+    let id = named(db, who)?;
+    auth::reset(db, &id, &crypto::password(new)?)?;
+    console(db, &id, "password", "Set a new password")
+}
+fn console(db: &Connection, id: &str, action: &str, detail: &str) -> Result<()> {
     let about = About {
-        user: Some(&id),
+        user: Some(id),
         ..Default::default()
     };
-    audit::note(
+    audit::note(db, "Server console", about, action, detail)
+}
+
+const FIRST: &str = "admin";
+/// Create the first administrator on a database that has none. An account that is there
+/// already keeps its password.
+pub(super) fn found(db: &Connection) -> Result<()> {
+    if exists(db, "SELECT 1 FROM admins", [])? {
+        return Ok(());
+    }
+    if named(db, FIRST).is_ok() {
+        return appoint(db, FIRST);
+    }
+    let (id, hash) = (crypto::random(), crypto::hash(FIRST));
+    db.execute(
+        "INSERT INTO accounts(id,email,name,password_hash,created) VALUES (?1,?2,?2,?3,?4)",
+        params![id, FIRST, hash, now()],
+    )?;
+    // The warning about the first password lasts for as long as somebody still has this hash.
+    db.execute(
+        "INSERT INTO settings(name,value) VALUES ('first_password',?1) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+        [json!(hash).to_string()],
+    )?;
+    appoint(db, FIRST)
+}
+/// Whether the first administrator still has the password that everybody can read in the guide.
+pub(super) fn untouched(db: &Connection) -> Result<bool> {
+    Ok(exists(
         db,
-        "This computer",
-        about,
-        "promote",
-        "Made an administrator",
-    )
+        "SELECT 1 FROM settings s JOIN accounts a ON s.value='\"'||a.password_hash||'\"' WHERE s.name='first_password'",
+        [],
+    )?)
 }

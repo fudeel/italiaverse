@@ -24,6 +24,26 @@ pub(super) fn email(v: &Value) -> Result<String> {
     }
     Ok(value)
 }
+/// What somebody signs in with. The first administrator has a user name instead of an address,
+/// and no player can choose one.
+pub(super) fn identity(v: &Value) -> Result<String> {
+    let value = field(v, "email")?.trim().to_ascii_lowercase();
+    if value.contains('@') {
+        return email(v);
+    }
+    if value.is_empty() || value.len() > 40 {
+        return Err(Error::invalid("Enter your email address."));
+    }
+    Ok(value)
+}
+/// The address after a change of profile. A user name stays until it becomes an address.
+pub(super) fn address(v: &Value, now: &str) -> Result<String> {
+    if v["email"] == now {
+        Ok(now.to_owned())
+    } else {
+        email(v)
+    }
+}
 pub(super) fn name(v: &Value) -> Result<&str> {
     let s = field(v, "name")?.trim();
     if !versalis::lobby::valid_name(s) {
@@ -84,9 +104,9 @@ pub(super) fn sign_in(
     v: &Value,
     out: &mut Option<String>,
 ) -> Result<Value> {
-    let email = email(v)?;
-    let value = field(v, "password")?;
     let registering = path == "/api/register";
+    let email = if registering { email(v)? } else { identity(v)? };
+    let value = field(v, "password")?;
     let recovering = path == "/api/recover";
     if registering && !settings::signups(db)? {
         return Err(Error(403, "New accounts are closed for now.".into()));
@@ -112,7 +132,7 @@ pub(super) fn sign_in(
                 .map(|r| r.1.as_str())
                 .filter(|s| !s.is_empty())
                 .unwrap_or("pbkdf2-sha256$600000$dummy$invalid");
-            if !crypto::verify(value, hash)? {
+            if !crypto::verify(value, hash) {
                 return Err(wrong());
             }
         }
@@ -133,9 +153,14 @@ pub(super) fn sign_in(
         }
     } else if recovering {
         let code = crypto::digest(field(v, "code")?.trim());
-        if tx.execute("UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2 AND email=?3 AND recovery_hash=?4",
-            params![new_hash,id,email,code])?!=1 {return Err(wrong());}
-        tx.execute("DELETE FROM sessions WHERE account_id=?1", [&id])?;
+        if !exists(
+            &tx,
+            "SELECT 1 FROM accounts WHERE id=?1 AND email=?2 AND recovery_hash=?3",
+            params![id, email, code],
+        )? {
+            return Err(wrong());
+        }
+        reset(&tx, &id, &new_hash)?;
     } else if !exists(
         &tx,
         "SELECT 1 FROM accounts WHERE id=?1 AND email=?2 AND password_hash=?3",
@@ -150,9 +175,10 @@ pub(super) fn sign_in(
         "INSERT INTO sessions(token_hash,account_id,expires) VALUES (?1,?2,?3)",
         params![crypto::digest(&token), id, now() + age],
     )?;
+    let admin = exists(&tx, "SELECT 1 FROM admins WHERE account_id=?1", [&id])?;
     tx.commit()?;
     *out = Some(cookie(cfg, &token, age));
-    Ok(json!({}))
+    Ok(json!({"admin":admin}))
 }
 
 pub(super) fn logout(
@@ -166,6 +192,15 @@ pub(super) fn logout(
     Ok(json!({}))
 }
 
+/// Set a new password from outside, and sign out every device that used the old one.
+pub(super) fn reset(db: &Connection, id: &str, hash: &str) -> Result<()> {
+    db.execute(
+        "UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2",
+        params![hash, id],
+    )?;
+    db.execute("DELETE FROM sessions WHERE account_id=?1", [id])?;
+    Ok(())
+}
 /// Delete an account for good. Its regions go on under the computer and the wallet entries stay
 /// for the books, without a name or an address.
 pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<()> {
@@ -199,7 +234,7 @@ pub(super) fn change(
         [&u.id],
         |r| r.get(0),
     )?;
-    if !crypto::verify(field(v, "current")?, &original)? {
+    if !crypto::verify(field(v, "current")?, &original) {
         return Err(Error::invalid("Current password is incorrect."));
     }
     let new_hash = if path == "/api/password" {
@@ -217,7 +252,7 @@ pub(super) fn change(
     }
     let mut result = json!({});
     if path == "/api/profile" {
-        let email = email(v)?;
+        let email = address(v, &u.email)?;
         if exists(
             &tx,
             "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
@@ -230,6 +265,11 @@ pub(super) fn change(
             params![email, name(v)?, u.id],
         )?;
     } else if path == "/api/delete-account" {
+        if u.admin && !exists(&tx, "SELECT 1 FROM admins WHERE account_id<>?1", [&u.id])? {
+            return Err(Error::invalid(
+                "You are the only administrator. Give somebody else the role first.",
+            ));
+        }
         erase(&tx, w, &u.id)?;
         let about = audit::About {
             user: Some(&u.id),

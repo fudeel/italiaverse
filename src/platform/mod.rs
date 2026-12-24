@@ -2,6 +2,7 @@
 mod admin;
 mod audit;
 mod auth;
+mod backup;
 mod billing;
 mod config;
 mod crypto;
@@ -82,55 +83,132 @@ fn exists(db: &Connection, sql: &str, params: impl rusqlite::Params) -> rusqlite
     db.prepare_cached(sql)?.exists(params)
 }
 
+/// Every step can run again on a database that already has it. The number of steps is the
+/// version of the database.
+const MIGRATIONS: [&str; 3] = [
+    include_str!("../../migrations/001_platform.sql"),
+    include_str!("../../migrations/002_administration.sql"),
+    include_str!("../../migrations/003_public_games.sql"),
+];
 fn migrate(db: &Connection) -> rusqlite::Result<()> {
-    db.execute_batch(include_str!("../../migrations/001_platform.sql"))?;
-    db.execute_batch(include_str!("../../migrations/002_administration.sql"))
-}
-/// Make the account with this email an administrator. This runs on the host itself, next to
-/// or without the server.
-pub fn appoint(config: &Config, email: &str) -> std::result::Result<(), String> {
-    if let Some(dir) = config.db.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for step in MIGRATIONS {
+        db.execute_batch(step)?;
     }
-    let db = open(config).map_err(|e| e.to_string())?;
-    migrate(&db).map_err(|e| e.to_string())?;
-    admin::appoint(&db, email).map_err(|e| e.1)
+    db.pragma_update(None, "user_version", MIGRATIONS.len())
+}
+/// Accounts and games are for the eyes of the server only.
+fn private_folder(path: &std::path::Path) -> std::io::Result<()> {
+    if path.as_os_str().is_empty() || path.is_dir() {
+        return Ok(());
+    }
+    let mut dir = std::fs::DirBuilder::new();
+    dir.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut dir, 0o700);
+    dir.create(path)
+}
+/// Open the database and bring it up to date. A database from an earlier release is copied to
+/// the backups first.
+fn prepare(cfg: &Config) -> Result<Connection> {
+    let trouble = |e| Error(500, format!("Cannot create the database folder: {e}"));
+    private_folder(cfg.db.parent().unwrap_or(&cfg.db)).map_err(trouble)?;
+    let mut db = open(cfg)?;
+    db.execute_batch("PRAGMA journal_mode=WAL;")?;
+    let version: usize = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let used = "SELECT 1 FROM sqlite_master WHERE name='accounts'";
+    if version < MIGRATIONS.len() && exists(&db, used, [])? {
+        let copy = backup::now(&db, cfg, "before-update-")?;
+        println!("Saved the database before the update as {}", copy.display());
+    }
+    let tx = db.transaction()?;
+    migrate(&tx)?;
+    tx.commit()?;
+    Ok(db)
 }
 
-/// A request, and whether it comes straight from the computer that runs the host.
-type Work = (Request, bool);
+/// What the owner of the server can do from its command line, next to or without the server.
+/// Each returns what to tell them.
+pub enum Task {
+    /// Make the account with this email an administrator.
+    Appoint(String),
+    /// Give an account a new password.
+    Password(String, String),
+    Backup,
+    Restore(String),
+}
+pub fn perform(cfg: &Config, task: Task) -> std::result::Result<String, String> {
+    let work = || -> Result<String> {
+        let mut db = prepare(cfg)?;
+        Ok(match task {
+            Task::Appoint(who) => {
+                admin::appoint(&db, &who)?;
+                format!("{who} can now open {}/admin", cfg.base)
+            }
+            Task::Password(who, new) => {
+                admin::set_password(&db, &who, &new)?;
+                format!("{who} has a new password and has to sign in again.")
+            }
+            Task::Backup => {
+                let copy = backup::now(&db, cfg, "")?;
+                format!("Saved the database as {}", copy.display())
+            }
+            Task::Restore(file) => {
+                let safe = backup::restore(&mut db, cfg, &file)?;
+                format!(
+                    "Restored {file}. What was there before is in {}",
+                    safe.display()
+                )
+            }
+        })
+    };
+    work().map_err(|e| e.1)
+}
+/// Whether a request comes from somebody who is signed in as an administrator.
+pub struct Guard(Connection, Arc<Config>);
+impl Guard {
+    pub fn new(cfg: Arc<Config>) -> Self {
+        Self(open(&cfg).expect("Cannot open the database"), cfg)
+    }
+    pub fn admits(&self, req: &Request) -> bool {
+        auth::current(&self.0, &auth::session(req, &self.1))
+            .is_ok_and(|u| u.is_some_and(|u| u.admin))
+    }
+}
+
 pub struct Portal {
     pub config: Arc<Config>,
-    queue: mpsc::SyncSender<Work>,
+    queue: mpsc::SyncSender<Request>,
 }
 impl Portal {
     pub fn start(config: Config, world: Arc<World>) -> Self {
-        if let Some(dir) = config.db.parent() {
-            std::fs::create_dir_all(dir).expect("Cannot create database folder");
-        }
-        let mut db = open(&config).expect("Cannot open SQLite database");
-        db.execute_batch("PRAGMA journal_mode=WAL;")
-            .expect("Could not enable WAL");
-        let tx = db.transaction().unwrap();
-        migrate(&tx).expect("Schema migration failed");
-        tx.execute("DELETE FROM sessions WHERE expires<=?1", [now()])
+        let db = prepare(&config).unwrap_or_else(|e| panic!("Cannot open the database: {}", e.1));
+        db.execute("DELETE FROM sessions WHERE expires<=?1", [now()])
             .unwrap();
-        tx.execute(
+        db.execute(
             "UPDATE campaigns SET tick_ms=?1 WHERE tick_ms=0 AND archived=0 AND finished=0",
             [now_ms()],
         )
         .unwrap();
-        tx.commit().unwrap();
+        admin::found(&db).expect("Cannot create the administrator");
         println!(
             "SQLite at {} | Payments: {}",
             config.db.display(),
             config.mode
         );
+        if admin::untouched(&db).unwrap_or(false) {
+            println!(
+                "\nWARNING: the administrator still has the first password. Sign in at {}/admin\n\
+                as admin with the password admin and change it, or run this file with\n\
+                --password admin. Until then anyone who can open the page can run this server.\n",
+                config.base
+            );
+        }
         if config.stripe() {
             billing::probe(&config);
         }
         let config = Arc::new(config);
-        let (queue, rx) = mpsc::sync_channel::<Work>(64);
+        backup::watch(config.clone());
+        let (queue, rx) = mpsc::sync_channel::<Request>(64);
         let rx = Arc::new(Mutex::new(rx));
         let limits = Arc::new(Mutex::new(Limits::default()));
         for _ in 0..6 {
@@ -139,18 +217,10 @@ impl Portal {
             std::thread::spawn(move || {
                 loop {
                     let next = rx.lock().unwrap().recv();
-                    let Ok((mut req, local)) = next else { break };
+                    let Ok(mut req) = next else { break };
                     let mut cookie = None;
                     let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        api(
-                            &mut req,
-                            &cfg,
-                            &mut connection,
-                            &w,
-                            &limits,
-                            &mut cookie,
-                            local,
-                        )
+                        api(&mut req, &cfg, &mut connection, &w, &limits, &mut cookie)
                     }))
                     .unwrap_or_else(|_| Err(Error::internal()));
                     let (status, json, cookie) = match output {
@@ -169,10 +239,9 @@ impl Portal {
         }
         Self { config, queue }
     }
-    pub fn submit(&self, req: Request, local: bool) {
-        if let Err(
-            mpsc::TrySendError::Full((req, _)) | mpsc::TrySendError::Disconnected((req, _)),
-        ) = self.queue.try_send((req, local))
+    pub fn submit(&self, req: Request) {
+        if let Err(mpsc::TrySendError::Full(req) | mpsc::TrySendError::Disconnected(req)) =
+            self.queue.try_send(req)
         {
             crate::reply(
                 req,
@@ -202,6 +271,15 @@ impl Limits {
     }
 }
 
+/// Whether a request comes from the pages of this server, as far as the browser tells.
+pub fn same_origin(req: &Request, cfg: &Config) -> bool {
+    let origin = header(req, "Origin");
+    let expected = cfg
+        .public
+        .clone()
+        .unwrap_or_else(|| format!("http://{}", header(req, "Host")));
+    (origin.is_empty() || origin == expected) && header(req, "Sec-Fetch-Site") != "cross-site"
+}
 fn api(
     req: &mut Request,
     cfg: &Config,
@@ -209,22 +287,17 @@ fn api(
     w: &World,
     limits: &Mutex<Limits>,
     cookie: &mut Option<String>,
-    local: bool,
 ) -> Result<Value> {
     let path = req.url().split('?').next().unwrap().to_owned();
     let webhook = path == "/api/stripe/webhook";
-    let get = matches!(path.as_str(), "/api/session" | "/api/games" | "/api/wallet");
+    let get = matches!(
+        path.as_str(),
+        "/api/session" | "/api/games" | "/api/public" | "/api/wallet"
+    );
     let v = if get && req.method() == &Method::Get {
         Value::Null
     } else if !get && req.method() == &Method::Post {
-        let origin = header(req, "Origin");
-        let expected = cfg
-            .public
-            .clone()
-            .unwrap_or_else(|| format!("http://{}", header(req, "Host")));
-        if (!webhook
-            && (!origin.is_empty() && origin != expected
-                || header(req, "Sec-Fetch-Site") == "cross-site"))
+        if (!webhook && !same_origin(req, cfg))
             || header(req, "Content-Type").split(';').next() != Some("application/json")
         {
             return Err(Error(
@@ -259,9 +332,13 @@ fn api(
             | "/api/signout-others"
             | "/api/delete-account"
     ) {
-        let ip = req
-            .remote_addr()
-            .map(|a| a.ip().to_string())
+        // Behind the public address every visitor arrives through the proxy, which adds who asked.
+        let asked = header(req, "X-Forwarded-For").rsplit(',').next();
+        let ip = asked
+            .map(str::trim)
+            .filter(|ip| cfg.public.is_some() && !ip.is_empty())
+            .map(str::to_owned)
+            .or_else(|| req.remote_addr().map(|a| a.ip().to_string()))
             .unwrap_or_default();
         limits.lock().unwrap().check(format!("auth:{ip}"), 30)?;
         if let Some(email) = v["email"].as_str() {
@@ -279,7 +356,7 @@ fn api(
         _ => (),
     }
     let user = auth::current(db, &session)?;
-    let steward = local || user.as_ref().is_some_and(|u| u.admin);
+    let steward = user.as_ref().is_some_and(|u| u.admin);
     if path == "/api/session" {
         let mut v = settings::public(db, cfg)?;
         v["user"] = json!(user.as_ref().map(
@@ -290,27 +367,17 @@ fn api(
             None => 0,
         });
         v["admin"] = json!(steward);
+        v["first_password"] = json!(steward && admin::untouched(db)?);
         v["mode"] = json!(cfg.mode);
         v["regions"] = json!(REGIONS);
         return Ok(v);
     }
     if path == "/api/admin" {
-        if !steward {
-            return Err(user.map_or_else(Error::login, |_| {
-                Error(403, "Only administrators can open this page.".into())
-            }));
+        let u = user.ok_or_else(Error::login)?;
+        if !u.admin {
+            return Err(Error(403, "Only administrators can open this page.".into()));
         }
-        let actor = user.filter(|u| u.admin).map_or(
-            audit::Actor {
-                name: "This computer".into(),
-                id: None,
-            },
-            |u| audit::Actor {
-                name: u.name,
-                id: Some(u.id),
-            },
-        );
-        return admin::manage(db, w, cfg, &actor, &v);
+        return admin::manage(db, w, cfg, &u, &v);
     }
     let u = user.ok_or_else(Error::login)?;
     if matches!(
@@ -335,6 +402,7 @@ fn api(
         "/api/room" => rooms::view(db, w, &u, &v),
         "/api/manage" => rooms::manage(db, w, &u, &v),
         "/api/games" => games::list(db, w, &u),
+        "/api/public" => games::public(db, &u),
         "/api/create" => games::create(db, w, &u, &v),
         "/api/invite" | "/api/join" => games::join(db, w, &u, &v, path == "/api/join"),
         "/api/archive" => games::archive(db, &u, &v),

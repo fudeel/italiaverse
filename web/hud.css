@@ -333,7 +333,6 @@ body[data-mode]{--accent:#f0c987}
 #stage .act .ring .ico{width:28px;height:28px;color:#fff}
 .act.pause .ring{background:linear-gradient(#3f7fae,#1e4d73)}
 .act.ask .ring{background:linear-gradient(#f0a347,#b2641b);animation:pulse 1.6s ease-in-out infinite}
-.act.watch .ring{background:linear-gradient(#4a6076,#2a3d50)}
 .act.finish .ring{background:linear-gradient(#e0ab4c,#8e5a1a)}
 .act:hover .ring{filter:brightness(1.12)}
 

@@ -1,5 +1,5 @@
 // The administration: players, games and what is inside them, the token store and the website.
-import {$,$$,esc,money,number,count,date,gameTime,ago,icon,crest,logo,message,ask,api,submit,actions,copy,input,button} from "/kit.js";
+import {$,$$,esc,money,number,count,date,gameTime,ago,dayLength,icon,crest,logo,message,ask,api,submit,actions,copy,input,button} from "/kit.js";
 import {HUES} from "/regions.js";
 import {draw} from "/atlas.js";
 
@@ -7,7 +7,7 @@ const main=$("#content"),call=(op,data={})=>api("admin",{op,...data});
 let session,choices,visit=0;
 main.innerHTML=`<div class="loading">${crest("wait")}</div>`;
 
-const SECTIONS=[["overview","chart","Overview"],["players","people","Players"],["games","flag","Games"],["store","token","Token store"],["site","globe","Website"],["log","book","Activity"]];
+const SECTIONS=[["overview","chart","Overview"],["players","people","Players"],["games","flag","Games"],["store","token","Token store"],["site","globe","Website"],["log","book","Activity"],["server","server","Server"]];
 const PARTS=[["world","globe","World"],["people","people","Players"],["rules","gear","Clock and rules"],["news","bell","News"]];
 const dot=r=>`<i class="dot" style="background:${HUES[r]}"></i>`;
 const region=r=>`<span class="seat">${dot(r)}${esc(session.regions[r])}</span>`;
@@ -16,14 +16,25 @@ const regions=(picked,allowed)=>session.regions.map((name,i)=>!allowed||allowed.
 const tabs=(list,on,name)=>`<div class="tabs" role="group" aria-label="${name}">${list.map(([id,label])=>`<button class="${id===on?"on":""}" aria-pressed="${id===on}" data-tab="${id}">${label}</button>`).join("")}</div>`;
 const state=g=>g.closed?`<span class="pill hot">Closed</span>`:g.finished?`<span class="pill warm">Finished</span>`:g.pace===0?`<span class="pill cool">Paused</span>`:`<span class="pill live">${g.pace>1?g.pace+"×":"Running"}</span>`;
 const seen=ms=>ms?ago(ms/1000):"never";
+const size=n=>n>=1e6?(n/1e6).toFixed(1)+" MB":Math.ceil(n/1e3)+" KB";
+const dayName=n=>n?"A day takes "+dayLength(n):"Paused";
+const RULES=[["revenue_pct","Income","%",0,1000],["travel_pct","Travel time","%",0,1000],["defense_pct","Defense","%",0,500],["influence_daily","Influence a day","",0,10000],["joins_at","Reputation to win a province","%",1,100]];
+const ruleFields=(rules,prefix="")=>RULES.map(([key,name,unit,min,max])=>input(name+(unit?" ("+unit+")":""),prefix+key,"number",`min="${min}" max="${max}" value="${rules[key]}"`)).join("");
+// What every player sees about a public game, and how many can join.
+const listing=l=>`<label>Description, shown to every player<textarea name="about" maxlength="200" placeholder="Optional">${esc(l.about)}</textarea></label>
+  <div class="fields wide">${input("Players at most","places","number",`min="1" max="20" value="${l.places}"`)}</div>
+  <label class="switch"><span>Players can spend tokens in this game</span><input type="checkbox" name="boosts" ${l.boosts?"checked":""}></label>
+  <label class="switch"><span>New players can join</span><input type="checkbox" name="joining" ${l.joining?"checked":""}></label>`;
+const listed=d=>({about:d.about,places:+d.places,boosts:!!d.boosts,joining:!!d.joining});
 
 function page(title,html,{lead="",controls="",back}={}) {
   document.title=title+" · Administration";
   // A page that only shows new values does not come in again.
   const still=main.dataset.page===location.hash;
   main.dataset.page=location.hash;
-  main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="#${back[0]}">${icon("back")}${back[1]}</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div><div class="line">${controls}</div></div>${html}</section>`;
+  main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="#${back[0]}">${icon("back")}${back[1]}</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div><div class="line">${controls}</div></div>${session.first_password&&here()!=="server"?`<p class="alarm">${icon("lock")}<span><b>The administrator still has the first password.</b> Anyone who opens this page can sign in and run your server.</span><a class="danger small" href="#server">Change it now</a></p>`:""}${html}</section>`;
 }
+const here=()=>location.hash.slice(1).split("/")[0];
 const log=(list,here="")=>list.length?`<ul class="log">${list.map(x=>`<li><small title="${new Date(x.at).toLocaleString("en-GB")}">${ago(x.at/1000)}</small><div>${esc(x.detail)}
   <small>${esc(x.actor)}${x.user&&x.name&&here!==x.user?" · "+(x.name==="Former player"?x.name:`<a href="#player/${x.user}">${esc(x.name)}</a>`):""}${x.game&&x.title&&here!==x.game?` · <a href="#game/${x.game}">${esc(x.title)}</a>`:""}</small></div></li>`).join("")}</ul>`:'<p>Nothing yet.</p>';
 
@@ -78,7 +89,7 @@ async function table(kind,filters,row,head) {
     actions("[data-page]",({page:by})=>{q.page+=+by;return load()});
   };
   page(kind==="players"?"Players":"Games",`<div class="finder"><label><span class="hush">Search</span>${icon("search")}<input id="search" type="search" placeholder="${kind==="players"?"Name or email":"Game or host"}" value="${esc(q.search)}"></label>${tabs(filters,q.filter,"Filter")}</div><section class="card" id="rows"></section>`,
-    {controls:kind==="players"?`<button class="gold small" id="new">${icon("add")}New player</button>`:""});
+    {controls:kind==="players"?`<button class="gold small" id="new">${icon("add")}New player</button>`:`<a class="gold small" href="#publish">${icon("add")}New public game</a>`});
   let wait;
   $("#search").oninput=e=>{clearTimeout(wait);wait=setTimeout(()=>{q.search=e.target.value;q.page=0;load().catch(e=>message(e.message))},220)};
   actions("[data-tab]",({tab},b)=>{
@@ -124,7 +135,7 @@ async function player(id) {
     message("Refunded.");
   });
   actions("#create",async()=>{
-    const answer=await ask("New game for "+u.name,"","Create",{fields:input("Name","title","text",'maxlength="48" value="Italian Republic"')+`<label>Region<select name="region">${regions(11)}</select></label><label class="switch">With an invite code<input type="checkbox" name="shared"></label>`});
+    const answer=await ask("New private game for "+u.name,"","Create",{fields:input("Name","title","text",'maxlength="48" value="Italian Republic"')+`<label>Region<select name="region">${regions(11)}</select></label><label class="switch">With an invite code<input type="checkbox" name="shared"></label>`});
     if(answer)location.hash="game/"+(await call("create",{user:id,title:answer.title,region:+answer.region,shared:!!answer.shared})).id;
   });
   const sure={logout:["Sign out every device?","They can sign in again at once.","Sign out"],recovery:["Make a recovery code?","A code they saved before stops working, and they are signed out.","Make a code"],
@@ -142,8 +153,33 @@ async function player(id) {
 
 /* Games */
 async function games() {
-  await table("games",[["","All"],["live","Running"],["shared","Shared"],["finished","Finished"],["closed","Closed"]],g=>`<tr data-go="game/${g.id}"><td><a href="#game/${g.id}"><b>${esc(g.title)}</b></a></td><td>${state(g)}</td><td><a class="link" href="#player/${g.owner}">${esc(g.host)}</a></td><td class="num">${g.players}</td><td>${gameTime(g.minute)}</td><td>${seen(g.seen)}</td></tr>`,
+  await table("games",[["","All"],["public","Public"],["live","Running"],["shared","Shared"],["finished","Finished"],["closed","Closed"]],g=>`<tr data-go="game/${g.id}"><td><a href="#game/${g.id}"><b>${esc(g.title)}</b></a></td><td>${state(g)} ${g.public?'<span class="pill warm">Public</span>':""}</td><td>${g.public?"Administration":`<a class="link" href="#player/${g.owner}">${esc(g.host)}</a>`}</td><td class="num">${g.players}${g.public?" of "+g.places:""}</td><td>${gameTime(g.minute)}</td><td>${seen(g.seen)}</td></tr>`,
     [["Game"],[""],["Host"],["Players","num"],["Date in the game"],["Last played"]]);
+}
+/* A new public game */
+async function publish() {
+  const s=choices.setup,num=(name,key,value,min,max)=>input(name,key,"number",`min="${min}" max="${max}" value="${value}"`);
+  page("New public game",`<form id="publish"><div class="grid">
+    <section class="card"><h2>The game</h2><div class="stack">${input("Name","title","text",'maxlength="48" placeholder="Every player sees it"')}
+      <label>Speed<select name="pace">${choices.paces.map(n=>`<option value="${n}" ${n===1?"selected":""}>${n?dayName(n)+(n===1?" (normal)":n*60===1?" (real time)":""):"Paused until you start it"}</option>`).join("")}</select></label>
+      ${listing({about:"",places:20,boosts:true,joining:true})}</div></section>
+    <section class="card"><h2>Every region starts with</h2><div class="stack">
+      <fieldset><legend>Treasury</legend><div class="fields">${num("Gold","gold",s.gold,0,1e9)}${num("Influence","power",s.power,0,1e9)}${num("Tokens","tokens",s.tokens,0,1e6)}</div></fieldset>
+      <fieldset><legend>Goods in every town</legend><div class="fields">${choices.goods.slice(0,3).map((name,i)=>num(name,"goods."+i,s.goods[i],0,9999)).join("")}</div></fieldset>
+      <fieldset><legend>Goods of the region</legend><div class="fields">${choices.goods.slice(3).map((name,i)=>num(name,"goods."+(i+3),s.goods[i+3],0,1e6)).join("")}</div></fieldset>
+      <fieldset><legend>People</legend><div class="fields">${choices.units.slice(0,3).map((name,i)=>num(name,"army."+i,s.army[i],0,500)).join("")}${num("Workers","workers",s.workers,1,24)}</div></fieldset></div></section>
+    <section class="card"><h2>Rules</h2><div class="stack"><div class="fields wide">${ruleFields(s.rules,"rules.")}</div>
+      <fieldset><legend>Victory</legend><div class="fields wide"><label>How to win<select name="focus"><option value="">Any of the nine ways</option>${choices.goals.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>
+        ${num("Days until the best score wins","season",s.season,7,3650)}</div><small>Uniting Italy always wins.</small></fieldset></div></section></div>
+    <div class="save"><small>Players find it on their page at once. The computer runs a region until somebody takes it.</small>${button("Open the game")}</div></form>`,{back:["games","Games"]});
+  submit("#publish",async d=>{
+    const n=key=>Math.trunc(+d[key]),list=(key,size)=>Array.from({length:size},(_,i)=>n(key+"."+i));
+    const setup={gold:n("gold"),power:n("power"),tokens:n("tokens"),goods:list("goods",8),army:list("army",3),workers:n("workers"),
+      rules:Object.fromEntries(RULES.map(([key])=>[key,n("rules."+key)])),focus:d.focus||null,season:n("season")};
+    const {id}=await call("publish",{title:d.title,pace:+d.pace,...listed(d),setup});
+    location.hash="game/"+id;
+    message("The game is open to every player.");
+  });
 }
 let open={id:"",kind:"region",at:11};
 async function game(id,part="world") {
@@ -152,7 +188,7 @@ async function game(id,part="world") {
   const again=async done=>{await game(id,part);if(done)message(done)};
   const change=async(op,data={},done)=>{await call(op,{id,...data});await again(done)};
   page(g.title,`<div class="finder">${`<div class="tabs">${PARTS.map(([key,k,name])=>`<a class="${key===part?"on":""}" ${key===part?'aria-current="page"':""} href="#game/${id}/${key}">${icon(k)}${name}</a>`).join("")}</div>`}</div>
-    ${g.result?`<p class="note">${esc(g.result)}</p><br>`:""}<div id="part"></div>`,{back:["games","Games"],lead:`${state(g)} <span id="clock">${gameTime(g.minute)}</span> · ${count(g.players.length,"player")}`,
+    ${g.result?`<p class="note">${esc(g.result)}</p><br>`:""}<div id="part"></div>`,{back:["games","Games"],lead:`${state(g)} ${g.listing?'<span class="pill warm">Public</span> ':""}<span id="clock">${gameTime(g.minute)}</span> · ${count(g.players.length,"player")}`,
     controls:`<button class="ghost small" id="rename">Rename</button><button class="${g.closed?"gold":"ghost"} small" id="close">${g.closed?"Reopen":"Close"}</button><button class="danger small" id="discard">Delete</button>`});
   actions("#rename",async()=>{const d=await ask("Rename the game","","Save",{fields:input("Name","title","text",`maxlength="48" value="${esc(g.title)}"`)});if(d)await change("rename",d)});
   actions("#close",async()=>{if(g.closed||await ask("Close this game?","Nobody can play until it opens again, and the clock stops.","Close"))await change(g.closed?"reopen":"close")});
@@ -161,9 +197,9 @@ async function game(id,part="world") {
   const player=r=>g.players.find(p=>p.region===r);
   if(part==="people") {
     root.innerHTML=`<div class="duo"><section class="card"><h2>Players</h2><div class="rows">${g.players.map(p=>`<div class="row">${face(p.name,HUES[p.region],p.online)}<div class="grow"><a href="#player/${p.id}"><b>${esc(p.name)}</b></a><small>${p.host?"Host · ":""}${p.online?"online":seen(p.seen)}</small></div>
-      ${over?region(p.region):`<label><span class="hush">Region of ${esc(p.name)}</span><select data-move="${p.id}">${regions(p.region,[p.region,...g.free])}</select></label>${p.host?"":`<div class="line"><button class="plain" data-host="${p.id}" title="Make host" aria-label="Make ${esc(p.name)} the host">${icon("crown")}</button><button class="plain" data-remove="${p.id}" title="Remove" aria-label="Remove ${esc(p.name)}">${icon("close")}</button></div>`}`}</div>`).join("")}</div></section>
+      ${over?region(p.region):`<label><span class="hush">Region of ${esc(p.name)}</span><select data-move="${p.id}">${regions(p.region,[p.region,...g.free])}</select></label>${p.host?"":`<div class="line">${g.listing?"":`<button class="plain" data-host="${p.id}" title="Make host" aria-label="Make ${esc(p.name)} the host">${icon("crown")}</button>`}<button class="plain" data-remove="${p.id}" title="Remove" aria-label="Remove ${esc(p.name)}">${icon("close")}</button></div>`}`}</div>`).join("")||"<p>Nobody has joined yet.</p>"}</div></section>
       <div class="stack">${over?"":`<section class="card"><h2>Add a player</h2><form id="add"><label>Name or email<input name="who" list="found" required autocomplete="off"></label><datalist id="found"></datalist><label>Region<select name="region">${regions(-1,g.free)}</select></label>${button("Add")}</form></section>
-      <section class="card"><h2>Invite code</h2>${g.invite?`<div class="stack"><div class="code"><code>${esc(g.invite)}</code><button class="plain" id="copy" aria-label="Copy the link">${icon("copy")}</button></div><div class="line"><button class="ghost small" id="code">New code</button><button class="plain" id="revoke">Turn off</button></div></div>`:`<button class="ghost small" id="code">Create a code</button>`}</section>`}</div></div>`;
+      ${g.listing?"":`<section class="card"><h2>Invite code</h2>${g.invite?`<div class="stack"><div class="code"><code>${esc(g.invite)}</code><button class="plain" id="copy" aria-label="Copy the link">${icon("copy")}</button></div><div class="line"><button class="ghost small" id="code">New code</button><button class="plain" id="revoke">Turn off</button></div></div>`:`<button class="ghost small" id="code">Create a code</button>`}</section>`}`}</div></div>`;
     $$("[data-move]").forEach(s=>s.onchange=async()=>{
       const p=g.players.find(p=>p.id===s.dataset.move);
       try {
@@ -188,12 +224,16 @@ async function game(id,part="world") {
     actions("#code",()=>change("invite"));
     actions("#revoke",()=>change("revoke"));
   }else if(part==="rules") {
-    const R=[["revenue_pct","Income","%",0,1000],["travel_pct","Travel time","%",0,1000],["defense_pct","Defense","%",0,500],["influence_daily","Influence a day","",0,10000],["joins_at","Reputation to win a province","%",1,100]];
-    root.innerHTML=`<div class="grid"><section class="card"><h2>Clock</h2><div class="stack">${tabs(g.paces.map(n=>[String(n),n?n+"×":"Pause"]),String(g.pace),"Clock")}<small>At 1× a day in the game takes 24 minutes.</small>
+    root.innerHTML=`<div class="grid"><section class="card"><h2>Clock</h2><div class="stack"><small>A day in the game takes</small>${tabs(choices.paces.map(n=>[String(n),n?dayLength(n).replace(" minutes"," min").replace(/ hours?/," h"):"Pause"]),String(g.pace),"Clock").replace('"tabs"','"tabs wrap"')}
       <form id="skip"><label>Skip ahead<select name="hours">${[[1,"1 hour"],[6,"6 hours"],[24,"1 day"],[72,"3 days"],[168,"1 week"],[720,"30 days"]].map(([h,name])=>`<option value="${h}" ${h===24?"selected":""}>${name}</option>`).join("")}</select></label>${button("Skip","ghost")}</form></div></section>
-      <section class="card"><h2>Rules</h2><form id="rules"><div class="fields wide">${R.map(([key,name,unit,min,max])=>input(name+(unit?" ("+unit+")":""),key,"number",`min="${min}" max="${max}" value="${g.rules[key]}"`)).join("")}</div>${button("Save the rules")}</form></section>
+      <section class="card"><h2>Rules</h2><form id="rules"><div class="fields wide">${ruleFields(g.rules)}</div>${button("Save the rules")}</form><br><small>${g.focus?esc(choices.goals.find(p=>p.id===g.focus).name)+" or a united Italy wins.":"Any of the nine ways wins."} Season until ${gameTime(g.deadline).split(",")[0]}.</small></section>
+      ${g.listing?`<section class="card"><h2>Public page</h2><form id="listing">${listing(g.listing)}${button("Save")}</form><br><button class="ghost small" id="link">${icon("link")}Copy the link to join</button></section>`:""}
       ${g.finished?`<section class="card"><h2>Play on</h2><p>The result stays in the news. Everybody can go on without a race for victory.</p><br><button class="gold small" id="continue">Continue in free play</button></section>`:""}</div>`;
-    actions("[data-tab]",({tab})=>change("pace",{pace:+tab},tab==="0"?"Paused.":"Clock at "+tab+"×."));
+    actions("[data-tab]",({tab})=>change("pace",{pace:+tab},dayName(+tab)+"."));
+    if(g.listing) {
+      submit("#listing",d=>change("listing",listed(d),"Saved."));
+      actions("#link",()=>copy(location.origin+"/game/join?game="+id,"Link copied."));
+    }
     submit("#skip",async d=>{if(await ask("Skip ahead?","Everything in this time happens at once, for every player.","Skip"))await change("skip",{hours:+d.hours},"Skipped.")});
     submit("#rules",d=>change("rules",{rules:Object.fromEntries(Object.entries(d).map(([k,v])=>[k,Math.trunc(+v)]))},"Rules saved."));
     if(g.finished)actions("#continue",()=>change("continue",{},"The game goes on."));
@@ -354,23 +394,56 @@ async function activity() {
   await more();
 }
 
+/* Server */
+async function server() {
+  const s=await call("server"),own=session.user,row=c=>`<div class="row"><div class="grow"><b>${esc(c.name)}</b><small>${ago(c.at)}</small></div><small>${size(c.bytes)}</small></div>`;
+  page("Server",`<div class="grid"><section class="card"><h2>Your password</h2>${session.first_password?`<p class="alarm">${icon("lock")}<span>You still have the first password. Choose your own before you open the server to others.</span></p><br>`:""}
+      <form id="password"><p>You sign in as <b>${esc(own.email)}</b>.</p>${input("Current password","current","password",'autocomplete="current-password"')}${input("New password","password","password",'autocomplete="new-password" minlength="12" placeholder="At least 12 characters"')}${input("New password again","again","password",'autocomplete="new-password" minlength="12"')}${button("Change the password")}</form></section>
+    <section class="card"><div class="head"><h2>Database</h2><button class="gold small" id="backup">${icon("down")}Save a copy now</button></div>
+      <p>${size(s.bytes)} in <code>${esc(s.database)}</code></p><br><p>It holds every account, token and game. Keep its folder when you replace the server file. The server saves a copy of it every day and keeps the last 14.</p><br>
+      <div class="rows">${s.copies.slice(0,16).map(row).join("")||"<p>No copies yet.</p>"}</div></section>
+    <section class="card"><h2>Address</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} Visitors connect over HTTPS.</p>`:`<p class="note">Visitors connect without HTTPS, so others on the way can read passwords. Before you open the server to the internet, follow the Linux chapter of the guide.</p>`}</section></div>`);
+  submit("#password",async d=>{
+    if(d.password!==d.again)throw Error("The two new passwords are not the same.");
+    await api("password",d);
+    session=await api("session");
+    await server();
+    message("Password changed. Other devices are signed out.");
+  });
+  actions("#backup",async()=>{await call("backup");await server();message("Saved a copy of the database.")});
+}
+
 async function route() {
   visit++;
   clearInterval(game.clock);
-  const [name="overview",id,part]=location.hash.slice(1).split("/"),here={player:"players",game:"games"}[name]||name||"overview";
+  const [name="overview",id,part]=location.hash.slice(1).split("/"),here={player:"players",game:"games",publish:"games"}[name]||name||"overview";
   $("#side").innerHTML=`${logo("/")}${SECTIONS.map(([key,k,label])=>`<a class="${key===here?"on":""}" ${key===here?'aria-current="page"':""} href="#${key}">${icon(k)}${label}</a>`).join("")}
-    <div class="rest"><a href="/game">${icon("play")}My games</a></div>`;
+    <div class="rest"><a href="/admin/game-simulation">${icon("flask")}Game simulation</a><a href="/game">${icon("play")}My games</a><button id="leave">${icon("out")}Sign out</button></div>`;
+  $("#leave").onclick=async()=>{await api("logout",{}).catch(()=>{});location.reload()};
   $("#side .on")?.scrollIntoView({inline:"center",block:"nearest"});
   try {
     choices??=await call("choices");
-    await ({overview,players,games,store,site,log:activity,player:()=>player(id),game:()=>game(id,part)}[name]||overview)();
+    await ({overview,players,games,publish,store,site,server,log:activity,player:()=>player(id),game:()=>game(id,part)}[name]||overview)();
   }catch(e){main.innerHTML=`<section class="card"><h1>That did not work</h1><p>${esc(e.message)}</p><br><a class="gold" href="#overview">Overview</a></section>`}
 }
 async function start() {
   session=await api("session");
-  if(session.admin){addEventListener("hashchange",()=>{scrollTo(0,0);route()});return route()}
+  const simulation=new URLSearchParams(location.search).get("next")==="simulation";
+  if(session.admin) {
+    if(simulation)return location.replace("/admin/game-simulation");
+    addEventListener("hashchange",()=>{scrollTo(0,0);route()});
+    return route();
+  }
+  document.title="Administration · Garibaldi";
   document.body.className="app";
-  $("#side").remove();
-  main.innerHTML=`<div class="gate"><section class="card"><h1>Administrators only</h1><p>${session.user?"Your account does not have this role.":"Sign in with an administrator account."}</p><br><a class="gold" href="${session.user?"/game":"/game/login?next=%2Fadmin%2Fmanage"}">${session.user?"My games":"Sign in"}</a></section></div>`;
+  $("#side").hidden=true;
+  main.innerHTML=`<div class="gate"><section class="card"><h1>Administration</h1>${session.user?`<p>${esc(session.user.name)} is not an administrator. Sign in with an account that is.</p><br>`:""}
+    <form id="access">${input("User name or email","email","text",'autocomplete="username" autocapitalize="none" spellcheck="false"')}${input("Password","password","password",'autocomplete="current-password"')}${button("Sign in")}</form>
+    <p><a href="/game">Go to the players' pages</a></p></section></div>`;
+  $("#access input").focus();
+  submit("#access",async d=>{
+    if(!(await api("login",d)).admin)throw Error("This account is not an administrator.");
+    location.reload();
+  });
 }
 start().catch(e=>message(e.message));

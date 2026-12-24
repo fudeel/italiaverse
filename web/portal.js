@@ -1,12 +1,12 @@
 // The players' own pages: games, one game, a new game, the token store and the account.
-import {$,$$,esc,money,number,count,date,gameDate,gameTime,ago,nonce,play,icon,crest,logo,foot,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
+import {$,$$,esc,money,number,count,date,gameDate,gameTime,ago,dayLength,nonce,play,icon,crest,logo,foot,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
 import {HUES,SEATS} from "./regions.js";
 import {draw,regions as shapes} from "./atlas.js";
 import {raise} from "./stage.js";
 
 const main=$("#content"),path=location.pathname.replace(/\/$/,"")||"/game",params=new URLSearchParams(location.search);
 const next=params.get("next");
-const destination=/^\/(?:(?:game(?:\/(?:play|account|new|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin\/manage)$/.test(next)?next:"/game";
+const destination=/^\/(?:(?:game(?:\/(?:play|account|new|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin)$/.test(next)?next:"/game";
 const authLink=screen=>"/game/"+screen+(destination==="/game"?"":"?next="+encodeURIComponent(destination));
 let session,user;
 main.innerHTML=`<div class="loading">${crest("wait")}</div>`;
@@ -19,7 +19,7 @@ async function api(name,data) {
   }
 }
 function header() {
-  const nav=user?[["/game","flag","My games"],["/game/credits","token","Tokens"],["/game/account","user","Account"],...(session.admin?[["/admin/manage","shield","Admin"]]:[])]:[];
+  const nav=user?[["/game","flag","My games"],["/game/credits","token","Tokens"],["/game/account","user","Account"],...(session.admin?[["/admin","shield","Admin"]]:[])]:[];
   const here=path.startsWith("/game/")&&!/credits|account/.test(path)?"/game":path;
   $("#mast").innerHTML=`${logo("/")}<nav aria-label="Main">${nav.map(([url,k,label])=>`<a class="${here===url?"on":""}" ${here===url?'aria-current="page"':""} href="${url}">${icon(k)}${label}</a>`).join("")}</nav>
     <div class="tools">${user?`<a class="purse" href="/game/credits" aria-label="Your tokens">${icon("token")}<b id="balance">${number(session.balance)}</b></a>`:
@@ -49,14 +49,14 @@ const place=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 /* Sign in */
 const secret=(label="Password",fresh=true,name="password")=>input(label,name,"password",fresh?'autocomplete="new-password" minlength="12" placeholder="At least 12 characters"':'autocomplete="current-password"');
 const profile=(u={})=>input("Player name","name","text",`autocomplete="nickname" maxlength="20" placeholder="Other players see this" value="${esc(u.name||"")}"`)+
-  input("Email","email","email",`autocomplete="email" placeholder="you@example.com" value="${esc(u.email||"")}"`);
+  input("Email","email",u.email&&!u.email.includes("@")?"text":"email",`autocomplete="email" placeholder="you@example.com" value="${esc(u.email||"")}"`);
 function auth(screen) {
   const register=screen==="register",recover=screen==="recover";
   const title=register?"Create your account":recover?"Reset your password":"Welcome back";
   document.title=title+" · Garibaldi";
   const closed=register&&!session.signups;
   main.innerHTML=`<div class="gate"><section class="card"><h1>${title}</h1>
-    ${closed?`<p>New accounts are closed for now. ${session.support?"Write to support for help.":"Please come back later."}</p>`:`<form id="access">${register?profile():input("Email","email","email",'autocomplete="email"')}
+    ${closed?`<p>New accounts are closed for now. ${session.support?"Write to support for help.":"Please come back later."}</p>`:`<form id="access">${register?profile():input("Email or user name","email","text",'autocomplete="username" autocapitalize="none" spellcheck="false"')}
     ${recover?input("Recovery code","code","text",'autocomplete="off" placeholder="From your account page"'):""}
     ${secret(recover?"New password":"Password",register||recover)}
     ${register||recover?"":`<a class="link" href="${authLink("recover")}">Forgot your password?</a>`}
@@ -66,21 +66,28 @@ function auth(screen) {
   </section></div>`;
   if(closed)return;
   $("#access input").focus();
-  submit("#access",async data=>{await api(screen,data);location.replace(destination)});
+  submit("#access",async data=>{
+    // An administrator lands on the dashboard, unless they were on their way somewhere.
+    const {admin}=await api(screen,data);
+    location.replace(admin&&destination==="/game"?"/admin":destination);
+  });
 }
 
 /* My games */
 async function dashboard() {
-  const games=await api("games"),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
+  const [games,open]=await Promise.all([api("games"),api("public")]),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
   const card=g=>`<article class="card game">
-    <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?"Open":"Play"} ${esc(g.title)}"><span class="badges">${state(g)}${g.players>1?`<span class="pill">${icon("people")}${g.online?g.online+" of "+g.players+" online":g.players+" players"}</span>`:""}</span></a>
+    <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?"Open":"Play"} ${esc(g.title)}"><span class="badges">${state(g)}${g.public?`<span class="pill warm">${icon("globe")}Public</span>`:""}${g.players>1?`<span class="pill">${icon("people")}${g.online?g.online+" of "+g.players+" online":g.players+" players"}</span>`:""}</span></a>
     <div class="game-body"><div><h3>${esc(g.title)}</h3><div class="where">${region(g.region)}</div></div>
     <div class="stats"><div><b>${place(g.rank)}</b><small>in Italy</small></div><div><b>${g.land}</b><small>${g.land===1?"province":"provinces"}</small></div><div><b>${gameDate(g.minute).replace(/ \d+$/,"")}</b><small>${gameDate(g.minute).slice(-4)}</small></div></div>
     <div class="line">${g.closed?"":`<a class="gold small" href="${play(g.id)}">${g.finished?icon("trophy")+"See the result":icon("play")+"Play"}</a>`}
       <a class="ghost small" href="/game/manage?id=${g.id}">${icon("gear")}Manage</a></div></div></article>`;
-  page("My games",`<div class="games">${active.map(card).join("")}<a class="card new-game" href="/game/new"><i>${icon("add")}</i>New game${active.length?"":"<small>Pick a region and play in a minute</small>"}</a></div>
+  const others=open.filter(g=>!g.joined);
+  const offer=g=>`<div class="row public"><div class="grow"><b>${esc(g.title)}</b>${g.about?`<span>${esc(g.about)}</span>`:""}<small>${g.pace?"A day takes "+dayLength(g.pace):"Paused"} · ${gameDate(g.minute)}${g.boosts?"":" · no tokens"}</small></div><span class="pill">${icon("people")}${g.players} of ${g.places}</span>${g.open?`<a class="gold small" href="/game/join?game=${g.id}">Join</a>`:`<small>${g.players>=g.places?"Full":"Closed"}</small>`}</div>`;
+  page("My games",`<div class="games">${active.map(card).join("")}<a class="card new-game" href="/game/new"><i>${icon("add")}</i>New private game<small>Alone or with friends you invite</small></a></div>
+    <h2 class="section-title">${icon("globe")}Public games</h2>${others.length?`<div class="rows card">${others.map(offer).join("")}</div>`:`<p class="empty">${open.length?"You are in every public game.":"No public games right now."}</p>`}
     ${old.length?`<details><summary class="section-title">${icon("arrow")}Archived · ${old.length}</summary><div class="rows card">${old.map(g=>`<div class="row">${dot(g.region)}<div class="grow"><b>${esc(g.title)}</b><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)}</small></div><button class="ghost small" data-restore="${g.id}">Restore</button></div>`).join("")}</div></details>`:""}`,
-    {lead:`Hello, ${esc(user.name)}.`,controls:`<a href="/game/join" class="ghost">${icon("people")}Join a game</a>`});
+    {lead:`Hello, ${esc(user.name)}.`,controls:`<a href="/game/join" class="ghost">${icon("people")}Join with a code</a>`});
   for(const g of active)draw($(`[data-map="${g.id}"]`),g.owners,{mine:g.region}).catch(()=>{});
   actions("[data-restore]",async({restore:id})=>{await api("archive",{id,archived:false});await dashboard()});
 }
@@ -103,11 +110,12 @@ async function manage() {
     <section class="card"><h2>Ways to win</h2>${best.slice(0,3).map(goal).join("")}${best.length>3?`<details><summary>${icon("arrow")}${best.length-3} more</summary>${best.slice(3).map((p,i)=>goal(p,i+1)).join("")}</details>`:""}</section>
     <section class="card"><h2>Latest news</h2><ul class="feed">${g.events.map(e=>`<li class="${e.mine?"mine":""}"><small>${gameTime(e.at)}</small><span>${esc(e.text)}</span></li>`).join("")}</ul></section>
   </div><div class="stack">
-    ${g.host&&!over?`<section class="card"><div class="head"><h2>Clock</h2><small>One day takes ${g.pace?+(24/g.pace).toFixed(1)+" minutes":"a break"}</small></div>
+    ${g.host&&!over?`<section class="card"><div class="head"><h2>Clock</h2><small>One day takes ${g.pace?dayLength(g.pace):"a break"}</small></div>
       <div class="tabs" role="group" aria-label="Clock">${g.paces.map(n=>`<button class="${n===g.pace?"on":""}" aria-pressed="${n===g.pace}" data-pace="${n}" title="${speed(n)}">${n?n+"×":icon("pause")+"Pause"}</button>`).join("")}</div></section>`:""}
     ${g.host&&!over?`<section class="card"><h2>Invite friends</h2>${g.invite?`<div class="stack"><div class="code"><code>${esc(g.invite)}</code><button class="plain" data-copy="${esc(g.invite)}" aria-label="Copy the code">${icon("copy")}</button></div>
       <div class="line"><button class="gold small" data-copy="${esc(link)}">${icon("link")}Copy link</button><button class="ghost small" data-op="invite">New code</button><button class="plain" data-op="revoke">Turn off</button></div></div>`:
       `<p>Anyone with the code can take a free region.</p><br><button class="gold small" data-op="invite">${icon("add")}Create an invite</button>`}</section>`:""}
+    ${g.public&&!over?`<section class="card"><h2>Public game</h2><p>${g.about?esc(g.about)+"<br>":""}${g.pace?"A day takes "+dayLength(g.pace)+".":"The clock is paused."} Everybody can join. The administrators set the speed and the rules.</p><br><button class="ghost small" data-copy="${esc(location.origin+"/game/join?game="+id)}">${icon("link")}Copy link</button></section>`:""}
     <section class="card"><div class="head"><h2>Players</h2><small>${g.free.length?count(g.free.length,"free region"):""}</small></div><div class="rows">${g.players.map(p=>`<div class="row">${face(p.name,p.region,p.online)}<div class="grow"><b>${esc(p.name)}${p.you?" (you)":""}</b><small>${esc(session.regions[p.region])} · ${p.host?"host":p.online?"online":ago(p.seen/1000)}</small></div>
       ${g.host&&!p.you&&!g.closed?`<div class="line">${over?"":`<button class="plain" data-transfer="${p.region}" title="Make host" aria-label="Make ${esc(p.name)} the host">${icon("crown")}</button><button class="plain" data-remove="${p.region}" title="Remove" aria-label="Remove ${esc(p.name)}">${icon("close")}</button>`}</div>`:""}</div>`).join("")}</div></section>
     <section class="card"><h2>Standings</h2><div class="rows">${top.map(s=>`<div class="row"><b>${s.n}</b><div class="grow"><b class="${s.region===g.region?"gain":""}">${region(s.region)}</b></div><small>${count(s.land,"province")}</small><b>${number(s.score)}</b></div>`).join("")}</div></section>
@@ -156,19 +164,20 @@ function tick(minute,pace) {
 }
 
 /* A new game, or a seat in the game of a friend */
-function choose(code="",seat=null) {
+// `code` names it: the invite of a private game or the id of a public one.
+function choose(code={},seat=null) {
   const free=seat?seat.free:session.regions.map((_,i)=>i),wish=Number(params.get("region")??11);
   let chosen=free.includes(wish)?wish:free[0]??11,counts;
-  document.title=(seat?"Join a game":"New game")+" · Garibaldi";
+  document.title=(seat?"Join a game":"New private game")+" · Garibaldi";
   main.innerHTML=`<div class="setup"><div class="picker" id="picker"></div><div class="panel">
-    <div><a class="crumb" href="/game">${icon("back")}My games</a><h1>${seat?esc(seat.title):"New game"}</h1></div>
+    <div><a class="crumb" href="/game">${icon("back")}My games</a><h1>${seat?esc(seat.title):"New private game"}</h1>${seat?.about?`<p>${esc(seat.about)}</p>`:""}</div>
     <div class="chosen"><span class="face" id="face"></span><div><h3 id="name"></h3><small id="about"></small></div></div>
     <form id="create"><label>Region<select name="region" id="region">${session.regions.map((name,i)=>`<option value="${i}" ${free.includes(i)?"":"disabled"}>${esc(name)}${free.includes(i)?"":" · taken"}</option>`).join("")}</select></label>
-      ${seat?`<small>${count(seat.players,"player")} · ${gameDate(seat.minute)}</small>`:`${input("Name","title","text",'maxlength="48" value="Italian Republic"')}
+      ${seat?`<small>${count(seat.players,"player")} · ${gameDate(seat.minute)} · ${seat.pace?"a day takes "+dayLength(seat.pace):"paused"}</small>`:`${input("Name","title","text",'maxlength="48" value="Italian Republic"')}
       <fieldset class="choice"><legend>Who plays?</legend>
         <label><input type="radio" name="access" value="solo" checked>${icon("user")}<span>Just me</span><small>Against the computer</small></label>
         <label><input type="radio" name="access" value="invite">${icon("people")}<span>Friends</span><small>With an invite link</small></label></fieldset>`}
-      ${free.length?button(icon("play")+(seat?"Take this region":"Start")):"<p>Every region is taken.</p>"}
+      ${free.length?button(icon("play")+(seat?"Take this region":"Start")):"<p>This game takes no more players.</p>"}
       ${seat?"":"<small>The clock starts at once and keeps running while you are away. You can pause it any time.</small>"}</form></div></div>`;
   const show=r=>{
     if(!free.includes(r))return message(session.regions[r]+" is taken.");
@@ -200,21 +209,23 @@ function choose(code="",seat=null) {
   $("#region").onchange=e=>show(+e.target.value);
   if(free.length)show(chosen);
   submit("#create",async data=>{
-    const {id}=await api(seat?"join":"create",{invite:code,region:chosen,title:data.title,shared:data.access==="invite"});
+    const {id}=await api(seat?"join":"create",{...code,region:chosen,title:data.title,shared:data.access==="invite"});
     location.href=data.access==="invite"?"/game/manage?id="+id:play(id);
   });
 }
 async function join() {
-  const find=async code=>choose(code,await api("invite",{invite:code}));
-  const code=(params.get("code")||"").trim();
+  const find=async code=>choose(code,await api("invite",code));
+  const code=(params.get("code")||"").trim(),game=params.get("game");
   let error="";
-  if(code)try{return await find(code)}catch(e){error=e.message}
+  // The link of a public game keeps working for those who play in it.
+  if(game&&(await api("games")).some(g=>g.id===game))return location.replace("/game/manage?id="+game);
+  if(code||game)try{return await find(game?{game}:{invite:code})}catch(e){error=e.message}
   document.title="Join a game · Garibaldi";
   main.innerHTML=`<div class="gate"><section class="card"><h1>Join a game</h1><form id="join">${input("Invite code","invite","text",`autocomplete="off" spellcheck="false" placeholder="From the host" value="${esc(code)}"`)}${button("Find the game")}</form>
     <p><a href="/game">Back to my games</a></p></section></div>`;
   $("#join .error").textContent=error;
   $("#join input").focus();
-  submit("#join",data=>find(data.invite.trim()));
+  submit("#join",data=>find({invite:data.invite.trim()}));
 }
 
 /* Account */

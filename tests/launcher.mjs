@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {copyFileSync,mkdtempSync,readFileSync,rmSync,rmdirSync} from "node:fs";
+import {copyFileSync,mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -36,7 +36,7 @@ async function ready(server){
   throw Error("Launcher timed out. "+server.output);
 }
 try{
-  copyFileSync(join("target","release",name),file);
+  copyFileSync(process.env.IV_TEST_HOST||join("target","release",name),file);
   try{
     await once(reserved.listen(8080,"127.0.0.1"),"listening");
   }catch(e){
@@ -46,7 +46,7 @@ try{
   const port=await ready(first);
   assert.notEqual(port,8080);
   const url="http://127.0.0.1:"+port;
-  for(const page of ["/","/game","/admin","/admin/manage","/api/session"]){
+  for(const page of ["/","/game","/admin","/admin/game-simulation","/api/session"]){
     assert.equal((await fetch(url+page)).status,200,page);
   }
   const second=launch();
@@ -65,9 +65,6 @@ try{
 }finally{
   if(reserved.listening)reserved.close();
   for(const child of children){child.kill();await child.done}
-  for(const f of ["test.sqlite3","test.sqlite3-wal","test.sqlite3-shm",name,"saves/local-host.lock","saves/local-host.port"]){
-    rmSync(join(dir,f),{force:true});
-  }
-  rmdirSync(join(dir,"saves"));
-  rmdirSync(dir);
+  // Only the folder that this test made for itself.
+  rmSync(dir,{recursive:true,force:true});
 }

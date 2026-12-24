@@ -8,6 +8,11 @@ export const count=(n,one,many=one+"s")=>number(n)+" "+(n===1?one:many);
 export const date=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
 export const gameDate=m=>new Date(Date.UTC(2026,0,1,0,m)).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
 export const gameTime=m=>gameDate(m)+", "+String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+// How long a day in the game takes at a clock speed, in game minutes a second.
+export function dayLength(pace) {
+  const s=Math.round(1440/pace);
+  return s>=3600?count(s/3600,"hour"):+(s/60).toFixed(1)+" minutes";
+}
 export const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
 export const play=id=>"/game/play?id="+id;
 export const calm=matchMedia("(prefers-reduced-motion: reduce)");
@@ -37,7 +42,7 @@ const paths={
   star:"M12 2 15 9 22 9.5 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9.5 9 9Z",search:"M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14M16 16 21 21",
   bell:"M6 17V10a6 6 0 0 1 12 0V17L20 19H4ZM10 22h4",lock:"M5 11H19V21H5ZM8 11V7a4 4 0 0 1 8 0v4",out:"M10 4H4V20H10M9 12H21M16 7 21 12 16 17",
   goods:"M12 2 21 7V17L12 22 3 17V7ZM3 7 12 12 21 7M12 12V22",mail:"M3 5H21V19H3ZM3 6 12 13 21 6",door:"M6 21V3H18V21M3 21H21M14 12h.01",
-  book:"M4 4H11Q12 4 12 6V21Q12 19 10 19H4ZM20 4H13Q12 4 12 6V21Q12 19 14 19H20Z",city:"M3 21V10H9V21M9 21V4H16V21M16 21V12H21V21M2 21H22M12 8h1M12 12h1M12 16h1"
+  server:"M4 4H20V10H4ZM4 14H20V20H4ZM8 7h.01M8 17h.01M12 7h4M12 17h4",book:"M4 4H11Q12 4 12 6V21Q12 19 10 19H4ZM20 4H13Q12 4 12 6V21Q12 19 14 19H20Z",city:"M3 21V10H9V21M9 21V4H16V21M16 21V12H21V21M2 21H22M12 8h1M12 12h1M12 16h1"
 };
 export const icon=k=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}" ${k==="play"?'fill="currentColor"':""}/></svg>`;
 export const crest=(clip="escutcheon")=>`<svg class="crest" viewBox="0 0 54 54" aria-hidden="true"><defs><clipPath id="${clip}"><path d="M15 13H39V28Q37 35 27 41Q17 35 15 28Z"/></clipPath></defs>

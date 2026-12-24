@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {copyFileSync,mkdtempSync,rmSync,rmdirSync} from "node:fs";
+import {copyFileSync,existsSync,mkdtempSync,readdirSync,rmSync} from "node:fs";
+import {get} from "node:http";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -18,14 +19,15 @@ const port=socket.address().port;
 socket.close();
 await once(socket,"close");
 const url="http://127.0.0.1:"+port;
-let server;
-async function start(extra={}){
-  server=spawn(file,["--no-open","--port",String(port)],{cwd:dir,windowsHide:true,env:{
+let server,said="";
+async function start(extra={},...args){
+  said="";
+  server=spawn(file,["--no-open","--port",String(port),...args],{cwd:dir,windowsHide:true,env:{
     ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",...extra
   }});
-  server.stderr.pipe(process.stderr);
+  for(const s of [server.stdout,server.stderr])s.on("data",b=>said+=b);
   for(let i=0;i<120;i++){
-    if(server.exitCode!==null)throw Error("Server failed to start");
+    if(server.exitCode!==null)throw Error("Server failed to start. "+said);
     if(await fetch(url+"/api/session").catch(()=>null))return;
     await delay(50);
   }
@@ -51,16 +53,30 @@ function client(){
     return data;
   };
 }
+// The commands of the server file, such as the one for a new password.
+async function command(args,typed="",extra={}) {
+  const cli=spawn(file,args,{cwd:dir,windowsHide:true,env:{...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",...extra}});
+  let text="";
+  for(const s of [cli.stdout,cli.stderr])s.on("data",b=>text+=b);
+  cli.stdin.end(typed);
+  const [code]=await once(cli,"close");
+  return {code,text};
+}
+// Ask for a page under another name than the one the server knows itself by.
+const named=Host=>new Promise((done,fail)=>get(url+"/admin",{headers:{Host}},res=>{res.resume();done(res.statusCode)}).on("error",fail));
 const nonce=()=>randomBytes(16).toString("hex");
-const a=client(),b=client(),c=client(),second=client();
+const a=client(),b=client(),c=client(),second=client(),chief=client();
 const credentials={name:"Giulia",email:"giulia@test.invalid",password:"sample password 123"};
 try {
-  copyFileSync(join("target","release",exe),file);
+  copyFileSync(process.env.IV_TEST_HOST||join("target","release",exe),file);
   await start();
-  assert.match(await (await fetch(url+"/admin")).text(),/bridge.js/);
-  assert.equal((await fetch(url+"/admin",{headers:{"X-Forwarded-For":"127.0.0.1"}})).status,403);
+  // The administration opens at /admin, and the test game has its own address.
+  assert.match(await (await fetch(url+"/admin")).text(),/manage.js/);
+  assert.match(await (await fetch(url+"/admin/game-simulation")).text(),/bridge.js/);
+  const old=await fetch(url+"/admin/manage",{redirect:"manual"});
+  assert.deepEqual([old.status,old.headers.get("location")],[308,"/admin"]);
   // Every file that the pages, their styles and their modules name is in the executable.
-  const pages={"/":/home.js/,"/game":/portal.js/,"/game/credits":/portal.js/,"/game/account":/portal.js/,"/admin/manage":/manage.js/};
+  const pages={"/":/home.js/,"/game":/portal.js/,"/game/credits":/portal.js/,"/game/account":/portal.js/,"/admin":/manage.js/};
   const files=new Set();
   for(const [path,script] of Object.entries(pages)) {
     const page=await (await fetch(url+path)).text();
@@ -86,6 +102,18 @@ try {
   await b("register",{...credentials,name:"Simone",email:"b@test.invalid"});
   await c("register",{...credentials,name:"Lucia",email:"c@test.invalid"});
   assert.equal((await a("session")).user.name,"Giulia");
+  // The first administrator is there from the start. Everybody else is a normal player,
+  // on this computer too, and has neither the administration nor the test game.
+  assert.match(said,/WARNING: the administrator still has the first password/);
+  await chief("login",{email:"admin",password:"Admin"},401);
+  assert.equal((await chief("login",{email:"admin",password:"admin"})).admin,true);
+  let boss=await chief("session");
+  assert.deepEqual([boss.admin,boss.first_password],[true,true]);
+  const player=await a("session");
+  assert.deepEqual([player.admin,player.first_password],[false,false]);
+  await a("admin",{op:"overview"},403);
+  await client()("admin",{op:"overview"},401);
+  assert.equal((await fetch(url+"/api/game",{headers:{"X-Player":"test-browser"}})).status,403);
   await a("create",{title:"Invalid",region:22},422);
   const {id}=await a("create",{title:"Friends",region:11,shared:true});
   const solo=await a("create",{title:"Solo",region:11});
@@ -203,13 +231,9 @@ try {
   await a("manage",{id,op:"reopen"});
   await b("state",{id});
 
-  assert.equal((await fetch(url+"/admin/manage")).status,200);
-  // Without the direct line to this computer, the administration needs the role.
-  await a("admin",{op:"overview"},403,{"X-Forwarded-For":"127.0.0.1"});
-  await client()("admin",{op:"overview"},401,{"X-Forwarded-For":"127.0.0.1"});
-  const admin=(op,v={},status)=>a("admin",{op,...v},status);
+  const admin=(op,v={},status)=>chief("admin",{op,...v},status);
   const data=await admin("users");
-  assert.equal(data.total,3);
+  assert.equal(data.total,4);
   assert.equal((await admin("games")).total,2);
   assert.ok(!JSON.stringify(data).includes("_hash"));
   const lucia=data.users.find(u=>u.name==="Lucia").id;
@@ -270,8 +294,71 @@ try {
   await client()("register",{...credentials,email:"late@test.invalid"},403);
   assert.equal((await b("session")).notice,"Back at noon");
   await admin("save-settings",{store:true,signups:true,notice:""});
-  assert.equal((await admin("overview")).players,4);
+  assert.equal((await admin("overview")).players,5);
   assert.ok((await admin("log")).length>20);
+
+  // Only administrators open public games. They choose the speed, what every region starts
+  // with and the rules. Players find them on their page and never run them.
+  const {setup}=await admin("choices");
+  const open={title:"Winter League",about:"A slow game for everybody",pace:12/60,places:2,boosts:false,joining:true,
+    setup:{...setup,gold:4000,power:60,tokens:7,goods:setup.goods.map((n,i)=>i<3?n:33),army:[8,2,0],workers:6,season:30,rules:{...setup.rules,revenue_pct:150}}};
+  await a("admin",{op:"publish",...open},403);
+  await a("create",{title:"Not public",region:5,public:true,places:20,about:"",setup:open.setup,pace:0});
+  assert.deepEqual(await a("public"),[]);
+  await client()("public",undefined,401);
+  for(const wrong of [{places:0},{places:21},{pace:3},{title:""},{setup:{...open.setup,gold:-1}},{setup:{...open.setup,workers:0}},{setup:null}])
+    await admin("publish",{...open,...wrong},422);
+  const league=await admin("publish",open);
+  const [offer]=await b("public");
+  assert.deepEqual([offer.id,offer.title,offer.places,offer.players,offer.open,offer.joined,offer.boosts,offer.pace],
+    [league.id,"Winter League",2,0,true,false,false,.2]);
+  assert.equal((await b("invite",{game:league.id})).free.length,20);
+  await b("invite",{game:id},404);
+  await b("join",{game:id,region:9},404);
+  await b("join",{game:league.id,region:9});
+  const fair=await read(b,league.id);
+  const stock=fair.network.regions[9];
+  assert.deepEqual([fair.regions[9].gold,fair.regions[9].power,stock.tokens],[4000,60,7]);
+  assert.deepEqual(stock.reserve.slice(3),[33,33,33,33,33]);
+  const own=fair.provinces.map((p,i)=>i).filter(i=>fair.provinces[i].owner===9);
+  assert.equal(own.reduce((n,i)=>n+fair.provinces[i].troops,0),10);
+  assert.equal(own.reduce((n,i)=>n+fair.camps[i].workers,0),6);
+  assert.equal((await admin("game",league)).rules.revenue_pct,150);
+  assert.equal(fair.players[0].host,false);
+  const seat=await b("room",{id:league.id});
+  assert.deepEqual([seat.public,seat.host,seat.invite],[true,false,null]);
+  for(const op of [{op:"pace",pace:10},{op:"invite"},{op:"rename",title:"Mine"},{op:"close"},{op:"delete"}])
+    await b("manage",{id:league.id,...op},403);
+  await admin("tokens",{user:data.users.find(u=>u.name==="Simone").id,amount:100});
+  assert.match((await b("spend",{id:league.id,boost:"gold",nonce:nonce()},422)).error,/token/i);
+  assert.equal((await b("wallet")).balance,100);
+  await a("join",{game:league.id,region:9},409);
+  await a("join",{game:league.id,region:0});
+  assert.equal((await c("public"))[0].open,false);
+  assert.match((await c("join",{game:league.id,region:1},409)).error,/no more players/);
+  await admin("listing",{...league,about:"Room for more",places:20,boosts:true,joining:false});
+  assert.match((await c("join",{game:league.id,region:1},409)).error,/no more players/);
+  await admin("listing",{...league,about:"Room for more",places:20,boosts:true,joining:true});
+  await c("join",{game:league.id,region:1});
+  await b("spend",{id:league.id,boost:"gold",nonce:nonce()});
+  await b("manage",{id:league.id,op:"leave"});
+  await b("state",{id:league.id},404);
+  // A slow clock moves less than one game minute a second. The administrator can always
+  // speed it up, stop it or skip ahead.
+  const slow=(await read(a,league.id)).now;
+  await delay(1500);
+  assert.ok((await read(a,league.id)).now-slow<=1);
+  await admin("pace",{...league,pace:10});
+  await delay(1100);
+  assert.ok((await read(a,league.id)).now-slow>=10);
+  await admin("skip",{...league,hours:24});
+  await admin("pace",{...league,pace:0});
+  const rest=(await read(a,league.id)).now;
+  assert.ok(rest-slow>=1450);
+  await delay(300);
+  assert.equal((await read(a,league.id)).now,rest);
+  await admin("close",league);
+  assert.deepEqual(await c("public"),[]);
 
   await admin("close",game);
   await c("state",game,404);
@@ -282,15 +369,15 @@ try {
   await c("login",{...credentials,email:"c@test.invalid"},401);
   await admin("resume",{user:lucia});
   await c("login",{...credentials,email:"c@test.invalid"});
-  // An administrator works from any computer, but not on their own role.
+  // An administrator works on everything except their own role.
   await admin("promote",{user:lucia});
-  const away={"X-Forwarded-For":"203.0.113.7"};
-  assert.equal((await c("session",undefined,200,away)).admin,true);
-  await c("admin",{op:"overview"},200,away);
-  await c("admin",{op:"demote",user:lucia},422,away);
-  await c("admin",{op:"pace",...game,pace:0},200,away);
+  assert.equal((await c("session")).admin,true);
+  await c("admin",{op:"overview"});
+  await c("admin",{op:"demote",user:lucia},422);
+  await c("admin",{op:"pace",...game,pace:0});
   await admin("demote",{user:lucia});
-  await c("admin",{op:"overview"},403,away);
+  await c("admin",{op:"overview"},403);
+  await chief("delete-account",{current:"admin"},422);
   // A deleted account leaves its games to the others and its wallet to the books.
   await c("delete-account",{current:"wrong password"},422);
   await c("delete-account",{current:credentials.password});
@@ -315,32 +402,86 @@ try {
   await a("recover",{...credentials,code},401);
   await second("logout",{});
   await second("games",undefined,401);
+  // The first password stays until somebody changes it, and nothing ever brings it back.
+  await stop();
+  await start();
+  assert.match(said,/first password/);
+  await client()("login",{email:"admin",password:"admin"});
+  await chief("password",{current:"admin",password:"short"},422);
+  await chief("password",{current:"admin",password:"the first of my own"});
+  boss=await chief("session");
+  assert.deepEqual([boss.admin,boss.first_password],[true,false]);
+  await stop();
+  await start();
+  assert.doesNotMatch(said,/first password/);
+  await client()("login",{email:"admin",password:"admin"},401);
+  await client()("login",{email:"admin",password:"the first of my own"});
+  // A copy of the database, a mistake, and the copy put back.
+  await admin("backup");
+  assert.ok((await admin("server")).copies.length>=2);
+  let done=await command(["--backup"]);
+  assert.equal(done.code,0,done.text);
+  const copies=()=>readdirSync(join(dir,"backups")).filter(n=>/^test-\d{4}-\d\d-\d\d-\d{6}\.sqlite3$/.test(n)).sort();
+  const copy=join("backups",copies().at(-1));
+  await admin("close",{id});
+  await admin("discard",{id});
+  await stop();
+  done=await command(["--password","admin"],"short\n");
+  assert.equal(done.code,1,done.text);
+  done=await command(["--password","nobody"],"a long enough password\n");
+  assert.equal(done.code,1,done.text);
+  done=await command(["--password","admin"],"set on the server\n");
+  assert.equal(done.code,0,done.text);
+  await start();
+  await client()("login",{email:"admin",password:"the first of my own"},401);
+  await chief("session");
+  await chief("login",{email:"admin",password:"set on the server"});
+  await b("state",{id},404);
+  await stop();
+  done=await command(["--restore","Garibaldi-missing.sqlite3"]);
+  assert.equal(done.code,1,done.text);
+  done=await command(["--restore",copy]);
+  assert.equal(done.code,0,done.text);
+  await start();
+  await b("state",{id});
+  await chief("login",{email:"admin",password:"the first of my own"});
+  assert.ok(existsSync(join(dir,"test.sqlite3")));
+  await stop();
+
+  // A server that others reach: any name and port in front of it, the same rules.
+  await start();
+  assert.equal(await named("play.example.test"),403);
+  await stop();
+  await start({},"--online");
+  assert.equal(await named("play.example.test"),200);
+  await client()("admin",{op:"overview"},401);
+  await b("session");
+  await b("admin",{op:"overview"},403);
   await stop();
   const origin=url.replace("http:","https:");
   await start({IV_PUBLIC_URL:origin});
   assert.equal((await a("session")).mode,"disabled");
-  for(const path of ["/admin","/api/game","/api/command"])assert.equal((await fetch(url+path)).status,403);
-  // The host's own computer has no special rights on a public server, only its administrators.
+  assert.equal(await named("play.example.test"),403);
+  assert.equal((await fetch(url+"/api/game")).status,403);
   await client()("admin",{op:"overview"},401,{Origin:origin});
   const login=await fetch(url+"/api/login",{
     method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(credentials)
   });
   assert.equal(login.status,200);
   assert.match(login.headers.get("set-cookie"),/^__Host-iv=.*HttpOnly; SameSite=Lax; Secure/);
-  const appoint=async email=>{
-    const cli=spawn(file,["--admin",email],{cwd:dir,windowsHide:true,stdio:"ignore",env:{...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:origin}});
-    return (await once(cli,"exit"))[0];
-  };
+  const appoint=async email=>(await command(["--admin",email],"",{IV_PUBLIC_URL:origin})).code;
   const signed={Cookie:login.headers.get("set-cookie").split(";")[0],Origin:origin,"Content-Type":"application/json"};
   const ask=()=>fetch(url+"/api/admin",{method:"POST",headers:signed,body:JSON.stringify({op:"overview"})});
   assert.equal((await ask()).status,403);
   assert.equal(await appoint("nobody@test.invalid"),1);
   assert.equal(await appoint(credentials.email),0);
   assert.equal((await ask()).status,200);
-  console.log("Passed authentication, campaign isolation, invitations, messages, wallet, concurrency, restart, recovery, game settings and administration.");
+  console.log("Passed authentication, campaign isolation, invitations, messages, wallet, concurrency, restart, recovery, game settings, administration, public games, passwords and backups.");
+}catch(e) {
+  console.error(said);
+  throw e;
 }finally{
   await stop();
-  for(const name of ["test.sqlite3","test.sqlite3-wal","test.sqlite3-shm",exe])rmSync(join(dir,name),{force:true});
-  try{rmdirSync(join(dir,"saves"));}catch(e){if(e.code!=="ENOENT")throw e;}
-  rmdirSync(dir);
+  // Only the folder that this test made for itself.
+  rmSync(dir,{recursive:true,force:true});
 }
