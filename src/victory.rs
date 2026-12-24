@@ -561,7 +561,7 @@ impl Game {
             self.check_unification();
         }
         let v = &self.victory;
-        if v.deadline < SEASON
+        if v.deadline < DAY
             || v.deadline % DAY != 0
             || v.result.is_none() && (v.free_play || v.enabled(Score) && v.deadline <= self.now)
             || v.result.as_ref().is_some_and(|result| {

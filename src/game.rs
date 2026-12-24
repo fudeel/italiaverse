@@ -1,6 +1,8 @@
 //! Rules shared by the authoritative Rust host and WebAssembly order previews.
 use crate::camp::{Army, Camp, Levels, Task, count, resize};
 use crate::geo::{REGIONS, World, distance};
+use crate::setup::Setup;
+use crate::victory::Victory;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
@@ -74,6 +76,16 @@ pub const MAX_FUNDS: i64 = 1_000_000_000;
 type Outcome = Result<(), String>;
 fn check(ok: bool, msg: &str) -> Outcome {
     if ok { Ok(()) } else { Err(msg.into()) }
+}
+pub(crate) fn check_rules(rules: &Rules) -> Outcome {
+    check(
+        (1..=100).contains(&rules.threshold)
+            && rules.defense_pct <= 500
+            && rules.travel_pct <= 1000
+            && rules.revenue_pct <= 1000
+            && (0..=10000).contains(&rules.influence_daily),
+        "Settings outside simulation limits",
+    )
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -427,7 +439,7 @@ fn initial_levels() -> [Levels; 20] {
 
 /// Allocate each region's reserves once, before anyone chooses a seat. Keep the
 /// cursor moving between branches so no two garrisons differ by more than one.
-fn starting_camps(w: &World) -> Vec<Camp> {
+fn starting_camps(w: &World, army: Army, crew: u32) -> Vec<Camp> {
     let mut camps: Vec<_> = w.places.iter().map(|p| Camp::new(0, p.capital())).collect();
     for r in 0..REGIONS.len() {
         let mut ids: Vec<_> = (0..w.places.len())
@@ -435,14 +447,14 @@ fn starting_camps(w: &World) -> Vec<Camp> {
             .collect();
         ids.sort_by_key(|&i| (!w.places[i].capital(), &w.places[i].code));
         let mut towns = ids.iter().cycle();
-        for (branch, units) in START_ARMY.into_iter().enumerate() {
+        for (branch, units) in army.into_iter().enumerate() {
             for &i in towns.by_ref().take(units as usize) {
                 camps[i].army[branch] += 1;
             }
         }
         let n = ids.len() as u32;
         for (rank, i) in ids.into_iter().enumerate() {
-            let workers = START_WORKERS / n + u32::from((rank as u32) < START_WORKERS % n);
+            let workers = crew / n + u32::from((rank as u32) < crew % n);
             let c = &mut camps[i];
             c.workers = workers;
             // A builder first, then one free worker. Larger crews staff local production.
@@ -457,7 +469,15 @@ fn starting_camps(w: &World) -> Vec<Camp> {
 
 impl Game {
     pub fn new(w: &World, r: usize) -> Self {
-        let camps = starting_camps(w);
+        Self::found(w, r, &Setup::default())
+    }
+    pub(crate) fn found(w: &World, r: usize, setup: &Setup) -> Self {
+        let mut camps = starting_camps(w, setup.troops(), setup.workers);
+        for c in &mut camps {
+            for (store, units) in c.stores.iter_mut().zip(setup.goods) {
+                *store = units * 5;
+            }
+        }
         let provinces: Vec<Province> = w
             .places
             .iter()
@@ -497,8 +517,12 @@ impl Game {
         let mut g = Self {
             network: Default::default(),
             scale: Scale::Units,
-            victory: Default::default(),
-            rules: Rules::default(),
+            victory: Victory {
+                focus: setup.focus,
+                deadline: setup.season * 1440,
+                ..Default::default()
+            },
+            rules: setup.rules,
             climate: 0,
             version: SAVE_VERSION,
             diplomacy: Default::default(),
@@ -517,8 +541,8 @@ impl Game {
             provinces,
             regions: vec![
                 Region {
-                    gold: 2450,
-                    power: 120
+                    gold: setup.gold,
+                    power: setup.power
                 };
                 20
             ],
@@ -528,12 +552,17 @@ impl Game {
             unseen: vec![],
             log: vec![],
         };
+        for d in &mut g.network.regions {
+            d.tokens = setup.tokens;
+            d.reserve[3..].copy_from_slice(&setup.goods[3..]);
+        }
         g.found_ports(w);
         g.record(
             "flag",
             format!(
-                "Campaign started · {} units and {START_WORKERS} workers per region",
-                count(START_ARMY)
+                "Campaign started · {} units and {} workers per region",
+                count(setup.troops()),
+                setup.workers
             ),
             None,
         );
@@ -711,14 +740,7 @@ impl Game {
             Deploy(i, post) => self.deploy(i, post)?,
             Civic(i, project) => self.project(w, i, project)?,
             Configure(rules) => {
-                check(
-                    (1..=100).contains(&rules.threshold)
-                        && rules.defense_pct <= 500
-                        && rules.travel_pct <= 1000
-                        && rules.revenue_pct <= 1000
-                        && (0..=10000).contains(&rules.influence_daily),
-                    "Settings outside simulation limits",
-                )?;
+                check_rules(&rules)?;
                 self.rules = rules;
                 self.record("settings", "Campaign rules updated".into(), None);
             }

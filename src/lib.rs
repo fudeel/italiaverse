@@ -21,6 +21,7 @@ pub mod passage;
 pub mod politics;
 pub mod reputation;
 pub mod sea;
+pub mod setup;
 pub mod shipping;
 pub mod siege;
 pub mod sight;
