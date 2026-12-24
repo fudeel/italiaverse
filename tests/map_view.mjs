@@ -44,6 +44,9 @@ const roads = markup.get("map").match(/id="roads">(.+?)<\/g>/)[1];
 // The last line holds the sea lanes, and the scene sets a buoy where they cross.
 const chart = JSON.parse(readFileSync("data/sea.json","utf8"));
 assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, chart.lanes.length);
+// The landing page, the region picker and the film take their roads and lanes from here.
+assert.ok(roads.match(/id="roadbed"[^>]* d="([^"]*)"/)[1].length > 10000);
+assert.equal(roads.match(/d="([^"]*)" stroke="#9fdcff"/)[1].match(/M/g).length, chart.lanes.length);
 assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 110);
 // Every place, river and shore the scene builds on is published with the map.
 const places = JSON.parse(attributes.get("world.data-places"));

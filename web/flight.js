@@ -53,7 +53,7 @@ async function engine() {
     new Uint8Array(wasm.memory.buffer,ptr,bytes.length).set(bytes);
     wasm.event(ptr,bytes.length,0,0,0);
   }
-  const line=id=>facts.map.match(new RegExp('id="'+id+'" d="([^"]*)"'))[1];
+  const line=id=>facts.map.match(new RegExp('id="'+id+'"[^>]* d="([^"]*)"'))[1];
   return {meshes,image,topo:JSON.parse(geo),places:JSON.parse(facts["world.data-places"]),
     streams:JSON.parse(facts["world.data-rivers"]),roads:polylines(line("roadbed")),
     lanes:polylines(facts.map.match(/d="([^"]*)" stroke="#9fdcff"/)?.[1])};

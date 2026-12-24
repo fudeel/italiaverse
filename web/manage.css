@@ -88,6 +88,9 @@ p code{font:600 .88rem ui-monospace,Menlo,Consolas,monospace;color:var(--foam);o
 @keyframes column{from{transform:scaleY(0)}}
 @media (max-width:1050px){.world{grid-template-columns:minmax(0,1fr)}.world .board{position:relative;top:0;height:460px}}
 @media (max-width:860px){
+  .row:has([data-move]){flex-wrap:wrap}
+  .row:has([data-move]) .grow{flex-basis:60%}
+  .row:has([data-move]) label{flex:1 0 70%}
   .admin{display:block}
   #side{position:sticky;z-index:15;height:auto;flex-direction:row;overflow-x:auto;padding:8px 12px;scrollbar-width:none;background:#04202ff5;border:0;border-bottom:1px solid var(--rule)}
   #side .brand{margin:0 4px 0 0}#side .brand span{display:none}
