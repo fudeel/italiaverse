@@ -210,7 +210,7 @@ impl App {
                     "open:rules",
                     "shield",
                     "Campaign rules",
-                    "Support, defense, travel and daily income",
+                    "Reputation, defense, travel and daily income",
                     "",
                 );
                 if g.can_choose_victory() {
@@ -266,7 +266,7 @@ impl App {
             "rules" => {
                 let rules = g.rules;
                 s += "<p class='tip'>All regions · travel applies to new orders</p>";
-                let fields = field("threshold", "Support needed %", rules.threshold, 1, 100)
+                let fields = field("threshold", "Reputation to join %", rules.threshold, 1, 100)
                     + &field("defense", "Defense strength %", rules.defense_pct, 0, 500)
                     + &field("travel", "Travel time %", rules.travel_pct, 0, 1000)
                     + &field("revenue", "Tax revenue %", rules.revenue_pct, 0, 1000)
@@ -297,7 +297,7 @@ impl App {
                 write!(fields,"<label class='wide'><input type='checkbox' name='whole'> Apply the last four values across {}</label>",REGIONS[self.w.places[id].region]).unwrap();
                 write!(
                     s,
-                    "<p class='tip'>Campaign points add to support for {}</p>",
+                    "<p class='tip'>Campaign points add to the reputation of {}</p>",
                     REGIONS[r]
                 )
                 .unwrap();
@@ -415,10 +415,10 @@ impl App {
                     )
                     .unwrap(),
                     "peace" => {
-                        ids.sort_by_key(|&i| std::cmp::Reverse(g.provinces[i].support(r)));
+                        ids.sort_by_key(|&i| std::cmp::Reverse(g.reputation(i, r)));
                         write!(
                             s,
-                            "<p class='tip'>Most support first · {threshold}% wins</p>"
+                            "<p class='tip'>Highest reputation first · at {threshold}% they join you</p>"
                         )
                         .unwrap()
                     }
@@ -439,7 +439,7 @@ impl App {
                     let t = &g.provinces[i];
                     let label = match mode {
                         "wellbeing" => format!("{}%", t.happiness),
-                        "peace" => format!("{}%", t.support(r).min(100)),
+                        "peace" => format!("{}%", g.reputation(i, r)),
                         "nation" => council::score(g.approval(i, r)),
                         "economy" => format!("{:+} gold", g.province_income(i)),
                         _ => self.w.places[i].code.clone(),
@@ -453,8 +453,8 @@ impl App {
                     )
                 }
                 match mode {
-                    "wellbeing" => "Happiness",
-                    "peace" => "Diplomacy",
+                    "wellbeing" => "Unhappiest provinces",
+                    "peace" => "Who likes you most",
                     "economy" => "Economy",
                     "find" => "Province directory",
                     _ => REGIONS[r],

@@ -60,12 +60,6 @@ impl App {
             s += &self.manifest(true);
             write!(s,"<h3>Local economy</h3><button class='policy' data-action='economy_tab:2'><div><b>{:+} gold per day</b><small>{}% tax · {}% employment · {}% wealth</small></div>{}</button>",g.province_income(i),g.provinces[i].taxes,g.provinces[i].jobs,g.provinces[i].wealth,icon("right")).unwrap();
         }
-        if g.owns(i)
-            && let Some(k) = self.goods
-        {
-            let reason = g.supply_check(i, k).err();
-            write!(s,"<button class='policy' data-action='supply:{k}' {}><div><b>{}</b><small>Spend {} {} · +6 {} · once daily</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},crate::economy::PROGRAMS[k],crate::economy::supply_cost(k),SUPPLIES[k],["happiness","employment","wealth"][k],reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
-        }
         if !g.owns(i) {
             let b = g.provinces[i].owner;
             let info = g

@@ -1,5 +1,6 @@
 pub mod areas;
 pub mod camp;
+pub mod capital;
 pub mod catalog;
 pub mod coalitions;
 pub mod diplomacy;
@@ -14,6 +15,7 @@ pub mod network;
 pub mod orders;
 pub mod passage;
 pub mod politics;
+pub mod reputation;
 pub mod shipping;
 pub mod siege;
 pub mod sight;

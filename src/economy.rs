@@ -176,11 +176,13 @@ impl Game {
             - self.provinces[i].needs(i, self.scale)[k]
     }
     pub(crate) fn province_day(&mut self) {
-        let welfare: Vec<u32> = (0..20).map(|r| self.mods(r).happiness).collect();
+        let bonus: Vec<u32> = (0..self.provinces.len())
+            .map(|i| self.morale_bonus(i))
+            .collect();
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
             // Use the demand shown for the closing day, before jobs and wealth change.
             let needs = p.needs(i, self.scale);
-            p.day(welfare[p.owner]);
+            p.day(bonus[i]);
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;
                 if c.stores[k] < 0 {

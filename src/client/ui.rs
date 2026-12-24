@@ -26,10 +26,10 @@ fn gauge(label: &str, n: u32) -> String {
         "<div class='gauge'><span>{label}</span><div class='track'><i style='width:{n}%'></i></div><b>{n}%</b></div>"
     )
 }
-fn pair(label: &str, v: impl std::fmt::Display) -> String {
+pub(super) fn pair(label: &str, v: impl std::fmt::Display) -> String {
     format!("<div class='datum'><span>{label}</span><b>{v}</b></div>")
 }
-fn link(cmd: &str, k: &str, title: &str, detail: &str, tail: &str) -> String {
+pub(super) fn link(cmd: &str, k: &str, title: &str, detail: &str, tail: &str) -> String {
     format!(
         "<button class='row' data-action='{cmd}'>{}<div><b>{title}</b><small>{detail}</small></div><strong>{tail}</strong>{}</button>",
         icon(k),
@@ -86,10 +86,11 @@ impl App {
                 barracks::model(building),
                 crest(p.owner),
                 REGIONS[p.owner],
-                if own {
-                    "Your province"
-                } else {
-                    "Foreign province"
+                match (own, g.is_capital(i)) {
+                    (true, true) => "★ Your capital",
+                    (true, false) => "Your province",
+                    (false, true) => "★ Foreign capital",
+                    (false, false) => "Foreign province",
                 },
                 place.city(),
                 button(&format!("go:{i}"), "focus", "Center on province", "only")
@@ -195,24 +196,7 @@ impl App {
                 }
             }
             4 => body += &self.skies(i),
-            2 => {
-                body += &self.mood();
-                for (k, v) in [
-                    ("Quality of life", 30),
-                    ("Jobs", (p.jobs / 2) as i32),
-                    ("Wealth", (p.wealth / 3) as i32),
-                    ("Taxes", -(p.taxes as i32)),
-                    ("Fountains", if p.civic.water { 8 } else { 0 }),
-                    ("Welfare policy", g.mods(p.owner).happiness as i32),
-                ] {
-                    if v != 0 {
-                        body += &pair(k, format!("{v:+}"))
-                    }
-                }
-                if own {
-                    body += &self.services()
-                }
-            }
+            2 => body += &self.happiness_panel(),
             _ if own => {
                 s += &self.army_tabs();
                 body += &self.army_ui()
@@ -306,7 +290,7 @@ impl App {
             (View::Troops, _) if near => {
                 "Your troops or buildings nearby can see this town.".into()
             }
-            (View::Troops, _) if g.standing(i, g.region) >= SHOWS_TROOPS => {
+            (View::Troops, _) if g.reputation(i, g.region) >= SHOWS_TROOPS => {
                 "The people here help you. They show you their buildings and troops.".into()
             }
             (View::Troops, _) => return String::new(),
@@ -360,127 +344,5 @@ impl App {
             s += "<p class='tip'>No army or public buildings</p>"
         }
         s
-    }
-    /// Happiness, taxes and services of an own town.
-    pub fn city(&self) -> String {
-        self.mood() + &self.budget() + &self.services()
-    }
-    fn mood(&self) -> String {
-        let g = &self.g;
-        let i = self.selected;
-        let p = &g.provinces[i];
-        let target = g.target(i);
-        let mut s = format!(
-            "<div class='mood' style='--pct:{0}%'><strong>{0}%</strong><div><b>{1}</b><small>{2}</small></div></div>",
-            p.happiness,
-            match target.cmp(&p.happiness) {
-                std::cmp::Ordering::Greater => "Getting happier",
-                std::cmp::Ordering::Less => "Getting unhappier",
-                _ => "Content",
-            },
-            if target == p.happiness {
-                "No change expected".into()
-            } else {
-                format!("Heading to {target}%, one point a day")
-            }
-        );
-        if g.owns(i) && g.forecast_stock(i, 0) < 0 {
-            s += "<p class='shortage'>Food runs out tonight. Happiness will drop.</p>";
-            s += &button("trade:0", "food", "Get food", "secondary")
-        }
-        s
-    }
-    fn budget(&self) -> String {
-        let g = &self.g;
-        let tax = self.tax_draft.unwrap_or(g.provinces[self.selected].taxes);
-        format!(
-            "<form class='taxform'><input type='hidden' name='form' value='tax'><label>Taxes <output id='taxvalue'>{tax}%</output></label><input aria-label='Tax rate' data-live='taxpreview' type='range' min='0' max='100' value='{tax}' name='tax'><div id='taxpreview'>{}</div><button class='secondary'>Set taxes</button></form>",
-            self.tax_preview(tax)
-        ) + &link(
-            "invest",
-            "jobs",
-            "Create jobs",
-            "+12 jobs, +8 wealth, +5 happiness",
-            &format!("{} gold", g.invest_cost(g.region)),
-        ) + &self.civic(Project::Market, "+18 jobs, +14 wealth")
-    }
-    fn services(&self) -> String {
-        self.civic(Project::Relief, "+8 happiness, once a day")
-            + &self.civic(Project::Water, "+8 happiness for good")
-    }
-    pub fn tax_preview(&self, tax: u32) -> String {
-        let i = self.selected;
-        let now = self.g.provinces[i].taxes;
-        let mood = now as i32 - tax as i32;
-        format!(
-            "<b>{:+} gold a day</b>{}{}",
-            self.g.taxes_at(i, tax) - self.g.province_upkeep(i),
-            if mood == 0 {
-                String::new()
-            } else {
-                format!(" · {mood:+} happiness")
-            },
-            if tax > 55 {
-                " · jobs shrink"
-            } else if tax < 20 {
-                " · jobs grow"
-            } else {
-                ""
-            }
-        )
-    }
-    fn civic(&self, k: Project, desc: &str) -> String {
-        let g = &self.g;
-        let p = &g.provinces[self.selected];
-        let c = &p.civic;
-        let (cmd, done, end) = match k {
-            Project::Market => ("market", c.market, c.market_end),
-            Project::Water => ("water", c.water, c.water_end),
-            Project::Relief => (
-                "relief",
-                c.relief_day == Some(g.now / 1440) || p.happiness == 100,
-                None,
-            ),
-        };
-        if let Some(t) = end {
-            let price = c.payments[k as usize].unwrap_or_else(|| crate::catalog::item(k.id()));
-            let mut s = pair(k.name(), format!("{} left", duration(t - g.now)));
-            s += &region::action(
-                Command::ChangeCivic(self.selected, k, t, true),
-                &format!("Finish · {} {}", price.rush_tokens, icon("token")),
-            );
-            s += &region::action(Command::ChangeCivic(self.selected, k, t, false), "Cancel");
-            return s;
-        }
-        if done {
-            return pair(
-                k.name(),
-                if k == Project::Relief {
-                    "Done today"
-                } else {
-                    "Built"
-                },
-            );
-        }
-        let d = &g.network.regions[g.region];
-        let price = crate::catalog::item(k.id());
-        let mut detail = desc.to_string();
-        if k != Project::Relief {
-            write!(detail, " · {}", duration(d.minutes(price.minutes, true))).unwrap()
-        }
-        if let Err(why) = d.check(k.id()) {
-            return pair(k.name(), why);
-        }
-        link(
-            cmd,
-            if k == Project::Market {
-                "bank"
-            } else {
-                "heart"
-            },
-            k.name(),
-            &detail,
-            &format!("{} gold", k.price()),
-        )
     }
 }

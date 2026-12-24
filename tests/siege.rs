@@ -2,7 +2,7 @@ use versalis::{
     camp::count,
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
-    siege::{AREA_MINUTES, CAPITAL_MINUTES, fight_minutes},
+    siege::{AREA_MINUTES, fight_minutes},
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
@@ -11,7 +11,9 @@ fn campaign() -> (World, Game) {
     let w = World::new(include_str!("../data/italy.topo.json"));
     let mut g = Game::new(&w, LAZIO);
     for p in &mut g.provinces {
-        p.happiness = 50;
+        // A mood and a reputation that neither help nor hinder.
+        (p.happiness, p.jobs, p.wealth, p.taxes) = (50, 100, 100, 0);
+        p.influence[LAZIO] = 30 - p.support(LAZIO);
     }
     // Staged infantry columns travel at the same speed.
     g.set_army(w.id("RI"), [10, 0, 0, 0, 0]);
@@ -33,7 +35,7 @@ fn arrive(w: &World, g: &mut Game) {
 }
 
 #[test]
-fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
+fn undefended_areas_take_six_hours_and_twice_as_long_in_a_capital() {
     let (w, mut g) = campaign();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
     g.set_army(aq, [0; 5]);
@@ -50,15 +52,10 @@ fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
     assert!(!s.fighting && !g.owns(aq));
     assert_eq!(s.path[0], entry);
     assert_eq!(*s.path.last().unwrap(), w.depot(aq));
-    assert_eq!(w.occupation(w.depot(aq)), CAPITAL_MINUTES);
-    for &a in &s.path[..s.path.len() - 1] {
-        assert_eq!(w.occupation(a), AREA_MINUTES);
-    }
-    assert_eq!(s.until - s.since, w.occupation(entry));
-    assert_eq!(
-        estimate,
-        s.path.iter().map(|&a| w.occupation(a)).sum::<i64>()
-    );
+    assert!(g.is_capital(aq));
+    assert_eq!(s.occupation(), 2 * AREA_MINUTES);
+    assert_eq!(s.until - s.since, s.occupation());
+    assert_eq!(estimate, s.occupation() * s.path.len() as i64);
     g.tick(&w, estimate - 1);
     assert!(!g.owns(aq));
     assert_eq!(g.sieges[0].taken, s.path.len() - 1);
@@ -72,12 +69,12 @@ fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
 fn an_ordinary_seat_takes_six_hours() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
-    assert!(!w.places[tr].capital());
+    assert!(!g.is_capital(tr));
     g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 2)).unwrap();
     arrive(&w, &mut g);
     let s = g.sieges[0].clone();
-    assert!(s.path.iter().all(|&a| w.occupation(a) == AREA_MINUTES));
+    assert_eq!(s.occupation(), AREA_MINUTES);
     g.tick(&w, AREA_MINUTES * s.path.len() as i64);
     assert!(g.owns(tr));
 }
@@ -236,7 +233,7 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     arrive(&w, &mut legacy);
     let s = legacy.siege(aq, LAZIO).unwrap();
     assert_eq!(s.path, vec![w.depot(aq)]);
-    assert_eq!(s.until - s.since, CAPITAL_MINUTES);
+    assert_eq!(s.until - s.since, 2 * AREA_MINUTES);
     assert_eq!(count(s.army), 2);
 }
 
@@ -277,7 +274,10 @@ fn happiness_thresholds_scale_the_forecast_and_every_siege_phase() {
     ] {
         assert_eq!(versalis::catalog::conquest_pct(h), pct);
         let mut g = g.clone();
-        g.provinces[to].happiness = h;
+        let p = &mut g.provinces[to];
+        p.happiness = h;
+        p.influence[LAZIO] = 0;
+        p.influence[LAZIO] = 30 - p.support(LAZIO);
         let army = [10, 0, 0, 0, 0];
         let battle = g.battle(LAZIO, to, army);
         g.apply(&w, attack(from, to, 10)).unwrap();

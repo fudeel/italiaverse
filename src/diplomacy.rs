@@ -233,21 +233,6 @@ impl Game {
         let (government, local) = self.sentiment(id, player);
         (government + local).clamp(-100, 100)
     }
-    pub fn mission_gain(&self, id: usize, player: usize, k: Mission) -> u32 {
-        let p = &self.provinces[id];
-        if k.armed() {
-            return 0;
-        }
-        let bonus = self.diplomacy.opinion[p.owner][player] / 10;
-        let spy = if k == Mission::Propaganda
-            && self.intel(player, id, crate::espionage::Operation::Influence)
-        {
-            crate::espionage::SUPPORT
-        } else {
-            0
-        };
-        (k.gain(p) as i16 + bonus).max(1) as u32 + self.mods(player).support + spy
-    }
     pub(crate) fn mission_relations(&mut self, r: usize, other: usize, k: Mission) {
         self.adjust_opinion(other, r, k.goodwill());
         self.review_ties();

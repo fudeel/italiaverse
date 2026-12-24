@@ -57,7 +57,10 @@ fn all_civilian_strategies_can_win_terni_without_losses() {
         let mut g = initial.clone();
         let p = &initial.provinces[to];
         assert_eq!(p.support(g.region), 53);
-        assert!(p.support(g.region) + kind.gain(p) >= g.rules.threshold);
+        // Earlier campaigns brought the province within reach. Only full reputation wins it.
+        let gain = g.mission_gain(to, g.region, kind);
+        g.provinces[to].influence[g.region] = 100 - 53 - gain;
+        assert_eq!(g.reputation(to, g.region), 100 - gain);
         g.apply(
             &w,
             Send {
@@ -211,7 +214,7 @@ fn replay_rome_reinforcement_then_attack() {
     g.tick(&w, siege.until - g.now);
     assert_eq!(g.provinces[aq].troops, 0);
     assert_eq!(g.sieges[0].men(), survivors);
-    let left: i64 = g.sieges[0].path.iter().map(|&a| w.occupation(a)).sum();
+    let left = g.sieges[0].occupation() * g.sieges[0].path.len() as i64;
     g.tick(&w, left - 1);
     assert!(!g.owns(aq));
     g.tick(&w, 1);
@@ -350,6 +353,7 @@ fn victory_pauses_clock_and_reset_restores_initial_state() {
     }
     let to = w.id("TR");
     g.provinces[to].owner = 9;
+    g.provinces[to].influence[11] = 40;
     g.apply(&w, Speed(5)).unwrap();
     g.apply(
         &w,
