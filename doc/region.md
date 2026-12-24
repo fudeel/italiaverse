@@ -14,14 +14,14 @@ A garrison guards its route. A barricade adds 15 defense and a trap removes one 
 
 ## Relations and conquest
 
-Select a foreign province in **Political**. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+Select a foreign province in **Happiness**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
 
 | Assignment | Effect |
 | --- | --- |
 | Steal secrets | Reveal completed research, campaign tokens, oil, iron and local traps. |
 | Scout troops | Report the garrison by unit type and reveal troops at road intersections. |
 | Sabotage infrastructure | Disable local production and fortifications while repairs are underway. |
-| Support propaganda | Add 10 support to each of your propaganda missions arriving in that province. |
+| Support propaganda | Add 10 reputation to each of your propaganda missions arriving in that province. |
 
 Happiness at the start of the siege sets the duration of battles and occupation. Travel time stays the same. Each phase rounds up to a whole campaign minute.
 
@@ -34,7 +34,7 @@ Happiness at the start of the siege sets the duration of battles and occupation.
 | 75% | 150% | 9h |
 | 100% | 200% | 12h |
 
-Above 50%, each point adds 2% of the normal duration. A siege keeps its initial multiplier even if the fighting lowers happiness.
+Above 50%, each point adds 2% of the normal duration. Your reputation multiplies this by 125% at 0, 100% at 30 and down to 50% close to 100. The seat of a capital doubles it again. A siege keeps its initial multiplier even if the fighting lowers happiness.
 
 ## Research and coalitions
 
@@ -76,7 +76,9 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | Research `min_investment` | The total gold required for this level. Use the same threshold for all projects of a level and make it reachable from earlier levels. |
 | Conquest `below` | Pairs of exclusive happiness limits and duration percentages. The first matching pair applies. Keep limits in ascending order. |
 | `neutral_happiness`, `full_happiness_pct` | Happiness at baseline duration and the time percentage at maximum happiness. The game interpolates between them. |
-| `area_minutes`, `capital_minutes` | Normal occupation times for a local area and a regional capital's seat. |
+| `area_minutes`, `capital_pct` | Normal occupation time for a local area, and the percentage of it that a capital takes. |
+| `neutral_reputation`, `hated_pct`, `loved_pct` | The reputation that leaves conquest at its normal time, and the time percentages at reputation 0 and 100. |
+| `reputation_defense_pct` | How much defense a province gains against a government it hates and loses against one it loves. |
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
 | `troop_sight`, `tower_sight` | Road intersections added to what troops and radar posts see. Completed projects add up. |

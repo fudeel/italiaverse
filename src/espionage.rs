@@ -177,7 +177,7 @@ impl Game {
                     "Local production and fortifications disabled for 24h.".into()
                 }
                 Operation::Influence => {
-                    format!("Propaganda arriving here gains +{SUPPORT} support for 24h.")
+                    format!("Propaganda arriving here gains +{SUPPORT}% reputation for 24h.")
                 }
             };
             self.whisper(

@@ -15,6 +15,7 @@ mod effects;
 mod field;
 use crate::field::*;
 use field::PEOPLE;
+mod happiness;
 mod hud;
 mod map;
 mod models;
@@ -461,6 +462,7 @@ impl App {
             "log"
                 | "economy"
                 | "peace"
+                | "wellbeing"
                 | "governments"
                 | "nation"
                 | "diplomacy"
@@ -853,8 +855,11 @@ impl App {
                 self.pick(id, true);
             }
             "go" => {
-                if matches!(self.dialog.as_str(), "economy") {
-                    self.economy_tab = 2;
+                match self.dialog.as_str() {
+                    "economy" => self.economy_tab = 2,
+                    // These lists lead to the orders that change them.
+                    "peace" | "wellbeing" => self.mode(2),
+                    _ => {}
                 }
                 self.pick(id, true)
             }
@@ -903,13 +908,7 @@ impl App {
                 self.peer = id;
                 if self.g.provinces[self.selected].owner != id {
                     // Trade and missions start from a province of theirs.
-                    let seat = self.w.id(CAPITALS[id]);
-                    let target = if self.g.provinces[seat].owner == id {
-                        seat
-                    } else {
-                        self.g.provinces.iter().position(|p| p.owner == id).unwrap()
-                    };
-                    self.pick(target, false)
+                    self.pick(self.g.capital(id), false)
                 }
                 self.open("relations")
             }
@@ -993,6 +992,16 @@ impl App {
                 html("taxvalue", &format!("{id}%"));
                 html("taxpreview", &self.tax_preview(id as u32))
             }
+            "tax-all" => {
+                let tax = self
+                    .tax_draft
+                    .unwrap_or(self.g.provinces[self.selected].taxes);
+                send(Command::TaxRegion(tax))
+            }
+            "welfare" => {
+                let form = self.g.government(self.g.region).form;
+                send(Command::Reform(form, self.welfare_cards().0))
+            }
             "market" => self.begin_placement("market_hall"),
             "water" => self.begin_placement("fountains"),
             "relief" => send(Command::Civic(self.selected, Project::Relief)),
@@ -1012,12 +1021,7 @@ impl App {
             "play" => self.toggle(),
             "fund-science" => send(Command::FundScience),
             "free-play" => send(Command::FreePlay),
-            "develop" => {
-                self.economy_tab = 2;
-                self.mode(1);
-                self.pick(id, true);
-            }
-            "services" => {
+            "services" | "develop" => {
                 self.mode(2);
                 self.pick(id, true);
             }

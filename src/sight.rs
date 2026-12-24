@@ -93,18 +93,9 @@ impl Game {
             Eye::Building(_) => STANDARD,
         }
     }
-    /// Reputation of a government in a province, from 0 to 100.
-    pub(crate) fn standing(&self, i: usize, r: usize) -> u32 {
-        let p = &self.provinces[i];
-        if p.owner == r {
-            100
-        } else {
-            p.support(r).min(100)
-        }
-    }
     /// What a government knows about a province wherever its own troops are.
     pub fn insight(&self, i: usize, r: usize) -> View {
-        let standing = self.standing(i, r);
+        let standing = self.reputation(i, r);
         if standing >= SHOWS_TROOPS
             || self.partners(r, self.provinces[i].owner)
             || self.intel(r, i, Operation::Recon)

@@ -62,6 +62,16 @@ Run `cargo test --locked --test weather` for these rules. On 24 December 2026 al
 
 On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. `tests/victory_view.mjs` drafts a plan, takes a policy out and follows a missing requirement. In an isolated campaign as Toscana a plan was applied, Welfare state stayed through a second plan and its tile opened Happiness, projects were paid in part and unlocked, and both screens were read at 1440, 1024 and 390 pixels wide.
 
+### Reputation, capital and happiness
+
+`src/reputation.rs` turns `Province::support` into a reputation from 0 to 100 for every government. `conquest_pct` multiplies happiness, reputation and the capital, and `src/siege.rs` stores the result in `Siege::duration_pct` when the attack arrives, so later changes leave a siege alone. `resistance_pct` scales the defense in `battle_at`. `defections` runs after the province day and moves provinces at `Rules::threshold`, which is 100 now. It saves as `joins_at`, so the 75 of older campaigns is ignored. The neutral reputation is 30 because a new campaign starts between 13 and 53 with a mean of 25, which keeps the old balance.
+
+`src/capital.rs` stores one `Seat` per government in `Game::capitals`. Always ask `Game::capital(r)` or `is_capital(i)`. `Place::capital()` is only the historic regional capital, which still sets the starting population, the size of the model and the six victory points. `relocate` picks the largest remaining city when a capital changes hands. `migrate_capitals` fills the list for older saves. The save version stays at 12.
+
+`src/client/happiness.rs` is the only place that changes happiness: taxes (`TaxRegion` sets every province), services, supply programs, jobs, the **Welfare state** card, the capital, and missions abroad. Economy shows the tax rate and links there, and Political links there through `mood_link`. Every button is a `Deed`, which shows its price or the reason it is not available. Numbers are in `data/conquest.json` and at the top of the two rule files. `cargo test --locked --test reputation` covers the rules.
+
+On 24 December 2026 all 147 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In isolated campaigns Emilia-Romagna moved its capital to Parma and switched Welfare state on, and Lazio won Terni with two missions and set one tax everywhere. The panel was read at 1024 and 390 pixels wide.
+
 ### Low-poly map
 
 The 3D view was rebuilt in December 2026 as a low-poly world. The simulation, the save version and the SVG layer that carries labels, clicks and drags are unchanged. The flat map and the software-rendered icons remain the fallback.

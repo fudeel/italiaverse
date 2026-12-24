@@ -5,16 +5,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Rules {
+    /// Reputation at which a province joins a government without a war. Campaigns from before
+    /// reputation decided this saved 75 as `threshold`.
+    #[serde(rename = "joins_at", default = "full_reputation")]
     pub threshold: u32,
     pub defense_pct: u32,
     pub travel_pct: u32,
     pub revenue_pct: u32,
     pub influence_daily: i64,
 }
+fn full_reputation() -> u32 {
+    100
+}
 impl Default for Rules {
     fn default() -> Self {
         Self {
-            threshold: 75,
+            threshold: full_reputation(),
             defense_pct: 100,
             travel_pct: 100,
             revenue_pct: 100,
@@ -89,6 +95,7 @@ impl Province {
             i64::from(self.population) * if scale == Scale::Units { 100_000 } else { 1 };
         residents * self.taxes as i64 * self.jobs as i64 * self.wealth as i64 / 1_000_000_000
     }
+    /// Hardship and the campaign points of a government. `Game::reputation` caps it at 100.
     pub fn support(&self, r: usize) -> u32 {
         ((100 - self.happiness) * 30
             + (100 - self.jobs) * 20
@@ -259,6 +266,9 @@ pub struct Game {
     pub governments: Vec<crate::politics::Government>,
     #[serde(default)]
     pub treasury: crate::treasury::Treasury,
+    /// The province each government rules from.
+    #[serde(default)]
+    pub capitals: Vec<crate::capital::Seat>,
     /// Regions commanded by people. Every other region is run by the AI.
     #[serde(default)]
     pub players: Vec<crate::lobby::Seat>,
@@ -306,6 +316,8 @@ pub enum Command {
     Retract(u32),
     /// Change the form of government and the policy cards together.
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
+    /// Rule from another province.
+    Capital(usize),
     /// Take command of a free region in an online game.
     Join {
         region: usize,
@@ -371,6 +383,8 @@ pub enum Command {
     },
     Invest(usize),
     Tax(usize, u32),
+    /// One tax rate in every province of the commanding region.
+    TaxRegion(u32),
     Send {
         from: usize,
         to: usize,
@@ -480,6 +494,7 @@ impl Game {
             parties: vec![],
             governments: crate::politics::governments(),
             treasury: Default::default(),
+            capitals: crate::capital::historic(w),
             players: vec![],
             camps,
             levels: initial_levels(),
@@ -511,16 +526,9 @@ impl Game {
         );
         g
     }
-    pub fn home(&self, w: &World) -> usize {
-        let id = w.id(crate::geo::CAPITALS[self.region]);
-        if self.owns(id) {
-            id
-        } else {
-            self.provinces
-                .iter()
-                .position(|p| p.owner == self.region)
-                .unwrap_or(id)
-        }
+    /// The capital of the commanding region.
+    pub fn home(&self, _: &World) -> usize {
+        self.capital(self.region)
     }
     pub fn owns(&self, id: usize) -> bool {
         self.provinces
@@ -533,8 +541,7 @@ impl Game {
     }
     /// The happiness target of a province under its owner's policies.
     pub fn target(&self, i: usize) -> u32 {
-        let p = &self.provinces[i];
-        p.target_with(self.mods(p.owner).happiness)
+        self.provinces[i].target_with(self.morale_bonus(i))
     }
     pub fn record(&mut self, icon: &str, message: String, place: Option<usize>) {
         self.record_event(icon, message, place, None);
@@ -670,6 +677,7 @@ impl Game {
             Answer(id, accept) => self.answer(w, id, accept)?,
             Retract(id) => self.retract(id)?,
             Reform(form, cards) => self.reform(form, cards)?,
+            Capital(i) => self.move_capital(w, i)?,
             Join { region: n, name } => {
                 self.seat(n, &name, false)?;
                 self.region = n;
@@ -794,6 +802,17 @@ impl Game {
                 };
                 self.note(icon, msg, Some(id));
             }
+            TaxRegion(v) => {
+                check(v <= 100, "Tax must be 0–100%")?;
+                for p in self.provinces.iter_mut().filter(|p| p.owner == r) {
+                    p.taxes = v
+                }
+                self.note(
+                    "coins",
+                    format!("Taxes set to {v}% in every province"),
+                    None,
+                );
+            }
             Send {
                 from,
                 to,
@@ -897,6 +916,7 @@ impl Game {
                 self.review_passage(w);
                 self.settle_trade(w);
                 self.province_day();
+                self.defections(w);
             }
             let territory_event =
                 !self.sieges.is_empty() || self.orders.first().is_some_and(|o| o.end <= self.now);
@@ -955,17 +975,16 @@ impl Game {
             self.mission_relations(r, owner, o.kind);
             let p = &mut self.provinces[o.to];
             p.influence[r] = (p.influence[r] + gain).min(100);
-            let support = p.support(r).min(100);
-            if support >= self.rules.threshold {
+            let reputation = self.reputation(o.to, r);
+            if reputation >= self.rules.threshold {
                 taken = true;
-                p.happiness = (p.happiness + 12).min(100);
                 format!("{name} joined {} peacefully", REGIONS[r])
             } else {
-                format!("{name} • {support}% support for {}", REGIONS[r])
+                format!("{name} • {reputation}% reputation for {}", REGIONS[r])
             }
         };
         if taken {
-            self.change_owner(o.to, r);
+            self.welcome(o.to, r);
         }
         self.record_to(
             if taken { "flag" } else { o.kind.icon() },

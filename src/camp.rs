@@ -562,6 +562,7 @@ impl Game {
         }
         self.version = crate::game::SAVE_VERSION;
         self.number_orders();
+        self.migrate_capitals(w)?;
         if self.camps.len() != self.provinces.len()
             || self
                 .camps
@@ -712,7 +713,9 @@ impl Game {
     /// A battle for a province in the weather of the minute it begins.
     pub fn battle_at(&self, region: usize, to: usize, army: Army, when: i64) -> Battle {
         let attack = self.attack_strength(region, army, self.garrison(to), self.weather(to, when));
-        let defense = self.defense_at(to, army);
+        // The people help an attacker they like and stand by the garrison against one they do not.
+        let resistance = crate::reputation::resistance_pct(self.reputation(to, region)) as u64;
+        let defense = (u64::from(self.defense_at(to, army)) * resistance / 100) as u32;
         let (side, losses) = if attack > defense {
             (army, count(army) as u64 * defense as u64 / attack as u64)
         } else {
@@ -794,6 +797,7 @@ impl Game {
                 self.retire_region(old);
             }
             self.provinces[i].influence = [0; 20];
+            self.relocate(old);
             self.camps[i].post = None;
             self.camps[i].queue.clear();
             let c = &mut self.camps[i];

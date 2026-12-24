@@ -74,9 +74,9 @@ The game opens on **Region**, where you play. The other four views color the sam
 | View | What it is for | A first order to try |
 | --- | --- | --- |
 | 1 · Region | Armies, buildings, workers, intersections and the borders of every region | Click a troop marker, then click a city or an intersection. |
-| 2 · Political | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
-| 3 · Economy | Wealth, taxes, goods and shipments | Select Roma, choose Food and check tonight's demand. |
-| 4 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
+| 2 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
+| 3 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
+| 4 · Happiness | Taxes, services, welfare and your capital at home, your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
 | 5 · Weather | The sky over every province, the next 24 hours and what they do to each kind of troops | Click a province you want to attack and wait for a clear day. |
 
 ### Line of sight
@@ -105,7 +105,7 @@ A marching column stays yours to command. Click it to **Change target**, **Stop*
 
 **Army** in a province has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
 
-Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The attack card estimates when the province will fall using [conquest.json](data/conquest.json).
+Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twice as long for the last one in a capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. A good reputation in the province makes it quicker and weakens the defense, and a bad one does the opposite. The attack card estimates when the province will fall using [conquest.json](data/conquest.json).
 
 **Only troops on foot can take a province.** Vehicles hit soldiers on foot up to 50% harder and win battles, but then they wait outside until infantry or rangers arrive to occupy the land.
 
@@ -139,7 +139,7 @@ To decide each part yourself, click a tile below the goals. The first is the for
 | Military junta | 1 economic, 2 military, 1 wildcard | +5% defense |
 | Technocracy | 2 economic, 1 military, 1 diplomatic, 1 wildcard | Needs 8 provinces |
 
-The cards change taxes, upkeep, freight, happiness, mission support, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
+The cards change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
 
 ### Diplomacy and war
 
