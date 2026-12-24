@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ItaliaVersalis, the film</title>
+<style>
+  html,body{margin:0;height:100%;background:#01090f;color:#cfe4ea;font:16px "DM Sans",sans-serif}
+  canvas{display:block}
+  #bar{display:none}
+  .player{display:grid;place-content:center;gap:12px}
+  .player canvas{width:min(100vw,calc((100vh - 60px)*16/9));height:auto;cursor:pointer}
+  .player #bar{display:block;width:100%;accent-color:#ffd57a}
+</style>
+<body>
+<canvas id="film"></canvas>
+<input id="bar" type="range" min="0" value="0" aria-label="Time">
+<script type="module" src="/film/film.js"></script>
+</body>
+</html>
