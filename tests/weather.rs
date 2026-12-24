@@ -236,7 +236,7 @@ fn vehicles_beat_a_garrison_but_wait_for_soldiers_on_foot() {
     let s = g.sieges[0].clone();
     assert_eq!(s.since, g.now);
     assert!(s.until > g.now && s.army[0] == 1);
-    let left: i64 = s.path.iter().map(|&a| w.occupation(a)).sum();
+    let left = s.occupation() * s.path.len() as i64;
     g.tick(&w, left);
     assert!(g.owns(tr));
     assert_eq!(g.camps[tr].army, s.army);

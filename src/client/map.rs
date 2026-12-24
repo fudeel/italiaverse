@@ -521,6 +521,7 @@ impl App {
             (
                 i != self.selected,
                 i != home,
+                !self.g.is_capital(i),
                 !self.w.places[i].capital(),
                 !self.g.owns(i),
             )
@@ -534,7 +535,8 @@ impl App {
             let (x, y) = self.nameplate(i);
             let province = &self.g.provinces[i];
             let main = self.show && i == self.selected;
-            let hub = p.capital() || i == home;
+            let seat = self.g.is_capital(i);
+            let hub = p.capital() || seat;
             let highlight = main || i == home;
             let status = if self.layer == 0 {
                 self.g.approval(i, self.g.region) as i64
@@ -574,10 +576,13 @@ impl App {
             let height = if model { 32. + 80. * size } else { 34. };
             let cy = ty + if model { 26. - height * 0.5 } else { 16. };
             let show_score = (z > 1.05 || highlight) && (self.layer != 0 || status != 0);
+            // A star marks the capital of every government.
+            let star = if seat { "★ " } else { "" };
             // The Economy view names the good that the number counts.
             let good = self.goods.filter(|_| show_score && self.layer == 1);
             let gap = if good.is_some() { 15. } else { 0. };
-            let width = city.chars().count() as f32 * if highlight { 8. } else { 7. }
+            let width = (city.chars().count() + star.chars().count()) as f32
+                * if highlight { 8. } else { 7. }
                 + if show_score { 58. + gap } else { 18. };
             let crowded = occupied.iter().any(|&(a, b, w, h)| {
                 (a - tx).abs() < (w + width) * 0.5 + 5. && (b - cy).abs() < (h + height) * 0.5 + 3.
@@ -618,7 +623,7 @@ impl App {
             }
             let border = if main { "#8cfff8" } else { "#d9f6ff66" };
             let fill = if main { "#06353f" } else { "#0d2134ea" };
-            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17.-gap/2.}else{0.},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
+            write!(names,r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{star}{city}</text>"##,-width/2.,if highlight{26}else{22},if main{2}else{1},if show_score{-17.-gap/2.}else{0.},if highlight{24}else{21},if highlight{14}else{12}).unwrap();
             if show_score {
                 let y = if highlight { 23 } else { 21 };
                 if let Some(k) = good {
@@ -709,7 +714,7 @@ impl App {
                 1
             } else if self.g.owns(i) {
                 2
-            } else if p.capital() {
+            } else if p.capital() || self.g.is_capital(i) {
                 3
             } else {
                 4
@@ -722,7 +727,8 @@ impl App {
             let p = &self.w.places[i];
             let (x, y) = self.nameplate(i);
             let state = &self.g.provinces[i];
-            let capital = p.capital();
+            let seat = self.g.is_capital(i);
+            let capital = p.capital() || seat;
             let main = i == self.selected && self.show && self.node.is_none();
             let city = p.city();
             let tw =
@@ -774,14 +780,29 @@ impl App {
             }
             if draw {
                 if main || i == home {
-                    let w = tw + 23.;
-                    write!(s,r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#70d7ff" stroke-width="1.4"/><text x="{}" y="5" font-size="15" fill="#7ddaff">★</text><text class="primarycity" x="8" y="5">{city}</text></g>"##,-w/2.,12.-w/2.).unwrap();
+                    let w = tw + if seat { 23. } else { 10. };
+                    write!(s,r##"<g transform="translate(0 11)"><rect x="{}" y="-12" width="{w}" height="25" rx="3" fill="#14222a" stroke="#70d7ff" stroke-width="1.4"/>"##,-w/2.).unwrap();
+                    if seat {
+                        write!(
+                            s,
+                            r##"<text x="{}" y="5" font-size="15" fill="#7ddaff">★</text>"##,
+                            12. - w / 2.
+                        )
+                        .unwrap();
+                    }
+                    write!(
+                        s,
+                        r#"<text class="primarycity" x="{}" y="5">{city}</text></g>"#,
+                        if seat { 8 } else { 0 }
+                    )
+                    .unwrap();
                 } else {
                     write!(
                         s,
-                        r#"<text y="{}" class="city {}">{city}</text>"#,
+                        r#"<text y="{}" class="city {}">{}{city}</text>"#,
                         16,
-                        if capital { "big" } else { "" }
+                        if capital { "big" } else { "" },
+                        if seat { "★ " } else { "" }
                     )
                     .unwrap()
                 }

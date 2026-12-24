@@ -74,9 +74,8 @@ impl App {
             Ok(order) => {
                 let i = self.w.areas[a].province;
                 self.pick(i, false);
-                if let RoadOrder::Civic { kind, .. } = &order {
-                    self.layer = if *kind == Project::Water { 2 } else { 1 };
-                    self.economy_tab = 2;
+                if matches!(order, RoadOrder::Civic { .. }) {
+                    self.layer = 2;
                 } else if let RoadOrder::Place { plot, .. } = &order {
                     self.layer = 3;
                     self.tab = 1;
@@ -208,10 +207,7 @@ impl App {
                         self.tab = 3;
                         self.choose_force(self.g.camps[i].army)
                     }
-                    "budget" => {
-                        self.layer = 1;
-                        self.economy_tab = 2
-                    }
+                    "budget" => self.layer = 2,
                     "stock" | "market" => {
                         self.layer = 1;
                         self.economy_tab = 0

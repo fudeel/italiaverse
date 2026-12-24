@@ -58,22 +58,11 @@ impl App {
             s += &button("open:government", "crown", "Government", "secondary");
             return s;
         }
-        write!(s,"<div class='oprow'><b>Support for joining</b><strong>{}% / {}%</strong></div><progress class='support-meter' value='{}' max='{}'></progress>",p.support(r).min(100),g.rules.threshold,p.support(r),g.rules.threshold).unwrap();
-        s += "<div class='political-actions'>";
-        for (key, k) in [
-            ("talk", Mission::Diplomacy),
-            ("ad", Mission::Propaganda),
-            ("aid", Mission::Aid),
-        ] {
-            let (gold, power) = k.cost(0);
-            let extra = if power > 0 {
-                format!(" · {power} influence")
-            } else {
-                String::new()
-            };
-            write!(s,"<button data-action='order:{key}'>{}<span><b>{}</b><small>{gold} gold{extra}</small></span><strong>+{}</strong></button>",icon(k.icon()),k.title(),g.mission_gain(i,r,k)).unwrap()
-        }
-        s += "</div>";
+        s += &self.mood_link(
+            "Win the people over",
+            &format!("They join you at {}% reputation", g.rules.threshold),
+            &format!("{}%", g.reputation(i, r)),
+        );
         if !g.partners(r, p.owner) {
             s += &button("open:espionage", "search", "Send spy", "secondary");
             s += &self.spy_reports()
@@ -134,7 +123,7 @@ impl App {
             ),
             (
                 Influence,
-                "Add 10 support to every propaganda mission that arrives here.",
+                "Add 10% reputation to every propaganda mission that arrives here.",
             ),
         ] {
             let item = crate::catalog::item(op.id());

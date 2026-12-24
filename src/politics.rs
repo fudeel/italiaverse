@@ -169,7 +169,7 @@ impl Card {
             Blitz => "−15% march time",
             Shock => "+10% attack",
             Exchange => "+3 influence a day",
-            Envoys => "+5 support per mission",
+            Envoys => "+5% reputation per mission",
             TradeLeague => "+6 gold a day per trade pact",
             GoodNeighbors => "+15 with AI governments",
         }

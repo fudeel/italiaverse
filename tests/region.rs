@@ -596,7 +596,7 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     assert!(g.view(LAZIO).camps[i].masked_defense.is_some());
     assert_eq!(
         g.mission_gain(i, LAZIO, Mission::Propaganda),
-        Mission::Propaganda.gain(&g.provinces[i])
+        Mission::Propaganda.gain(&g.provinces[i]) * g.propaganda_pct(i) / 100
     );
 }
 #[test]

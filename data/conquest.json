@@ -1,7 +1,11 @@
 {
   "area_minutes": 360,
-  "capital_minutes": 720,
+  "capital_pct": 200,
   "below": [[20, 50], [40, 80], [50, 90]],
   "neutral_happiness": 50,
-  "full_happiness_pct": 200
+  "full_happiness_pct": 200,
+  "neutral_reputation": 30,
+  "hated_pct": 125,
+  "loved_pct": 50,
+  "reputation_defense_pct": 20
 }

@@ -15,6 +15,34 @@
 .spy-list strong{max-width:31%;font-size:13px}
 .spy-list button:disabled{opacity:.62}
 .spy-report{margin:8px 0;background:#0f2739;padding:12px;border-left:3px solid #79ddc9;border-radius:6px}
+/* Happiness view: reasons, orders and the reputation abroad */
+.reasons{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}
+.reasons span{padding:5px 10px;border-radius:20px;background:#ffffff0d;border:1px solid #ffffff17;font-size:12.5px;color:#c3d1dc}
+.reasons .positive b{color:#7be3b6}.reasons .negative b{color:#ff9d94}
+.deeds{display:grid;gap:7px}.deeds+.tip{margin:10px 2px 12px}
+.deed{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 12px;text-align:left;justify-content:flex-start;background:#122e44;border:1px solid #33536a;border-radius:11px}
+button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
+.deed .ico{width:19px;height:19px;flex:none;color:var(--accent)}
+.deed>span{display:grid;gap:3px;flex:1;min-width:0}
+.deed b{font:650 14px DM;color:#eef6fd}
+.deed small{display:block;color:#abc6d9;font-size:12px;line-height:1.4}
+.deed strong{font:650 13px DM;color:#85ecd2;text-align:right;max-width:34%}
+.deed:disabled{opacity:1;background:#0f2334;border-color:#26405280;cursor:not-allowed}
+.deed:disabled b,.deed:disabled strong,.deed:disabled>.ico{color:#8ba0b1}
+.deed .missing{color:#ffb0a6}
+.deed.settled{background:#12352f;border-color:#2f7462}
+.deed .tiny{min-height:34px;padding:6px 10px;border-radius:9px;background:#205269;border:1px solid #457b91;color:#edffff}
+.esteem{padding:14px 15px;background:#122539;border:1px solid #95bcdf2e;border-radius:13px}
+.esteem .line strong{font:700 22px DM;color:var(--accent)}
+.esteem>small{display:block;margin-top:10px;color:#c9d8e4;font-size:12.5px}
+.ladder{position:relative;height:9px;margin:12px 0;border-radius:6px;background:#2b4152}
+.ladder i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#d9685f,#e8c46b 45%,#4fd0a0)}
+.ladder u{position:absolute;top:-3px;width:2px;height:15px;margin-left:-2px;background:#f3f8fc}
+.steps{display:grid;gap:5px}
+.steps span{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#a9bfd0}
+.steps .ico{width:15px;height:15px;color:#8aa3b6}
+.steps b{min-width:38px;color:#dce9f3}
+.steps .reached,.steps .reached .ico,.steps .reached b{color:#7be3b6}
 .political-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
 .political-links button.secondary{margin:0;padding:9px 3px}
 .political-summary .neutral,.rating.neutral{color:#c0c8ce}

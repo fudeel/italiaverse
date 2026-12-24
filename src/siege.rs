@@ -1,6 +1,7 @@
 //! Conquest takes time. An attack halts in the first local area of its target province and
 //! fights the garrison there. Once no defender is left, it occupies one area after another
-//! along the road to the seat: six hours each, twelve for the seat of a regional capital. The
+//! along the road to the seat, six hours each. Everything takes twice as long in a capital, less
+//! time for an attacker the people like and more for one they do not. The
 //! province changes hands when its seat falls. Defenders who arrive meanwhile stop the
 //! occupation until a new battle is won. Only soldiers on foot occupy land: vehicles alone can
 //! beat the garrison, but then they hold their ground until infantry or rangers join them.
@@ -15,8 +16,6 @@ use serde::{Deserialize, Serialize};
 
 /// Minutes to occupy an undefended local area.
 pub const AREA_MINUTES: i64 = 6 * 60;
-/// Minutes to occupy the seat of a regional capital.
-pub const CAPITAL_MINUTES: i64 = 12 * 60;
 /// A battle lasts two hours plus half an hour per 20 strength of the weaker side.
 pub const FIGHT_MINUTES: i64 = 120;
 pub const FIGHT_LIMIT: i64 = 12 * 60;
@@ -66,6 +65,10 @@ impl Siege {
     pub fn men(&self) -> u32 {
         count(self.army)
     }
+    /// Minutes this siege needs to occupy one undefended local area.
+    pub fn occupation(&self) -> i64 {
+        adjusted(crate::catalog::CONQUEST.area_minutes, self.duration_pct)
+    }
     /// Vehicles alone hold their ground once no defender is left. They cannot occupy it.
     pub fn waiting(&self) -> bool {
         !self.fighting && humans(self.army) == 0
@@ -80,15 +83,6 @@ impl Siege {
 }
 
 impl World {
-    /// Minutes to occupy one local area once no defender is left.
-    pub fn occupation(&self, area: usize) -> i64 {
-        let p = self.areas[area].province;
-        if self.places[p].capital() && self.depot(p) == area {
-            crate::catalog::CONQUEST.capital_minutes
-        } else {
-            crate::catalog::CONQUEST.area_minutes
-        }
-    }
     /// Areas an invasion occupies, from where it crossed the border to the seat. Every
     /// province forms one road network, so the road never leaves the province.
     pub fn invasion(&self, entry: usize) -> Vec<usize> {
@@ -154,7 +148,7 @@ impl Game {
             return None;
         }
         let to = w.areas[entry].province;
-        let pct = crate::catalog::conquest_pct(self.provinces[to].happiness);
+        let pct = self.conquest_pct(to, region);
         let fight = if self.provinces[to].troops > 0 {
             let b = self.battle_at(region, to, army, when);
             if !b.won() {
@@ -166,10 +160,8 @@ impl Game {
         };
         Some(
             fight
-                + w.invasion(entry)
-                    .iter()
-                    .map(|&a| adjusted(w.occupation(a), pct))
-                    .sum::<i64>(),
+                + w.invasion(entry).len() as i64
+                    * adjusted(crate::catalog::CONQUEST.area_minutes, pct),
         )
     }
     /// The siege a government lays to a province, if any.
@@ -179,7 +171,7 @@ impl Game {
             .find(|s| s.province == province && s.region == region)
     }
     /// The next stage: a battle while the garrison holds, otherwise the next occupation.
-    fn schedule(&self, w: &World, s: &mut Siege) {
+    fn schedule(&self, s: &mut Siege) {
         s.since = self.now;
         s.fighting = self.provinces[s.province].troops > 0;
         if s.waiting() {
@@ -187,19 +179,21 @@ impl Game {
             return;
         }
         s.until = self.now
-            + adjusted(
-                if s.fighting {
-                    let b = self.battle(s.region, s.province, s.army);
-                    fight_minutes(b.attack, b.defense, self.scale)
-                } else {
-                    w.occupation(s.area())
-                },
-                s.duration_pct,
-            );
+            + if s.fighting {
+                let b = self.battle(s.region, s.province, s.army);
+                adjusted(
+                    fight_minutes(b.attack, b.defense, self.scale),
+                    s.duration_pct,
+                )
+            } else {
+                s.occupation()
+            };
     }
-    /// Combat or occupation hurts the province once per battle.
-    fn scar(&mut self, province: usize) {
+    /// Combat or occupation hurts the province and the name of the attacker once per battle.
+    fn scar(&mut self, province: usize, attacker: usize) {
         let p = &mut self.provinces[province];
+        let points = &mut p.influence[attacker];
+        *points = points.saturating_sub(crate::reputation::WAR_COST);
         p.happiness = p.happiness.saturating_sub(15);
         p.wealth = p.wealth.saturating_sub(8);
     }
@@ -222,7 +216,7 @@ impl Game {
             }
             // The first soldiers on foot begin the occupation the vehicles were waiting for.
             if idle {
-                self.schedule(w, &mut s)
+                self.schedule(&mut s)
             }
             self.sieges[k] = s;
             let msg = format!("{} troops joined the siege of {name}", number(o.men as i64));
@@ -244,11 +238,11 @@ impl Game {
             path: w.invasion(entry),
             taken: 0,
             fighting: false,
-            duration_pct: crate::catalog::conquest_pct(self.provinces[to].happiness),
+            duration_pct: self.conquest_pct(to, o.region),
             since: self.now,
             until: self.now,
         };
-        self.schedule(w, &mut s);
+        self.schedule(&mut s);
         let defender = s.defender;
         let msg = if s.fighting {
             format!(
@@ -257,13 +251,13 @@ impl Game {
                 number(self.provinces[to].troops as i64)
             )
         } else if s.waiting() {
-            self.scar(to);
+            self.scar(to, s.region);
             format!(
                 "{} vehicles reached undefended {name} · only troops on foot can occupy it",
                 REGIONS[s.region]
             )
         } else {
-            self.scar(to);
+            self.scar(to, s.region);
             format!(
                 "{} entered undefended {name} · {} to occupy",
                 REGIONS[s.region],
@@ -281,7 +275,7 @@ impl Game {
             let p = &self.provinces[s.province];
             if !s.fighting && p.troops > 0 && p.owner != s.region {
                 let mut s = s.clone();
-                self.schedule(w, &mut s);
+                self.schedule(&mut s);
                 let msg = format!(
                     "Defenders reached {} · the battle resumes",
                     w.places[s.province].city()
@@ -337,7 +331,7 @@ impl Game {
         }
         if s.fighting {
             let result = self.battle_at(s.region, to, s.army, s.since);
-            self.scar(to);
+            self.scar(to, s.region);
             if !result.won() {
                 self.set_army(to, result.survivors);
                 self.war_score(owner, s.region, crate::treaty::BATTLE_SCORE);
@@ -359,11 +353,11 @@ impl Game {
                 }
             );
             self.record_to("swords", msg, Some(to), &[owner, s.region]);
-            self.schedule(w, &mut s);
+            self.schedule(&mut s);
             return Some(s);
         }
         if self.provinces[to].troops > 0 || s.waiting() {
-            self.schedule(w, &mut s);
+            self.schedule(&mut s);
             return Some(s);
         }
         s.taken += 1;
@@ -376,10 +370,10 @@ impl Game {
                 s.path.len()
             );
             self.record("flag", msg, Some(to));
-            self.schedule(w, &mut s);
+            self.schedule(&mut s);
             return Some(s);
         }
-        let capital = if w.places[to].capital() { 2 } else { 1 };
+        let capital = if self.is_capital(to) { 2 } else { 1 };
         self.war_score(s.region, owner, crate::treaty::CAPTURE_SCORE * capital);
         self.change_owner(to, s.region);
         self.add_army(to, s.army);

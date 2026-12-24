@@ -140,7 +140,7 @@ impl App {
     pub fn army_tabs(&self) -> String {
         let c = &self.g.camps[self.selected];
         let mut s = self.balances() + "<div class='camptabs'>";
-        for (i, k) in [(1, "Build"), (3, "Army"), (2, "Workers"), (7, "City")] {
+        for (i, k) in [(1, "Build"), (3, "Army"), (2, "Workers")] {
             let busy = c.queue.iter().any(|j| desk(j.task) == i);
             let idle = i == 2 && c.idle() > 0;
             s += &action(
@@ -166,7 +166,6 @@ impl App {
             2 => self.workers(),
             4 | 5 => self.site(),
             6 => self.rally_points(),
-            7 => self.city(),
             _ => self.build(),
         };
         format!("<div class='tabbody'>{queue}{body}</div>")

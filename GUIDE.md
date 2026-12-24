@@ -61,26 +61,26 @@ In **Province**, choose a soldier type or drag a box around multiple troop marke
 1. Click the troop marker of Roma, then click **Rieti**. All 3 units leave at once. Roma temporarily has no garrison. The card offers **Undo** for the first 30 game minutes.
 2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron beside Play.
 3. Rieti now has **6** troops. Click their marker, then click **L'Aquila**. On the card set **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind, and press **Attack**.
-4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat takes 12 hours to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
+4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat is a capital, so it takes twice as long to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
 5. For a losing case, reset and send just 2 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
 Attack strength must **exceed** defense at arrival. Infantry contribute 10 strength per unit, armor 16, artillery 13, rangers 9 and amphibians 13, before regional upgrades. Rangers use the level of infantry and amphibians that of armor. Vehicles gain up to 50% more, in proportion to the share of the enemy that fights on foot, and this holds for a garrison's vehicles too. The [weather](#weather-and-celebrations) on arrival changes the strength of the attacker. The defender gains 10% plus one percentage point per five happiness points. Each artillery unit bypasses eight points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
 
 **Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 5 per troop.
 
-Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. Only troops on foot occupy land: vehicles without infantry or rangers can beat the garrison, but then they wait at the border until soldiers on foot join them. A mixed army that wins always keeps at least one soldier on foot. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
+Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a government's capital takes twice as long. [Your reputation](#reputation-and-your-capital) in the province shortens or lengthens all of it. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. Only troops on foot occupy land: vehicles without infantry or rangers can beat the garrison, but then they wait at the border until soldiers on foot join them. A mixed army that wins always keeps at least one soldier on foot. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
 
 Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
 ## 3. Win a province without fighting
 
-1. Start with fresh Lazio. Choose **Political** (2) and click **Terni**, north of Roma.
-2. Under **Win it over**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
-3. Send the envoy. Skip to arrival. Terni joins Lazio with all 7 defenders preserved. No battle occurred.
-4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
-5. To see the opposite outcome, start over and edit Terni. Set employment, prosperity and happiness to 100 and tax to 0. With zero campaign points the same diplomat now reaches just 24%. The province stays in Umbria.
+1. Start with fresh Lazio. Choose **Happiness** (4) and click **Terni**, north of Roma.
+2. **Your reputation here** reads **53%**. Under **Win them over**, select **Diplomatic mission**, which adds 31%. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
+3. Skip to arrival. Your reputation is now **84%**. Send **Propaganda** and skip again. At **100%** Terni joins Lazio with all 7 defenders preserved. No battle occurred.
+4. For a tougher test choose a prosperous province, or a capital, and send more missions.
+5. To see the opposite outcome, start over and edit Terni. Set employment, prosperity and happiness to 100 and tax to 0. With zero campaign points the same diplomat now reaches just 24%.
 
-Support starts with 30% of unhappiness, 20% of unemployment, 20% of the tax rate and 10% of lost prosperity. The sum rounds down. The sender's previous campaign points are added. Each mission checks the current conditions when it **arrives**.
+Reputation in a foreign province starts with 30% of unhappiness, 20% of unemployment, 20% of the tax rate and 10% of lost prosperity. The sum rounds down. The sender's previous campaign points are added. Each mission checks the current conditions when it **arrives**.
 
 | Mission | Gold | Influence | Campaign points |
 | --- | ---: | ---: | --- |
@@ -88,13 +88,28 @@ Support starts with 30% of unhappiness, 20% of unemployment, 20% of the tax rate
 | Propaganda | 90 | 8 | 14 plus 1 per 4 unhappiness points |
 | Economic aid | 250 | 0 | 18 plus 1 per 4 unemployment points and 1 per 6 lost prosperity points |
 
-A successful peaceful transfer raises happiness by up to 12 points. All campaign points on a province clear when it changes owner. Each region tracks its own progress. At the default settings reaching 75% on arrival wins the province. Entering high numbers in the editor alone does not trigger a transfer.
+A successful peaceful transfer raises happiness by up to 12 points. All campaign points on a province clear when it changes owner. Each region tracks its own progress. At the default settings a reputation of 100% wins the province, on arrival of a mission or at the next midnight. The midnight check only counts governments that have campaign points there.
+
+### Reputation and your capital
+
+Select a foreign province in **Happiness** to see what its people think of you, from 0 to 100%. The card marks the steps: 91% shows you the buildings, 95% the troops, and at 100% the province joins you without a war.
+
+| Reputation | Battle and occupation time | Defense |
+| --- | --- | --- |
+| 0% | 125% | +20% |
+| 30% | 100% | 100% |
+| 65% | 75% | −10% |
+| 100% | Joins you | Joins you |
+
+The values between these steps are interpolated, and the time multiplies the effect of happiness. Each battle and each occupation costs the attacker 15 campaign points in that province, so a war makes the people harder to win over.
+
+Every government has one capital, marked with a star. It starts in the historic one. To move it, select one of your provinces in **Happiness** and choose **Make this your capital**. The move is free and takes effect at once. You can move again after three days, but not while the old or the new capital is under attack. The capital has a happiness target 20 points higher, takes twice as long to conquer and halves propaganda. The happier it is, the weaker propaganda becomes in all your other provinces, by up to 25%. When a capital falls, the largest remaining city takes over, and its owner can choose another at once.
 
 ### Public opinion and government relations
 
 The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Region colors provinces by controller and darkens what you cannot see. [Line of sight](README.md#line-of-sight) has the rules.
 
-At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Local support determines peaceful accession independently.
+At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Your reputation in the province decides peaceful accession, independently of its government.
 
 Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **Neutral** (0) or **Support** (+60). Computer governments react to missions, trade and military action. People set their own stances. Every ten points of the owner's stance changes the base mission gain by one point.
 
@@ -140,9 +155,9 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 In **Political** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
 
-**Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. Choose **Budget** and use the tax slider for a preview, then apply the rate. A market hall costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
+**Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. **Budget** shows the tax rate and opens Happiness to change it. A market hall, built from Happiness, costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
 
-**Happiness** maps current happiness. The Wellbeing list starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
+**Happiness** maps current happiness and holds everything that changes it. Select one of your provinces to see where its happiness is heading and why, then set its taxes, or those of every province at once. Below are food relief, community kitchens, workshop grants, road repairs, jobs, public fountains and the market hall, the **Welfare state** policy and your capital. **Unhappiest provinces** starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
 
 ### Government, ledger and rankings
 
@@ -163,7 +178,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Rapid deployment | Military | −15% march time |
 | Shock troops | Military | +10% attack |
 | Cultural exchange | Diplomatic | +3 influence a day |
-| Envoy corps | Diplomatic | +5 support per mission |
+| Envoy corps | Diplomatic | +5 reputation per mission |
 | Trade league | Diplomatic | +6 gold a day per trade pact |
 | Good neighbors | Diplomatic | +15 with computer governments |
 
@@ -171,7 +186,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 
 1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. A human recipient can accept, decline or counter.
 2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
-3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a regional capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
+3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a government's capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
 5. A non-aggression pact or an alliance also rules out war. **Political** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
 
@@ -210,9 +225,9 @@ The light follows the campaign clock from dawn to night, when towns light their 
 1. **Province editor** — Select a province and choose **Admin → Province editor**. Change owner, garrison, population, campaign points, happiness, employment, tax rate and prosperity. The campaign points belong to the region currently under your command.
 2. **Regional economy** — Tick the checkbox at the bottom of the province editor. Happiness, employment, taxes and prosperity apply across its original geographic region, even after conquest. Owner, population, campaign points and troops apply only to the selected province. Switch to Economy or Happiness to inspect the result.
 3. **Regional reserves** — Take command of the region you want to change. In Admin, edit its gold and influence. The command applies immediately.
-4. **Campaign rules** — Adjust the support threshold, defense percentage, travel time, tax revenue and daily influence. 100% is the base multiplier. 0% travel time schedules arrival one game minute later. Use Skip to next event for instant resolution. Existing orders retain their arrival times. Defense and support use the current rules at resolution.
+4. **Campaign rules** — Adjust the reputation at which a province joins, defense percentage, travel time, tax revenue and daily influence. 100% is the base multiplier. 0% travel time schedules arrival one game minute later. Use Skip to next event for instant resolution. Existing orders retain their arrival times. Defense and support use the current rules at resolution.
 5. **Simulation clock** — Use custom speed, jump by hours, advance one or seven days, or resolve just the next group of simultaneous arrivals. One day is 1,440 game minutes. A jump does not change the play/pause setting.
-6. **Economy** — On your own land, **Economy → Budget** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
+6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Invite friends** in the first profile and copy the dashboard code. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the owner can advance time. Restart and sign in again to check that both accounts keep their regions.
@@ -274,6 +289,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
 | `src/siege.rs`, `tests/siege.rs` | Timed battles, occupation of local areas, relief, joined columns and conquest estimates |
+| `src/reputation.rs`, `src/capital.rs` | What a province thinks of each government, conquest and propaganda effects, peaceful accession, and the capital each government chooses |
+| `src/client/happiness.rs` | The Happiness panel: mood, taxes, services, welfare, capital, and missions abroad |
 | `src/geo.rs` | Province identity, topology, projection, adjacency, capitals, island links and connectivity test |
 | `src/main.rs` | Native HTTP host, clock integration, file persistence, player keys and seats, request restrictions and static assets |
 | `src/client/mod.rs` | WebAssembly boundary, view state, UI dispatch, form decoding and clock display |

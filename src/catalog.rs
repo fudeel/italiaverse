@@ -487,19 +487,31 @@ impl Game {
 #[serde(deny_unknown_fields)]
 pub struct Conquest {
     pub area_minutes: i64,
-    pub capital_minutes: i64,
+    /// Time a capital takes compared with any other province, in percent.
+    pub capital_pct: i64,
     pub below: Vec<[i64; 2]>,
     pub neutral_happiness: i64,
     pub full_happiness_pct: i64,
+    /// A reputation that neither helps nor hinders an attacker.
+    pub neutral_reputation: i64,
+    /// Time a conquest takes at no reputation and at full reputation, in percent.
+    pub hated_pct: i64,
+    pub loved_pct: i64,
+    /// Strength the defenders gain at no reputation and lose at full reputation, in percent.
+    pub reputation_defense_pct: i64,
 }
 pub static CONQUEST: LazyLock<Conquest> = LazyLock::new(|| {
     let c: Conquest = serde_json::from_str(SOURCES.get().map_or(DEFAULT_CONQUEST, |v| &v.2))
         .expect("Invalid conquest.json");
     assert!(
         (1..=100000).contains(&c.area_minutes)
-            && (1..=100000).contains(&c.capital_minutes)
+            && (100..=1000).contains(&c.capital_pct)
             && (1..100).contains(&c.neutral_happiness)
             && (100..=1000).contains(&c.full_happiness_pct)
+            && (1..100).contains(&c.neutral_reputation)
+            && (100..=1000).contains(&c.hated_pct)
+            && (1..=100).contains(&c.loved_pct)
+            && (0..=90).contains(&c.reputation_defense_pct)
             && c.below
                 .iter()
                 .all(|[h, p]| (1..=c.neutral_happiness).contains(h) && (1..=100).contains(p))
