@@ -318,7 +318,7 @@ export function territory(gl,el) {
   };
   const paths=new Map();
   const path=id=>{
-    if(!paths.has(id))paths.set(id,new Path2D(el(id).getAttribute("d")));
+    if(!paths.has(id))paths.set(id,new Path2D(el(id)?.getAttribute("d")??""));
     return paths.get(id);
   };
   let fills,lines,sight,shade;

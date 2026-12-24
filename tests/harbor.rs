@@ -423,6 +423,9 @@ fn besiegers_tear_the_port_down_while_they_occupy_the_province() {
     assert!(harbor(&mut g, &w, Action::Raze(naples)).is_err());
     let end = g.siege(naples, LAZIO).unwrap().until;
     g.tick(&w, end - g.now);
+    // Whoever sees the city sees its harbor.
+    let sight = g.sight(&w, LAZIO);
+    assert!(sight.troops(w.depot(naples)) && sight.troops(w.places[naples].harbor.unwrap()));
     harbor(&mut g, &w, Action::Raze(naples)).unwrap();
     let men = g.siege(naples, LAZIO).unwrap().army;
     g.tick(&w, raze_minutes(men, g.scale));

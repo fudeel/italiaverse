@@ -70,7 +70,7 @@ Attack strength must **exceed** defense at arrival. Infantry contribute 10 stren
 
 Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a government's capital takes twice as long. [Your reputation](#reputation-and-your-capital) in the province shortens or lengthens all of it. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. Only troops on foot occupy land: vehicles without infantry or rangers can beat the garrison, but then they wait at the border until soldiers on foot join them. A mixed army that wins always keeps at least one soldier on foot. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
 
-Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
+Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. [Sea lanes](#sea-lanes-and-ports) join the harbors of the coast. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
 ## 3. Win a province without fighting
 
@@ -134,6 +134,24 @@ A closed route displays a request for passage. Computer governments weigh opinio
 
 Select the troops in Rieti and click Terni to see the attack card and who would object. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
 
+### Sea lanes and ports
+
+The sea has its own network of lanes and crossings, drawn from [sea.json](data/sea.json). A trip runs over roads and lanes alike and takes the quickest way, so an attack on a coastal neighbor often goes by land.
+
+1. Start as Toscana and click the port of Livorno. Its card shows the port, its siege ships and the lanes.
+2. Select the garrison of Livorno and click Olbia. The card says that its port still stands and offers **Port of Olbia**.
+3. Click Oristano instead, which has no port, and attack. The troops sail as a ship, land and fight for the city.
+4. Take the city, click its anchor and build a port there.
+
+| | Cost | Time |
+| --- | --- | --- |
+| Port | 260 gold, 140 wood, 120 stone, 14 iron | 6 hours |
+| Siege ship | 320 gold, 160 wood, 30 iron, 14 oil, 6 electronics | 5 hours |
+| Tearing a port down | Troops in the province | 20 hours divided by the number of units, between 2 and 12 |
+| Shelling a port | Gold for the voyage | 6 hours divided by the number of ships, at least 2 |
+
+Troops that tear a port down have to stay until it is done. Besiegers can start once they have won the battle. Launching siege ships declares war, and **Call back** turns them around. If a port is built while an attack is at sea, the troops sail home. Older saves get the ports of the first ferry cities when they load. Computer governments do not build new ports yet.
+
 ### Exchange goods and manage shortages
 
 ![Economy with a timber hauler traveling from Massa to Roma and an armored payment heading back to Massa](docs/Convoys.png)
@@ -145,13 +163,13 @@ To reproduce this trip in a new Lazio campaign, open **Economy**, select **Roma*
 3. Goods leave immediately and take up reserved space at the destination. The buyer pays at dispatch. The seller receives protected proceeds when the shipment arrives. A foreign seller keeps at least one fifth of daily demand. A foreign buyer keeps 100 gold and buys up to two days of demand. Full towns cannot receive shipments.
 4. **Every day for a week** sends one shipment now and six more at successive midnights, at the same price. **Daily routes** lists them and stops future deliveries. Lost ownership, a closed market, insufficient funds or unavailable goods or storage end a contract without charging for the missing shipment. Forecasts assume dispatches succeed. Goods still in transit at midnight cannot meet that night’s demand.
 
-Market prices respond to the foreign town's stock, demand and wealth. Freight costs 2 gold per lot plus 1 per complete 140 km of the planned route and 1 per ferry crossing. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
+Market prices respond to the foreign town's stock, demand and wealth. Freight costs 2 gold per lot plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
 
 **Warehouse and trucks.** Every province can have one warehouse, and it stands only in the capital of the province, its main town. Build it from **Economy** or from **Region → Build**. It keeps 2,500 goods that your people do not use. **Store** on the same panel moves goods in and out. The warehouse builds up to ten trucks. Each carries 100 units and trades for free, because hired trucks are what freight pays for. A trade uses your trucks when enough of them are at home, and hires trucks for the whole load when not. A daily route keeps its trucks until the last delivery. Trucks lost with a town do not come back.
 
 **Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so there is nothing to send between your towns. Computer governments offer part of what they have plenty of at midnight. Choose the good and **Buy**, and it arrives at once. **Sell** offers yours to the other players for 48 hours.
 
-**On the road** lists moving cargoes. Select any listed shipment or click a vehicle. The route follows roads between local areas and the ferry links. Cargo may cross your areas and the partner's. Any other government's areas need its passage, so the exchange dialog shows the same route card and passage requests as the march plan. A contract ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
+**On the road** lists moving cargoes. Select any listed shipment or click a vehicle. The route follows roads between local areas and the sea lanes. Cargo may cross your areas and the partner's. Any other government's areas need its passage, so the exchange dialog shows the same route card and passage requests as the march plan. A contract ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
 
 Households and workshops consume local goods after arrivals and scheduled departures. Unmet food demand costs 3 happiness, a timber shortage costs 2 employment and a stone shortage costs 2 wealth. Daily demand varies with local specialization, population, troops, employment and wealth. Assign workers in **Army** to increase supply. Alternatively, spend 300 units once per good per day on community kitchens (+6 happiness), workshop grants (+6 employment) or road repairs (+6 wealth). This also makes space for imports in a full warehouse.
 
@@ -202,7 +220,7 @@ Every province has one sky: clear, rain, storm, fog or snow. It may change every
 
 Each number below is a percentage of a clear day. A column moves at the pace of its slowest troops, through the weather it meets on the way.
 
-| Time on the road | Infantry | Armor | Artillery | Rangers | Amphibians | Ferry |
+| Time on the road | Infantry | Armor | Artillery | Rangers | Amphibians | At sea |
 | --- | --- | --- | --- | --- | --- | --- |
 | Rain | 115 | 130 | 140 | 100 | 90 | 100 |
 | Storm | 135 | 150 | 170 | 110 | 100 | 150 |
@@ -288,6 +306,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
+| `src/sea.rs`, `data/sea.json`, `scripts/sea-lanes.mjs` | Harbors, crossings and lanes, and the script that draws them |
+| `src/harbor.rs`, `tests/harbor.rs` | Ports, landings, tearing ports down and siege ships |
 | `src/passage.rs`, `src/client/roads.rs` | Passage rights, permitted routes, negotiation, the live route preview and route cards |
 | `tests/passage.rs` | Passage grants, refusals, expiry, revocation, trespass, cargo routes and migration |
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
@@ -330,5 +350,5 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 - [ ] Add persistent user accounts and server-side authorization in place of browser keys.
 - [ ] Introduce a match ID and an active-game list. Associate authenticated accounts with their active matches.
 - [ ] Store commands and snapshots transactionally. Add concurrent ordering tests, rate limits and load testing. Keep the current deterministic solo scenarios as regression tests.
-- [ ] Add autonomous opponents that declare wars and propose deals of their own. Ferries carry commercial shipments. The Army map also has decorative ships. Naval combat remains open work.
+- [ ] Add autonomous opponents that declare wars and propose deals of their own. Battles between ships at sea remain open work.
 

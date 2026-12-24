@@ -315,7 +315,15 @@ impl App {
             }
         }
         if g.has_port(i) {
-            s += &pair("Port", "Holds off landings")
+            let ready = g.raze_plan(&self.w, i).is_ok();
+            write!(
+                s,
+                "<button class='row' data-action='building:port:{i}'>{}<div><b>Port</b><small>Holds off landings</small></div><strong>{}</strong>{}</button>",
+                icon("anchor"),
+                if ready { "Tear down" } else { "" },
+                icon("right")
+            )
+            .unwrap()
         }
         for j in &c.queue {
             s += &pair(

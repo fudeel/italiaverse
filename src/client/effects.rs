@@ -257,12 +257,17 @@ impl App {
             let hue = PALETTE[s.region];
             let p = s.province;
             for &a in &s.path[..s.taken] {
-                write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap();
+                // A harbor has no land to color.
+                if self.w.land(a) {
+                    write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap()
+                }
                 let (x, y) = self.spot(a);
                 write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
-            write!(occupied,r##"<use class="contested" href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();
+            // Troops that land fight for the town behind the harbor.
+            let ground = if self.w.land(a) { a } else { self.w.depot(p) };
+            write!(occupied,r##"<use class="contested" href="#a{ground}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();
             let (x, y) = self.spot(a);
             let seed = n as u64 * 7919 + a as u64;
             write!(

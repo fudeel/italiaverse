@@ -93,7 +93,7 @@ The Region view shows your own land in full light, with every detail, even where
 | Troops and radar posts after **Aerial reconnaissance** | 1 more again |
 
 
-A column on the road lights the land around it as it goes. Nobody sees across a ferry. Allies in a coalition and a spy who scouts troops show you a province too.
+A column on the road lights the land around it as it goes. From a harbor you see the nearest buoys, never the far shore. Allies in a coalition and a spy who scouts troops show you a province too.
 
 The people help a government they like. Above 90% reputation a province shows you its buildings, and from 95% its troops as well. An attack on troops you cannot see gives no forecast, and its card says so.
 
@@ -118,6 +118,19 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 | Amphibians | Motor pool, after **Amphibious engineering** | No | 13 | Rain and storms |
 
 Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops or place defenses. A warehouse stands only in the capital of a province. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
+
+### Sea, ports and siege ships
+
+Lanes cross the whole sea between 39 cities close to the shore, and buoys mark the 220 places where they meet. Goods sail along them from any coastal city. Troops need a port of yours, of an ally or of a government that opens its borders to you.
+
+**Click the anchor beside a coastal city to build a port.** It takes 6 hours. No enemy can land while the port stands. A coast without a port is open: attack its city from one of your ports and your troops come ashore there.
+
+There are two ways to destroy an enemy port:
+
+- **From the ground:** hold a road intersection in the province, or win the battle for its city. Then open the port and press **Tear it down**. The more troops, the quicker it goes, from 12 hours down to 2.
+- **From the sea:** unlock **Naval gunnery** in Research and build siege ships in your port, up to five. Open the enemy port and press **Shell it**. Ships at anchor there fight back, and yours sail home afterwards.
+
+A port goes to whoever takes its city. Lazio has its port in Latina, because Roma lies 26 km from the sea. Cagliari, Genova, Livorno, Latina, Messina, Napoli, Olbia, Palermo, Reggio Calabria and Sassari start with one.
 
 ### The screen
 
@@ -223,12 +236,13 @@ The host defaults to loopback. Account games use expiring session cookies and se
 ## Development status
 
 - [x] Rust simulation, local HTTP host, WebAssembly client and admin access without sign-in.
-- [x] 20 playable regions, 110 provinces, six island crossings, regional capitals and connected land borders.
+- [x] 20 playable regions, 110 provinces, regional capitals and connected land borders.
 - [x] Interactive map with five views, event log, province details and selectable regions.
 - [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-route previews and passage negotiated with each area's owner.
 - [x] Timed battles and occupation, battle smoke, smog over army industry and celebrations in the happiest towns.
 - [x] Weather with a forecast that changes marches, attacks and sight, two kinds of troops for bad weather, and conquest on foot only.
+- [x] Sea lanes with crossings, ports that stop landings, troops at sea and siege ships that shell ports.
 - [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements and peaceful campaigns.
 - [x] Nine victory paths with live progress, shared coalition results, a civilian satellite program and free play.
 - [x] Daily taxes, employment, happiness, prosperity, income, garrison upkeep, civilian demand and influence.
@@ -241,7 +255,7 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - [x] Online play on a local network with one seat per region, private proposals and notifications, and a continuous clock.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, coin history, boosts and simulated or Stripe Checkout purchases.
-- [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and naval combat.
+- [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and battles between ships at sea.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and load tests.
 
 ## Credits
@@ -249,4 +263,4 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - Italian administrative boundaries © ISTAT, 1 January 2026 edition via [geojson-italy](https://github.com/guglielmo/geojson-italy), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Province TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_provinces.topo.json) stored locally in `data/italy.topo.json`, upstream blob `c77852f99245c03a5dbf15a83e51ecc7bc733fce`. The client reprojects, colors and labels boundaries. Shared arcs determine adjacency.
 - Surrounding land from [Natural Earth 1:50m](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson), public domain. The local extract clips and rounds the geometry, replacing the Italian coast with the ISTAT shapes. Seat coordinates and sea crossings are approximate game anchors. Relief is procedural and illustrative.
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
-- The game generates its meshes locally. Vehicles face their current road or ferry leg in 3D and use twelve cached headings on the fallback map. Distances are illustrative and roads follow the game's local areas.
+- The game generates its meshes locally. Vehicles face their current road or sea lane in 3D and use twelve cached headings on the fallback map. Distances are illustrative and roads follow the game's local areas.

@@ -72,8 +72,13 @@ impl App {
             let target = p.attack.then(|| self.w.areas[p.to].province);
             let mut label = duration(p.minutes);
             let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
-            if p.barred.is_some() {
-                label += " · no port";
+            if let Some((i, _)) = p.barred {
+                let stands = !self.g.owns(i) && self.g.has_port(i);
+                label += if stands {
+                    " · port stands"
+                } else {
+                    " · no port"
+                };
                 tone = "#ff8f8f"
             } else if !p.closed.is_empty() {
                 label += " · no passage";

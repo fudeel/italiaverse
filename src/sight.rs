@@ -194,6 +194,12 @@ impl Game {
                 s.show(a, View::Troops)
             }
         }
+        // Whoever sees a city also sees the harbor on its shore.
+        for (i, p) in w.places.iter().enumerate() {
+            if let Some(h) = p.harbor {
+                s.show(h, s.view(w.depot(i)))
+            }
+        }
         s
     }
     /// The world on a player's map: `view` without the foreign troops, buildings and crews that
