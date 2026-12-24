@@ -623,7 +623,7 @@ impl App {
         self.show = true;
         self.redraw()
     }
-    /// Warehouses beside the main towns, each a way into its panel.
+    /// Warehouses beside the main towns, clear of the labels of passing trucks.
     pub fn depot_markers(&self, s: &mut String) {
         if self.scale < 1.6 {
             return;
@@ -635,7 +635,7 @@ impl App {
             }
             let (x, y) = self.spot(a);
             let key = format!("site:{a}:0");
-            write!(s,r##"<g class="town" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({})"><g transform="translate(34 4)"><rect class="hit" x="-14" y="-24" width="28" height="31"/><use href="#mwarehouse" class="model" transform="scale(.32)"/></g></g>"##,1./self.scale).unwrap()
+            write!(s,r##"<g class="town" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({})"><g transform="translate(54 2)"><rect class="hit" x="-17" y="-28" width="34" height="36"/><use href="#mwarehouse" class="model" transform="scale(.45)"/></g></g>"##,1./self.scale).unwrap()
         }
     }
 }

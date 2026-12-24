@@ -117,7 +117,7 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 | Rangers | Barracks, after **All-weather training** | Yes | 9 | Bad weather, scouting, takes provinces |
 | Amphibians | Motor pool, after **Amphibious engineering** | No | 13 | Rain and storms |
 
-Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops, build a warehouse or place defenses. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
+Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops or place defenses. A warehouse stands only in the capital of a province. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
 
 ### The screen
 
@@ -149,15 +149,15 @@ Open **Diplomacy** (D) to see every government and the active coalitions. Create
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
 To follow a shipment:
 
-1. Open **Economy → Goods** and choose **Wood → Dispatch**. Select a partner, review the road or ferry route and confirm the quote. **Best offer** ranks foreign quotes by net price.
-2. Select the truck on the map or open **Fleet**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulator also lets you skip to arrival.
-3. **Budget** sets provincial taxes and investments, and **Routes** lists active shipments and seven-day contracts.
+1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Buy**, **Send** or **Sell**. **Choose another town** plans a trade with any town.
+2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulator also lets you skip to arrival.
+3. **Daily routes** lists the deliveries that repeat for a week, and **Stop** ends one.
 
 ### Exploring the 3D map
 

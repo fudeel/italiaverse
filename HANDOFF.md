@@ -72,6 +72,16 @@ On 24 December 2026 all 147 Rust tests, formatting, native and WASM Clippy, and 
 
 On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. `tests/victory_view.mjs` drafts a plan, takes a policy out and follows a missing requirement. In an isolated campaign as Toscana a plan was applied, Welfare state stayed through a second plan and its tile opened Happiness, projects were paid in part and unlocked, and both screens were read at 1440, 1024 and 390 pixels wide.
 
+### Economy panel, warehouses and trucks
+
+`src/client/warehouse.rs` draws the whole Goods tab: the eight goods with `Game::daily_net`, the warehouse and its trucks, and one desk for Buy, Send, Sell and Store. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
+
+`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Deliveries between players do not use trucks and still have no freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock, requests and schedules. `SAVE_VERSION` is unchanged.
+
+Wood from deposits now goes to the stock of the town at midnight (`Game::dig`), so use `Game::tonight` and not `forecast_stock` when deposits matter. `Game::sell_surplus` lets computer governments sell goods 3 to 7. Tests that count listings must leave their sellers out.
+
+Run `cargo test --locked --test warehouse` for these rules. On 24 December 2026, with the reputation, capital, Government and Research work merged in, all 155 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign Roma built a warehouse and a truck, stored food, sent food to Rieti for seven days, bought food from Terni and oil from Toscana, and sold wood to Grosseto. The panel was read on a wide and a phone-sized window.
+
 ### Low-poly map
 
 The 3D view was rebuilt in December 2026 as a low-poly world. The simulation, the save version and the SVG layer that carries labels, clicks and drags are unchanged. The flat map and the software-rendered icons remain the fallback.
@@ -134,7 +144,7 @@ The campaign calendar now starts in 2026. Older campaigns retain their elapsed m
 
 The simulation in `src/shipping.rs` computes a time-weighted route over province adjacency and the six ferry links. A launch reserves storage and treasury capacity, removes cargo and debits the buyer. At delivery it credits goods to the destination and protected proceeds to the original seller. Changes in ownership and trade restrictions affect future dispatches. Only eligible arrivals generate goodwill. Recheck reservations whenever adding sources of stock or gold.
 
-In Economy, Goods, Fleet and Budget share the inspector. `src/client/fleet.rs` handles route framing, tracking, leg direction and the inspector. `src/client/models.rs` builds meshes and projects each vehicle at twelve headings into cached SVG image definitions. The browser interpolates rendered positions between server updates. The regions, cities, routes and picking use the same camera pitch. Rebuild the release WASM first and the portable binary second, as described in GUIDE.md.
+In Economy, Goods and Budget share the inspector. `src/client/fleet.rs` handles route framing, tracking, leg direction and the inspector. `src/client/models.rs` builds meshes and projects each vehicle at twelve headings into cached SVG image definitions. The browser interpolates rendered positions between server updates. The regions, cities, routes and picking use the same camera pitch. Rebuild the release WASM first and the portable binary second, as described in GUIDE.md.
 
 On 20 December 2026 all 46 Rust tests passed, including contract timing, arrival, migration, protected payments, storage reservations and route pricing. Formatting and native and WASM Clippy checks passed. Tested the Windows portable build in WebKit using a separate save directory. Verified v4 migration, v5 transit after restart, direct vehicle selection, reverse route labels, ferry travel, narrow layout, cancellation after midnight, receipts, budgets, switching regions and Army commands. The game map uses stylized links between seats, with no street-level routing or free orbit camera.
 
