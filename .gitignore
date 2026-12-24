@@ -3,8 +3,7 @@
 /Garibaldi.exe
 /Garibaldi
 /Garibaldi-linux.run
-/.iv-linux-version
-/.iv-build.*/
+/Garibaldi-linux-arm.run
 /.env
 *.sqlite3*
 /release/

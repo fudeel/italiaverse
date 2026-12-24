@@ -4,7 +4,7 @@
 
 **Want to keep your starting borders?** The first five paths work even with a single province. You can also share a coalition win without annexing anyone.
 
-**Want a specific ending?** In the simulator, before starting the clock, the host can select **V → Victory rules** and choose one objective for everyone. Complete unification always counts. Choose **Italian unification** alone for the original open-ended campaign. The score deadline applies only when **World score** is enabled.
+**Want a specific ending?** In the simulation, before starting the clock, an administrator can select **V → Victory rules** and choose one objective for everyone. Complete unification always counts. Choose **Italian unification** alone for the original open-ended campaign. The score deadline applies only when **World score** is enabled.
 
 | Path | What you need | When you win | Where to start |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ Build both services in Aosta. Set taxes to 12%, provide food relief, and put the
 
 The host stops the clock at the winning instant, even during a long time jump. Unification takes priority. Otherwise all qualifying paths and governments on the same midnight win together. If only world score decides the result, all tied leaders win. A government with no provinces cannot win.
 
-The trophy shows the winners and date. The simulator host can **Continue in free play** with the result preserved or confirm a **New campaign** to reset the world and progress. Free play awards no further victories.
+The trophy shows the winners and date. An administrator in the simulation can **Continue in free play** with the result preserved or confirm a **New campaign** to reset the world and progress. Free play awards no further victories.
 
 Older campaigns retain their map, economy, diplomacy and orders. Their first upgrade starts a fresh 365-midnight score window and empty delivery, research and streak counters. Completed local projects and existing relationships count at the next check. A fully unified older map receives its result on upgrade.
 

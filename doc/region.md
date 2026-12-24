@@ -86,4 +86,4 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 
 For example, set `items.warehouse.rush_tokens` to 3 to charge three tokens for a new warehouse rush. To require Ballistics for building an arsenal, add `"arsenal"` to the Ballistics unlock list alongside `"artillery"`. Existing units and completed structures stay in place.
 
-All timers use the campaign clock. At the standard live speed, 48 campaign hours take 48 real minutes. The simulator follows its own speed and pause settings.
+All timers use the campaign clock. At the standard live speed, 48 campaign hours take 48 real minutes. The simulation and public games follow their own speed and pause settings.

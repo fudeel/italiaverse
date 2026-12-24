@@ -7,7 +7,7 @@ Press **V** for victory progress. The [victory matrix](doc/victory-matrix.md) co
 ## 1. Start a test campaign
 
 1. Start the Windows executable or run `cargo run --locked -- --open` from the project directory.
-2. Open [the local simulator](http://127.0.0.1:8080/admin) for the editor and experiments below. For regular games, see [accounts and deployment](doc/player-platform.md).
+2. Open [the game simulation](http://127.0.0.1:8080/admin/game-simulation) for the editor and experiments below and sign in as an administrator, the first time with `admin` and `admin`. For regular games, see [accounts and deployment](doc/player-platform.md).
 3. Enter your name and choose **Lazio**. The map centers on Roma. Returning players resume their saved region. The region tile lets you switch to any unclaimed region.
 4. For repeatable tests, choose **Admin → Reset campaign**, select **Lazio** and click **Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
 5. The clock should show 1 Jan 2026, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 15 troops and 12 workers.
@@ -254,7 +254,8 @@ The light follows the campaign clock from dawn to night, when towns light their 
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.
 
-10. **Administration** — Open `/admin/manage`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
+10. **Administration** — Open `/admin`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
+11. **Public games** — Open **Games → New public game**, choose a slow speed, 5,000 gold and a season of 30 days, and open it. Sign in as a player in a second browser profile, find it under **Public games** and join. The region has the resources you chose, and its page offers no clock, invite or rename. Close new places under **Clock and rules** and check that a third player cannot join.
 
 ## 5. Build, test and package
 
@@ -281,7 +282,9 @@ The portable binary saves beside itself under `saves/`. Pass `--no-open` to supp
 
 If port 8080 is busy, stop the previous host before starting another instance. For a damaged save, stop the host and move the save to a backup location. Starting with the save absent creates a clean campaign. If a browser still shows previous artwork after a rebuild, use Ctrl+F5.
 
-Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_view.mjs` after packaging. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
+`python scripts/package-linux.py` builds `Garibaldi-linux.run`, the one file for Linux servers, on any system.
+
+Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher.mjs` and `node tests/map_view.mjs` after packaging. Set `IV_TEST_HOST` to another executable, such as `Garibaldi-linux.run`, to test that one. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
 
 ## 6. Source map
 
@@ -289,6 +292,9 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
 | `src/platform/rooms.rs` | The page of one game: standings, news, clock, invites and players |
+| `src/setup.rs`, `tests/setup.rs` | What every region of a new game starts with, its rules, goal and season, and the limits for them |
+| `src/simulator.rs` | The test simulation of the administrators, on a thread of its own |
+| `src/platform/backup.rs` | Copies of the database: daily, before an update, on request, and putting one back |
 | `src/platform/admin.rs`, `src/platform/settings.rs`, `src/platform/audit.rs` | Administration, what it can change without a restart, and the log of every change |
 | `src/steward.rs`, `tests/steward.rs` | What an administrator may change inside a running game, and tests that it leaves a world the rules accept |
 | `web/home.html`, `web/home.js`, `web/home.css` | Landing page: seven scenes over one flight |
@@ -347,7 +353,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `data/` | ISTAT province and comune topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
 
-**Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Requests from this computer may use the clock and admin commands, and other computers get status 403 for them. The browser polls while visible.
+**Local API** — `GET /api/map` serves the bundled Italian TopoJSON. `GET /api/game` returns the state as the requesting seat sees it. `POST /api/command` accepts a JSON-encoded Rust Command and returns the new state. Examples include `{"Speed":20}`, `{"Advance":60}`, `"Next"` and `{"Join":{"region":8,"name":"Anna"}}`. Every request carries the browser's player key in the `X-Player` header. A key without a seat gets status 401 and the lobby. Every request also needs the session cookie of an administrator and gets status 403 without it. The browser polls while visible.
 
 **Save compatibility** - Version 8 adds forms of government, the treasury, wars, truces, treaties, proposals and player seats. Older saves start with a regional council everywhere, full army pay and no loans. Attacks already marching in a version 7 save put their two sides at war when it loads. Version 7 adds sieges in progress. Attacks already marching from version 6 keep their road and timing, then besiege the seat of their target when they arrive. Version 6 adds passage rights, request cooldowns and road itineraries for marches. Shipments in transit from version 5 move onto the nearest road route and keep their arrival time. Marches already underway keep their original timing. Version 5 migrates version 1–4 saves, preserving elapsed days on the new 2026 calendar. The host preserves the first backup for each original version, for example `saves/admin-v4.backup.json`. Version 4 retains existing contracts and ties. Versions 1–3 start with neutral relations, no contracts and unchanged stock. Legacy attacks already en route trigger reactions upon arrival. All versions use positions in the bundled province array. Preserve that order or migrate by province code before changing datasets. Regional IDs are zero-based. The geographic home region and current controller are distinct. A missing rules block uses defaults.
 
@@ -359,9 +365,10 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 - [x] Make battles and occupation take game time, and bring the map to life with fog, smoke, smog and celebrations.
 - [x] Weather that changes marches, attacks and sight, with a forecast and troops trained for it. Only troops on foot conquer.
 - [x] Add forms of government with policy cards, a ledger with loans and bankruptcy, declared wars with casus belli and war score, truces, treaties, deals and rankings.
-- [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only from the host computer.
+- [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only for administrators.
 - [x] Add persistent user accounts, server-side authorization and a list of active games.
 - [x] Manage players, games, tokens and the store from an administration, and change anything inside a running game.
+- [x] Let administrators open public games with their own speed, resources and rules, and run everything from one static Linux file.
 - [ ] Load test the host with many games. Keep the current deterministic solo scenarios as regression tests.
 - [ ] Add autonomous opponents that declare wars and propose deals of their own. Battles between ships at sea remain open work.
 

@@ -6,30 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  portable:
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            binary: Garibaldi
-            artifact: linux-x86_64
-          - os: windows-latest
-            binary: Garibaldi.exe
-            artifact: windows-x86_64
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      IV_TEST_HOST: Garibaldi-linux.run
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked
-      - if: runner.os == 'Windows'
-        run: ./update.ps1
-      - if: runner.os == 'Linux'
-        run: sh update.sh
+      - run: python3 scripts/package-linux.py
+      - run: node tests/map_view.mjs
+      - run: node tests/victory_view.mjs
+      - run: node tests/portal.mjs
+      - run: node tests/launcher.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Garibaldi-linux-x86_64
+          path: Garibaldi-linux.run
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo test --locked
+      - run: ./update.ps1
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: Garibaldi-${{ matrix.artifact }}
-          path: ${{ matrix.binary }}
+          name: Garibaldi-windows-x86_64
+          path: Garibaldi.exe
           if-no-files-found: error

@@ -6,13 +6,14 @@ Choose any unclaimed region. New campaigns start on 1 January 2026 at 08:00. All
 
 Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artillery) and **12 separate workers**. They are spread as evenly as possible across the region. Lazio has 3 troops in each of 5 provinces. Valle d'Aosta has all 15 in one. Each training order adds one unit, and population is shown on a 1–10 scale.
 
-**Existing simulator saves** remain in [the local simulator](http://127.0.0.1:8080/admin). Account campaigns are stored separately. See [the platform guide](doc/player-platform.md) for authentication, Stripe, Linux and PostgreSQL migration.
+**Existing saves** keep working. The database gains what is new when the game starts, after a copy of it was saved. The test simulation keeps its own files. See [the platform guide](doc/player-platform.md) for authentication, Stripe, Linux and PostgreSQL migration.
 
 See the [Region, research and trade guide](doc/region.md) for the controls, warehouses, market, coalitions and editable price and research files.
 
 ## Contents
 
 - [Play](#play)
+- [Host it on a Linux server](#host-it-on-a-linux-server)
 - [Update the game](#update-the-game)
 - [How to play](#how-to-play)
 - [Victory matrix](doc/victory-matrix.md)
@@ -24,17 +25,19 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 ## Play
 
-**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
+**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create an account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New private game**, join a friend by invite code or join one of the **Public games**. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
 
-**Simulator** — Open [/admin](http://127.0.0.1:8080/admin) on the host computer for the original simulator with its editor, time controls and separate saves. The simulator is local-only and disabled on a configured public host.
+**Game simulation** — [/admin/game-simulation](http://127.0.0.1:8080/admin/game-simulation) is a game of its own for tests, with the editor, every clock speed and separate saves. It is open to administrators only. Whoever opens it runs the clock.
 
-**Administration** — [/admin/manage](http://127.0.0.1:8080/admin/manage) manages the whole platform: players and their tokens, every game and what each region owns in it, the token store, the website and a log of every change. It opens without a sign-in on the host computer. On a public host it opens for accounts with the administrator role. Give the first one that role on the server with `--admin` and the email of the account. See [the platform guide](doc/player-platform.md#administration).
+**Administration** — [/admin](http://127.0.0.1:8080/admin) opens the dashboard of the whole platform: players and their tokens, public and private games and what each region owns in them, the token store, the website, the server with its database and a log of every change. Sign in with the user name `admin` and the password `admin` the first time and [change the password](#change-the-password-of-the-administrator). All other accounts are normal players. See [the platform guide](doc/player-platform.md#administration).
 
 If port 8080 is busy, the default local launcher selects a free port. Use the address printed in the console for all pages, including `/admin`. Double-click the launcher again to reopen the running game.
 
-**Account games** start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. The host of a game can pause it for everyone, run it up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
+**Private games** belong to the player who creates them, alone or with invited friends. They start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. The host of a game can pause it for everyone, run it up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
-**Linux** — Run the native `./Garibaldi` host or use the self-building `./Garibaldi-linux.run` bundle. See [Linux setup](doc/player-platform.md#linux) for prerequisites and public hosting.
+**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game under **My games** and joins by choosing a free region.
+
+**Linux** — Run `./Garibaldi-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
 
 **From source** — Open PowerShell in this folder. The first command is needed only once.
 
@@ -45,11 +48,87 @@ cargo run --locked -- --open
 
 With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build offline. On other platforms run `cargo run --locked` and open the address yourself. Only one copy of the game can use port 8080 at a time.
 
-**Online** — Use `--online` for trusted LAN tests with disposable credentials. Create an invitation game and copy the code from your dashboard. Each player signs in with an account on that host and claims one seat. The clock runs continuously, including while everyone is offline. Use a reverse proxy with HTTPS and `IV_PUBLIC_URL` for public hosting.
+**Online** — Start the game with `--online` to let other computers connect. Each player signs in with an account on that host and claims one seat. The clock runs continuously, including while everyone is offline. Use HTTPS on the internet, as described below.
+
+## Host it on a Linux server
+
+`Garibaldi-linux.run` is one file with everything in it: the website, the games, the administration and the database. The server needs no Rust, compiler, database service or other package. The file runs on any 64-bit Intel or AMD Linux.
+
+Get it from the newest run of [Portable builds](https://github.com/fudeel/italiaverse/actions/workflows/portable.yml), under **Artifacts → Garibaldi-linux-x86_64**, or build it on any computer with Rust and Python with `python scripts/package-linux.py`. Add `--arm` for an ARM server.
+
+### Start it
+
+Put the file in a folder of its own on the server and run it:
+
+```sh
+chmod +x Garibaldi-linux.run
+./Garibaldi-linux.run --online
+```
+
+Players open `http://ADDRESS-OF-YOUR-SERVER:8080/` and you open `/admin` on the same address. If the page does not load, allow port 8080 in the firewall of the server and of your hosting provider. The first start creates the folder `saves` beside the file, with the database in it.
+
+### Change the password of the administrator
+
+The first start creates one administrator with the user name `admin` and the password `admin`. **Until you change it, anyone who finds the page can run your server.** The console and every page of the administration remind you. There are two ways:
+
+- In the browser, open **Administration → Server → Your password**.
+- On the server, run `./Garibaldi-linux.run --password admin` in the same folder. It asks for the new password and writes it to the database. This works while the server runs, and also when you forgot the old one.
+
+The database holds only a hash of the password, so do not type a password into it with a database tool. The game never sets the first password again. All other accounts are normal players. You can give the role to one of them on the page of that player, or with `--admin EMAIL`.
+
+### Start it with the server
+
+This makes Linux start the game after a reboot and after a crash. Run it in the folder of the file, as the user who should own the game:
+
+```sh
+./Garibaldi-linux.run --service --online | sudo tee /etc/systemd/system/garibaldi.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now garibaldi
+```
+
+`sudo systemctl status garibaldi` shows whether it runs, and `sudo systemctl restart garibaldi` restarts it. Add `--port 80` after `--online` to leave the port out of the address.
+
+### Use your own domain with HTTPS
+
+Without HTTPS, passwords travel readable over the internet. Point your domain at the server, install [Caddy](https://caddyserver.com/docs/install), which gets the certificate by itself, and write this in `/etc/caddy/Caddyfile`:
+
+```
+play.example.org {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Create a file named `.env` beside `Garibaldi-linux.run` with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
+
+### Back up and restore
+
+The server saves a copy of the database every day in `saves/backups` and keeps the last 14. It also saves one before an update changes the database. Download them to another computer from time to time. To make one yourself, press **Save a copy now** under **Administration → Server** or run `./Garibaldi-linux.run --backup`. Both work while people play.
+
+To put a copy back, stop the server first. What was there before is saved as well:
+
+```sh
+sudo systemctl stop garibaldi
+./Garibaldi-linux.run --restore saves/backups/italia-2026-12-24.sqlite3
+sudo systemctl start garibaldi
+```
+
+The copies hold every account, token and game. The test simulation is in `saves/admin.json`.
+
+### Update the server
+
+Replace the file and keep the folder `saves`. Accounts, passwords, tokens and games stay as they are:
+
+```sh
+mv Garibaldi-linux-new.run Garibaldi-linux.run
+chmod +x Garibaldi-linux.run
+sudo systemctl restart garibaldi
+```
+
+`./Garibaldi-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `.env`.
 
 ## Update the game
 
-`Garibaldi.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. After a pull request is merged, close the game, then run these two commands in PowerShell from this folder:
+On Windows, `Garibaldi.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. Close the game, then run these two commands in PowerShell from this folder:
 
 ```powershell
 git pull
@@ -65,9 +144,9 @@ powershell -ExecutionPolicy Bypass -File update.ps1
 
 ### Winning a campaign
 
-Press **V** or select the gold trophy for the nine victory paths. Each shows your progress and the actions you can take. The [victory matrix](doc/victory-matrix.md) gives exact targets and two peaceful openings. You can win without expanding beyond your starting borders. All paths are active by default. In the simulator, before starting the clock, the host can use **Victory rules** to choose a single objective. Unification always counts.
+Press **V** or select the gold trophy for the nine victory paths. Each shows your progress and the actions you can take. The [victory matrix](doc/victory-matrix.md) gives exact targets and two peaceful openings. You can win without expanding beyond your starting borders. All paths are active by default. In the simulation, before starting the clock, an administrator can use **Victory rules** to choose a single objective, and a public game can be opened with one. Unification always counts.
 
-The first victory stops the clock. The simulator host can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
+The first victory stops the clock. An administrator in the simulation can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
 
 ### The five map views
 
@@ -179,7 +258,7 @@ The separate freight system also supports trade pacts and scheduled deliveries. 
 To follow a shipment:
 
 1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Buy**, **Send** or **Sell**. **Choose another town** plans a trade with any town.
-2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulator also lets you skip to arrival.
+2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
 3. **Daily routes** lists the deliveries that repeat for a week, and **Stop** ends one.
 
 ### Exploring the 3D map
@@ -235,19 +314,19 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 
 Account campaigns, membership, sessions and wallet transactions use `saves/italia.sqlite3`. The host saves orders and catches up on elapsed time when a campaign is accessed. Each browser may open several campaigns independently. Each player manages their own archive.
 
-The local simulator keeps `saves/admin.json` and `saves/players.json`. It saves after each command and about every two seconds during play. Pause before closing. Older simulator saves are backed up when migrated. Reset affects only this simulator. Stop the host and copy the complete saves folder for a backup.
+The test simulation keeps `saves/admin.json` and `saves/players.json`. It saves after each command and about every two seconds during play. Older simulator saves are backed up when migrated. Reset affects only this simulation. The database is copied every day. See [Back up and restore](#back-up-and-restore).
 
 ## How it is built
 
 The native Rust host owns the simulation and serves the game locally. The Rust WebAssembly client owns the camera, builds the meshes and positions the SVG controls and hit targets. WebGL 2 renders the low-poly terrain, models, shadows and animations from those same coordinates. The software renderer supplies the interface icons and fallback map. The browser code contains no game rules and needs no npm toolchain.
 
-The host defaults to loopback. Account games use expiring session cookies and server-side authorization. Only the simulator uses the legacy browser token and admin controls. The landing page draws the same terrain, models and light as the game in a worker, and shows a picture of them on a device without WebGL 2, without a graphics card or with data saving on. Unclaimed governments defend their provinces, run their economies and answer deals.
+The host defaults to loopback. Sign-in uses expiring session cookies and server-side authorization, and the administration and the simulation need the administrator role. A browser token only tells the regions of the simulation apart. The landing page draws the same terrain, models and light as the game in a worker, and shows a picture of them on a device without WebGL 2, without a graphics card or with data saving on. Unclaimed governments defend their provinces, run their economies and answer deals.
 
 [GUIDE.md](GUIDE.md) covers tests, release builds and a map of the source. [HANDOFF.md](HANDOFF.md) records each release, how it was verified and the remaining work.
 
 ## Development status
 
-- [x] Rust simulation, local HTTP host, WebAssembly client and admin access without sign-in.
+- [x] Rust simulation, HTTP host and WebAssembly client in one file, for Windows and for any Linux server.
 - [x] 20 playable regions, 110 provinces, regional capitals and connected land borders.
 - [x] Interactive map with five views, event log, province details and selectable regions.
 - [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
@@ -264,11 +343,13 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - [x] Forms of government and policy cards, regional budgets and tribute, and rankings.
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
-- [x] Online play on a local network with one seat per region, private proposals and notifications, and a continuous clock.
+- [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.
-- [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens and the store.
+- [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens, the store and the server.
+- [x] Private games for players, and public games with their own speed, starting resources and rules for administrators to open.
+- [x] Daily copies of the database, one before every update, and commands to back up, restore and change a password.
 - [ ] Computer-controlled opponents that declare wars and propose deals, field battles between moving armies and battles between ships at sea.
 - [ ] Long-term balancing, accessibility testing, wider browser coverage and load tests.
 

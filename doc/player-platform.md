@@ -9,19 +9,19 @@ The launcher prefers port 8080. If another program is using it, the local launch
 | Address | What you can do |
 | --- | --- |
 | [Home](http://127.0.0.1:8080/) | Fly over Italy in seven scenes, pick a region on the map and explore nine victory paths. |
-| [My games](http://127.0.0.1:8080/game) | Create an account, sign in, resume a game or join one with a code. Each game has its own page with standings, news, players, the clock and invites. |
-| [New game](http://127.0.0.1:8080/game/new) | Choose a region on the map, a name and solo or invitation access. |
+| [My games](http://127.0.0.1:8080/game) | Create an account, sign in, resume a game, join one with a code or join a public one. Each game has its own page with standings, news, players, the clock and invites. |
+| [New private game](http://127.0.0.1:8080/game/new) | Choose a region on the map, a name and solo or invitation access. |
 | [Account](http://127.0.0.1:8080/game/account) | Edit the name and email, change the password, set up recovery and revoke sessions. |
 | [Tokens](http://127.0.0.1:8080/game/credits) | Check the wallet, buy tokens and review the last 100 entries. |
-| [Simulator](http://127.0.0.1:8080/admin) | Test scenarios with the local save, clock, editor and reset tools. |
-| [Administration](http://127.0.0.1:8080/admin/manage) | Manage players, tokens, games, the store and the website, and change anything inside a running game. |
+| [Administration](http://127.0.0.1:8080/admin) | Open public games, manage players, tokens, games, the store, the website and the server, and change anything inside a running game. For administrators. |
+| [Game simulation](http://127.0.0.1:8080/admin/game-simulation) | Test scenarios with a save, clock, editor and reset of their own. For administrators. |
 
-Use the same address you used before for the simulator. The browser keeps its simulator seat under the original local storage key. Changing between localhost and 127.0.0.1 changes that storage. The simulator is restricted to direct loopback access. A configured public host disables it entirely. Run a separate local copy for testing.
+The browser remembers its region in the simulation under the address you used, so localhost and 127.0.0.1 count as two browsers. A region whose browser is closed can be taken over from the lobby. The administration used to be at `/admin/manage`, which leads to `/admin` now.
 
 ### First campaign
 
 1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
-2. Select **New game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join a game** and enter the code.
+2. Select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
 3. The clock starts on creation at 08:00. One simulated minute takes one real second. A full day takes 24 minutes. The host of the game can pause the clock for everyone or run it at 2×, 5× or 10×. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
 4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
 5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
@@ -32,24 +32,31 @@ The player who creates a game is its host. **My games → the name of the game**
 
 ## Administration
 
-[/admin/manage](http://127.0.0.1:8080/admin/manage) opens without a sign-in on the computer that runs the host, as long as no public URL is configured. Anyone who can use that computer can administer the database, so keep it on a trusted machine. Everywhere else it opens for accounts with the administrator role, and those players find **Admin** in their menu and in the token menu of a game. Create the account on the website first, then give it the role on the server. An administrator can give the role to others in the page of a player.
+[/admin](http://127.0.0.1:8080/admin) opens for accounts with the administrator role, on the computer of the host as well as elsewhere. The first start creates one, with the user name `admin` and the password `admin`. The console and every page of the administration show a warning until the password changes, and nothing ever sets it again. A database that has an administrator already gets no other one.
+
+Every account that registers is a normal player. An administrator gives the role on the page of a player. On the server, the same file does it, and sets a new password for any account by its email or for `admin`:
 
 ```sh
-./Garibaldi --admin you@example.org
+./Garibaldi-linux.run --admin you@example.org
+./Garibaldi-linux.run --password admin
 ```
+
+A new password needs at least 12 characters and signs the account out everywhere. The last administrator cannot delete their account.
 
 | Page | What you can do |
 | --- | --- |
 | Overview | Players online, running games, sales and new players of the last 30 days, and the latest changes. |
 | Players | Search, create accounts, edit the name and email, give or take tokens with a reason the player sees, refund a purchase, issue a one-use recovery code, sign out every device, suspend, delete, and give the administrator role. |
+| Games → New public game | Choose the name, speed, description and number of players, whether tokens can be spent, what every region starts with, the rules, the way to win and the length of the season. |
 | Games → World | Click a province on the map to change its owner, population, happiness, taxes, troops, workers, stores and buildings. Change the gold, influence, tokens, reserves, troop levels and research of any region. Send a gift or a message to one player or to everyone. |
 | Games → Players | Add a player, move one to a free region, remove one, hand over the game and manage the invite. Resources stay with the region. |
-| Games → Clock and rules | Pause, change the speed, skip ahead, edit the campaign rules, and continue a finished game in free play. |
+| Games → Clock and rules | Pause, change the speed from real time to 10×, skip ahead, edit the campaign rules, and continue a finished game in free play. For a public game, also change its description, its number of players and whether anyone can still join. |
 | Token store | Open or close the store, set the packs and their prices, and choose what tokens buy in a game. |
 | Website | Write an announcement for every page, open or close new accounts, and set the links to the terms, the privacy policy and the support address. |
 | Activity | Every change by an administrator, a host or Stripe, with its time and author. |
+| Server | Change your password, see where the database is, save a copy of it and check whether visitors connect with HTTPS. |
 
-Players read what an administrator changed in the news of their game. Suspending an account signs it out and leaves its regions reserved.
+Nobody hosts a public game: the administrators set its clock and rules, and players can only play, archive or leave. Players read what an administrator changed in the news of their game. Suspending an account signs it out and leaves its regions reserved.
 
 ### Touch controls
 
@@ -57,7 +64,7 @@ Drag to pan and pinch to zoom. Tap a province to open its full-screen controls. 
 
 ### Data and backup
 
-The default database is `saves/italia.sqlite3`. SQLite is bundled. Stop the host before copying the whole saves folder, including any SQLite WAL files and the simulator's `admin.json` and `players.json`. Treat the backup as private. Keep one server process per database. Access restrictions on the server directory matter because anyone able to edit local files can change accounts or balances.
+The default database is `saves/italia.sqlite3`. SQLite is bundled. While the server runs, copy it only with `--backup` or **Administration → Server → Save a copy now**, since a plain copy of the file can miss the newest changes. The server saves a copy every day in `backups` beside the database, keeps the last 14, and saves one before an update changes the database. `--restore FILE` puts one back while the server is stopped. The simulation keeps `admin.json` and `players.json` in `saves`. Treat the copies as private. Keep one server process per database. Access restrictions on the server directory matter because anyone able to edit local files can change accounts or balances.
 
 Passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,000 iterations. Only hashes of session tokens and recovery codes are stored. Sessions expire after 30 days. Changing your password revokes other sessions. Recovery revokes all old sessions. The browser sends the session cookie automatically. The server validates the owner or membership for each campaign action.
 
@@ -73,7 +80,7 @@ Copy `.env.example` to `.env` next to the executable if configuration is needed.
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for this specific Stripe endpoint. |
 | `IV_ALLOW_DEMO_ONLINE` | False. Set to true only for simulated purchases in a trusted, unkeyed LAN test. |
 
-Use `--port 8123` to change the listening port. `--no-open` suppresses the browser. `--open` also works on a Linux desktop with xdg-open. `--online` binds to all IPv4 interfaces for testing with other machines. Direct LAN traffic uses HTTP, so use disposable passwords and a trusted private network. Keep the default loopback binding on a public server and terminate HTTPS in a local reverse proxy. Preserve the public Host header and request body, and forward the Stripe-Signature header. Configure rate limiting at the proxy, especially for sign-in and checkout. Run under an unprivileged user with a writable data directory.
+Use `--port 8123` to change the listening port. `--no-open` suppresses the browser. `--open` also works on a Linux desktop with xdg-open. `--online` lets other computers connect on all IPv4 interfaces, under any name or address of the host. That traffic uses HTTP, so on the internet keep the default loopback binding, set `IV_PUBLIC_URL` and terminate HTTPS in a local reverse proxy. Preserve the public Host header and request body, and forward the Stripe-Signature header. Configure rate limiting at the proxy, especially for sign-in and checkout. Run under an unprivileged user with a writable data directory.
 
 ## Stripe and tokens
 
@@ -94,13 +101,17 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 
 ## Linux
 
-There are three build paths. Each produces the same portable Rust host with its own local database and the embedded browser client.
+[Host it on a Linux server](../README.md#host-it-on-a-linux-server) in the README goes through the start, the password, the service, HTTPS, copies and updates.
 
-- **Prebuilt native binary**. The Portable builds GitHub Actions workflow runs on main pushes or manual dispatch. Download the Linux x86-64 artifact, extract it, then use `chmod +x Garibaldi` and `./Garibaldi --no-open`. The workflow uses Ubuntu 24.04. A compatible runtime with libcrypto is required. Install curl and CA certificates for Stripe.
-- **Single-file offline launcher**. Upload `Garibaldi-linux.run` to a writable Linux folder, use `chmod +x Garibaldi-linux.run` and run `./Garibaldi-linux.run --no-open`. The first run needs current stable Rust with Cargo, a C compiler and linker, OpenSSL development libraries, tar and sha256sum. On Debian or Ubuntu the build dependencies include `build-essential libssl-dev`. The bundle includes the locked crate sources and prebuilt WebAssembly, so Cargo can build offline. It creates `Garibaldi` beside the launcher and reuses it until the bundle changes. After the first build you can run the native host directly. To regenerate this file on a development machine use `python scripts/package-linux.py` with the WebAssembly target installed.
-- **From source**. With the same toolchain, run `rustup target add wasm32-unknown-unknown` then `sh update.sh` and `./Garibaldi`.
+`Garibaldi-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe needs more: `/usr/bin/curl` and the CA certificates of the system.
 
-The portable Windows and Linux outputs are ignored by Git. Both use the executable directory for assets, configuration and saves. The web client is compiled in, so no additional web folder is required.
+- **Prebuilt**. The Portable builds workflow on GitHub builds it for every push to main, runs the packaged tests on it and keeps it as an artifact.
+- **On a development computer**. `python scripts/package-linux.py` builds it on Linux, Windows or a Mac with Rust and Python. It installs Zig and cargo-zigbuild from PyPI in `target/linux-tools` as the C compiler and linker. `--arm` builds `Garibaldi-linux-arm.run` for ARM servers.
+- **For this computer only**. `sh update.sh` builds `./Garibaldi` with the compiler of the system, which is quicker while you work on the game.
+
+Earlier versions of `Garibaldi-linux.run` compiled the game on the server. Replace that file and keep the folder `saves`. The files `Garibaldi` and `.iv-linux-version` beside it are not needed any more.
+
+The Windows and Linux outputs are ignored by Git. Both use the folder of the executable for configuration and saves.
 
 ## Moving to PostgreSQL or Supabase
 

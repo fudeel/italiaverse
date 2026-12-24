@@ -1,49 +1,53 @@
-"""Make one self-building Linux file, even on a Windows machine without a cross-linker."""
+"""Build the one Linux file of the game: website, games, administration and database.
+
+It is linked statically, so a server needs neither Rust, a compiler nor any library, whatever
+its distribution and age. Run this on Linux, Windows or a Mac with Rust and Python:
+
+    python scripts/package-linux.py          for the usual servers (x86-64)
+    python scripts/package-linux.py --arm    for ARM servers (aarch64)
+"""
 from pathlib import Path
-import hashlib
-import io
 import os
+import shutil
 import subprocess
-import tarfile
-import tempfile
+import sys
+import venv
 
 ROOT = Path(__file__).resolve().parents[1]
-os.chdir(ROOT)
-WASM = Path("target/wasm32-unknown-unknown/release/versalis.wasm")
-OUTPUT = Path("Garibaldi-linux.run")
+# Zig is the C compiler and linker for the bundled SQLite. It comes from PyPI like any package.
+TOOLS = ["ziglang==0.16.0", "cargo-zigbuild==0.25.0"]
+FOLDER = ROOT / "target" / "linux-tools"
 
-def build():
-    subprocess.run(["cargo", "build", "--release", "--lib", "--locked", "--target",
-                    "wasm32-unknown-unknown", "--target-dir", "target"], check=True)
-    with tempfile.TemporaryDirectory(dir="target") as folder:
-        vendor = Path(folder) / "vendor"
-        subprocess.run(["cargo", "vendor", "--locked", "--versioned-dirs", str(vendor)],
-                       check=True, stdout=subprocess.DEVNULL)
-        payload = Path(folder) / "host.tar.gz"
-        with tarfile.open(payload, "w:gz", compresslevel=5) as archive:
-            # Whitelist source files. No saves, environment, compiler caches or credentials.
-            files = [Path("Cargo.toml"), Path("Cargo.lock"), WASM, Path("README.md")]
-            for pattern in ("src/**/*.rs", "migrations/*.sql", "web/*.css", "web/*.html", "web/*.js",
-                            "web/*.webp", "web/*.ttf", "web/*OFL.txt", "data/*.json", "data/*.csv"):
-                files.extend(sorted(ROOT.glob(pattern)))
-            files.extend(Path("web") / f for f in ("landscape.png", "meadow.png", "relief.png"))
-            for path in files:
-                if path.is_symlink() or not path.is_file():
-                    raise ValueError(f"Unexpected build input: {path}")
-                archive.add(path, path.resolve().relative_to(ROOT).as_posix(), recursive=False)
-            archive.add(vendor, "vendor")
-            config = b'[source.crates-io]\nreplace-with = "vendored"\n[source.vendored]\ndirectory = "vendor"\n'
-            info = tarfile.TarInfo(".cargo/config.toml")
-            info.size = len(config)
-            archive.addfile(info, io.BytesIO(config))
-        digest = hashlib.sha256(payload.read_bytes()).hexdigest()
-        header = Path("scripts/linux-launcher.sh").read_text(encoding="utf-8").rstrip() + "\n"
-        header = header.replace("@SHA256@", digest).replace("@START@", str(header.count("\n")+1))
-        staged = Path(folder) / OUTPUT
-        staged.write_bytes(header.encode() + payload.read_bytes())
-        staged.chmod(0o755)
-        staged.replace(OUTPUT)
-        print(f"Built {OUTPUT} ({OUTPUT.stat().st_size:,} bytes)")
+def run(*command, **options):
+    subprocess.run([str(part) for part in command], check=True, cwd=ROOT, **options)
+
+def tools():
+    """The cross-compiler, in a folder of its own below target."""
+    programs = FOLDER / ("Scripts" if os.name == "nt" else "bin")
+    python = programs / ("python.exe" if os.name == "nt" else "python")
+    ready = FOLDER / "ready.txt"
+    wanted = "\n".join(TOOLS)
+    if not ready.is_file() or ready.read_text() != wanted:
+        venv.create(FOLDER, with_pip=True, clear=True)
+        run(python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *TOOLS)
+        ready.write_text(wanted)
+    return {**os.environ, "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"}
+
+def build(arm):
+    target = ("aarch64" if arm else "x86_64") + "-unknown-linux-musl"
+    output = ROOT / ("Garibaldi-linux-arm.run" if arm else "Garibaldi-linux.run")
+    if shutil.which("rustup"):
+        run("rustup", "target", "add", "wasm32-unknown-unknown", target)
+    run("cargo", "build", "--locked", "--release", "--lib", "--target", "wasm32-unknown-unknown",
+        "--target-dir", "target")
+    run("cargo", "zigbuild", "--locked", "--release", "--features", "portable", "--bin", "Garibaldi",
+        "--target", target, "--target-dir", "target", env=tools())
+    # Replace the file in one step. A server that runs the old one keeps running.
+    staged = output.with_suffix(".new")
+    shutil.copyfile(ROOT / "target" / target / "release" / "Garibaldi", staged)
+    staged.chmod(0o755)
+    staged.replace(output)
+    print(f"Built {output.name} ({output.stat().st_size:,} bytes)")
 
 if __name__ == "__main__":
-    build()
+    build("--arm" in sys.argv[1:])
