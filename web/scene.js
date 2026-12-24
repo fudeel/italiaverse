@@ -1,7 +1,7 @@
 // GPU presentation only. The client supplies geometry, projected anchors, towns,
 // labels, hit regions, route legs, effects and camera state from Rust.
 import {program,hash,smooth} from "./camera.js";
-import {objectVertex,objectFragment,makeModels,shadowMap,daylight,muster,ring,color} from "./models.js";
+import {objectVertex,objectFragment,makeModels,shadowMap,daylight,muster,ring,color,GLOW} from "./models.js";
 import {landscape,ground,water,territory} from "./terrain.js";
 import {ribbons,polylines,ease,STYLE} from "./ribbons.js";
 import {plant,settle} from "./scatter.js";
@@ -22,14 +22,25 @@ function viewState(stage) {
     natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode};
 }
 
+// Pieces keep a readable size far out and grow gently as the camera comes closer.
+const stature=(m,zoom)=>.925*Math.hypot(m.a,m.b)*(.62+.26*smooth(.6,1.6,zoom)+.11*Math.min(5,Math.max(0,zoom-1.6)));
+// The box a group of figures fills on the screen. They stand wider than their marker.
+function extent(marker,view) {
+  const use=marker.querySelector("use.model:not(.aide)"),m=use?.getScreenCTM();
+  if(!m)return null;
+  const k=stature(m,view.zoom),lean=Math.sqrt(1-view.pitch**2),y=m.f;
+  if(!/^#m(soldier|rival|cavalry|cannon|ranger|amphibian)$/.test(use.getAttribute("href")))
+    return {left:m.e-44*k,right:m.e+44*k,top:y-62*k*lean,bottom:y+16*k};
+  const battle=marker.dataset.battle==="true",wide=marker.dataset.battle?1.2:1;
+  return {left:m.e-76*k*wide,right:m.e+(battle?190:72)*k*wide,top:y-(58*view.pitch+58*lean)*k*wide,bottom:y+44*view.pitch*k*wide};
+}
+
 // Read the Rust layout only when it changes. Invisible SVG instances keep
 // their original pointer targets, titles and keyboard/drag semantics.
 function anchors(view,meshes) {
   const {w,h,yaw,fx,follow,zoom}=view;
   const items=[];
   const root=el("stage").getBoundingClientRect();
-  // Pieces keep a readable size far out and grow gently as the camera comes closer.
-  const closer=.62+.26*smooth(.6,1.6,zoom)+.11*Math.min(5,Math.max(0,zoom-1.6));
   for(const use of document.querySelectorAll("#labels use, #movement use:not(.aide), #scenery use")) {
     if(use.closest("#scenery")&&!fx)continue;
     if(use.closest('[data-drag^="hands:"]'))continue;
@@ -42,12 +53,12 @@ function anchors(view,meshes) {
     if(!matrix)continue;
     const x=matrix.e-root.left,y=matrix.f-root.top;
     if(x < -140 || x > w+140 || y < -140 || y > h+140)continue;
-    const size=.925*Math.hypot(matrix.a,matrix.b)*closer;
+    const size=stature(matrix,zoom);
     if(!size)continue;
     const heading=use.hasAttribute("data-azimuth");
     const vehicle=use.closest("[data-vehicle],[data-travel]");
     const battle=use.closest("[data-battle]");
-    items.push({key,x,y,size,vehicle,battle,element:use,
+    items.push({key,x,y,size,vehicle,battle,element:use,marker:use.closest(".town"),
       angle:heading?Number(use.dataset.azimuth):mesh.angle+yaw,
       hue:color(use.dataset.hue),
       army:use.dataset.army?.split(" ").map(Number),
@@ -70,7 +81,9 @@ function renderer(gl,meshes,image,quality) {
   const map=landscape(image);
   const land=ground(gl,map),sea=water(gl),lines=ribbons(gl),claims=territory(gl,el);
   const object=program(gl,objectVertex,objectFragment);
-  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch();
+  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch(),halo=models.batch();
+  // The outline follows the figures, not their dust, fire or the ring at their feet.
+  const outlined={add(name,...place){if(!/^(puff|spark|mring)$/.test(name))halo.add(name,...place)}};
   const cloud=particles(gl);
   let shadows=shadowMap(gl,quality.shadow);
   gl.activeTexture(gl.TEXTURE0);
@@ -163,7 +176,7 @@ function renderer(gl,meshes,image,quality) {
     const town=best&&/^town:/.test(best.key)&&places.towns[best.key.slice(5)];
     return town?{key:best.key,x:town.x,z:town.z,room:town.r}:best;
   }
-  return {locate,
+  return {locate,extent:marker=>view?extent(marker,view):null,
   mark(spot,pin){if(pin)pinned=spot;else over=spot},
   resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
     const stage=el("stage"),canvas=gl.canvas;
@@ -231,12 +244,17 @@ function renderer(gl,meshes,image,quality) {
     };
 
     const root=stage.getBoundingClientRect(),points=[];
+    let glowing=null;
     for(const a of items) {
       if(a.animated) {
         const m=a.element.getScreenCTM();
         if(m){a.x=m.e-root.left;a.y=m.f-root.top}
       }
+      // Troops under the pointer, or near it, grow a little and get a bright outline.
+      const list=a.marker?.classList;
+      a.hot=list?.contains("near")?list.contains("ours")?"ours":"theirs":null;
       muster(pieces,points,a,t,view,animated);
+      if(a.hot){glowing=a.hot;muster(outlined,[],a,t,view,animated)}
     }
     if(fx) {
       life(flock,points,view,t,sky_.night,claims.dark);
@@ -269,6 +287,7 @@ function renderer(gl,meshes,image,quality) {
     }
     pieces.upload();
     flock.upload();
+    halo.upload();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
@@ -323,6 +342,20 @@ function renderer(gl,meshes,image,quality) {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       activate(object);
+    }
+    if(glowing) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.uniform4f(object.halo,...GLOW[glowing],1);
+      for(let i=0;i<12;i++) {
+        const turn=i*Math.PI/6;
+        gl.uniform2f(object.nudge,2.6*Math.cos(turn),2.6*Math.sin(turn));
+        halo.draw(object);
+      }
+      gl.uniform2f(object.nudge,0,0);
+      gl.uniform4f(object.halo,0,0,0,0);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
     }
     // Pieces behind a ridge or a wood still show as a pale outline.
     gl.enable(gl.BLEND);
@@ -414,7 +447,8 @@ export async function startScene(meshes) {
     return {
       // Only what the player can see answers the pointer.
       locate:(x,y,slack)=>stage.dataset.scene==="live"?scene.locate(x,y,slack):null,
-      mark(spot,pin){scene.mark(spot,pin);schedule()}
+      mark(spot,pin){scene.mark(spot,pin);schedule()},
+      extent:marker=>stage.dataset.scene==="live"?scene.extent(marker):null
     };
   } catch(error) {
     fallback();

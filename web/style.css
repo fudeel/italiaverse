@@ -234,6 +234,14 @@ button:disabled{opacity:.52;cursor:default}
 .town.unseen{opacity:.74}
 .town.unseen:hover{opacity:1}
 .town.landing{filter:drop-shadow(0 1px 5px white)}
+/* Troops under the pointer: gold for the player's own, coral for everybody else's. */
+#map.on-troops{cursor:pointer}
+.town.near{--lit:#ff8570;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px var(--lit))}
+.town.near.ours{--lit:#ffe66b}
+#stage[data-scene] .town.near{filter:none}
+#stage .town.near rect:not(.hit){stroke:var(--lit)!important;stroke-width:3!important;fill:#0a2a3c}
+#stage .town.near .unitcount{fill:#fff}
+#stage:not([data-scene]) .town.near>ellipse:not(.ring){rx:27px;ry:10px;fill:var(--lit);opacity:.6}
 .town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
 .town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
 .town.chosen rect{fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}

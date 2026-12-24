@@ -454,7 +454,9 @@ try {
       (map.contains(e.target) && (e.shiftKey || e.button===1)));
     if(e.button!==0&&!(orbit&&e.button===1))return;
     moved=false;
-    const token=e.target.closest("[data-drag]");
+    // Inside a group of figures a drag starts with the troops, not with the land behind them.
+    const camp=e.pointerType==="mouse"?troopsAt(e,0):null;
+    const token=e.target.closest("[data-drag]")||(camp?.matches("[data-drag]")?camp:camp?.querySelector("[data-drag]"));
     if(!stage.contains(e.target)&&!token)return;
     if(orbit){e.preventDefault();stage.dataset.orbit="true"}
     const type=orbit?"orbit":placing()&&map.contains(e.target)?"site":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
@@ -465,6 +467,53 @@ try {
       if(body.dataset.armed || (!token && target?.dataset.infrastructure==="true"))startHold(e,target?.dataset.drop);
     }
   });
+  // Troops light up under the pointer and a little before it reaches them. A click then selects
+  // them, so nobody has to hit the small figures themselves.
+  const TROOPS=["army","column","siege","raid"].map(k=>`.town[data-peek^="${k}:"]`).join();
+  const REACH=18;
+  let camps=null,near=null;
+  function troops(){
+    return camps??=Array.from(document.querySelectorAll(TROOPS),marker=>{
+      const plate=marker.getBoundingClientRect(),box=scene?.extent(marker);
+      return {marker,left:Math.min(plate.left,box?.left??Infinity),right:Math.max(plate.right,box?.right??-Infinity),
+        top:Math.min(plate.top,box?.top??Infinity),bottom:Math.max(plate.bottom,box?.bottom??-Infinity)};
+    });
+  }
+  function troopsAt(e,reach=REACH){
+    if(!map.contains(e.target)||placing())return null;
+    const direct=e.target.closest(".town");
+    if(direct?.matches(TROOPS))return direct;
+    // Figures that stand before a city win over the picture of the city, not over its name or a site.
+    if(direct&&!e.target.matches("[data-action^=pick] .model"))return null;
+    if(direct)reach=Math.min(reach,8);
+    // Selected troops march to the place that was clicked, not to the nearest camp.
+    if(body.dataset.armed)return null;
+    let best=null,limit=Infinity;
+    for(const c of troops()){
+      const gap=Math.hypot(Math.max(0,c.left-e.clientX,e.clientX-c.right),Math.max(0,c.top-e.clientY,e.clientY-c.bottom));
+      const score=gap*100+Math.hypot((c.left+c.right)/2-e.clientX,(c.top+c.bottom)/2-e.clientY);
+      if(gap<=reach&&score<limit){best=c.marker;limit=score}
+    }
+    return best;
+  }
+  function light(marker){
+    if(near===marker)return;
+    near?.classList.remove("near");
+    marker?.classList.add("near");
+    near=marker;
+    map.classList.toggle("on-troops",!!marker);
+  }
+  // Every update draws the markers again. The one that was lit stays lit.
+  const relight=()=>{
+    camps=null;
+    if(!near||near.isConnected)return;
+    const key=near.dataset.peek;
+    near=null;
+    light(document.querySelector(`.town[data-peek="${key}"]`));
+  };
+  for(const layer of ["labels","movement"])new MutationObserver(relight).observe(el(layer),{childList:true});
+  new MutationObserver(()=>{camps=null}).observe(el("atlas"),{attributes:true,attributeFilter:["viewBox"]});
+  new MutationObserver(()=>{camps=null}).observe(stage,{attributes:true,attributeFilter:["data-bearing","data-pitch","data-scene"]});
   // The note beside the pointer says where troops are going and what a building makes.
   const note=el("peek");
   let peeked="",hushed=null;
@@ -479,7 +528,9 @@ try {
     return land&&{...found,key:found.key+":"+land.dataset.action.slice(5)};
   }
   function peek(e){
-    const marker=e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null;
+    const camp=e?troopsAt(e):null;
+    light(camp);
+    const marker=camp||(e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null);
     // A comune lies under every house and field of the scene, so they come first.
     const found=e&&(!marker||marker.dataset.peek.startsWith("comune:"))?building(e):null,key=found?.key||marker?.dataset.peek||"";
     if(key!==peeked){
@@ -599,9 +650,11 @@ try {
     let action=e.target.closest("[data-action]");
     if(map.contains(e.target)){
       if(placing())return;
-      const found=building(e);
+      const camp=e.target.closest(TROOPS)?null:troopsAt(e);
+      const found=camp?null:building(e);
       scene?.mark(found,true);
       if(found){drawer();send("building:"+found.key);return}
+      if(camp)action=camp.querySelector('[data-action^="station:"]')||camp;
       if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
     }
     if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}

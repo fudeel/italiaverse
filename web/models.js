@@ -18,6 +18,7 @@ layout(location=5) in float lift;
 uniform bool placed;
 uniform bool secret;    // buildings and fields leave the map where nobody sees them
 uniform bool shadow;
+uniform vec2 nudge;     // the outline of troops under the pointer is drawn around them, in pixels
 out vec3 at;
 out float height;
 flat out vec4 paint;
@@ -88,6 +89,7 @@ void main() {
     }
     at = p;
     gl_Position = shadow ? umbra(p) : project(p);
+    gl_Position.xy += 2.*nudge/viewport;
     if(secret && gloom>.5) gl_Position = vec4(2.,2.,2.,1.);
 }`;
 
@@ -100,12 +102,14 @@ flat in float cold;
 flat in float gloom;
 uniform bool shadow;
 uniform bool hidden;
+uniform vec4 halo;
 uniform float winter;
 uniform float leafy;
 uniform float tall;
 out vec4 color;
 void main() {
     if(shadow) return;
+    if(halo.a>0.) { color=halo; return; }
     if(hidden) { color=vec4(mix(paint.rgb,vec3(.72,.95,1.),.6),.42); return; }
     vec3 n = normalize(cross(dFdx(at),dFdy(at)));
     if(dot(n.yz,slope)<0.) n = -n;
@@ -123,6 +127,8 @@ void main() {
     color = vec4(gloomy(rgb,gloom),1.);
 }`;
 
+// The light around troops under the pointer: the player's own, and everybody else's.
+export const GLOW={ours:[1,.90,.42],theirs:[1,.52,.44]};
 export function color(hex) {
   const v=parseInt((hex||"#d9e4ea").slice(1),16);
   return [(v>>16)/255,(v>>8&255)/255,(v&255)/255];
@@ -282,7 +288,7 @@ export function shadowMap(gl,size) {
 // Turn one marker into the figures it stands for.
 export function muster(pieces,points,a,t,view,animated) {
   const {key,x,hue,seed,chosen}=a;
-  const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
+  const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1)*(a.hot?1.1:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
   const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
   const foot=/^m(soldier|rival|ranger)$/.test(key);
   const angle=siege&&a.troop?0:a.angle;
@@ -349,14 +355,14 @@ export function muster(pieces,points,a,t,view,animated) {
     if(key==="mfoundry")smoke(pieces,[x+(24*c+18*s)*size,64*size,z+(24*s-18*c)*size],t,{count:5,rise:70*size,size:9*size,drift:30*size,spread:2*size});
     if(key==="mballoons"&&animated)fireworks(pieces,[x+50*size,z],t,size*1.7,seed);
   }
-  if(chosen)ring(points,x,z,(a.troop?66:75)*size,t,view,1);
+  if(chosen||a.hot)ring(points,x,z,(a.troop?66:75)*size,t,view,1,a.hot&&!chosen?GLOW[a.hot]:undefined);
 }
 // Lights that circle whatever is selected.
-export function ring(points,x,z,r,t,view,alpha) {
+export function ring(points,x,z,r,t,view,alpha,hue=[1,.97,.80]) {
   const n=Math.round(Math.min(30,Math.max(12,r*.2)))*4;
   for(let i=0;i<n;i++) {
     const theta=i*Math.PI*2/n+t*.5,pulse=1+.05*Math.sin(t*3);
     const u=x+Math.cos(theta)*r*pulse,v=z+Math.sin(theta)*r*pulse;
-    points.push(u,view.rise(u,v)+4,v,i%4?8:14,1,.97,.80,alpha);
+    points.push(u,view.rise(u,v)+4,v,i%4?8:14,...hue,alpha);
   }
 }
