@@ -1,4 +1,4 @@
-# ItaliaVersalis victory matrix
+# Garibaldi victory matrix
 
 **Press V or choose the gold trophy** to see your progress, rivals close to winning and the score deadline. All nine paths run together by default. Finish any one to win.
 
@@ -56,4 +56,4 @@ Older campaigns retain their map, economy, diplomacy and orders. Their first upg
 
 ## Design influences
 
-The multiple peaceful goals and staged science program take inspiration from *Civilization*. Treaties, public finance and the deadline draw on *Europa Universalis*. Weighted territorial objectives and shared coalition wins draw on *Conflict of Nations*. The thresholds and rules above are specific to ItaliaVersalis.
+The multiple peaceful goals and staged science program take inspiration from *Civilization*. Treaties, public finance and the deadline draw on *Europa Universalis*. Weighted territorial objectives and shared coalition wins draw on *Conflict of Nations*. The thresholds and rules above are specific to Garibaldi.

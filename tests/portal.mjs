@@ -10,7 +10,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import {randomBytes} from "node:crypto";
 
 const dir=mkdtempSync(join(tmpdir(),"iv-accounts-"));
-const exe=process.platform==="win32"?"italiaversalis.exe":"italiaversalis";
+const exe=process.platform==="win32"?"Garibaldi.exe":"Garibaldi";
 const file=join(dir,exe);
 const socket=createServer().listen(0,"127.0.0.1");
 await once(socket,"listening");

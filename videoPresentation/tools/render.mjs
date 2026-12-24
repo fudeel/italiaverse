@@ -58,7 +58,7 @@ export async function render(folder,{lang="en",size=1440,workers=3,from=0,to=LEN
     let at=0;
     for(const p of parts){video.keys.push(...p.keys.map(k=>k+at));at+=p.sizes.length}
     mkdirSync(join(folder,"output"),{recursive:true});
-    const file=join(folder,"output",name||`ItaliaVersalis-${lang}-${size}p.mp4`),bytes=mp4({video,audio:sound,lead:sound.lead,title:"ItaliaVersalis: "+words.question.join(" ")});
+    const file=join(folder,"output",name||`Garibaldi-${lang}-${size}p.mp4`),bytes=mp4({video,audio:sound,lead:sound.lead,title:"Garibaldi: "+words.question.join(" ")});
     writeFileSync(file,bytes);
     for(const i of [...pieces.keys(),"music"])rmSync(join(work,"parts",`${lang}-${size}-${i}-${process.pid}.bin`));
     console.log(`${file}\n  ${((to-from)/60).toFixed(1)} s, ${(bytes.length/1e6).toFixed(0)} MB, drawn in ${Math.round((Date.now()-began)/1000)} s`);

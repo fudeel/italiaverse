@@ -2,7 +2,7 @@
 
 ## Play on this computer
 
-Double-click **ItaliaVersalis.exe** and leave the console running. The host opens [the landing page](http://127.0.0.1:8080/) and creates its SQLite database beside the executable. No cloud account, separate database service, Node installation or payment keys are needed. Keep the executable in a folder you can write to.
+Double-click **Garibaldi.exe** and leave the console running. The host opens [the landing page](http://127.0.0.1:8080/) and creates its SQLite database beside the executable. No cloud account, separate database service, Node installation or payment keys are needed. Keep the executable in a folder you can write to.
 
 The launcher prefers port 8080. If another program is using it, the local launcher opens a free port and prints the address in the console. Use that address in place of port 8080 in the links below. Launching the same local copy again reopens its browser page. Public hosts, LAN servers and explicit `--port` settings keep their configured port.
 
@@ -35,7 +35,7 @@ The player who creates a game is its host. **My games → the name of the game**
 [/admin/manage](http://127.0.0.1:8080/admin/manage) opens without a sign-in on the computer that runs the host, as long as no public URL is configured. Anyone who can use that computer can administer the database, so keep it on a trusted machine. Everywhere else it opens for accounts with the administrator role, and those players find **Admin** in their menu and in the token menu of a game. Create the account on the website first, then give it the role on the server. An administrator can give the role to others in the page of a player.
 
 ```sh
-./ItaliaVersalis --admin you@example.org
+./Garibaldi --admin you@example.org
 ```
 
 | Page | What you can do |
@@ -96,9 +96,9 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 
 There are three build paths. Each produces the same portable Rust host with its own local database and the embedded browser client.
 
-- **Prebuilt native binary**. The Portable builds GitHub Actions workflow runs on main pushes or manual dispatch. Download the Linux x86-64 artifact, extract it, then use `chmod +x ItaliaVersalis` and `./ItaliaVersalis --no-open`. The workflow uses Ubuntu 24.04. A compatible runtime with libcrypto is required. Install curl and CA certificates for Stripe.
-- **Single-file offline launcher**. Upload `ItaliaVersalis-linux.run` to a writable Linux folder, use `chmod +x ItaliaVersalis-linux.run` and run `./ItaliaVersalis-linux.run --no-open`. The first run needs current stable Rust with Cargo, a C compiler and linker, OpenSSL development libraries, tar and sha256sum. On Debian or Ubuntu the build dependencies include `build-essential libssl-dev`. The bundle includes the locked crate sources and prebuilt WebAssembly, so Cargo can build offline. It creates `ItaliaVersalis` beside the launcher and reuses it until the bundle changes. After the first build you can run the native host directly. To regenerate this file on a development machine use `python scripts/package-linux.py` with the WebAssembly target installed.
-- **From source**. With the same toolchain, run `rustup target add wasm32-unknown-unknown` then `sh update.sh` and `./ItaliaVersalis`.
+- **Prebuilt native binary**. The Portable builds GitHub Actions workflow runs on main pushes or manual dispatch. Download the Linux x86-64 artifact, extract it, then use `chmod +x Garibaldi` and `./Garibaldi --no-open`. The workflow uses Ubuntu 24.04. A compatible runtime with libcrypto is required. Install curl and CA certificates for Stripe.
+- **Single-file offline launcher**. Upload `Garibaldi-linux.run` to a writable Linux folder, use `chmod +x Garibaldi-linux.run` and run `./Garibaldi-linux.run --no-open`. The first run needs current stable Rust with Cargo, a C compiler and linker, OpenSSL development libraries, tar and sha256sum. On Debian or Ubuntu the build dependencies include `build-essential libssl-dev`. The bundle includes the locked crate sources and prebuilt WebAssembly, so Cargo can build offline. It creates `Garibaldi` beside the launcher and reuses it until the bundle changes. After the first build you can run the native host directly. To regenerate this file on a development machine use `python scripts/package-linux.py` with the WebAssembly target installed.
+- **From source**. With the same toolchain, run `rustup target add wasm32-unknown-unknown` then `sh update.sh` and `./Garibaldi`.
 
 The portable Windows and Linux outputs are ignored by Git. Both use the executable directory for assets, configuration and saves. The web client is compiled in, so no additional web folder is required.
 
@@ -108,7 +108,7 @@ SQLite is the runtime database in this version. The host does not connect to Sup
 
 1. Stop the host and back up the database. Test on a new, empty PostgreSQL database or Supabase project first.
 2. Run `python scripts/export-postgres.py saves/italia.sqlite3 saves/private-import.sql`. The exporter opens a read-only snapshot, checks integrity and emits a transaction for psql. It refuses to overwrite an existing export. Protect the file as carefully as the database.
-3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `italiaversalis` schema. The exporter omits active sessions and preserves campaign timestamps, dashboard archive choices and suspended accounts. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
+3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `Garibaldi` schema. The exporter omits active sessions and preserves campaign timestamps, dashboard archive choices and suspended accounts. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
 4. Compare row counts, balances per account and mode, and a sample of game snapshots before a cutover. Implement a PostgreSQL connection adapter for the SQL in `src/platform`, changing SQLite placeholders and pragmas. Use row locks on campaigns and accounts for claims and spending, preserving uniqueness and atomicity. Run the same service tests against that adapter. Moving to Supabase Auth would be a separate identity migration.
 
 ## Verification

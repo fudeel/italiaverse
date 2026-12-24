@@ -314,7 +314,7 @@ pub(super) fn checkout(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -
     let success = encode(&format!("{}/game/credits?order={key}", cfg.base));
     let cancel = encode(&format!("{}/game/credits?cancelled=1", cfg.base));
     let form = format!(
-        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]=ItaliaVersalis%20{}%20tokens",
+        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]=Garibaldi%20{}%20tokens",
         pack.cents, pack.coins
     );
     let response = stripe(cfg, "checkout/sessions", Some((&key, form)))?;

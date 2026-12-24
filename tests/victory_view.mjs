@@ -9,7 +9,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 
-const exe = process.platform === "win32" ? "italiaversalis.exe" : "italiaversalis";
+const exe = process.platform === "win32" ? "Garibaldi.exe" : "Garibaldi";
 const dir = mkdtempSync(join(tmpdir(), "italia-victory-"));
 const hostPath = join(dir, exe);
 const socket = createServer().listen(0, "127.0.0.1");

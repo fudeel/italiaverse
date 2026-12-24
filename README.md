@@ -1,4 +1,4 @@
-# ItaliaVersalis
+# Garibaldi
 
 A browser strategy game about leading one of 20 Italian regions. Win peacefully through diplomacy, trade, culture, prosperity or science, share a coalition victory, claim territory, unite Italy or lead the rankings at the deadline. Play alone against the other governments or open the campaign to friends on your network.
 
@@ -24,7 +24,7 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 ## Play
 
-**Windows** — Double-click `ItaliaVersalis.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
+**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create a local account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New game** or join by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
 
 **Simulator** — Open [/admin](http://127.0.0.1:8080/admin) on the host computer for the original simulator with its editor, time controls and separate saves. The simulator is local-only and disabled on a configured public host.
 
@@ -34,7 +34,7 @@ If port 8080 is busy, the default local launcher selects a free port. Use the ad
 
 **Account games** start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. The host of a game can pause it for everyone, run it up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
-**Linux** — Run the native `./ItaliaVersalis` host or use the self-building `./ItaliaVersalis-linux.run` bundle. See [Linux setup](doc/player-platform.md#linux) for prerequisites and public hosting.
+**Linux** — Run the native `./Garibaldi` host or use the self-building `./Garibaldi-linux.run` bundle. See [Linux setup](doc/player-platform.md#linux) for prerequisites and public hosting.
 
 **From source** — Open PowerShell in this folder. The first command is needed only once.
 
@@ -49,7 +49,7 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build off
 
 ## Update the game
 
-`ItaliaVersalis.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. After a pull request is merged, close the game, then run these two commands in PowerShell from this folder:
+`Garibaldi.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. After a pull request is merged, close the game, then run these two commands in PowerShell from this folder:
 
 ```powershell
 git pull
@@ -59,7 +59,7 @@ git pull
 powershell -ExecutionPolicy Bypass -File update.ps1
 ```
 
-[update.ps1](update.ps1) builds the browser client, then the game executable, and copies it over `ItaliaVersalis.exe`. It stops with a message if the game is still running. Your saves are not touched, and older saves upgrade the next time they load. If the browser still shows the old look, press Ctrl+F5.
+[update.ps1](update.ps1) builds the browser client, then the game executable, and copies it over `Garibaldi.exe`. It stops with a message if the game is still running. Your saves are not touched, and older saves upgrade the next time they load. If the browser still shows the old look, press Ctrl+F5.
 
 ## How to play
 

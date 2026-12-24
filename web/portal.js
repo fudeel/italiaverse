@@ -29,7 +29,7 @@ function header() {
   $("#foot").innerHTML=foot(session);
 }
 function page(title,html,{lead="",controls="",back=""}={}) {
-  document.title=title+" · ItaliaVersalis";
+  document.title=title+" · Garibaldi";
   const still=!!$(".page");
   main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="${back}">${icon("back")}My games</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div>
     <div class="line">${controls}</div></div>${html}</section>`;
@@ -53,7 +53,7 @@ const profile=(u={})=>input("Player name","name","text",`autocomplete="nickname"
 function auth(screen) {
   const register=screen==="register",recover=screen==="recover";
   const title=register?"Create your account":recover?"Reset your password":"Welcome back";
-  document.title=title+" · ItaliaVersalis";
+  document.title=title+" · Garibaldi";
   const closed=register&&!session.signups;
   main.innerHTML=`<div class="gate"><section class="card"><h1>${title}</h1>
     ${closed?`<p>New accounts are closed for now. ${session.support?"Write to support for help.":"Please come back later."}</p>`:`<form id="access">${register?profile():input("Email","email","email",'autocomplete="email"')}
@@ -159,7 +159,7 @@ function tick(minute,pace) {
 function choose(code="",seat=null) {
   const free=seat?seat.free:session.regions.map((_,i)=>i),wish=Number(params.get("region")??11);
   let chosen=free.includes(wish)?wish:free[0]??11,counts;
-  document.title=(seat?"Join a game":"New game")+" · ItaliaVersalis";
+  document.title=(seat?"Join a game":"New game")+" · Garibaldi";
   main.innerHTML=`<div class="setup"><div class="picker" id="picker"></div><div class="panel">
     <div><a class="crumb" href="/game">${icon("back")}My games</a><h1>${seat?esc(seat.title):"New game"}</h1></div>
     <div class="chosen"><span class="face" id="face"></span><div><h3 id="name"></h3><small id="about"></small></div></div>
@@ -209,7 +209,7 @@ async function join() {
   const code=(params.get("code")||"").trim();
   let error="";
   if(code)try{return await find(code)}catch(e){error=e.message}
-  document.title="Join a game · ItaliaVersalis";
+  document.title="Join a game · Garibaldi";
   main.innerHTML=`<div class="gate"><section class="card"><h1>Join a game</h1><form id="join">${input("Invite code","invite","text",`autocomplete="off" spellcheck="false" placeholder="From the host" value="${esc(code)}"`)}${button("Find the game")}</form>
     <p><a href="/game">Back to my games</a></p></section></div>`;
   $("#join .error").textContent=error;

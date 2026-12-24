@@ -36,8 +36,8 @@ def export(source, output):
             raise ValueError("Database integrity check failed")
         with output.open("x", encoding="utf-8", newline="\n") as out:
             out.write("\\set ON_ERROR_STOP on\nBEGIN;\nSET client_encoding='UTF8';\n")
-            out.write("CREATE SCHEMA italiaversalis;\nREVOKE ALL ON SCHEMA italiaversalis FROM PUBLIC;\n")
-            out.write("SET LOCAL search_path=italiaversalis,pg_catalog;\n")
+            out.write("CREATE SCHEMA Garibaldi;\nREVOKE ALL ON SCHEMA Garibaldi FROM PUBLIC;\n")
+            out.write("SET LOCAL search_path=Garibaldi,pg_catalog;\n")
             for schema in SCHEMA:
                 out.write(schema.read_text(encoding="utf-8") + "\n")
             for table, columns in TABLES.items():

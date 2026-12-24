@@ -1,4 +1,4 @@
-# ItaliaVersalis • playtesting and developer handoff
+# Garibaldi • playtesting and developer handoff
 
 The [README](README.md) contains launch instructions, controls, credits and the completion checklist. This guide gives repeatable scenarios, expected outcomes and the implementation path for the next contributor.
 
@@ -271,8 +271,8 @@ The Windows build embeds all game assets. Stop any running copy before replacing
 
 ```powershell
 cargo build --locked --release --lib --target wasm32-unknown-unknown --target-dir target
-cargo build --locked --release --features portable --bin italiaversalis --target-dir target
-Copy-Item -LiteralPath target/release/italiaversalis.exe -Destination ItaliaVersalis.exe
+cargo build --locked --release --features portable --bin Garibaldi --target-dir target
+Copy-Item -LiteralPath target/release/Garibaldi.exe -Destination Garibaldi.exe
 ```
 
 `powershell -ExecutionPolicy Bypass -File update.ps1` runs the same three steps and refuses while the game is running.

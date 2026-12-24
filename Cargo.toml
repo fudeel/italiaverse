@@ -1,8 +1,8 @@
 [package]
-name = "italiaversalis"
+name = "Garibaldi"
 version = "0.1.0"
 edition = "2024"
-default-run = "italiaversalis"
+default-run = "Garibaldi"
 
 [features]
 # Build the WebAssembly library first, then bundle it into a portable host.

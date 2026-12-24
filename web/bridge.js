@@ -14,7 +14,7 @@ let wallet, balance = 0;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
 // Only the isolated simulator uses a local browser token.
 const player = portal ? null : (() => {
-  const key = "italiaversalis-player";
+  const key = "Garibaldi-player";
   let token = localStorage.getItem(key);
   if (!/^[0-9a-f]{32}$/.test(token||"")) {
     token = nonce();

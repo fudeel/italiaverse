@@ -7,7 +7,7 @@ import {wait} from "./browser.mjs";
 
 export async function host(root,work,port,name="host") {
   const windows=process.platform==="win32",folder=join(work,name);
-  const source=join(root,windows?"ItaliaVersalis.exe":"ItaliaVersalis");
+  const source=join(root,windows?"Garibaldi.exe":"Garibaldi");
   if(!existsSync(source))throw Error("Build the game first: "+source+" is missing.");
   rmSync(join(folder,"saves"),{recursive:true,force:true});
   mkdirSync(folder,{recursive:true});

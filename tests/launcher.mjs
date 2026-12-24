@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 
 const dir=mkdtempSync(join(tmpdir(),"iv-launch-"));
-const name=process.platform==="win32"?"italiaversalis.exe":"italiaversalis";
+const name=process.platform==="win32"?"Garibaldi.exe":"Garibaldi";
 const file=join(dir,name);
 const reserved=createServer();
 const children=new Set();

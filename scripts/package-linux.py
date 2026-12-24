@@ -10,7 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 WASM = Path("target/wasm32-unknown-unknown/release/versalis.wasm")
-OUTPUT = Path("ItaliaVersalis-linux.run")
+OUTPUT = Path("Garibaldi-linux.run")
 
 def build():
     subprocess.run(["cargo", "build", "--release", "--lib", "--locked", "--target",

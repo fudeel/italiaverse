@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")"
 cargo build --locked --release --lib --target wasm32-unknown-unknown --target-dir target
-cargo build --locked --release --features portable --bin italiaversalis --target-dir target
-install -m 755 target/release/italiaversalis ./ItaliaVersalis.new
-mv -f ./ItaliaVersalis.new ./ItaliaVersalis
-printf '%s\n' 'Ready. Run ./ItaliaVersalis to start the game.'
+cargo build --locked --release --features portable --bin Garibaldi --target-dir target
+install -m 755 target/release/Garibaldi ./Garibaldi.new
+mv -f ./Garibaldi.new ./Garibaldi
+printf '%s\n' 'Ready. Run ./Garibaldi to start the game.'

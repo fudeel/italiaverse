@@ -1,4 +1,4 @@
-# ItaliaVersalis • Politics and trade
+# Garibaldi • Politics and trade
 
 ## Current work
 

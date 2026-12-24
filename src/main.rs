@@ -538,7 +538,7 @@ fn local_instance() -> io::Result<Option<fs::File>> {
                     && port != 0
                 {
                     let base = format!("http://127.0.0.1:{port}");
-                    println!("ItaliaVersalis is already running at {base}/");
+                    println!("Garibaldi is already running at {base}/");
                     open_browser(&base);
                     return Ok(None);
                 }
@@ -548,7 +548,7 @@ fn local_instance() -> io::Result<Option<fs::File>> {
     }
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "Another ItaliaVersalis instance is still starting.",
+        "Another Garibaldi instance is still starting.",
     ))
 }
 
@@ -633,7 +633,7 @@ fn main() {
         Lobby::default()
     };
     lobby.online = online;
-    println!("ItaliaVersalis • player portal at {}/", portal.config.base);
+    println!("Garibaldi • player portal at {}/", portal.config.base);
     if portal.config.public.is_none() {
         println!("Local simulator: http://127.0.0.1:{port}/admin");
         println!("Administration: http://127.0.0.1:{port}/admin/manage");
