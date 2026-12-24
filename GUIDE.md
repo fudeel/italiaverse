@@ -107,7 +107,7 @@ Every government has one capital, marked with a star. It starts in the historic 
 
 ### Public opinion and government relations
 
-The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Region colors provinces by controller and darkens what you cannot see. [Line of sight](README.md#line-of-sight) has the rules.
+The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Region colors provinces by controller. Every view darkens what you cannot see. [Line of sight](README.md#line-of-sight) has the rules.
 
 At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Your reputation in the province decides peaceful accession, independently of its government.
 
@@ -238,7 +238,7 @@ In fog, storms and snow infantry, armor and artillery see only the place where t
 
 To try it, open **Weather**, find a province where rain is due and compare the attack card of an artillery force with one of rangers. **All-weather training** costs 350 gold and 14 influence at research level 2, and **Amphibious engineering** 500 gold and 22 influence at level 3.
 
-Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls hides rain, fog and the other effects. The rules stay. With reduced motion set in the operating system the effects stay still.
+Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The **3D weather** switch hides clouds, rain, snow and fog, and the layers button beside the zoom controls hides every effect and animation. The rules stay. With reduced motion set in the operating system the effects stay still.
 
 The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March, whatever falls that day. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
 
@@ -306,6 +306,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
 | `src/messages.rs`, `src/client/messages.rs`, `web/hold.js` | Messages between players: price, turns and privacy, the message screen, and the button that answers a long press. `tests/messages.rs` and `tests/hold.mjs` cover them |
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
+| `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |

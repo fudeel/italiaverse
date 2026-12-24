@@ -405,15 +405,25 @@ try {
     const march=action(move).Junction.March;
     assert.equal(march.to,Number(node.slice(5)));
     for(let k=0;k<8;k++)send("in");
-    // The Region view hides the junctions out of sight. The Economy view shows them all.
+    // Every view hides the junctions out of sight.
     const junctions=new RegExp('data-drop="(node:\\d+)" data-province="'+foreign+'"');
     assert.doesNotMatch(html.get("labels"),junctions);
     assert.match(html.get("veil"),new RegExp('#p'+foreign+'"'));
     assert.doesNotMatch(html.get("veil"),new RegExp('#p'+aosta+'"'));
-    send("mode:1");
-    const foreignJunction=html.get("labels").match(junctions)[1];
-    assert.equal(html.get("veil"),"");
+    const dark=html.get("veil");
+    for(const mode of [0,1,2,4]){
+      send("mode:"+mode);
+      assert.doesNotMatch(html.get("labels"),junctions);
+      assert.equal(html.get("veil"),dark);
+    }
     send("mode:3");
+    // An order can still go to one. Its number is read from a world where it is in sight.
+    const now=await state(),near=structuredClone(now);
+    near.provinces[foreign].owner=near.provinces[aosta].owner;
+    send("state:"+JSON.stringify(near));
+    const foreignJunction=html.get("labels").match(junctions)[1];
+    send("state:"+JSON.stringify(now));
+    assert.doesNotMatch(html.get("labels"),junctions);
     send("soldiers:"+aosta);send("choose:0:2");
     send("aim:soldiers:"+aosta+"|"+foreignJunction);
     assert.ok(html.get("route").includes("data-destination='"+foreignJunction.slice(5)+"'"));

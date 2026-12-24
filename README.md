@@ -83,7 +83,9 @@ The game opens on **Region**, where you play. The other four views color the sam
 
 ### Line of sight
 
-The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others.
+The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others. Political, Economy, Happiness and Weather darken the same land, but keep the names and numbers of its provinces, dimmed.
+
+Borders move with the war. While troops occupy a province, the border of their region goes forward through it comune by comune and reaches the far side when its main town falls. If the siege is lost, the border goes back.
 
 | Who looks | Intersections ahead |
 | --- | --- |
@@ -192,7 +194,7 @@ It uses WebGL 2 and works offline. The picture lowers its own detail when a comp
 
 Every province has its own weather: clear, rain, storm, fog or snow. It changes every three hours, moves from west to east and is the same for every player. Snow falls in the mountains and the north in winter, and fog likes the Po valley around dawn. Bad weather makes marches longer, weakens most attackers and shortens what troops see. Garrisons fight from shelter and keep their defense. The Weather view shows the forecast for the next 24 hours, and the attack card already counts the weather on arrival.
 
-The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The cloud button beside the zoom controls turns all effects off. **3D** and **2D** switch between an angled and a flat view of the map.
+The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The **3D weather** switch above the map views hides clouds, rain, snow and fog, which makes the map lighter for phones and tablets. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off. **3D** and **2D** switch between an angled and a flat view of the map.
 
 [GUIDE.md](GUIDE.md) has step-by-step walkthroughs, the exact rules and admin experiments.
 
@@ -200,9 +202,9 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 
 | Control | Effect |
 | --- | --- |
-| Click a troop marker | Select the army. Click a place to send it, right-click a place or drag the marker there. |
+| Click a troop marker, or close to it | Select the army. Click a place to send it, right-click a place or drag the marker there. |
 | Click a marching column | Change its target, stop it or call it back. Right-click a place to redirect it, or drag the column there. |
-| Hover troops | Their road lights up to where they are going, with the time left. |
+| Hover troops, or come close to them | They light up, yellow for yours and red for others. Their road shows where they are going, with the time left. |
 | Click a siege | See how it goes, or withdraw. |
 | S | Stop or undo the selected column, or withdraw from the selected siege. |
 | Enter | Confirm the card, like its red button. |
@@ -217,7 +219,8 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
-| Eye button | Show the map buttons: 2D or 3D, weather and effects, natural colors, zoom and fit Italy. |
+| 3D weather switch | Show or hide clouds, rain, snow and fog on the map. |
+| Eye button | Show the map buttons: 2D or 3D, all effects and animation, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically. Middle-button drag works too. |
 | Q, E and R | Turn left, turn right or restore north and the default elevation. |
 | T | Toggle natural terrain colors in 3D. |
