@@ -122,7 +122,8 @@ pub fn init(w: &World) {
     ] {
         write!(s,r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
-    s += r##"<pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
+    // The local areas in sight, filled in by `veil`.
+    s += r##"<clipPath id="seen"></clipPath><pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
     let mut shores = String::new();
     for arc in w.arcs.iter().filter(|a| a.sides.len() == 1) {
         shores += &path(&arc.points, false);
@@ -150,15 +151,7 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    // Area outlines and roads are static. Text stays upright as the camera turns.
-    let mut districts = String::new();
-    for (i, p) in w.places.iter().enumerate() {
-        let mut d = String::new();
-        for &a in &p.areas {
-            d += &path(&w.areas[a].cell, true)
-        }
-        write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
-    }
+    // Roads are static. Text stays upright as the camera turns.
     let (mut roads, mut ferries) = (String::new(), String::new());
     for (k, a) in w.areas.iter().enumerate() {
         for r in a.roads.iter().filter(|r| r.to > k) {
@@ -166,7 +159,7 @@ pub fn init(w: &World) {
             if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -385,13 +378,20 @@ impl App {
             };
             lines[layer] += &path(&arc.points, false)
         }
+        // The Region view is about where a region starts and ends, so its borders are the
+        // strongest lines on the map.
+        let (widths, colors) = if self.layer == 3 {
+            ([1.8, 7.6, 9.2], ["#ebf5ff", "#fffaf0", "#ffe27a"])
+        } else {
+            ([1.4, 2.4, 4.2], ["#ebf5ff", "#d9f4f6", "#92fff3"])
+        };
         let mut b = String::new();
         for (i, line) in lines.iter().enumerate() {
-            let width = [1.4, 2.4, 4.2][i];
-            let color = ["#ebf5ff", "#d9f4f6", "#92fff3"][i];
+            let (width, color) = (widths[i], colors[i]);
             write!(b,r##"<path d="{line}" stroke="#102c41" stroke-width="{width}"/><path data-rank="{i}" d="{line}" stroke="{color}" stroke-width="{}"/>"##,width*0.43).unwrap()
         }
         html("borders", &b);
+        self.veil();
         let sizes: Vec<String> = self
             .g
             .provinces
@@ -399,6 +399,52 @@ impl App {
             .map(|p| p.population.min(10).to_string())
             .collect();
         attr("world", "data-towns", &sizes.join(","));
+    }
+    /// Whether the Region view shows what stands in a local area. The other views compare
+    /// whole provinces, so they keep every name and marker.
+    pub fn shows(&self, a: usize) -> bool {
+        self.layer != 3 || self.sight.lit(a)
+    }
+    /// The land out of sight: the scene and the flat map darken it. The local areas are
+    /// outlined where the player sees them.
+    fn veil(&self) {
+        let (mut dark, mut lit, mut districts) = (String::new(), String::new(), String::new());
+        for (i, p) in self.w.places.iter().enumerate() {
+            let mut d = String::new();
+            for &a in p.areas.iter().filter(|&&a| self.shows(a)) {
+                d += &path(&self.w.areas[a].cell, true)
+            }
+            if !d.is_empty() {
+                write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
+            }
+            if self.layer != 3 {
+                continue;
+            }
+            let seen = p.areas.iter().filter(|&&a| self.sight.lit(a)).count();
+            if seen == 0 || seen == p.areas.len() {
+                let part = if seen == 0 { &mut dark } else { &mut lit };
+                write!(part, r##"<use href="#p{i}"/>"##).unwrap();
+                continue;
+            }
+            for &a in &p.areas {
+                let part = if self.sight.lit(a) {
+                    &mut lit
+                } else {
+                    &mut dark
+                };
+                write!(part, r##"<use href="#a{a}" clip-path="url(#c{i})"/>"##).unwrap()
+            }
+        }
+        html("districts", &districts);
+        html("veil", &dark);
+        html("seen", &lit);
+        let clip = if self.layer == 3 {
+            "url(#seen)"
+        } else {
+            "none"
+        };
+        attr("roadbed", "clip-path", clip);
+        attr("roadway", "clip-path", clip);
     }
     pub fn select_border(&self) {
         let i = self.selected;
@@ -437,7 +483,7 @@ impl App {
         }
         let mut names = String::new();
         for (i, area) in self.w.areas.iter().enumerate() {
-            if self.w.depot(area.province) == i {
+            if self.w.depot(area.province) == i || !self.shows(i) {
                 continue;
             }
             let (x, y) = self.spot(i);
@@ -655,6 +701,9 @@ impl App {
             }
         });
         for i in order {
+            if !self.shows(self.w.depot(i)) {
+                continue;
+            }
             let p = &self.w.places[i];
             let (x, y) = self.nameplate(i);
             let state = &self.g.provinces[i];
@@ -1029,7 +1078,7 @@ impl App {
         use crate::camp::count;
         let z = self.scale;
         for (a, area) in self.w.areas.iter().enumerate() {
-            if !self.w.junction(a) {
+            if !self.w.junction(a) || !self.shows(a) {
                 continue;
             }
             let n = self.g.network.nodes.get(&a);

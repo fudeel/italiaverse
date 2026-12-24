@@ -358,7 +358,16 @@ try {
     const march=action(move).Junction.March;
     assert.equal(march.to,Number(node.slice(5)));
     for(let k=0;k<8;k++)send("in");
-    const foreignJunction=html.get("labels").match(new RegExp('data-drop="(node:\\d+)" data-province="'+foreign+'"'))[1];
+    // The Region view hides the junctions out of sight. The Economy view shows them all.
+    const junctions=new RegExp('data-drop="(node:\\d+)" data-province="'+foreign+'"');
+    assert.doesNotMatch(html.get("labels"),junctions);
+    assert.match(html.get("veil"),new RegExp('#p'+foreign+'"'));
+    assert.doesNotMatch(html.get("veil"),new RegExp('#p'+aosta+'"'));
+    send("mode:1");
+    const foreignJunction=html.get("labels").match(junctions)[1];
+    assert.equal(html.get("veil"),"");
+    send("mode:3");
+    send("soldiers:"+aosta);send("choose:0:2");
     send("aim:soldiers:"+aosta+"|"+foreignJunction);
     assert.ok(html.get("route").includes("data-destination='"+foreignJunction.slice(5)+"'"));
     assert.doesNotMatch(html.get("route"),/to occupy|falls in|battle lost/);

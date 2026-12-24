@@ -25,7 +25,7 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Map** and select a province you own. Its panel has **Build**, **Army**, **Workers** and **City**. The following practice steps are independent of the capture example below.
+Stay on **Region** and select a province you own. Its panel has **Build**, **Army**, **Workers** and **City**. The following practice steps are independent of the capture example below.
 
 1. Choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
@@ -39,7 +39,7 @@ Stay on **Map** and select a province you own. Its panel has **Build**, **Army**
 | Barracks | Infantry | 1 in 60 minutes |
 | Motor pool | Armor | 1 in 90 minutes |
 | Arsenal | Artillery | 1 in 120 minutes |
-| Radar post | Local defense | +9 per level |
+| Radar post | Local defense, sees two intersections ahead | +9 per level |
 | Command bunker | Local defense | +24 per level |
 
 Every province has six plots in addition to the town hall. Multiple radar posts are allowed. Each other building has a limit of one per province. Training time divides by the level of the building. A building under renovation cannot train troops. Demolition frees the plot without a refund. On a change of government, workers, completed structures and supplies remain in place. Unfinished work and rally orders clear.
@@ -74,7 +74,7 @@ Troops march by road between local areas. Each province splits into three to six
 
 ## 3. Win a province without fighting
 
-1. Start with fresh Lazio. Choose **Relations** (2) and click **Terni**, north of Roma.
+1. Start with fresh Lazio. Choose **Political** (2) and click **Terni**, north of Roma.
 2. Under **Win it over**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
 3. Send the envoy. Skip to arrival. Terni joins Lazio with all 7 defenders preserved. No battle occurred.
 4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
@@ -92,7 +92,7 @@ A successful peaceful transfer raises happiness by up to 12 points. All campaign
 
 ### Public opinion and government relations
 
-The Relations map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Map colors provinces by controller.
+The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Region colors provinces by controller and darkens what you cannot see. [Line of sight](README.md#line-of-sight) has the rules.
 
 At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Local support determines peaceful accession independently.
 
@@ -113,7 +113,7 @@ Click a marching column to change its target, stop it or call it back. Stop hold
 
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
-When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Relations** (2) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
+When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** (2) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
 
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
@@ -138,7 +138,7 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 ### Economy and Happiness
 
-In **Relations** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
+In **Political** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
 
 **Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. Choose **Budget** and use the tax slider for a preview, then apply the rate. A market hall costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
 
@@ -173,7 +173,7 @@ In **Relations** and **Economy**, hover a building to see what it makes and clic
 2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
 3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a regional capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
-5. A non-aggression pact or an alliance also rules out war. **Relations** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
+5. A non-aggression pact or an alliance also rules out war. **Political** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
 
 Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves.
 
@@ -235,6 +235,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
+| `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |

@@ -24,7 +24,21 @@ The HUD and the map controls were rebuilt in December 2026 around one rule: clic
 
 `data-peek` on a marker names what the pointer rests on: `column:id`, `siege:province`, `crew:from:to`, `army:area` or a building. `web/bridge.js` sends the key once when it changes and keeps the note beside the pointer, off the road it talks about. `App::peek_note` in `src/client/peek.rs` writes the note and `peek_route` in `src/client/roads.rs` draws the road into `#route`, where the preview of an order goes first.
 
-`Building` in `src/client/works.rs` names what can be clicked on the Relations and Economy maps: `town`, `farms`, `works`, `deposit` and `site`. The numbers come from the functions the host uses at midnight. The houses, fields and mines of the 3D scene have no SVG marker. `web/scatter.js` gives them a `key`, and `locate` in `web/scene.js` finds the one drawn nearest to the pointer. Without WebGL the labels and the markers of the Economy map open the same cards.
+`Building` in `src/client/works.rs` names what can be clicked on the Political and Economy maps: `town`, `farms`, `works`, `deposit` and `site`. The numbers come from the functions the host uses at midnight. The houses, fields and mines of the 3D scene have no SVG marker. `web/scatter.js` gives them a `key`, and `locate` in `web/scene.js` finds the one drawn nearest to the pointer. Without WebGL the labels and the markers of the Economy map open the same cards.
+
+### Line of sight and the Region view
+
+The Map view is now called Region and Relations is called Political. `LENSES` in `src/client/hud.rs` holds the order of the buttons and of keys 1 to 5, beside the number each view keeps in the code: 3 Region, 0 Political, 1 Economy, 2 Happiness. Number 4 and key 5 are free for a weather view.
+
+`src/sight.rs` decides what a government sees of every local area: nothing, its buildings, or its troops too. `Game::sight` lights its own land, follows the roads outwards from its troops and buildings, and adds what `Game::insight` knows from reputation, coalition partners and spies. `Game::sight_range` is the one place for anything that changes how far something sees. Troops and buildings see one intersection ahead and radar posts two. `troop_sight` and `tower_sight` in `data/research.json` add to that. Ferry legs carry no sight.
+
+`Game::look` is what the host sends to a player. It calls `view` and then removes the columns, sieges, crews, garrisons, buildings and battle reports that player cannot see. `Game::unseen` keeps the number of hidden troops per region, so rankings through `Game::garrisons` stay right. The client computes the same `Sight` after each update in `App::sight`. Use `App::shows(area)` before drawing anything new in the Region view, and `sight.troops(area)` before showing a forecast.
+
+`App::veil` in `src/client/map.rs` writes the dark land into `#veil` and the lit land into `#seen`. The flat map shows `#veil` directly. `web/terrain.js` paints it into a texture on unit 6, and the shaders read it through `dark` and `gloomy` in `web/camera.js`. The scene hides its own houses, fields, lamps, cars and smoke there.
+
+The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`. `ease` smooths the outline first. The dark casing of every line goes down before the bright cores, after woods and hills and before troops, so nothing covers a border. The other three views keep the borders they had.
+
+`cargo test --locked --test sight` covers the rules and what the host leaves out. On 24 December 2026 all 123 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign the Region view was read at three zoom levels, by day and night, on the flat map and in a phone-sized window. A column from Viterbo to Siena lit the land along its road and left it dark after its defeat. Siena was read at 30%, 92% and 100% support, in the panel, on the map and on the attack card. Political was compared with the previous build.
 
 ### Low-poly map
 

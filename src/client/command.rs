@@ -192,7 +192,7 @@ impl App {
     }
     /// The battle an attack leads to, if the player can judge it.
     pub fn battle(&self, p: &Plan) -> Option<Battle> {
-        if !p.attack {
+        if !p.attack || !self.sight.troops(p.to) {
             return None;
         }
         let g = &self.g;
@@ -202,7 +202,7 @@ impl App {
         }
         let owner = g.military_owner(&self.w, p.to);
         let node = g.network.nodes.get(&p.to);
-        // Troops at a foreign intersection stay hidden without a scout.
+        // Occupiers leave somebody behind. If nobody shows, the count is a secret.
         if node.is_some_and(|n| n.occupier.is_some() && count(n.army) == 0) {
             return None;
         }
@@ -227,7 +227,12 @@ impl App {
         if self.w.areas[entry].province != self.w.areas[p.to].province {
             return None;
         }
-        let time = self.g.siege_estimate(&self.w, self.g.region, entry, p.army);
+        // How long it takes depends on the garrison, so somebody has to see it.
+        let time = if self.sight.troops(p.to) {
+            self.g.siege_estimate(&self.w, self.g.region, entry, p.army)
+        } else {
+            None
+        };
         Some((self.w.invasion(entry), time))
     }
     pub fn select_column(&mut self, id: u32) {
@@ -366,12 +371,13 @@ impl App {
             )
             .unwrap()
         } else if p.attack {
-            s += "<p class='tip'>Unknown defenders. A spy can count them.</p>"
+            s += "<p class='tip'>Unknown defenders. Bring troops or a radar post closer, or send a spy to count them.</p>"
         }
         if let Source::Place(_) = p.source {
             s += &self.steppers();
             let province = self.w.areas[p.to].province;
-            let enough = (victim.is_some() && !self.w.junction(p.to))
+            let seen = self.sight.troops(p.to);
+            let enough = (victim.is_some() && seen && !self.w.junction(p.to))
                 .then(|| g.enough(g.region, self.available_units(), province));
             let shares = self.shares(matches!(enough, Some(Some(army)) if army != self.force));
             if lost && enough == Some(None) {

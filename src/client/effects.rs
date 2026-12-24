@@ -181,6 +181,9 @@ impl App {
             write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
         };
         for (i, p) in self.g.provinces.iter().enumerate() {
+            if !self.shows(self.w.depot(i)) {
+                continue;
+            }
             let seat = self.at(i);
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;

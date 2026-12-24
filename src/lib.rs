@@ -16,6 +16,7 @@ pub mod passage;
 pub mod politics;
 pub mod shipping;
 pub mod siege;
+pub mod sight;
 pub mod treasury;
 pub mod treaty;
 pub mod victory;

@@ -672,13 +672,7 @@ impl Game {
         if !o.take.is_empty() {
             f.push(("What you ask", -self.value(&o.take, peace, false)))
         }
-        let troops = |r: usize| -> i64 {
-            self.provinces
-                .iter()
-                .filter(|p| p.owner == r)
-                .map(|p| p.troops as i64)
-                .sum()
-        };
+        let troops = |r: usize| self.garrisons(r);
         let strength = ((troops(from) - troops(to)) * 20 / troops(to).max(1)).clamp(-20, 20) as i16;
         for &p in &o.pledges {
             match p {

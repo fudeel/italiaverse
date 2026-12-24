@@ -93,7 +93,11 @@ impl App {
             let hue = |a: usize| self.leg_hue(target, a, &p.closed);
             self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.));
             if let Some((road, time)) = self.conquest(&p) {
-                self.draw_conquest(&mut line, &road, time.is_some())
+                self.draw_conquest(
+                    &mut line,
+                    &road,
+                    time.is_some() || self.battle(&p).is_none(),
+                )
             }
             self.draw_closed(&mut line, &mut closures, &p.closed);
             write!(

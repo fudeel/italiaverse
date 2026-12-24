@@ -432,13 +432,7 @@ impl App {
             REGIONS[b],
             seat(g.player(b)),
             g.government(b).form.title(),
-            number(
-                g.provinces
-                    .iter()
-                    .filter(|p| p.owner == b)
-                    .map(|p| p.troops as i64)
-                    .sum()
-            )
+            number(g.garrisons(b))
         );
         let check = g.declare_check(b);
         let cause = g.casus_belli(&self.w, a, b);
@@ -546,12 +540,7 @@ impl App {
         );
         for (n, r) in g.ranking().into_iter().enumerate() {
             let land = g.provinces.iter().filter(|p| p.owner == r).count();
-            let troops: i64 = g
-                .provinces
-                .iter()
-                .filter(|p| p.owner == r)
-                .map(|p| p.troops as i64)
-                .sum();
+            let troops = g.garrisons(r);
             write!(
                 s,
                 "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} provinces · {} troops · {} gold</small></div><strong>{}</strong></button>",

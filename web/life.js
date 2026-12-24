@@ -157,7 +157,7 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
     const from=wet(a,b),to=1-wet(b,a),cut=f=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
     return {path:[cut(from),cut(to)],lengths:[0,length*(to-from)],speed:2.6,phase:i*31};
   });
-  return (pieces,points,view,t,night)=>{
+  return (pieces,points,view,t,night,dark)=>{
     const {zoom,yaw}=view,at=lens(view);
     const put=(name,x,y,z,size,angle,more)=>{
       const p=at(x,y,z);
@@ -194,6 +194,7 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
     }
     if(zoom>1.9)for(const car of cars) {
       const {x,z,angle}=follow(car,(t+car.phase*400)*car.speed);
+      if(dark(x,z))continue;
       put("car",x-Math.sin(angle)*.26,.06,z+Math.cos(angle)*.26,.62*smooth(1.9,2.4,zoom),angle,{hue:car.hue});
     }
     for(const v of volcanoes) {
@@ -202,7 +203,7 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
     }
     if(zoom>3)for(const h of towns()) {
       const p=at(h.x+h.fx,1.75,h.z+h.fz);
-      if(inside(view,p,30))smoke(pieces,p,t,{count:6,rise:2.7*zoom,size:.36*zoom,drift:1.1*zoom,spread:.04*zoom,speed:.13,from:[.66,.66,.67],to:[.88,.88,.89],seed:h.seed});
+      if(inside(view,p,30)&&!dark(h.x,h.z))smoke(pieces,p,t,{count:6,rise:2.7*zoom,size:.36*zoom,drift:1.1*zoom,spread:.04*zoom,speed:.13,from:[.66,.66,.67],to:[.88,.88,.89],seed:h.seed});
     }
   };
 }

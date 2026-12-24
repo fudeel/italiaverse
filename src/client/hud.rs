@@ -13,9 +13,9 @@ use std::fmt::Write;
 
 /// The map with armies and buildings, then the lenses that color it by one subject. The
 /// number is the layer.
-const LENSES: [(usize, &str, &str); 4] = [
-    (3, "map", "Map"),
-    (0, "globe", "Relations"),
+pub const LENSES: [(usize, &str, &str); 4] = [
+    (3, "map", "Region"),
+    (0, "globe", "Political"),
     (1, "chart", "Economy"),
     (2, "happy", "Happiness"),
 ];

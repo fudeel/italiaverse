@@ -224,7 +224,7 @@ pub(super) fn play(
         "UPDATE seats SET seen_ms=?1 WHERE account_id=?2 AND campaign_id=?3 AND seen_ms<=?4",
         params![time, u.id, id, time - 1500],
     )?;
-    let mut view = g.view(r);
+    let mut view = g.look(w, r);
     {
         let mut players=tx.prepare("SELECT region,name,seen_ms FROM seats JOIN accounts ON accounts.id=seats.account_id WHERE campaign_id=?1")?;
         let mut rows = players.query([id])?;

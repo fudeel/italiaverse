@@ -16,7 +16,7 @@ fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
     )
 }
 const HINTS: [&str; 3] = ["Cheap", "Strong and fast", "Beats fortifications"];
-fn purpose(kind: Kind, scale: Scale) -> String {
+pub fn purpose(kind: Kind, scale: Scale) -> String {
     match kind.unit() {
         Some(i) => format!("Trains {}", UNITS[i].to_lowercase()),
         None => format!("+{} defense a level", kind.bonus(scale)),

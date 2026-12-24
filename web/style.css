@@ -539,7 +539,8 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 }
 
 /* Local areas, roads and planned routes */
-#atlas :is(#route,#passage,#districts,#roads,#closures,#areanames,#occupied,#scenery){pointer-events:none}
+#atlas :is(#route,#passage,#districts,#roads,#veil,#closures,#areanames,#occupied,#scenery){pointer-events:none}
+#veil{fill:#06101a;stroke:#06101a;stroke-width:.6;opacity:.66}
 #districts{fill:none;stroke:#f6e3b8;stroke-opacity:.5;stroke-width:.8px;stroke-dasharray:3 3}
 #districts path,#roads path,#route path,#closures use,#passage use{vector-effect:non-scaling-stroke}
 #roads{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
@@ -610,7 +611,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden}
 #stage[data-scene] #world{visibility:visible}
 #stage[data-scene] #map{background:transparent}
-#stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
+#stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#veil,#sparks){display:none}
 #stage[data-scene] :is(#fog,#fumes){opacity:0;transition:none}
 #stage[data-scene] #occupied use:not(.contested){display:none}
 #stage[data-scene] #occupied .contested{fill:none}

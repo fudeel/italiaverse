@@ -188,6 +188,12 @@ impl App {
                     if t.train_pct > 0 {
                         effects.push(format!("Training time −{}%", t.train_pct));
                     }
+                    for (who, n) in [("Troops", t.troop_sight), ("Radar posts", t.tower_sight)] {
+                        if n > 0 {
+                            let s = if n == 1 { "" } else { "s" };
+                            effects.push(format!("{who} see {n} intersection{s} farther"));
+                        }
+                    }
                     let needed = t
                         .requires
                         .iter()

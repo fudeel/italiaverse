@@ -1,6 +1,6 @@
 // The low-poly ground and the sea. Rust bakes elevation, province index and distance
 // to the shore into landscape.png. The mesh is cut from it once, facet by facet.
-import {SEA,camera,light,noise,program,layout,hash,smooth,value} from "./camera.js";
+import {SEA,camera,light,noise,veil,program,layout,hash,smooth,value} from "./camera.js";
 
 const WIDTH=2000,HEIGHT=1700,PEAK=16;
 const CHUNK=28; // cells per side of one culling block
@@ -136,7 +136,7 @@ export function ground(gl,map) {
       normal = vec3(rotateXZ(facing.xz,turn),facing.y).xzy;
       foreign = facing.w < 0. ? 1. : 0.;
       gl_Position = shadow ? umbra(at) : project(at);
-    }`,`${camera}${light}${noise}
+    }`,`${camera}${light}${noise}${veil}
     in vec3 at;
     in vec2 spot;
     flat in vec4 paint;
@@ -148,6 +148,7 @@ export function ground(gl,map) {
     uniform vec4 tintFrame;
     uniform float politics;
     uniform float calm;         // lets neutral colors rest in the views that compare values
+    uniform float bold;         // the Region view colors the land up to its borders
     uniform float winter;
     out vec4 color;
     void main() {
@@ -156,7 +157,8 @@ export function ground(gl,map) {
       vec2 uv = (spot-tintFrame.xy)/tintFrame.zw;
       vec3 claim = texture(tint,uv).rgb;
       float vivid = max(claim.r,max(claim.g,claim.b))-min(claim.r,min(claim.g,claim.b));
-      float hold = min(1.,.41+.80*texture(frontier,uv).r)*politics*(1.-foreign);
+      float edge = texture(frontier,uv).r;
+      float hold = min(1.,mix(.41+.80*edge,.46+.95*edge,bold))*politics*(1.-foreign);
       hold *= mix(1.,mix(.22,1.,smoothstep(.20,.42,vivid)),calm);
       // Keep the light and dark of the land under the color of its owner.
       float grey = dot(base,vec3(.35,.5,.15));
@@ -170,7 +172,7 @@ export function ground(gl,map) {
       vec3 rgb = illuminate(base,facet,open);
       // Land beyond the borders rests under a blue haze, so Italy stands out.
       rgb = mix(rgb,vec3(.40,.55,.62)*mix(1.,.42,night),foreign*.46);
-      color = vec4(rgb,1.);
+      color = vec4(gloomy(rgb,max(dark(spot),.55*bold*foreign)),1.);
     }`);
   const levels=[3.4,5.4,8.5].map(step=>{
     const {bytes,chunks}=mesh(map,step);
@@ -217,7 +219,7 @@ export function water(gl) {
       spot = p;
       at = world(vec3(p.x,SEA-.22+.10*swell,p.y));
       gl_Position = project(at);
-    }`,`${camera}${light}${noise}
+    }`,`${camera}${light}${noise}${veil}
     in vec3 at;
     in vec2 spot;
     uniform sampler2D atlas;
@@ -258,7 +260,7 @@ export function water(gl) {
       vec3 white = illuminate(vec3(.97,1.,1.),vec3(0.,1.,0.),open_sun);
       rgb = mix(rgb,white,(1.-islet)*max(beach*.92,ring*mix(.62,.12,smoothstep(1.,7.5,edge))));
       rgb += min(glint,.6)*sunlight*open_sun*.42*(1.-islet);
-      color = vec4(rgb,1.);
+      color = vec4(gloomy(rgb,islet*dark(spot)),1.);
     }`);
   const vao=gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -291,11 +293,11 @@ export function water(gl) {
   }};
 }
 
-// The color of every province and a glow along the frontiers, drawn from above.
-// It only changes with ownership, the mode or the lens, never with the camera.
+// The color of every province, a glow along the frontiers and the land out of sight, drawn
+// from above. They only change with the game, the mode or the lens, never with the camera.
 export function territory(gl,el) {
   const box=[-460,-520,930,1190],scale=2;
-  const make=unit=>{
+  const make=(unit,scale,options)=>{
     const canvas=document.createElement("canvas");
     canvas.width=box[2]*scale;
     canvas.height=box[3]*scale;
@@ -305,9 +307,10 @@ export function territory(gl,el) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
-    return canvas.getContext("2d");
+    return canvas.getContext("2d",options);
   };
-  const map=make(gl.TEXTURE2),glow=make(gl.TEXTURE5);
+  const map=make(gl.TEXTURE2,scale),glow=make(gl.TEXTURE5,scale);
+  const shroud=make(gl.TEXTURE6,1,{willReadFrequently:true});
   const send=(unit,{canvas},format)=>{
     gl.activeTexture(unit);
     gl.texImage2D(gl.TEXTURE_2D,0,...format,gl.UNSIGNED_BYTE,canvas);
@@ -318,8 +321,39 @@ export function territory(gl,el) {
     if(!paths.has(id))paths.set(id,new Path2D(el(id).getAttribute("d")));
     return paths.get(id);
   };
-  let fills,lines;
-  return {box,update() {
+  let fills,lines,sight,shade;
+  const conceal=()=>{
+    const stamp=(el("veil")._html??"")+"|"+(el("seen")._html??"");
+    if(sight===stamp)return;
+    sight=stamp;
+    shroud.setTransform(1,0,0,1,0,0);
+    shroud.fillStyle="#000";
+    shroud.fillRect(0,0,box[2],box[3]);
+    shroud.setTransform(1,0,0,1,-box[0],-box[1]);
+    // The dark reaches over the beach, then land in sight takes its own place back.
+    for(const [list,hue,rim] of [["veil","#fff",7],["seen","#000",1]]) {
+      shroud.fillStyle=shroud.strokeStyle=hue;
+      shroud.lineWidth=rim;
+      for(const use of el(list).children) {
+        const province=list==="seen"&&use.getAttribute("clip-path")?.match(/#c(\d+)/)?.[1];
+        const shape=path(use.getAttribute("href").slice(1));
+        shroud.save();
+        if(province)shroud.clip(path("p"+province),"evenodd");
+        shroud.fill(shape,"evenodd");
+        shroud.stroke(shape);
+        shroud.restore();
+      }
+    }
+    send(gl.TEXTURE6,shroud,[gl.R8,gl.RED]);
+    shade=el("veil").firstChild&&shroud.getImageData(0,0,box[2],box[3]).data;
+  };
+  // Whether a point of the map lies out of sight.
+  const dark=(x,z)=>{
+    const i=Math.round(x-box[0]),j=Math.round(z-box[1]);
+    return !!shade&&i>=0&&j>=0&&i<box[2]&&j<box[3]&&shade[4*(j*box[2]+i)]>127;
+  };
+  return {box,dark,update() {
+    conceal();
     const land=el("provinces"),borders=el("borders"),seized=el("occupied");
     const paint=Array.from(land.children,use=>use.getAttribute("fill")).join()+(seized._html??"");
     if(paint===fills && borders._html===lines)return;
@@ -337,8 +371,9 @@ export function territory(gl,el) {
       for(const node of borders.children) {
         if(!node.dataset.rank)continue;
         const own=node.dataset.rank==="2",edge=new Path2D(node.getAttribute("d"));
-        for(const width of own?[15,11,7.5,4.5,2]:[8,5,2.4]) {
-          glow.globalAlpha=own?.18:.17;
+        const bold=document.body.dataset.mode==="3";
+        for(const width of bold?[24,18,12.5,8,4]:own?[15,11,7.5,4.5,2]:[8,5,2.4]) {
+          glow.globalAlpha=own||bold?.18:.17;
           glow.lineWidth=width;
           glow.stroke(edge);
         }

@@ -82,7 +82,7 @@ impl Game {
         c.offers.retain(|o| o.receiver != region);
         c.routes.retain(|s| s.sender != region);
     }
-    /// The world as one player may see it.
+    /// The world as one player may know it. `look` also leaves out what is out of sight.
     pub fn view(&self, r: usize) -> Game {
         let mut g = self.clone();
         g.region = r;
@@ -114,10 +114,7 @@ impl Game {
         c.loads.retain(|l| l.sender == r || l.terms.receiver == r);
         for (i, c) in g.camps.iter_mut().enumerate() {
             let owner = g.provinces[i].owner;
-            if owner != r
-                && !self.partners(r, owner)
-                && !self.intel(r, i, crate::espionage::Operation::Recon)
-            {
+            if owner != r && self.insight(i, r) != crate::sight::View::Troops {
                 c.masked_defense = Some(self.garrison_defense(i));
                 c.army = [0; 3];
                 c.post = None;

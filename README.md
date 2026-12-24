@@ -69,14 +69,29 @@ The first victory stops the clock. The simulator host can keep the result and co
 
 ### The four map views
 
-The game opens on **Map**, where you play. The other three views color the same map by one subject and change what a province offers. Press 1 to 4 to switch. Your selection stays.
+The game opens on **Region**, where you play. The other three views color the same map by one subject and change what a province offers. Press 1 to 4 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Map | Armies, buildings, workers and intersections | Click a troop marker, then click a city or an intersection. |
-| 2 · Relations | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
+| 1 · Region | Armies, buildings, workers, intersections and the borders of every region | Click a troop marker, then click a city or an intersection. |
+| 2 · Political | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
 | 3 · Economy | Wealth, taxes, goods and shipments | Select Roma, choose Food and check tonight's demand. |
 | 4 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
+
+### Line of sight
+
+The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others.
+
+| Who looks | Intersections ahead |
+| --- | --- |
+| Troops, town halls and other buildings | 1 |
+| Radar posts | 2 |
+| Troops after **Field optics** | 2 |
+| Troops and radar posts after **Aerial reconnaissance** | 3 |
+
+A column on the road lights the land around it as it goes. Nobody sees across a ferry. Allies in a coalition and a spy who scouts troops show you a province too.
+
+The people help a government they like. Above 90% reputation a province shows you its buildings, and from 95% its troops as well. An attack on troops you cannot see gives no forecast, and its card says so.
 
 ### Armies and conquest
 
@@ -118,7 +133,7 @@ Open **Diplomacy** (D) to see every government and the active coalitions. Create
 
 ### Politics and trade
 
-Choose a foreign province in **Relations** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
@@ -155,9 +170,9 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
 | Click a province | Show it in the current view. |
-| Click a building in Relations or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
+| Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place or right-click it with nothing selected | Open the order wheel where there are orders to give. |
-| 1–4 | Map, Relations, Economy and Happiness. |
+| 1–4 | Region, Political, Economy and Happiness. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |

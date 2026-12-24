@@ -70,6 +70,17 @@ vec3 illuminate(vec3 paint, vec3 n, float open) {
     return sqrt(max(vec3(0.),mix(vec3(grey),c,1.10)));
 }`;
 
+// Land out of the player's sight in the Region view: 1 in the dark, 0 in sight. Rust draws
+// it as SVG, and `territory` turns that into a texture over the same box as the owners.
+export const veil=`
+uniform sampler2D veil;
+uniform vec4 veilFrame;
+float dark(vec2 p) { return texture(veil,(p-veilFrame.xy)/veilFrame.zw).r; }
+vec3 gloomy(vec3 rgb, float shade) {
+    float grey = dot(rgb,vec3(.30,.55,.15));
+    return mix(rgb,mix(vec3(grey),rgb,1.3)*vec3(.40,.42,.48),shade);
+}`;
+
 export function program(gl,vert,frag) {
   const id=gl.createProgram();
   for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
