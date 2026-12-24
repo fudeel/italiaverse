@@ -1,7 +1,7 @@
 //! Selection-specific controls shared by the map, the inspector and touch menu.
 use super::{ui::button, *};
 use crate::{
-    catalog::{GOODS, PRICES, TREE, item},
+    catalog::{GOODS, PRICES, item},
     coalitions::Action as Group,
     logistics::{Action as Trade, Currency, Frequency},
     network::RoadOrder,
@@ -113,131 +113,6 @@ impl App {
             },
             _ => return None,
         }))
-    }
-    pub fn research_screen(&self) -> String {
-        let g = &self.g;
-        let d = &g.network.regions[g.region];
-        let wallet = &g.regions[g.region];
-        let mut s = format!(
-            "<section class='lab-summary'><div><small>Research level {}</small><strong>{} gold invested</strong></div><div><small>Available</small><b>{} gold · {} influence</b></div><div><small>Time saved</small><b>Build {}% · Train {}%</b></div></section>",
-            d.level(),
-            number(d.invested),
-            number(wallet.gold),
-            wallet.power,
-            d.bonus(true),
-            d.bonus(false)
-        );
-        if let Some(t) = TREE
-            .iter()
-            .filter(|t| t.min_investment > d.invested)
-            .min_by_key(|t| t.level)
-        {
-            write!(s,"<div class='research-meter'><progress max='{}' value='{}'></progress><span>{} gold to level {}</span></div>",t.min_investment,d.invested,t.min_investment-d.invested,t.level).unwrap();
-        }
-        let branches = TREE
-            .iter()
-            .map(|t| t.branch.as_str())
-            .collect::<std::collections::BTreeSet<_>>();
-        let mut levels = TREE
-            .iter()
-            .map(|t| (t.level, t.min_investment))
-            .collect::<Vec<_>>();
-        levels.sort();
-        levels.dedup();
-        s += "<div class='tech-lanes'>";
-        for branch in branches {
-            write!(
-                s,
-                "<section class='tech-lane'><header>{}{branch}</header>",
-                art::icon(if branch == "Army" { "shield" } else { "map" })
-            )
-            .unwrap();
-            for &(level, _) in &levels {
-                for t in TREE
-                    .iter()
-                    .filter(|t| t.level == level && t.branch == branch)
-                {
-                    let p = item(&t.id);
-                    let done = d.completed.contains(&t.id);
-                    let paid = d.paid(&t.id);
-                    let left = (p.gold - paid).max(0);
-                    let err = g.study_check(t).err();
-                    let state = if done {
-                        "done"
-                    } else if err.is_some() {
-                        "locked"
-                    } else {
-                        "ready"
-                    };
-                    let model = match t.id.as_str() {
-                        "ballistics" => "cannon",
-                        "engineering" => "worker",
-                        "fortification" => "castle",
-                        "logistics" => "stable",
-                        "automation" => "works",
-                        "weathercraft" => "ranger",
-                        "amphibious" => "amphibian",
-                        _ => "tower",
-                    };
-                    let mut effects = t
-                        .unlocks
-                        .iter()
-                        .map(|id| format!("Unlock {}", id.replace('_', " ")))
-                        .collect::<Vec<_>>();
-                    if t.build_pct > 0 {
-                        effects.push(format!("Build time −{}%", t.build_pct));
-                    }
-                    if t.train_pct > 0 {
-                        effects.push(format!("Training time −{}%", t.train_pct));
-                    }
-                    for (who, n) in [("Troops", t.troop_sight), ("Radar posts", t.tower_sight)] {
-                        if n > 0 {
-                            let s = if n == 1 { "" } else { "s" };
-                            effects.push(format!("{who} see {n} intersection{s} farther"));
-                        }
-                    }
-                    let needed = t
-                        .requires
-                        .iter()
-                        .filter_map(|id| TREE.iter().find(|q| q.id == *id).map(|q| q.name.as_str()))
-                        .collect::<Vec<_>>();
-                    let prereq = if needed.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · After {}", needed.join(" + "))
-                    };
-                    write!(s,"<article class='tech-node {state}'><small>Level {level}{prereq}</small><div class='tech-title'>{}<div><b>{}</b><span>{}</span></div></div>",barracks::model(model),t.name,effects.join(" · ")).unwrap();
-                    if done {
-                        s += "<strong>Unlocked</strong>";
-                    } else if let Some(reason) = err {
-                        write!(s, "<div class='tech-lock'>{reason}</div>").unwrap()
-                    } else {
-                        write!(s,"<progress value='{}' max='{}'></progress><small>{paid} / {} gold · {} influence to finish</small><div class='tech-buy'>",paid.min(p.gold),p.gold.max(1),p.gold,p.power).unwrap();
-                        let part = (p.gold / 4).max(1).min(wallet.gold).min(left);
-                        if part > 0 && part < left {
-                            s += &action(
-                                Command::InvestTech(t.id.clone(), part, paid),
-                                &format!("Invest {part}"),
-                            )
-                        }
-                        if wallet.gold >= left && wallet.power >= p.power {
-                            s += &action(
-                                Command::InvestTech(t.id.clone(), left, paid),
-                                &format!("Unlock · {left} gold"),
-                            )
-                        } else if wallet.power < p.power {
-                            s += "<small>Need more influence</small>"
-                        } else if part == 0 {
-                            s += "<small>Need more gold</small>"
-                        }
-                        s += "</div>";
-                    }
-                    s += "</article>";
-                }
-            }
-            s += "</section>";
-        }
-        s + "</div>"
     }
     pub fn coalition_screen(&self, manage: bool) -> String {
         let g = &self.g;

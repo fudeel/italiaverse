@@ -313,7 +313,37 @@ try {
   send("open:research");assert.match(overlay(),/gold invested/);
   assert.doesNotMatch(overlay(),/48h per project/);
   assert.match(overlay(),/Custom Ballistics/);
-  send("open:government");assert.match(overlay(),/Economic slot/);
+  // A project opens the branch it belongs to and links to the ones it needs.
+  send("study:automation");
+  assert.match(overlay(),/data-action='lab:1' aria-pressed='true'>Industry/);
+  assert.match(overlay(),/class='lab-need' data-action='study:logistics'/);
+  assert.doesNotMatch(overlay(),/InvestTech/);
+  send("study:logistics");
+  assert.match(overlay(),/data-action='lab:0' aria-pressed='true'>Army/);
+  send("study:unit:0");assert.match(overlay(),/Level 1 of 3/);
+  // One tap drafts a whole government. Nothing is sent before Apply.
+  send("open:government");
+  assert.match(overlay(),/Rules (all \d+ provinces|the only province) of /);
+  assert.doesNotMatch(overlay(),/id='reform'|Welfare/);
+  submitted=null;
+  send("plan:1");
+  assert.equal(submitted,null);
+  assert.match(overlay(),/data-action='plan:1' aria-pressed='true'/);
+  assert.match(overlay(),/Apply · 100 influence/);
+  assert.deepEqual(action("reform").Reform,["Junta",["Shock","Blitz","TaxReform","Conscription"]]);
+  send("reform-reset");
+  assert.doesNotMatch(overlay(),/id='reform'/);
+  // Taking a policy out leaves its list on the slot that is empty now.
+  send("plan:1");send("desk:2");send("card:8");
+  assert.match(overlay(),/class='part wildcard vacant' data-action='desk:4' aria-expanded='true'/);
+  assert.match(overlay(),/Apply · 90 influence/);
+  send("reform-reset");
+  send("desk:1");
+  assert.match(overlay(),/data-action='card:0'/);
+  assert.doesNotMatch(overlay(),/data-action='card:5'|Welfare/);
+  send("card:0");
+  assert.deepEqual(action("reform").Reform,["Council",["TaxReform"]]);
+  send("reform-reset");
   send("open:");send("mode:3");
   for (const [width,height] of [[1200,800],[390,844]]){
     send("resize",width,height);

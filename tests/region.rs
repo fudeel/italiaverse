@@ -76,6 +76,8 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
 fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
     assert_eq!(TREE.len(), 9);
+    // Every project tells the player what it gives.
+    assert!(TREE.iter().all(|t| !t.effects().is_empty()));
     let i = w.id("RM");
     let build = Task::Build(3, Kind::Castle);
     assert!(g.plan(i, build).is_err());

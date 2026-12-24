@@ -146,7 +146,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 
 ### Government, ledger and rankings
 
-1. Press **G** or the crown button for **Government**. The left card shows your form of government and its bonus. Pick **Merchant republic**: its slots become two economic, one diplomatic and one wildcard. Click **Tax reform** in the library to place it, then click it in its slot to take it out again. The verdict at the bottom lists the influence cost and the reason a choice is not allowed. **Enact** applies it. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
+1. Press **G** or the crown button for **Government**. The top names your form of government, the provinces it rules and what it gives. Choose **Get rich**: the tiles fill with a merchant republic and its four policies, and the bar at the bottom lists the changes and the influence cost. Nothing is sent until you press **Apply**, and **Undo** drops the draft. Click a tile to choose that part yourself, and click a chosen policy again to take it out. When a choice is not allowed the bar says why, and how many days of influence are missing. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
 2. Press **B** for the **Ledger**. Tonight's income and expenses add up to the net shown in the top bar. **Borrow** adds 500 gold and a loan, and the interest line grows by 10. **Repay** returns it. Drag the army pay slider to 60%: the preview shows lower upkeep and combat strength at 80%. Release the slider to apply it, then check the attack plan of any army, whose forecast now uses the lower strength.
 3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth.
 4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, and troops.
@@ -253,7 +253,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
-| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, the government screen and the ledger |
+| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans |
+| `src/client/research.rs`, `data/research.json` | The research screen: a tab per branch, a row per track, a column per level and the selected project |
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
