@@ -167,12 +167,8 @@ impl App {
         attr("map", "data-fx", if self.effects { "on" } else { "off" });
         self.weather_clock();
         self.occupation();
-        let (mut scenery, mut fog, mut fumes, mut sparks) = (
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-        );
+        let (mut scenery, mut fog, mut fumes, mut sparks) =
+            (String::new(), String::new(), String::new(), String::new());
         // The game's weather. The scene draws clouds, rain and snow over every local area of
         // a province, the flat map one sprite at its seat.
         let mut showers = String::new();

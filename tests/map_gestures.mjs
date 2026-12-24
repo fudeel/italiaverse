@@ -34,7 +34,7 @@ labels.querySelectorAll=()=>[marker(1,111,false),marker(2,100,true)];
 labels.getScreenCTM=()=>({dx:100,dy:110});
 // A stand-in for the 3D scene. It finds one well and some fields.
 let spot=null;
-const marks=[], scene={ locate:()=>spot, mark:(found,pin)=>marks.push([found?.key,!!pin]) };
+const marks=[], scene={ locate:()=>spot, extent:()=>null, mark:(found,pin)=>marks.push([found?.key,!!pin]) };
 const code=readFileSync(new URL("../web/bridge.js",import.meta.url),"utf8");
 runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexOf('} catch(e) {el("load")')),{
   el, body, window, document, wheel, scene, portal:false, menu:{}, narrow:{matches:false},
@@ -173,4 +173,38 @@ for (const [mode,key,reply] of [["0","deposit:3","deposit:3"],["1","farms","farm
     assert.deepEqual(marks.at(-1),[reply,true]);
   } else assert.equal(sent.pop(),"pick:7");
 }
-console.log("Hold, pan cancellation, placement, troop snapping, right click, column drag and buildings passed.");
+// Troops light up a little before the pointer reaches them, and a click there selects them.
+body.dataset.mode="3";
+spot=null;
+const lit=new Set();
+const camp={
+  dataset:{peek:"army:5",action:"soldiers:5",drag:"soldiers:5"}, isConnected:true,
+  classList:{add:c=>lit.add(c),remove:c=>lit.delete(c)},
+  matches:k=>k==="[data-drag]", querySelector:()=>null,
+  getBoundingClientRect:()=>({left:300,top:150,right:350,bottom:210}),
+};
+document.querySelectorAll=k=>k.includes("army:")?[camp]:[];
+el("labels").observers.children();
+for (const [x,near] of [[270,false],[288,true],[320,true],[362,true],[380,false]]) {
+  pointer("pointermove",x);
+  assert.equal(lit.has("near"),near,"troops at "+x);
+}
+const press=x=>{sent.length=0;pointer("pointerdown",x);pointer("pointerup",x);pointer("click",x);return sent.at(-1)};
+assert.equal(press(288),"soldiers:5");
+assert.equal(press(270),"pick:7");
+// The picture of a city lets the troops before it through. Its name does not.
+const city={matches:()=>false};
+land.closest=k=>k===".town"?city:["[data-action]","[data-drop]"].includes(k)?land:null;
+land.matches=k=>k.includes(".model");
+assert.equal(press(320),"soldiers:5");
+assert.equal(press(285),"pick:7");
+land.matches=()=>false;
+assert.equal(press(320),"pick:7");
+// Troops that are already selected march to the place under the pointer.
+land.closest=k=>["[data-action]","[data-drop]"].includes(k)?land:null;
+body.dataset.armed="soldiers:9";
+assert.equal(press(320),"pick:7");
+pointer("pointermove",320);
+assert.equal(lit.has("near"),false);
+body.dataset.armed="";
+console.log("Hold, pan cancellation, placement, troop snapping, right click, column drag, buildings and nearby troops passed.");

@@ -803,8 +803,7 @@ impl App {
                     44.
                 });
             let scale = city_scale(p, state.population, z);
-            let town =
-                lit && (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
+            let town = lit && (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
             } else if matches!(self.layer, 2 | 4) {

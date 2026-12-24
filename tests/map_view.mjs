@@ -57,8 +57,18 @@ for (const name of ["pine","pine-far","oak","olive","cypress","crops","house","h
   "mcavalry","mcannon","mranger","mamphibian","mrome","mbarricade","mtrap","mport","mruins","msiegeship","mship","buoy","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }
+// Every view darkens the land out of sight in the same way. Only the Region view hides its towns.
+send("mode:3");
+const [veil, seen] = [markup.get("veil"), markup.get("seen")];
+assert.ok(veil.includes("<use") && seen.includes("<use"));
+assert.doesNotMatch(markup.get("labels"),/unseen/);
 for (const mode of [0,1,2,3,4]) {
   send("mode:"+mode);
+  assert.equal(markup.get("veil"),veil);
+  assert.equal(markup.get("seen"),seen);
+  const dim = (markup.get("labels").match(/class="town unseen"/g)||[]).length;
+  assert.ok(mode===3 ? dim===0 : dim>0, dim+" dimmed towns in view "+mode);
+  assert.match(markup.get("map"),/id="roadway" clip-path="url\(#seen\)"/);
   samePoint(center(),focus);
   for (const [yaw,pitch] of [[85,12],[155,55],[-60,-80],[179,8]]) {
     send("orbit", yaw, pitch);
@@ -94,4 +104,5 @@ const comuni = (markup.get("areanames").match(/class="comune"/g)||[]).length;
 assert.ok(comuni > 20 && comuni <= 500, comuni+" comune names");
 assert.match(markup.get("areanames"),/class="comune"[^>]*>Roma</);
 assert.doesNotMatch(markup.get("areanames"),/NaN|Infinity/);
+assert.equal(attributes.get("stage.data-growing"),"false");
 console.log("Passed geometry, projection, layer switching, reset, pinch and comune checks.");
