@@ -190,7 +190,7 @@ try {
   assert.equal(reset.players[0].name, "Marco");
   const aosta = reset.provinces.findIndex(p => p.owner === 1);
   assert.equal(reset.provinces[aosta].troops, 15);
-  assert.deepEqual(reset.camps[aosta].army, [5, 5, 5]);
+  assert.deepEqual(reset.camps[aosta].army, [5, 5, 5, 0, 0]);
   assert.equal(reset.camps[aosta].workers, 12);
   assert.deepEqual(reset.levels[1], [1, 1, 1]);
   assert.equal((await guest({Join: {region: 9, name:"Guest"}})).status, 200);
@@ -269,7 +269,7 @@ try {
   send("mode:3");
   send("pick:"+spyTarget);
   assert.match(html.get("panel"),/Send spy/);
-  assert.deepEqual(completed.camps[spyTarget].army,[0,0,0]);
+  assert.deepEqual(completed.camps[spyTarget].army,[0,0,0,0,0]);
   send("mode:0");
   send("pick:"+spyTarget);
   send("open:espionage");
@@ -281,7 +281,7 @@ try {
   assert.ok(intel.camps[spyTarget].army.some(n=>n>0));
   assert.match(html.get("panel"),/Scout troops/);
   const later = await state({Advance:2880});
-  assert.deepEqual(later.camps[spyTarget].army,[0,0,0]);
+  assert.deepEqual(later.camps[spyTarget].army,[0,0,0,0,0]);
   assert.deepEqual(later.network.regions[1].completed,["ballistics"]);
   assert.equal(later.network.commerce.listings.length,0);
   assert.ok(later.network.regions[1].reserve[3] >= reset.network.regions[1].reserve[3]-5);
@@ -346,7 +346,7 @@ try {
     assert.equal(submitted,null);
     assert.match(html.get("panel"),/This declares war on Lazio/);
     const order=confirmOrder().Junction.March;
-    assert.deepEqual(order.army,[2,5,5]);
+    assert.deepEqual(order.army,[2,5,5,0,0]);
     assert.equal(order.attack,true);
     assert.equal(overlay(),"");
     send("call-off");

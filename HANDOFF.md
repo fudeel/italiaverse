@@ -52,7 +52,7 @@ The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`
 
 The Weather view is `src/client/sky.rs`. `atmosphere` in `src/client/effects.rs` writes one marker per local area into `#showers`, and `shower` in `web/life.js` draws fog, clouds, rain, snow and lightning there. The flat map shows one sprite per province.
 
-CHECKS
+Run `cargo test --locked --test weather` for these rules. On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign a force of vehicles from Rieti beat the garrison of L'Aquila and waited, infantry and rangers joined it, and the city fell twelve hours later. A ranger was queued in Roma, an attack on Teramo in the rain showed its delay, and the Weather view was read in 3D, on the flat map and in a phone-sized window. Over a year of twelve climates the sky is clear 57 to 67% of the time.
 
 ### Low-poly map
 
