@@ -51,10 +51,10 @@ assert.ok(JSON.parse(attributes.get("world.data-rivers")).every(r => r.points.le
 assert.equal(attributes.get("world.data-towns").split(",").length, 110);
 for (const name of ["pine","pine-far","oak","olive","cypress","crops","house","house-far","palazzo","church","colosseum",
   "volcano","site1","cloud","sail","car","gull","puff","spark","mbanner","mring","mfarm","mforest","mquarry","msoldier",
-  "mcavalry","mcannon","mrome","mbarricade","mtrap","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
+  "mcavalry","mcannon","mranger","mamphibian","mrome","mbarricade","mtrap","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }
-for (const mode of [0,1,2,3]) {
+for (const mode of [0,1,2,3,4]) {
   send("mode:"+mode);
   samePoint(center(),focus);
   for (const [yaw,pitch] of [[85,12],[155,55],[-60,-80],[179,8]]) {

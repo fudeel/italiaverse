@@ -1,7 +1,8 @@
 use versalis::{
-    camp::{Camp, Kind, Task, count},
+    camp::{Camp, Force, Kind, Task, count},
     game::{Command::*, Game, Mission, Scale},
     geo::{CAPITALS, REGIONS, World},
+    weather::Weather,
 };
 
 fn world() -> World {
@@ -53,8 +54,8 @@ fn all_regions_share_one_roster_and_every_province_gets_a_garrison() {
         .unwrap();
         assert_eq!(g.home(&w), home);
     }
-    assert_eq!(g.camps[w.id("AO")].army, [5; 3]);
-    assert_eq!(g.camps[w.id("RM")].army, [1; 3]);
+    assert_eq!(g.camps[w.id("AO")].army, [5, 5, 5, 0, 0]);
+    assert_eq!(g.camps[w.id("RM")].army, [1, 1, 1, 0, 0]);
     let before = g.clone();
     assert!(g.apply(&w, Switch(1)).is_err());
     assert!(
@@ -107,13 +108,22 @@ fn single_units_have_distinct_strength_cost_and_upkeep() {
     let w = world();
     let mut g = Game::new(&w, 11);
     let i = g.home(&w);
-    for (army, attack) in [([1, 0, 0], 10), ([0, 1, 0], 16), ([0, 0, 1], 13)] {
+    for (army, attack) in [
+        ([1, 0, 0, 0, 0], 10),
+        ([0, 1, 0, 0, 0], 16),
+        ([0, 0, 1, 0, 0], 13),
+        ([0, 0, 0, 1, 0], 9),
+        ([0, 0, 0, 0, 1], 13),
+    ] {
         g.set_army(i, army);
-        assert_eq!(g.attack_strength(11, army), attack);
+        assert_eq!(
+            g.attack_strength(11, army, Force::default(), Weather::Clear),
+            attack
+        );
         assert_eq!(g.province_upkeep(i), 2);
     }
     assert_eq!(g.scale.mission_cost(Mission::Attack, 1), (55, 0));
-    g.set_army(i, [0; 3]);
+    g.set_army(i, [0; 5]);
     assert_eq!(g.province_upkeep(i), 0);
     assert!(g.province_income(i) > 0);
 }
@@ -140,5 +150,5 @@ fn pre_unit_save_keeps_population_and_pending_recruits_until_reset() {
     restored.apply(&w, Reset(11)).unwrap();
     assert_eq!(restored.scale, Scale::Units);
     assert_eq!(restored.provinces[i].population, 10);
-    assert_eq!(restored.camps[i].army, [1; 3]);
+    assert_eq!(restored.camps[i].army, [1, 1, 1, 0, 0]);
 }

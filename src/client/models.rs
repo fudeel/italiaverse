@@ -431,10 +431,43 @@ impl Model {
         }
         self.rod([-22., 38., 9.], [-28., 66., 9.], 0.7, 0x3b4238);
     }
-    /// A person with big hands and a big heart, facing +x. Roles 0 to 3 work, 4 and 5 serve.
+    /// A boat on eight wheels: a tall bow, a small turret and a propeller at the stern.
+    fn amphibian(&mut self) {
+        let (hull, light, dark) = (0x6e9c8f, 0x8fbaa9, 0x37443f);
+        for z in [-18., 18.] {
+            for x in [-31., -11., 11., 31.] {
+                self.joint(joint::WHEEL, [x, 9.5, 0.]);
+                self.cylinder([x, 9.5, z], 9.5, 8., true, dark, 0x9aa79f);
+            }
+            self.rigid();
+        }
+        self.taper([-2., 13., 0.], [84., 15., 32.], 1.12, hull);
+        self.taper([44., 18., 0.], [14., 13., 26.], 1.3, light);
+        self.block([-2., 28., 0.], [80., 3., 35.], light);
+        self.joint(joint::DYED, [0.; 3]);
+        self.block([-4., 21., 0.], [66., 4., 38.5], 0xd0583f);
+        self.rigid();
+        self.prism([4., 31., 0.], 14., 10., 10., 6, hull);
+        self.joint(joint::DYED, [0.; 3]);
+        self.prism([3., 41., 0.], 8.5, 6.5, 3., 6, 0xd0583f);
+        self.rigid();
+        self.joint(joint::RECOIL, [0.; 3]);
+        self.cylinder([26., 37., 0.], 1.9, 30., false, dark, dark);
+        self.rigid();
+        // The splash board and the screw show that it swims.
+        self.block([36., 31., 0.], [3., 9., 30.], 0xf2efe2);
+        self.prism([-48., 12., 0.], 5., 5., 3., 6, 0xe2b04a);
+        self.rod([-30., 31., 11.], [-36., 62., 11.], 0.7, dark);
+    }
+    /// A person with big hands and a big heart, facing +x. Roles 0 to 3 work, 4 to 6 serve:
+    /// a soldier, a foreign one and a ranger in a rain cape.
     fn worker(&mut self, role: usize) {
-        let shirt = [0x9cc75a, 0xd9553d, 0x6bb2cd, 0xf6ead0, 0xbfa871, 0x8d9bb0][role];
-        let trousers = [0x4d6b8a, 0x57483d, 0x5b6470, 0x4d6b8a, 0x9a8455, 0x66758c][role];
+        let shirt = [
+            0x9cc75a, 0xd9553d, 0x6bb2cd, 0xf6ead0, 0xbfa871, 0x8d9bb0, 0x66805a,
+        ][role];
+        let trousers = [
+            0x4d6b8a, 0x57483d, 0x5b6470, 0x4d6b8a, 0x9a8455, 0x66758c, 0x4c5a45,
+        ][role];
         let boots = 0x4b3528;
         let soldier = role >= 4;
         for (kind, z) in [(joint::LEFT_LEG, -8.), (joint::RIGHT_LEG, 8.)] {
@@ -451,7 +484,7 @@ impl Model {
                 [0., 38., 0.],
                 [27., 18., 34.],
                 1.04,
-                [0x7d6b45, 0x56657d][role - 4],
+                [0x7d6b45, 0x56657d, 0x3e5641][role - 4],
             );
             self.block([-16., 36., 0.], [11., 24., 24.], 0x8a7350);
             self.joint(joint::HELMET, [0.; 3]);
@@ -477,6 +510,15 @@ impl Model {
             2 | 3 => {
                 self.prism([0., 79., 0.], 18., 17., 3., 8, 0xf2a93b);
                 self.prism([0., 82., 0.], 15.5, 9., 9., 8, 0xf7bb4c);
+            }
+            6 => {
+                // A hood and a cape against the weather, in the color of the region.
+                self.taper([-3., 34., 0.], [30., 26., 42.], 0.72, 0x3e5641);
+                self.joint(joint::HELMET, [0.; 3]);
+                self.taper([-2., 55., 0.], [30., 7., 40.], 0.7, 0xd0583f);
+                self.prism([-3., 72., 0.], 19., 17., 9., 8, 0x54704f);
+                self.prism([-4., 81., 0.], 17., 5., 13., 8, 0x64835d);
+                self.joint(joint::BODY, [0.; 3]);
             }
             _ => {
                 self.joint(joint::HELMET, [0.; 3]);
@@ -808,6 +850,8 @@ pub fn definitions() -> String {
     add("worker", 1.0, |m| m.worker(3));
     add("cavalry", 0.55, |m| m.armor(false));
     add("cannon", 0.55, |m| m.armor(true));
+    add("ranger", 1.0, |m| m.worker(6));
+    add("amphibian", 0.55, Model::amphibian);
     add("envoy", 0.6, |m| m.suv(0xf6f1e4));
     add("ship", 0.5, Model::vessel);
     add("yacht", 0.95, Model::yacht);

@@ -2,9 +2,10 @@
 //! fights the garrison there. Once no defender is left, it occupies one area after another
 //! along the road to the seat: six hours each, twelve for the seat of a regional capital. The
 //! province changes hands when its seat falls. Defenders who arrive meanwhile stop the
-//! occupation until a new battle is won.
+//! occupation until a new battle is won. Only soldiers on foot occupy land: vehicles alone can
+//! beat the garrison, but then they hold their ground until infantry or rangers join them.
 use crate::{
-    camp::{Army, count, resize},
+    camp::{Army, count, humans, resize},
     game::{Game, MAX_MEN, Order, number},
     geo::{REGIONS, World},
     passage::Travel,
@@ -38,6 +39,7 @@ pub struct Siege {
     pub province: usize,
     /// Where the first column set out.
     pub from: usize,
+    #[serde(deserialize_with = "crate::camp::roll_call")]
     pub army: Army,
     /// Local areas from the border to the seat. The first `taken` are occupied.
     pub path: Vec<usize>,
@@ -64,8 +66,15 @@ impl Siege {
     pub fn men(&self) -> u32 {
         count(self.army)
     }
+    /// Vehicles alone hold their ground once no defender is left. They cannot occupy it.
+    pub fn waiting(&self) -> bool {
+        !self.fighting && humans(self.army) == 0
+    }
     /// Share of the current battle or occupation already done.
     pub fn progress(&self, now: i64) -> f32 {
+        if self.waiting() {
+            return 0.;
+        }
         ((now - self.since) as f32 / (self.until - self.since).max(1) as f32).clamp(0., 1.)
     }
 }
@@ -130,10 +139,24 @@ impl Game {
         entry: usize,
         army: Army,
     ) -> Option<i64> {
+        self.siege_estimate_at(w, region, entry, army, self.now)
+    }
+    /// The same for a column that arrives at `when`. Vehicles alone never take the seat.
+    pub fn siege_estimate_at(
+        &self,
+        w: &World,
+        region: usize,
+        entry: usize,
+        army: Army,
+        when: i64,
+    ) -> Option<i64> {
+        if humans(army) == 0 {
+            return None;
+        }
         let to = w.areas[entry].province;
         let pct = crate::catalog::conquest_pct(self.provinces[to].happiness);
         let fight = if self.provinces[to].troops > 0 {
-            let b = self.battle(region, to, army);
+            let b = self.battle_at(region, to, army, when);
             if !b.won() {
                 return None;
             }
@@ -159,6 +182,10 @@ impl Game {
     fn schedule(&self, w: &World, s: &mut Siege) {
         s.since = self.now;
         s.fighting = self.provinces[s.province].troops > 0;
+        if s.waiting() {
+            s.until = self.now;
+            return;
+        }
         s.until = self.now
             + adjusted(
                 if s.fighting {
@@ -180,17 +207,24 @@ impl Game {
     pub(crate) fn invade(&mut self, w: &World, o: Order) {
         let to = o.to;
         let name = w.places[to].city();
-        if let Some(s) = self
+        if let Some(k) = self
             .sieges
-            .iter_mut()
-            .find(|s| s.province == to && s.region == o.region)
+            .iter()
+            .position(|s| s.province == to && s.region == o.region)
         {
+            let mut s = self.sieges[k].clone();
+            let idle = s.waiting();
             for (v, n) in s.army.iter_mut().zip(o.army) {
                 *v += n
             }
             if count(s.army) > MAX_MEN {
                 s.army = resize(s.army, MAX_MEN)
             }
+            // The first soldiers on foot begin the occupation the vehicles were waiting for.
+            if idle {
+                self.schedule(w, &mut s)
+            }
+            self.sieges[k] = s;
             let msg = format!("{} troops joined the siege of {name}", number(o.men as i64));
             return self.record("swords", msg, Some(to));
         }
@@ -221,6 +255,12 @@ impl Game {
                 "Battle for {name} · {} attack {} defenders",
                 REGIONS[s.region],
                 number(self.provinces[to].troops as i64)
+            )
+        } else if s.waiting() {
+            self.scar(to);
+            format!(
+                "{} vehicles reached undefended {name} · only troops on foot can occupy it",
+                REGIONS[s.region]
             )
         } else {
             self.scar(to);
@@ -254,13 +294,21 @@ impl Game {
     /// Resolve every battle and occupation due now, earliest first.
     pub(crate) fn siege_events(&mut self, w: &World) {
         while let Some(k) = (0..self.sieges.len())
-            .filter(|&k| self.sieges[k].until <= self.now)
+            .filter(|&k| self.due(&self.sieges[k]))
             .min_by_key(|&k| (self.sieges[k].until, k))
         {
             let s = self.sieges.remove(k);
             if let Some(s) = self.siege_step(w, s) {
                 self.sieges.insert(k, s)
             }
+        }
+    }
+    /// Vehicles without infantry wait until the province changes hands.
+    fn due(&self, s: &Siege) -> bool {
+        if s.waiting() {
+            self.provinces[s.province].owner != s.defender
+        } else {
+            s.until <= self.now
         }
     }
     fn siege_step(&mut self, w: &World, mut s: Siege) -> Option<Siege> {
@@ -288,7 +336,7 @@ impl Game {
             s.defender = owner;
         }
         if s.fighting {
-            let result = self.battle(s.region, to, s.army);
+            let result = self.battle_at(s.region, to, s.army, s.since);
             self.scar(to);
             if !result.won() {
                 self.set_army(to, result.survivors);
@@ -297,19 +345,24 @@ impl Game {
                 self.record_to("swords", msg, Some(to), &[owner, s.region]);
                 return None;
             }
-            self.set_army(to, [0; 3]);
+            self.set_army(to, Army::default());
             s.army = result.survivors;
             self.war_score(s.region, owner, crate::treaty::BATTLE_SCORE);
             let msg = format!(
-                "{} won the battle for {name} · {} troops left",
+                "{} won the battle for {name} · {} troops left{}",
                 REGIONS[s.region],
-                number(s.men() as i64)
+                number(s.men() as i64),
+                if humans(s.army) == 0 {
+                    " · only troops on foot can occupy it"
+                } else {
+                    ""
+                }
             );
             self.record_to("swords", msg, Some(to), &[owner, s.region]);
             self.schedule(w, &mut s);
             return Some(s);
         }
-        if self.provinces[to].troops > 0 {
+        if self.provinces[to].troops > 0 || s.waiting() {
             self.schedule(w, &mut s);
             return Some(s);
         }

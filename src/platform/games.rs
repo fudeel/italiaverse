@@ -33,6 +33,7 @@ pub(super) fn decode(s: &str, w: &World) -> Result<Game> {
     }
     // Numbers given to orders are not a new save version.
     g.number_orders();
+    g.settle_climate(versalis::weather::OLD_CLIMATE);
     Ok(g)
 }
 pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {
@@ -53,6 +54,7 @@ pub(super) fn create(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     let id = crypto::random();
     let invite = (v["shared"] == true).then(|| crypto::random()[..20].to_owned());
     let mut g = Game::new(w, r);
+    g.settle_climate(now_ms() as u64);
     g.speed = 1;
     g.seat(r, &u.name, true).map_err(Error::invalid)?;
     let tx = transaction(db)?;

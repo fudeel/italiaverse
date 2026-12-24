@@ -6,7 +6,12 @@ use super::{
     ui::button,
     *,
 };
-use crate::{camp::Battle, network::RoadOrder, shipping::Trip};
+use crate::{
+    camp::{Battle, FOOT, SCHOOL, humans},
+    network::RoadOrder,
+    shipping::Trip,
+    weather::Weather,
+};
 use std::fmt::Write;
 
 /// Troops that wait for an order: a force at rest in a local area, or a column on the road.
@@ -88,7 +93,7 @@ impl App {
                     g.at_node(&self.w, a)
                 };
                 let (trip, closed) = g.road_route(&self.w, a, to);
-                let time = g.march_time(g.region, g.rules.marching(&trip), army);
+                let time = g.journey(&self.w, g.region, &trip, army, 0.);
                 (army, trip, closed, time)
             }
         };
@@ -190,6 +195,17 @@ impl App {
             0
         }
     }
+    /// The minute a plan reaches its destination. Its battle is fought in the weather of then.
+    fn arrival(&self, p: &Plan) -> i64 {
+        self.g.now + p.minutes
+    }
+    /// The smallest part of the army at hand that wins the province of the plan in review.
+    pub fn just_enough(&self, p: &Plan) -> Option<Army> {
+        let province = self.w.areas[p.to].province;
+        let army = self.available_units();
+        self.g
+            .enough(self.g.region, army, province, self.arrival(p))
+    }
     /// The battle an attack leads to, if the player can judge it.
     pub fn battle(&self, p: &Plan) -> Option<Battle> {
         if !p.attack {
@@ -198,18 +214,20 @@ impl App {
         let g = &self.g;
         let province = self.w.areas[p.to].province;
         if !self.w.junction(p.to) {
-            return Some(g.battle(g.region, province, p.army));
+            return Some(g.battle_at(g.region, province, p.army, self.arrival(p)));
         }
-        let owner = g.military_owner(&self.w, p.to);
         let node = g.network.nodes.get(&p.to);
         // Troops at a foreign intersection stay hidden without a scout.
         if node.is_some_and(|n| n.occupier.is_some() && count(n.army) == 0) {
             return None;
         }
-        let defense = node.map_or(0, |n| {
-            strength(n.army, g.levels[owner], g.scale) + u32::from(n.barricade) * 15
-        });
-        let attack = g.attack_strength(g.region, p.army);
+        let empty = crate::network::Node {
+            province,
+            ..Default::default()
+        };
+        let node = node.unwrap_or(&empty);
+        let when = self.arrival(p);
+        let (attack, defense) = g.skirmish(&self.w, g.region, p.army, p.to, node, when);
         let men = count(p.army);
         let lost = (u64::from(men) * u64::from(defense) / u64::from(attack.max(1))) as u32;
         Some(Battle {
@@ -227,7 +245,9 @@ impl App {
         if self.w.areas[entry].province != self.w.areas[p.to].province {
             return None;
         }
-        let time = self.g.siege_estimate(&self.w, self.g.region, entry, p.army);
+        let when = self.arrival(p);
+        let g = &self.g;
+        let time = g.siege_estimate_at(&self.w, g.region, entry, p.army, when);
         Some((self.w.invasion(entry), time))
     }
     pub fn select_column(&mut self, id: u32) {
@@ -311,7 +331,7 @@ impl App {
         for (u, n) in army.into_iter().enumerate().filter(|(_, n)| *n > 0) {
             let v = self.force[u];
             let name = UNITS[u];
-            write!(s,"<div class='unit-step' title='{name} · Lv {} · {n} ready'>{}<label for='amount{u}'>{name}</label><button aria-label='Remove {name}' data-action='choose:{u}:{}'>−</button><input id='amount{u}' data-live='amount{u}' value='{v}' type='number' min='0' max='{n}'><button aria-label='Add {name}' data-action='choose:{u}:{}'>+</button></div>",self.g.levels[self.g.region][u],barracks::model(MODELS[u]),v.saturating_sub(1),v+1).unwrap()
+            write!(s,"<div class='unit-step' title='{name} · Lv {} · {n} ready'>{}<label for='amount{u}'>{name}</label><button aria-label='Remove {name}' data-action='choose:{u}:{}'>−</button><input id='amount{u}' data-live='amount{u}' value='{v}' type='number' min='0' max='{n}'><button aria-label='Add {name}' data-action='choose:{u}:{}'>+</button></div>",self.g.levels[self.g.region][SCHOOL[u]],barracks::model(MODELS[u]),v.saturating_sub(1),v+1).unwrap()
         }
         s + "</div>"
     }
@@ -368,11 +388,14 @@ impl App {
         } else if p.attack {
             s += "<p class='tip'>Unknown defenders. A spy can count them.</p>"
         }
+        s += &self.weather_note(p);
+        let city = p.attack && !self.w.junction(p.to);
+        if city && !lost && humans(p.army) == 0 {
+            s += "<p class='shortage'><b>Vehicles cannot take a city.</b> They can beat its defenders, then they wait for infantry or rangers.</p>"
+        }
         if let Source::Place(_) = p.source {
             s += &self.steppers();
-            let province = self.w.areas[p.to].province;
-            let enough = (victim.is_some() && !self.w.junction(p.to))
-                .then(|| g.enough(g.region, self.available_units(), province));
+            let enough = city.then(|| self.just_enough(p));
             let shares = self.shares(matches!(enough, Some(Some(army)) if army != self.force));
             if lost && enough == Some(None) {
                 s += "<p class='tip'>Even all of them would lose. Gather more troops first.</p>"
@@ -426,6 +449,44 @@ impl App {
         )
         .unwrap();
         s
+    }
+    /// The weather on arrival and what it does to the march and the attack, if anything.
+    fn weather_note(&self, p: &Plan) -> String {
+        let g = &self.g;
+        let sky = g.weather_on(&self.w, p.to, self.arrival(p));
+        let mut effects = vec![];
+        if let Source::Place(_) = p.source {
+            let fair = g.march_time(g.region, g.rules.marching(&p.trip), p.army);
+            match p.minutes - fair {
+                0 => (),
+                n if n > 0 => effects.push(format!("the way takes {} longer", duration(n))),
+                n => effects.push(format!("the way takes {} less", duration(-n))),
+            }
+        }
+        if p.attack {
+            let points = |sky: Weather| -> u64 {
+                p.army
+                    .into_iter()
+                    .zip(crate::camp::POWER)
+                    .zip(sky.strength())
+                    .map(|((n, power), pct)| u64::from(n) * power * pct)
+                    .sum()
+            };
+            let fair = points(Weather::Clear).max(1);
+            let change = (points(sky) * 100 / fair) as i64 - 100;
+            if change != 0 {
+                effects.push(format!("your attack is {}", super::sky::shift(change)))
+            }
+        }
+        if effects.is_empty() {
+            return String::new();
+        }
+        format!(
+            "<p class='tip sky'>{}<span><b>{} on arrival</b> · {}</span></p>",
+            icon(super::sky::ICONS[sky as usize]),
+            sky.name(),
+            effects.join(", ")
+        )
     }
     /// The war an attack declares, in one line.
     fn war_note(&self, b: usize) -> String {
@@ -526,6 +587,11 @@ impl App {
     /// The icon, the title and the sides of a siege.
     pub fn siege_head(&self, s: &crate::siege::Siege) -> (&'static str, String, String) {
         let city = self.w.places[s.province].city();
+        let sides = format!("{} against {}", REGIONS[s.region], REGIONS[s.defender]);
+        if s.waiting() {
+            let title = format!("Vehicles wait outside {city}");
+            return ("shield", title, format!("{sides} · needs troops on foot"));
+        }
         let (k, title) = if s.fighting {
             ("swords", format!("Battle for {city}"))
         } else {
@@ -533,7 +599,6 @@ impl App {
             ("flag", format!("Taking {city} · {stage}"))
         };
         let left = duration(s.until - self.g.now);
-        let sides = format!("{} against {}", REGIONS[s.region], REGIONS[s.defender]);
         (k, title, format!("{sides} · {left} left"))
     }
     fn siege_card(&self, i: usize) -> Option<String> {
@@ -543,7 +608,11 @@ impl App {
             .or_else(|| g.sieges.iter().find(|s| s.province == i))?;
         let (k, title, detail) = self.siege_head(s);
         let mut out = head(k, &title, &detail);
-        out += &bar(s.progress(g.now));
+        if s.waiting() {
+            out += "<p class='tip'>Vehicles cannot take a city. Send infantry or rangers here to occupy it.</p>"
+        } else {
+            out += &bar(s.progress(g.now))
+        }
         out += &self.roll(s.army, s.region);
         if s.region == g.region {
             out += &format!(
@@ -559,9 +628,10 @@ impl App {
         for (u, &n) in army.iter().enumerate().filter(|(_, n)| **n > 0) {
             write!(
                 s,
-                "<span title='{} · Lv {}'>{}<b>{}</b></span>",
+                "<span title='{} · Lv {} · {}'>{}<b>{}</b></span>",
                 UNITS[u],
-                self.g.levels[region][u],
+                self.g.levels[region][SCHOOL[u]],
+                if FOOT[u] { "on foot" } else { "vehicle" },
                 barracks::model(MODELS[u]),
                 number(n as i64)
             )

@@ -80,7 +80,7 @@ fn doctrines_change_battle_strength_and_march_time() {
     assert_eq!(g.battle(LAZIO, tr, army).attack, base.attack * 110 / 100);
     g.apply(&w, Reform(Form::Council, vec![Card::Blitz]))
         .unwrap();
-    assert_eq!(g.march_time(LAZIO, 1000, [100, 0, 0]), 850);
+    assert_eq!(g.march_time(LAZIO, 1000, [100, 0, 0, 0, 0]), 850);
 }
 
 #[test]

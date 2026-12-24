@@ -27,6 +27,7 @@ pub const LOTS: [(u8, u8); 6] = [(29, 31), (49, 25), (69, 31), (29, 65), (49, 71
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Post {
+    #[serde(deserialize_with = "crate::camp::roll_call")]
     pub army: Army,
     pub x: u8,
     pub y: u8,

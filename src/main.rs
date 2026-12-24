@@ -112,9 +112,17 @@ fn save(g: &Game) -> io::Result<()> {
     fs::write(tmp, serde_json::to_vec(g)?)?;
     fs::rename(tmp, SAVE)
 }
+/// A different climate for every new campaign.
+fn moment() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |t| t.as_nanos() as u64)
+}
 fn load(w: &World) -> Game {
     if !Path::new(SAVE).exists() {
-        return Game::new(w, 11);
+        let mut g = Game::new(w, 11);
+        g.settle_climate(moment());
+        return g;
     }
     let mut g: Game = serde_json::from_slice(&fs::read(SAVE).expect("read admin save"))
         .expect("Invalid admin save. Back it up before resetting.");
@@ -125,6 +133,7 @@ fn load(w: &World) -> Game {
         }
     }
     g.migrate(w).expect("Invalid campaign");
+    g.settle_climate(moment());
     g.speed = 0;
     g
 }

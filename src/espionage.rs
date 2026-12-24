@@ -1,5 +1,6 @@
 //! Province-specific missions and private, time-limited field reports.
 use crate::{
+    camp::Army,
     catalog::{TREE, item},
     game::Game,
     geo::World,
@@ -152,22 +153,17 @@ impl Game {
                     )
                 }
                 Operation::Recon => {
-                    let [inf, armor, art] = self.camps[i].army;
                     let units = self
                         .network
                         .nodes
                         .iter()
-                        .filter(|(_, n)| n.province == i && n.army != [0; 3])
-                        .map(|(a, n)| {
-                            format!(
-                                "#{a} · {} infantry, {} armor, {} artillery",
-                                n.army[0], n.army[1], n.army[2]
-                            )
-                        })
+                        .filter(|(_, n)| n.province == i && n.army != Army::default())
+                        .map(|(a, n)| format!("#{a} · {}", crate::camp::inventory(n.army)))
                         .collect::<Vec<_>>()
                         .join(" / ");
                     format!(
-                        "City · {inf} infantry, {armor} armor, {art} artillery. Roads · {}",
+                        "City · {}. Roads · {}",
+                        crate::camp::inventory(self.camps[i].army),
                         if units.is_empty() {
                             "No troops stationed"
                         } else {

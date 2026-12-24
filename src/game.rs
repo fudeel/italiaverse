@@ -33,7 +33,8 @@ impl Rules {
 }
 pub const START: i64 = 480;
 pub const SAVE_VERSION: u32 = 12;
-pub const START_ARMY: Army = [5, 5, 5];
+/// Specialists join only after their research.
+pub const START_ARMY: Army = [5, 5, 5, 0, 0];
 pub const START_WORKERS: u32 = 12;
 pub const MAX_POPULATION: u32 = 10;
 
@@ -190,7 +191,7 @@ pub struct Order {
     pub to: usize,
     pub kind: Mission,
     pub men: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::camp::roll_call")]
     pub army: Army,
     pub start: i64,
     pub end: i64,
@@ -249,6 +250,9 @@ pub struct Game {
     pub levels: [Levels; 20],
     #[serde(default)]
     pub rules: Rules,
+    /// Seed of the weather. Zero is a campaign without weather, always clear.
+    #[serde(default)]
+    pub climate: u32,
     #[serde(default)]
     pub parties: Vec<crate::field::Party>,
     #[serde(default = "crate::politics::governments")]
@@ -332,6 +336,7 @@ pub enum Command {
         from: usize,
         to: usize,
         kind: Mission,
+        #[serde(deserialize_with = "crate::camp::roll_call")]
         army: Army,
         /// Cross closed areas anyway. Their owners turn hostile at dispatch.
         #[serde(default)]
@@ -461,6 +466,7 @@ impl Game {
             scale: Scale::Units,
             victory: Default::default(),
             rules: Rules::default(),
+            climate: 0,
             version: SAVE_VERSION,
             diplomacy: Default::default(),
             trade: Default::default(),
@@ -719,7 +725,11 @@ impl Game {
             }
             Reset(n) => {
                 region(n)?;
-                *self = Self::new(w, n)
+                let last = self.climate;
+                *self = Self::new(w, n);
+                if last != 0 {
+                    self.settle_climate(last.into())
+                }
             }
             Assign(i, role, add) => self.assign(i, role, add)?,
             Rally(from, to) => self.set_rally(w, from, to)?,

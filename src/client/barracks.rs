@@ -15,10 +15,19 @@ fn action(cmd: &str, label: &str, class: &str, disabled: bool) -> String {
         if disabled { "disabled" } else { "" }
     )
 }
-const HINTS: [&str; 3] = ["Cheap", "Strong and fast", "Beats fortifications"];
+const HINTS: [&str; BRANCHES] = [
+    "On foot. Can take cities",
+    "Vehicle. Beats troops on foot",
+    "Vehicle. Beats fortifications",
+    "On foot. At their best in rain, fog and snow",
+    "Vehicle. Fast and strong in the rain",
+];
 fn purpose(kind: Kind, scale: Scale) -> String {
     match kind.unit() {
-        Some(i) => format!("Trains {}", UNITS[i].to_lowercase()),
+        Some(i) => match kind.specialist() {
+            Some(j) => format!("Trains {} and {}", UNITS[i], UNITS[j]).to_lowercase(),
+            None => format!("Trains {}", UNITS[i].to_lowercase()),
+        },
         None => format!("+{} defense a level", kind.bonus(scale)),
     }
 }
@@ -26,7 +35,7 @@ fn purpose(kind: Kind, scale: Scale) -> String {
 fn desk(task: Task) -> usize {
     match task {
         Task::Build(..) | Task::Improve(_) => 1,
-        Task::Train(_) | Task::Research(_) => 3,
+        Task::Train(_) | Task::Special(_) | Task::Research(_) => 3,
         Task::Hire => 2,
     }
 }
@@ -99,6 +108,7 @@ impl App {
             "hire" => return send(Command::Queue(id, Task::Hire)),
             "build" => return self.begin_placement(crate::catalog::BUILDINGS[i]),
             "train" => return send(Command::Queue(id, Task::Train(i))),
+            "special" => return send(Command::Queue(id, Task::Special(i))),
             "improve" => return send(Command::Queue(id, Task::Improve(i))),
             "cancel" => return send(Command::CancelJob(id, i as u32)),
             "finish" => {
@@ -356,6 +366,32 @@ impl App {
             action(cmd, label, "tiny fill", err.is_some())
         )
     }
+    /// Whether a region has researched one of the branches.
+    pub fn trains(&self, r: usize, u: usize) -> bool {
+        let d = &self.g.network.regions[r];
+        d.check(crate::catalog::BRANCH[u]).is_ok()
+    }
+    /// The weather specialists of a training building. Without their research the offer says
+    /// what is missing.
+    fn specialists(&self, u: usize, slot: Option<usize>) -> String {
+        let g = &self.g;
+        let title = format!("{} {}", g.camps[self.selected].army[u], UNITS[u]);
+        match slot {
+            Some(i) => self.offer(
+                MODELS[u],
+                &title,
+                HINTS[u],
+                Task::Special(i),
+                &format!("special:{i}"),
+                &format!("Train +{}", g.scale.batch()[u]),
+            ),
+            None => format!(
+                "<div class='structure'>{}<div><b>{title}</b><small>{}</small></div></div>",
+                model(MODELS[u]),
+                HINTS[u]
+            ),
+        }
+    }
     fn rally_points(&self) -> String {
         let from = self.selected;
         let home = &self.w.places[from];
@@ -373,11 +409,10 @@ impl App {
                 "Stay in camp".into()
             } else {
                 match self.g.passable(&self.w, from, to, travel) {
-                    Ok(trip) => duration(self.g.march_time(
-                        self.g.region,
-                        self.g.rules.marching(&trip),
-                        [0; 3],
-                    )),
+                    Ok(trip) => {
+                        let one = crate::camp::infantry(1);
+                        duration(self.g.journey(&self.w, self.g.region, &trip, one, 0.))
+                    }
                     Err(_) => "No passage".into(),
                 }
             };
@@ -405,7 +440,7 @@ impl App {
         let mut s = format!(
             "<div class='line'><b>{} troops</b><span>{} defense</span></div><div class='duo'>{}{}</div>",
             number(men as i64),
-            number(g.defense_at(id, [0; 3]) as i64),
+            number(g.defense_at(id, Army::default()) as i64),
             action(
                 &format!("soldiers:{id}"),
                 &format!("{}Move army", icon("swords")),
@@ -471,6 +506,11 @@ impl App {
                     )
                 )
                 .unwrap()
+            }
+            if let Some(v) = kind.specialist()
+                && (c.slot(kind).is_some() || c.army[v] > 0)
+            {
+                s += &self.specialists(v, c.slot(kind))
             }
         }
         if let Some(p) = c.post {
@@ -597,6 +637,9 @@ impl App {
                 &format!("train:{i}"),
                 &format!("Train +{}", self.g.scale.batch()[u]),
             )
+        }
+        if let Some(u) = b.kind.specialist() {
+            s += &self.specialists(u, Some(i))
         }
         if b.level < LIMIT {
             s += &self.offer(

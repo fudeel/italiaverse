@@ -12,7 +12,7 @@ impl App {
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;
-        self.force = [0; 3]
+        self.force = Army::default()
     }
     pub fn redraw(&self) {
         self.header();

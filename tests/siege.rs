@@ -14,8 +14,8 @@ fn campaign() -> (World, Game) {
         p.happiness = 50;
     }
     // Staged infantry columns travel at the same speed.
-    g.set_army(w.id("RI"), [10, 0, 0]);
-    g.set_army(w.id("TR"), [3, 0, 0]);
+    g.set_army(w.id("RI"), [10, 0, 0, 0, 0]);
+    g.set_army(w.id("TR"), [3, 0, 0, 0, 0]);
     (w, g)
 }
 fn attack(from: usize, to: usize, men: u32) -> versalis::game::Command {
@@ -36,7 +36,7 @@ fn arrive(w: &World, g: &mut Game) {
 fn undefended_areas_take_six_hours_and_a_capital_seat_twelve() {
     let (w, mut g) = campaign();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
-    g.set_army(aq, [0; 3]);
+    g.set_army(aq, [0; 5]);
     g.apply(&w, attack(ri, aq, 3)).unwrap();
     // The column halts in the first local area of the province, not at the seat.
     let trip = g.orders[0].trip.clone().unwrap();
@@ -73,7 +73,7 @@ fn an_ordinary_seat_takes_six_hours() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
     assert!(!w.places[tr].capital());
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 2)).unwrap();
     arrive(&w, &mut g);
     let s = g.sieges[0].clone();
@@ -141,7 +141,7 @@ fn a_lost_battle_ends_the_siege_and_leaves_the_defenders() {
 fn defenders_who_arrive_stop_the_occupation_until_a_new_battle() {
     let (w, mut g) = campaign();
     let (ri, tr, pg) = (w.id("RI"), w.id("TR"), w.id("PG"));
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 8)).unwrap();
     arrive(&w, &mut g);
     assert!(!g.sieges[0].fighting);
@@ -153,7 +153,7 @@ fn defenders_who_arrive_stop_the_occupation_until_a_new_battle() {
             from: pg,
             to: tr,
             kind: Transfer,
-            army: [0, 1, 0],
+            army: [0, 1, 0, 0, 0],
             trespass: false,
         },
     )
@@ -174,7 +174,7 @@ fn defenders_who_arrive_stop_the_occupation_until_a_new_battle() {
 fn a_second_column_joins_the_siege() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 3)).unwrap();
     g.apply(&w, attack(ri, tr, 2)).unwrap();
     // Both columns left together and arrive in the same minute.
@@ -192,7 +192,7 @@ fn a_second_column_joins_the_siege() {
 fn a_province_taken_meanwhile_returns_the_besiegers_to_its_garrison() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     g.change_owner(tr, LAZIO);
@@ -205,7 +205,7 @@ fn a_province_taken_meanwhile_returns_the_besiegers_to_its_garrison() {
 fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     let (w, mut g) = campaign();
     let (ri, tr, aq) = (w.id("RI"), w.id("TR"), w.id("AQ"));
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     let text = serde_json::to_string(&g).unwrap();
@@ -214,7 +214,7 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
     assert_eq!(loaded, g);
 
     // A version 6 march still follows its road to the seat and occupies only the seat.
-    g.set_army(aq, [0; 3]);
+    g.set_army(aq, [0; 5]);
     g.apply(&w, attack(ri, aq, 2)).unwrap();
     let mut save = serde_json::to_value(&g).unwrap();
     let full = g.route(
@@ -244,13 +244,13 @@ fn sieges_survive_reload_and_legacy_marches_besiege_the_seat() {
 fn corrupt_sieges_are_rejected() {
     let (w, mut g) = campaign();
     let (ri, tr) = (w.id("RI"), w.id("TR"));
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.apply(&w, attack(ri, tr, 3)).unwrap();
     arrive(&w, &mut g);
     for corrupt in [
         |s: &mut versalis::siege::Siege| s.taken = s.path.len(),
         |s: &mut versalis::siege::Siege| s.path.clear(),
-        |s: &mut versalis::siege::Siege| s.army = [0; 3],
+        |s: &mut versalis::siege::Siege| s.army = [0; 5],
         |s: &mut versalis::siege::Siege| s.path.push(0),
     ] {
         let mut bad = g.clone();
@@ -278,7 +278,7 @@ fn happiness_thresholds_scale_the_forecast_and_every_siege_phase() {
         assert_eq!(versalis::catalog::conquest_pct(h), pct);
         let mut g = g.clone();
         g.provinces[to].happiness = h;
-        let army = [10, 0, 0];
+        let army = [10, 0, 0, 0, 0];
         let battle = g.battle(LAZIO, to, army);
         g.apply(&w, attack(from, to, 10)).unwrap();
         let entry = *g.orders[0].trip.as_ref().unwrap().stops.last().unwrap();

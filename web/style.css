@@ -273,10 +273,10 @@ button:disabled{opacity:.52;cursor:default}
 .fx{transform:scale(var(--fx,1))}
 .px{transform:scale(var(--k,1))}
 .u{transform:scale(var(--u,1))}
-#fog{opacity:0;transition:opacity 5s ease}
-#weather[data-fog="1"] #fog{opacity:.34}
-#weather[data-fog="2"] #fog{opacity:.58}
-#weather[data-fog="3"] #fog{opacity:.8}
+#fog{opacity:.8}
+.fall{animation:fall 1.1s linear infinite}
+[data-sky=snow] .fall{animation-duration:5s}
+@keyframes fall{0%{transform:translate(2px,-9px);opacity:0}25%,75%{opacity:.9}100%{transform:translate(-2px,9px);opacity:0}}
 #stage[data-detail="2"] #fog{opacity:.3}
 .drift{animation:drift 50s ease-in-out infinite alternate}
 @keyframes drift{from{transform:translate(-9px,1px)}to{transform:translate(9px,-1px)}}
@@ -611,7 +611,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #world{visibility:visible}
 #stage[data-scene] #map{background:transparent}
 #stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path:not(:last-child),#sparks){display:none}
-#stage[data-scene] :is(#fog,#fumes){opacity:0;transition:none}
+#stage[data-scene] :is(#fog,#fumes,#showers){opacity:0}
 #stage[data-scene] #occupied use:not(.contested){display:none}
 #stage[data-scene] #occupied .contested{fill:none}
 #stage[data-scene] :is(#labels,#movement,#scenery) use,
@@ -640,7 +640,7 @@ body[data-mode="3"] #stage[data-scene] #districts{stroke-opacity:.3}
 #stage[data-scene] #provinces use:hover{fill-opacity:.07}
 #stage[data-scene] .node .mini+.mini{left:100%;top:68%}
 #areanames{font:600 10px DM;stroke:#0c2437;stroke-width:2.6px;fill:#fafff0;opacity:.82}
-#stage[data-scene] #labels .town[data-drag^="hands:"] use{opacity:1}
+#stage[data-scene] #labels .town[data-drag^="hands:"] use,#stage[data-scene] #labels .skybadge use{opacity:1}
 #stage[data-scene] #labels .town[data-drag^="hands:"] rect{fill:#183d39}
 #stage[data-scene] :is(#commerce>path,.march){opacity:0}
 #orientation{position:absolute;z-index:2;right:var(--edge);background:#071e32ed;border:1px solid #83b9cc99;color:#e3f6ff;box-shadow:0 3px 14px #0005}

@@ -13,11 +13,12 @@ use std::fmt::Write;
 
 /// The map with armies and buildings, then the lenses that color it by one subject. The
 /// number is the layer.
-const LENSES: [(usize, &str, &str); 4] = [
+pub const LENSES: [(usize, &str, &str); 5] = [
     (3, "map", "Map"),
     (0, "globe", "Relations"),
     (1, "chart", "Economy"),
     (2, "happy", "Happiness"),
+    (4, "cloud", "Weather"),
 ];
 /// How another government stands with the player, for the ribbon and the Treaties lens.
 pub const TIES: [(&str, &str, &str); 8] = [
@@ -448,6 +449,7 @@ impl App {
                 choices +=
                     "<span class='key'><small>Unhappy</small><i></i><small>Happy</small></span>"
             }
+            4 => choices += &super::sky::legend(),
             _ => {}
         }
         if !choices.is_empty() {
@@ -622,8 +624,7 @@ impl App {
             .unwrap();
         }
         if lobby.units {
-            let [infantry, armor, artillery] = START_ARMY;
-            write!(s, "<p><b>Each region starts with {} level 1 troops and {START_WORKERS} workers.</b><br>{infantry} infantry · {armor} armor · {artillery} artillery, spread across its provinces.</p>",count(START_ARMY)).unwrap();
+            write!(s, "<p><b>Each region starts with {} level 1 troops and {START_WORKERS} workers.</b><br>{}, spread across its provinces.</p>",count(START_ARMY),crate::camp::inventory(START_ARMY)).unwrap();
         }
         s += &format!(
             "<p>Choose an available region. The number beside each name shows how many provinces it holds.</p><div class='fields'><label>Your name<input data-live='name' maxlength='{}' value='{}' autocomplete='nickname'></label></div><div class='choices seats'>",

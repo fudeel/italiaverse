@@ -155,12 +155,26 @@ impl App {
                     let time = g.camps[i]
                         .quote(Task::Train(slot), g.levels[owner])
                         .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
-                    product(
+                    let mut s = product(
                         &barracks::model(MODELS[u]),
                         site.name(),
                         &format!("{} {}", g.scale.batch()[u], UNITS[u]),
                         &format!("in {}", duration(time)),
-                    )
+                    );
+                    if let Some(v) = b.kind.specialist()
+                        && self.trains(owner, v)
+                    {
+                        let time = g.camps[i]
+                            .quote(Task::Special(slot), g.levels[owner])
+                            .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                        s += &product(
+                            &barracks::model(MODELS[v]),
+                            "or",
+                            &format!("{} {}", g.scale.batch()[v], UNITS[v]),
+                            &format!("in {}", duration(time)),
+                        )
+                    }
+                    s
                 }
                 None => {
                     let cover = format!("+{}", b.kind.bonus(g.scale) * b.level as u32);

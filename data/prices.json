@@ -29,6 +29,8 @@
     "infantry": {"gold":75,"food":60,"iron":2,"minutes":60},
     "armor": {"gold":110,"food":90,"wood":20,"iron":8,"oil":6,"electronics":2,"minutes":90},
     "artillery": {"gold":145,"food":20,"wood":40,"stone":35,"iron":6,"oil":2,"silicon":2,"minutes":120},
+    "rangers": {"gold":105,"food":70,"wood":10,"iron":3,"electronics":1,"minutes":90},
+    "amphibians": {"gold":150,"food":90,"wood":20,"iron":10,"oil":8,"electronics":3,"minutes":120},
     "worker": {"gold":30,"food":40,"minutes":60},
     "unit_upgrade": {"gold":200,"food":40,"wood":60,"stone":60,"silicon":4,"bullion":2},
     "market_hall": {"gold":320,"minutes":720,"rush_tokens":12},
@@ -57,6 +59,8 @@
     "fortification": {"gold":400,"power":18},
     "logistics": {"gold":450,"power":20},
     "automation": {"gold":550,"power":25},
+    "weathercraft": {"gold":350,"power":14},
+    "amphibious": {"gold":500,"power":22},
     "campus": {"gold":600,"power":20},
     "satellite": {"gold":900,"power":30},
     "launch": {"gold":1500,"power":50}

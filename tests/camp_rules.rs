@@ -41,7 +41,7 @@ fn legacy_infantry_and_in_flight_orders_survive_upgrade() {
     restored.migrate(&w).unwrap();
     assert_eq!(restored, g);
     restored.apply(&w, Next).unwrap();
-    assert_eq!(restored.camps[b].army, [4975, 0, 0]);
+    assert_eq!(restored.camps[b].army, [4975, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn queues_advance_together_and_workers_keep_fractional_progress() {
     assert_eq!(g.camps[a].eta(2), 103);
     g.apply(&w, Next).unwrap();
     assert_eq!(g.camps[a].workers, 13);
-    assert_eq!(g.camps[a].army, [1 + BATCH[0], 1, 1]);
+    assert_eq!(g.camps[a].army, [1 + BATCH[0], 1, 1, 0, 0]);
     let mut replay: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     replay.migrate(&w).unwrap();
     for _ in 0..1440 {
@@ -70,7 +70,7 @@ fn queues_advance_together_and_workers_keep_fractional_progress() {
     }
     g.tick(&w, 1440);
     assert_eq!(replay, g);
-    assert_eq!(g.camps[a].army, [1 + 2 * BATCH[0], 1 + BATCH[1], 1]);
+    assert_eq!(g.camps[a].army, [1 + 2 * BATCH[0], 1 + BATCH[1], 1, 0, 0]);
     assert!(g.camps[a].queue.is_empty());
     assert_eq!(g.camps[a].slot(Foundry), Some(3));
 }
@@ -126,9 +126,9 @@ fn construction_blocks_duplicates_and_requires_a_builder() {
 #[test]
 fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
     let (w, mut g, a, b) = campaign();
-    g.set_army(b, [10, 0, 0]);
+    g.set_army(b, [10, 0, 0, 0, 0]);
     let happiness = g.provinces[b].happiness;
-    let base = g.defense_at(b, [0; 3]);
+    let base = g.defense_at(b, [0; 5]);
     g.apply(&w, Queue(b, Build(2, Barracks))).unwrap();
     g.apply(&w, Next).unwrap();
     let now = g.now;
@@ -146,7 +146,7 @@ fn research_is_regional_and_cannot_be_duplicated_or_exceed_level_three() {
     }
     assert!(g.apply(&w, Queue(a, Research(0))).is_err());
     g.provinces[b].happiness = happiness;
-    assert_eq!(g.defense_at(b, [0; 3]), base * 3 / 2);
+    assert_eq!(g.defense_at(b, [0; 5]), base * 3 / 2);
 }
 
 #[test]
@@ -158,16 +158,16 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
         g.apply(&w, Study(id.into())).unwrap();
         assert!(g.network.regions[9].completed.iter().any(|t| t == id));
     }
-    let base = g.defense_at(to, [0; 3]);
+    let base = g.defense_at(to, [0; 5]);
     g.apply(&w, Queue(to, Build(0, Tower))).unwrap();
-    assert_eq!(g.defense_at(to, [0; 3]), base);
+    assert_eq!(g.defense_at(to, [0; 5]), base);
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.defense_at(to, [0; 3]), base + 9);
+    assert_eq!(g.defense_at(to, [0; 5]), base + 9);
     g.apply(&w, Queue(to, Build(1, Castle))).unwrap();
     g.apply(&w, Next).unwrap();
     g.apply(&w, Switch(11)).unwrap();
-    g.set_army(from, [12, 8, 7]);
-    assert_eq!(g.defense_at(to, [0, 0, 2]), base + 33 - 16);
+    g.set_army(from, [12, 8, 7, 0, 0]);
+    assert_eq!(g.defense_at(to, [0, 0, 2, 0, 0]), base + 33 - 16);
     let force = g.suggested_force(from, to).unwrap();
     assert!(count(force) < g.provinces[from].troops);
     let force = g.camps[from].army;
@@ -192,6 +192,6 @@ fn fortified_battle_matches_the_preview_and_preserves_surviving_types() {
     }
     assert!(g.owns(to));
     assert_eq!(g.camps[to].army, result.survivors);
-    assert!(result.survivors.iter().all(|&v| v > 0));
+    assert!(result.survivors[..3].iter().all(|&v| v > 0));
     assert_eq!(count(result.survivors), g.provinces[to].troops);
 }

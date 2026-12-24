@@ -310,11 +310,11 @@ fn attack_fails_at_defense_and_can_win_from_island() {
     let (w, mut g) = campaign();
     let to = w.id("OT");
     let from = w.id("RM");
-    g.set_army(to, [3, 0, 0]);
-    g.set_army(from, [7, 0, 0]);
+    g.set_army(to, [3, 0, 0, 0, 0]);
+    g.set_army(from, [7, 0, 0, 0, 0]);
     let troops = g.provinces[to].troops;
     let men = 3;
-    assert!(!g.battle(g.region, to, [men, 0, 0]).won());
+    assert!(!g.battle(g.region, to, [men, 0, 0, 0, 0]).won());
     g.apply(
         &w,
         Send {

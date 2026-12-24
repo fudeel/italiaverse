@@ -209,8 +209,8 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
 
 // Mist, smog and smouldering ground lie where Rust says. Soft particles hang at several heights.
 export function mist(view,el) {
-  const level=Number(el("weather").dataset.fog),root=el("stage").getBoundingClientRect(),banks=[],embers=[];
-  if(!view.fx)return {banks,embers};
+  const root=el("stage").getBoundingClientRect(),banks=[],embers=[],showers=[];
+  if(!view.fx)return {banks,embers,showers};
   const near=(node,add)=>{
     const m=node.getScreenCTM();
     if(!m)return;
@@ -218,11 +218,43 @@ export function mist(view,el) {
     if(x>-180 && x<view.w+180 && y>-140 && y<view.h+140)add(x,y);
   };
   const thin=view.zoom>3.2?.5:1;
-  if(level)for(const [i,node] of Array.from(el("fog").children).entries())
-    near(node,(x,y)=>banks.push({x,y,seed:i*2.7,hue:[.92,.96,1],alpha:level*.021*thin}));
+  for(const [i,node] of Array.from(el("fog").children).entries())
+    near(node,(x,y)=>banks.push({x,y,seed:i*2.7,hue:[.92,.96,1],alpha:.058*thin}));
   for(const [i,node] of document.querySelectorAll("#fumes .haze").entries())
     near(node,(x,y)=>banks.push({x,y,seed:i*1.9,hue:[.50,.45,.36],alpha:.085*thin}));
   for(const [i,node] of document.querySelectorAll("#fumes .smoulder").entries())
     near(node,(x,y)=>embers.push({x,y,seed:i*.37%1}));
-  return {banks,embers};
+  for(const node of el("showers").children)
+    near(node,(x,y)=>showers.push({x,y,kind:node.dataset.sky,seed:hash(Math.round(x*7),Math.round(y*7)),
+      reach:Math.min(230,Number(node.dataset.size)*2.4*view.zoom)}));
+  return {banks,embers,showers};
+}
+// Rain, thunder and snow over a province: a thin dark cloud and whatever falls from it.
+export function shower(points,{x,y,kind,seed,reach},t,view) {
+  const z=y/view.pitch,snow=kind==="snow",storm=kind==="storm",tall=26+reach*.42;
+  const shade=snow?[.82,.88,.95]:storm?[.20,.22,.32]:[.36,.44,.55];
+  for(let i=0;i<7;i++) {
+    const a=i*2.4+seed*9,r=reach*.62*Math.sqrt((i+.5)/7);
+    points.push(x+r*Math.cos(a)+8*Math.sin(t*.2+i),tall+6*Math.sin(t*.3+a),z+r*Math.sin(a),reach*1.1,...shade,storm?.34:snow?.16:.25);
+  }
+  const n=storm?34:snow?30:24,speed=snow?.16:storm?1.5:1.15;
+  for(let i=0;i<n;i++) {
+    const u=fract(t*speed+hash(i,seed*99)),a=i*2.4+seed*5,r=reach*Math.sqrt((i+.5)/n);
+    const sway=snow?9*Math.sin(t*.9+i*1.7):-14*u,px=x+r*Math.cos(a)+sway,pz=z+r*Math.sin(a),py=tall*(1-u);
+    if(snow)points.push(px,py,pz,5.2,1,1,1,Math.min(1,u*5));
+    else for(let k=0;k<4;k++)points.push(px+k*.8,py+k*3,pz,3.4,.86,.94,1,(storm?1:.9)*(1-k*.18));
+  }
+  // Lightning: a double flash every few seconds, never in step with the next storm.
+  if(storm) {
+    const beat=t*.23+seed*7,f=fract(beat);
+    if(f<.018||f>.03&&f<.042) {
+      const side=(hash(Math.floor(beat),seed*50)-.5)*reach;
+      points.push(x+side,tall,z,reach*2.2,.80,.86,1,.55);
+      let bx=x+side;
+      for(let k=0;k<=12;k++) {
+        bx+=(hash(k,Math.floor(beat))-.5)*10;
+        points.push(bx,tall*(1-k/12),z,5.5,1,1,.92,1);
+      }
+    }
+  }
 }

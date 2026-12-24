@@ -175,6 +175,8 @@ impl App {
                         "fortification" => "castle",
                         "logistics" => "stable",
                         "automation" => "works",
+                        "weathercraft" => "ranger",
+                        "amphibious" => "amphibian",
                         _ => "tower",
                     };
                     let mut effects = t

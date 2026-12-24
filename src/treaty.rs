@@ -495,7 +495,7 @@ impl Game {
             .filter(|&j| j != i && self.provinces[j].owner == giver)
             .min_by_key(|&j| crate::geo::distance(w.places[j].seat, seat) as i64);
         let army = self.camps[i].army;
-        self.set_army(i, [0; 3]);
+        self.set_army(i, Army::default());
         if let Some(j) = home {
             self.add_army(j, army)
         }

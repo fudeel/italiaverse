@@ -1,11 +1,12 @@
-//! Weather and life on the map. Fog lies on the plains at dawn, smoke rises where armies
-//! fight, very happy towns celebrate with yachts, balloons and fireworks, and districts full of
+//! Weather and life on the map. Fog, rain and snow lie where the rules say so, smoke rises
+//! where armies fight, very happy towns celebrate with yachts, balloons and fireworks, and districts full of
 //! army works sit under smog. The textures come from the renderer in `models.rs`. The markup
 //! depends only on slow state, never on the minute, so the browser keeps every animation
 //! running between updates.
 use super::{App, attr, html, map::PALETTE};
 use crate::areas::contains;
 use crate::geo::{Point, World, distance, project};
+use crate::weather::Weather;
 use std::fmt::Write;
 
 /// Happiness at which a province celebrates, and at which hot-air balloons rise too.
@@ -102,23 +103,6 @@ impl App {
             .map(|b| b.level as u32)
             .sum()
     }
-    /// Fog thickens before dawn and burns off by late morning. Some days stay clear.
-    fn fog_level(&self) -> u32 {
-        let hour = self.g.now % 1440 / 60;
-        let base: u32 = match hour {
-            0..=3 => 2,
-            4..=8 => 3,
-            9..=10 => 2,
-            11..=16 => 0,
-            17..=19 => 1,
-            _ => 2,
-        };
-        match (noise(self.g.now as u64 / 1440 + 7) * 4.) as u32 {
-            0 => base.saturating_sub(2),
-            3 => (base + 1).min(3),
-            _ => base,
-        }
-    }
     /// Scale of the effects: `--k` keeps screen pixels, `--u` grows a little as the camera
     /// closes in and `--fx` is both, for effects with a place of their own.
     pub fn fx_scale(&self) {
@@ -133,7 +117,6 @@ impl App {
     /// Hour-driven weather only changes attributes, so nothing is rebuilt.
     pub fn weather_clock(&self) {
         let hour = self.g.now % 1440 / 60;
-        attr("weather", "data-fog", &self.fog_level().to_string());
         attr("weather", "data-clock", &(self.g.now % 1440).to_string());
         // Snow lies from November to March. A campaign starts on 1 January.
         let day = (self.g.now / 1440).rem_euclid(365) as f32;
@@ -160,18 +143,20 @@ impl App {
             String::new(),
             String::new(),
         );
-        // Fog banks over the Po plain and a few inland basins and coasts.
-        for (i, p) in self.w.places.iter().enumerate() {
-            let plain = matches!(p.region, 0 | 2 | 4 | 7)
-                && !matches!(p.code.as_str(), "AO" | "SO" | "BL" | "VB");
-            let basin = matches!(
-                p.code.as_str(),
-                "PG" | "TR" | "AR" | "SI" | "FR" | "CE" | "BN" | "AV" | "CS" | "PZ" | "MT" | "FG"
-            );
-            if !plain && !basin {
-                continue;
-            }
+        // The game's weather: fog banks, showers, thunderstorms and snowfall over their
+        // provinces. The scene draws its own, more of them, where these stand.
+        let mut showers = String::new();
+        for i in 0..self.w.places.len() {
             let (x, y) = self.at(i);
+            let sky = self.g.weather(i, self.g.now);
+            match sky {
+                Weather::Clear => continue,
+                Weather::Fog => (),
+                _ => {
+                    write!(showers,r##"<g data-sky="{}" data-size="{:.0}" transform="translate({x:.1} {y:.1})"><g class="fall" style="animation-delay:-{:.1}s"><use href="#w{}"/></g></g>"##,super::sky::ICONS[sky as usize],self.w.town_radius(i).max(12.),noise(i as u64 * 53) * 2.,if sky == Weather::Snow { "flakes" } else { "drops" }).unwrap();
+                    continue;
+                }
+            }
             let seed = i as u64 * 31;
             let s = 0.34 + noise(seed) * 0.26;
             write!(fog,r##"<g transform="translate({:.1} {:.1})"><g class="drift" style="animation-duration:{:.0}s;animation-delay:-{:.1}s"><use href="#wfog" transform="scale({s:.2} {:.2})"/></g></g>"##,x+(noise(seed+1)-0.5)*18.,y+(noise(seed+2)-0.5)*12.,38.+noise(seed+3)*30.,noise(seed+4)*40.,s*0.8).unwrap();
@@ -295,6 +280,7 @@ impl App {
         html("occupied", &occupied);
         html("scenery", &scenery);
         html("fog", &fog);
+        html("showers", &showers);
         html("fumes", &fumes);
         html("sparks", &sparks);
     }

@@ -89,9 +89,9 @@ impl Game {
             })
     }
     /// Continue on a trip whose first leg is the road under the column.
-    fn course(&self, o: &Order, trip: Trip, closed: Vec<usize>, along: f32) -> Course {
-        let time = self.march_time(o.region, self.rules.marching(&trip), o.army);
+    fn course(&self, w: &World, o: &Order, trip: Trip, closed: Vec<usize>, along: f32) -> Course {
         let done = along * trip.elapsed[1] as f32 / *trip.elapsed.last().unwrap() as f32;
+        let time = self.journey(w, o.region, &trip, o.army, done);
         let start = self.now - (done * time as f32) as i64;
         Course {
             trip,
@@ -129,7 +129,7 @@ impl Game {
                     }
                     closed.retain(|x| stops.contains(x));
                 }
-                self.course(o, w.along(stops), closed, along)
+                self.course(w, o, w.along(stops), closed, along)
             })
             .min_by_key(|c| (!c.closed.is_empty(), c.end))
     }
@@ -150,7 +150,7 @@ impl Game {
         let near = [forward, back]
             .into_iter()
             .flatten()
-            .map(|(stops, along)| self.course(o, w.along(stops), vec![], along))
+            .map(|(stops, along)| self.course(w, o, w.along(stops), vec![], along))
             .min_by_key(|c| c.end);
         near.or_else(|| {
             (0..self.provinces.len())

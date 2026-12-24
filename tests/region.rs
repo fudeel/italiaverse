@@ -75,7 +75,7 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
 #[test]
 fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
-    assert_eq!(TREE.len(), 5);
+    assert_eq!(TREE.len(), 7);
     let i = w.id("RM");
     let build = Task::Build(3, Kind::Castle);
     assert!(g.plan(i, build).is_err());
@@ -119,7 +119,7 @@ fn road_marches_follow_real_stops_and_survive_restart() {
             Command::Junction(RoadOrder::March {
                 from,
                 to,
-                army: [1, 0, 0],
+                army: [1, 0, 0, 0, 0],
                 attack: false,
                 trespass: false,
             }),
@@ -131,7 +131,7 @@ fn road_marches_follow_real_stops_and_survive_restart() {
         g = reload(&g, &w);
         g.apply(&w, Command::Next).unwrap();
         if to == a {
-            assert_eq!(g.at_node(&w, a), [1, 0, 0]);
+            assert_eq!(g.at_node(&w, a), [1, 0, 0, 0, 0]);
             assert_eq!(g.road_troops(i), 1)
         }
     }
@@ -407,7 +407,7 @@ fn hidden_traps_stop_a_single_invader_once() {
         Command::Junction(RoadOrder::March {
             from: w.depot(w.id("RI")),
             to: b,
-            army: [1, 0, 0],
+            army: [1, 0, 0, 0, 0],
             attack: true,
             trespass: false,
         }),
@@ -535,16 +535,16 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         a,
         versalis::network::Node {
             province: i,
-            army: [0, 1, 1],
+            army: [0, 1, 1, 0, 0],
             trap: true,
             ..Default::default()
         },
     );
     let view = g.view(LAZIO);
-    assert_eq!(view.network.nodes[&a].army, [0; 3]);
-    assert_eq!(view.camps[i].army, [0; 3]);
+    assert_eq!(view.network.nodes[&a].army, [0; 5]);
+    assert_eq!(view.camps[i].army, [0; 5]);
     assert!(view.camps[i].masked_defense.is_some());
-    for army in [[1, 0, 0], [30, 40, 50]] {
+    for army in [[1, 0, 0, 0, 0], [30, 40, 50, 0, 0]] {
         assert_eq!(view.defense_at(i, army), g.defense_at(i, army));
         assert_eq!(
             view.siege_estimate(&w, LAZIO, a, army),
@@ -574,7 +574,7 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     let v = g.view(LAZIO);
     assert_eq!(v.camps[i].army, g.camps[i].army);
     assert!(v.camps[i].masked_defense.is_none());
-    assert_eq!(v.network.nodes[&a].army, [0, 1, 1]);
+    assert_eq!(v.network.nodes[&a].army, [0, 1, 1, 0, 0]);
     assert!(v.network.nodes[&a].trap);
     assert!(!g.view(2).network.nodes[&a].trap);
     assert_eq!(
@@ -636,7 +636,7 @@ fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
     let (i, j) = (w.id("RI"), w.id("TR"));
     let (a, b) = (w.depot(i), junction(&w, j));
     let city = g.camps[j].army;
-    let army = [2, 1, 1];
+    let army = [2, 1, 1, 0, 0];
     g.set_army(i, army);
     let march = |from, to, attack| {
         Command::Junction(RoadOrder::March {
@@ -663,14 +663,14 @@ fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
     g.region = LAZIO;
     let mut retake = g.clone();
     retake.region = UMBRIA;
-    retake.set_army(j, [60, 20, 20]);
+    retake.set_army(j, [60, 20, 20, 0, 0]);
     retake
         .apply(
             &w,
             Command::Junction(RoadOrder::March {
                 from: w.depot(j),
                 to: b,
-                army: [30, 10, 10],
+                army: [30, 10, 10, 0, 0],
                 attack: true,
                 trespass: false,
             }),
@@ -678,7 +678,7 @@ fn hostile_junction_stops_there_and_can_issue_a_separate_city_order() {
         .unwrap();
     retake.tick(&w, retake.orders[0].end - retake.now);
     assert_eq!(retake.military_owner(&w, b), UMBRIA);
-    assert_eq!(retake.camps[j].army, [30, 10, 10]);
+    assert_eq!(retake.camps[j].army, [30, 10, 10, 0, 0]);
     assert!(retake.sieges.is_empty());
     let mut returning = g.clone();
     returning.apply(&w, march(b, a, false)).unwrap();
@@ -722,7 +722,7 @@ fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
     let mut g = reload(&g, &w);
     g.tick(&w, item("infantry").minutes);
     assert_eq!(g.camps[i].army, original);
-    assert_eq!(g.at_node(&w, a), [1, 0, 0]);
+    assert_eq!(g.at_node(&w, a), [1, 0, 0, 0, 0]);
     g.camps[i].stores = [5000; 3];
     g.apply(&w, manage(a, site, Upgrade)).unwrap();
     g.apply(&w, Command::Rush(i, 2)).unwrap();
@@ -732,7 +732,7 @@ fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
     g.apply(&w, manage(a, upgraded, Demolish)).unwrap();
     assert!(g.camps[i].empty(0));
     assert!(g.sites_at(&w, a).is_empty());
-    assert_eq!(g.at_node(&w, a), [1, 0, 0]);
+    assert_eq!(g.at_node(&w, a), [1, 0, 0, 0, 0]);
     warehouse(&w, &mut g, a);
     let remove = manage(a, Site::Warehouse, Demolish);
     g.network.nodes.get_mut(&a).unwrap().stock[0] = 1;

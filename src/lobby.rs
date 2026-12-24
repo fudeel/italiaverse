@@ -1,7 +1,7 @@
 //! Seats for online play. Each player commands one region. A region without a player is
 //! run by the AI, which answers deals and passage requests at once. Every player receives
 //! the shared world but only the events and proposals meant for them.
-use crate::{game::Game, geo::REGIONS};
+use crate::{camp::Army, game::Game, geo::REGIONS};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_NAME: usize = 20;
@@ -73,7 +73,7 @@ impl Game {
             .values_mut()
             .filter(|n| n.occupier == Some(region))
         {
-            n.army = [0; 3];
+            n.army = Army::default();
             n.occupier = None;
         }
         let c = &mut self.network.commerce;
@@ -118,8 +118,10 @@ impl Game {
                 && !self.partners(r, owner)
                 && !self.intel(r, i, crate::espionage::Operation::Recon)
             {
-                c.masked_defense = Some(self.garrison_defense(i));
-                c.army = [0; 3];
+                let garrison = self.garrison(i);
+                c.masked_defense = Some(garrison.total());
+                c.masked_vehicles = Some(garrison.vehicles);
+                c.army = Army::default();
                 c.post = None;
             }
         }
@@ -131,7 +133,7 @@ impl Game {
                 if n.occupier != Some(r)
                     && !self.intel(r, n.province, crate::espionage::Operation::Recon)
                 {
-                    n.army = [0; 3];
+                    n.army = Army::default();
                 }
                 n.stock = [0; 8];
                 n.job = None;

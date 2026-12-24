@@ -1,6 +1,6 @@
 //! Road nodes use the existing area IDs. A military outpost can be occupied independently of its province.
 use crate::{
-    camp::{Army, MAX_STOCK, count, resize, strength},
+    camp::{Army, MAX_STOCK, count, keep_foot, resize},
     catalog::{Development, GOODS, Item, PRICES, Stock, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
@@ -45,6 +45,7 @@ pub struct Node {
     pub province: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupier: Option<usize>,
+    #[serde(deserialize_with = "crate::camp::roll_call")]
     pub army: Army,
     pub barricade: bool,
     pub trap: bool,
@@ -94,6 +95,8 @@ impl Site {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum SiteAction {
     Train,
+    /// Train the building's weather specialists.
+    Special,
     Upgrade,
     Demolish,
 }
@@ -119,6 +122,7 @@ pub enum RoadOrder {
     March {
         from: usize,
         to: usize,
+        #[serde(deserialize_with = "crate::camp::roll_call")]
         army: Army,
         attack: bool,
         /// Cross closed areas anyway. Their owners turn hostile at dispatch.
@@ -167,7 +171,10 @@ impl Game {
     }
     pub fn at_node(&self, w: &World, a: usize) -> Army {
         if w.junction(a) {
-            self.network.nodes.get(&a).map_or([0; 3], |n| n.army)
+            self.network
+                .nodes
+                .get(&a)
+                .map_or(Army::default(), |n| n.army)
         } else {
             self.camps[w.areas[a].province].army
         }
@@ -216,6 +223,9 @@ impl Game {
         match (site, action) {
             (Site::Plot(slot, _), SiteAction::Train) => {
                 return self.enqueue(w, i, Task::Train(slot));
+            }
+            (Site::Plot(slot, _), SiteAction::Special) => {
+                return self.enqueue(w, i, Task::Special(slot));
             }
             (Site::Plot(slot, _), SiteAction::Upgrade) => {
                 return self.enqueue(w, i, Task::Improve(slot));
@@ -552,9 +562,7 @@ impl Game {
                 if self.military_owner(w, stop) != owner {
                     continue;
                 }
-                let defense =
-                    strength(n.army, self.levels[owner], self.scale) + u32::from(n.barricade) * 15;
-                let attack = self.attack_strength(o.region, o.army);
+                let (attack, defense) = self.skirmish(w, o.region, o.army, stop, n, self.now);
                 let n = self.network.nodes.get_mut(&stop).unwrap();
                 let losses = if n.trap {
                     n.trap = false;
@@ -571,13 +579,13 @@ impl Game {
                     );
                     return true;
                 }
-                n.army = [0; 3];
+                n.army = Army::default();
                 n.occupier = None;
                 n.barricade = false;
                 o.men = (o.men - losses).saturating_sub(
                     (u64::from(o.men - losses) * u64::from(defense) / u64::from(attack)) as u32,
                 );
-                o.army = resize(o.army, o.men);
+                o.army = keep_foot(o.army, resize(o.army, o.men));
             }
         }
         if point {
@@ -605,7 +613,7 @@ impl Game {
         self.network.spies.retain(|m| m.target != i);
         for n in self.network.nodes.values_mut().filter(|n| n.province == i) {
             if n.occupier != Some(self.provinces[i].owner) {
-                n.army = [0; 3];
+                n.army = Army::default();
             }
             n.occupier = None;
             n.job = None;

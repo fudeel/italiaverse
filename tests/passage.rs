@@ -320,7 +320,7 @@ fn attacks_enter_the_target_but_never_cross_a_third_government() {
 #[test]
 fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts() {
     let (w, mut g, rome, pisa) = exclave();
-    let army = [g.camps[rome].army[0].div_ceil(2), 0, 0];
+    let army = [g.camps[rome].army[0].div_ceil(2), 0, 0, 0, 0];
     let march = |to, kind, trespass| March {
         from: rome,
         to,

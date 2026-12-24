@@ -10,8 +10,8 @@ const UMBRIA: usize = 9;
 fn setup() -> (World, Game) {
     let w = World::new(include_str!("../data/italy.topo.json"));
     let mut g = Game::new(&w, LAZIO);
-    g.set_army(w.id("RM"), [10, 4, 2]);
-    g.set_army(w.id("RI"), [10, 0, 0]);
+    g.set_army(w.id("RM"), [10, 4, 2, 0, 0]);
+    g.set_army(w.id("RI"), [10, 0, 0, 0, 0]);
     (w, g)
 }
 fn reload(g: &Game, w: &World) -> Game {
@@ -19,7 +19,7 @@ fn reload(g: &Game, w: &World) -> Game {
     g.migrate(w).unwrap();
     g
 }
-fn march(from: usize, to: usize, army: [u32; 3], attack: bool) -> Command {
+fn march(from: usize, to: usize, army: [u32; 5], attack: bool) -> Command {
     Command::Junction(RoadOrder::March {
         from,
         to,
@@ -46,8 +46,8 @@ fn same_place(w: &World, before: ([usize; 2], f32), g: &Game, id: u32) {
 /// A long march inside Lazio, stopped halfway along its second road.
 fn halfway(w: &World, g: &mut Game) -> u32 {
     let (a, b) = (w.depot(w.id("LT")), w.depot(w.id("VT")));
-    g.set_army(w.id("LT"), [3, 1, 0]);
-    g.apply(w, march(a, b, [3, 1, 0], false)).unwrap();
+    g.set_army(w.id("LT"), [3, 1, 0, 0, 0]);
+    g.apply(w, march(a, b, [3, 1, 0, 0, 0], false)).unwrap();
     let o = g.orders[0].clone();
     let t = o.trip.as_ref().unwrap();
     assert!(t.stops.len() > 4);
@@ -61,7 +61,7 @@ fn a_new_march_can_be_undone() {
     let (w, mut g) = setup();
     let (rm, tr) = (w.id("RM"), w.id("TR"));
     let (army, gold) = (g.camps[rm].army, g.regions[LAZIO].gold);
-    g.apply(&w, march(w.depot(rm), w.depot(tr), [5, 2, 1], true))
+    g.apply(&w, march(w.depot(rm), w.depot(tr), [5, 2, 1, 0, 0], true))
         .unwrap();
     assert!(g.regions[LAZIO].gold < gold);
     let id = g.orders[0].id;
@@ -102,9 +102,9 @@ fn a_column_halts_at_the_nearest_intersection_it_holds() {
     assert_eq!(o.kind, Mission::Transfer);
     g.tick(&w, o.end - g.now);
     assert!(g.orders.is_empty());
-    assert_eq!(g.at_node(&w, stop), [3, 1, 0]);
+    assert_eq!(g.at_node(&w, stop), [3, 1, 0, 0, 0]);
     // The troops can march on from there.
-    g.apply(&w, march(stop, w.depot(w.id("RM")), [3, 1, 0], false))
+    g.apply(&w, march(stop, w.depot(w.id("RM")), [3, 1, 0, 0, 0], false))
         .unwrap();
 }
 
@@ -144,7 +144,7 @@ fn a_column_changes_course_from_where_it_is() {
     g.apply(&w, redirect(w.depot(w.id("PG")), true)).unwrap();
     assert_eq!(g.regions[LAZIO].gold, gold);
     g.apply(&w, redirect(w.depot(tr), true)).unwrap();
-    g.set_army(tr, [0; 3]);
+    g.set_army(tr, [0; 5]);
     g.tick(&w, g.order(id).unwrap().end - g.now);
     assert_eq!(g.sieges[0].province, tr);
 }
@@ -159,7 +159,7 @@ fn a_column_in_enemy_land_walks_back_to_its_own() {
         .filter(|&&a| w.junction(a))
         .max_by_key(|&&a| g.road_route(&w, w.depot(ri), a).0.km)
         .unwrap();
-    g.apply(&w, march(w.depot(ri), deep, [5, 0, 0], true))
+    g.apply(&w, march(w.depot(ri), deep, [5, 0, 0, 0, 0], true))
         .unwrap();
     let o = g.orders[0].clone();
     let t = o.trip.as_ref().unwrap();
@@ -198,9 +198,9 @@ fn every_idle_army_gathers_at_one_place() {
 fn a_siege_can_be_lifted() {
     let (w, mut g) = setup();
     let (ri, aq) = (w.id("RI"), w.id("AQ"));
-    g.set_army(aq, [0; 3]);
+    g.set_army(aq, [0; 5]);
     let total = g.provinces[ri].troops;
-    g.apply(&w, march(w.depot(ri), w.depot(aq), [4, 0, 0], true))
+    g.apply(&w, march(w.depot(ri), w.depot(aq), [4, 0, 0, 0, 0], true))
         .unwrap();
     g.tick(&w, g.orders[0].end - g.now);
     assert_eq!(g.sieges.len(), 1);
@@ -278,7 +278,12 @@ fn saves_without_order_numbers_still_load() {
     halfway(&w, &mut g);
     g.apply(
         &w,
-        march(w.depot(w.id("RM")), w.depot(w.id("RI")), [1, 0, 0], false),
+        march(
+            w.depot(w.id("RM")),
+            w.depot(w.id("RI")),
+            [1, 0, 0, 0, 0],
+            false,
+        ),
     )
     .unwrap();
     let mut save = serde_json::to_value(&g).unwrap();

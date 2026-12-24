@@ -44,6 +44,7 @@
 #radial .move{left:50%;top:16%;background:#116457}
 #radial .attack{left:85%;top:50%;background:#8c353e}
 #radial .inspect{left:15%;top:50%}
+#radial .special{left:89%;top:13%;background:#116457}
 #radial .clear{left:50%;top:84%}
 #radial .cancel{left:50%;top:50%;width:48px;height:48px;font-size:24px}
 #radial button:disabled{opacity:.52;background:#283744}
@@ -304,6 +305,22 @@ body[data-mode]{--accent:#f0c987}
 .ties span{display:flex;align-items:center;gap:4px;color:#c3d6e8;font-size:11.5px}
 .key.ties i{width:10px;height:10px;border-radius:3px}
 .key.ties i.own{background:#f1cd79}.key.ties i.war{background:#d8364f}.key.ties i.ally{background:#1fae82}.key.ties i.treaty{background:#79d3c1}.key.ties i.pact{background:#a9d68b}.key.ties i.truce{background:#efa45c}.key.ties i.embargo{background:#a9638a}
+/* The weather lens: the sky over a province now, for the next day and for each kind of troops. */
+.sky-now{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#ffffff0f}
+.sky-now .ico{width:44px;height:44px}
+.sky-now b{display:block;font:750 20px DM;color:#f3f9ff}
+.sky-now small{color:#a9bdcf;font-size:13px}
+[data-sky=sun] .ico{color:#ffd35c}[data-sky=rain] .ico{color:#7fc0ff}[data-sky=storm] .ico{color:#bda7ff}[data-sky=fog] .ico{color:#c3cfd8}[data-sky=snow] .ico{color:#fff}
+.forecast{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;margin:10px 0 4px}
+.forecast span{display:grid;justify-items:center;gap:5px;padding:7px 0;border-radius:9px}
+.forecast span:first-child{background:#ffffff14}
+.forecast small{font-size:11px;color:#a9bdcf}.forecast .ico{width:21px;height:21px}
+.sky-units{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 16px}
+.sky-units>small{color:#a9bdcf;font-size:12px;text-align:right}
+.sky-units>div{display:flex;align-items:center;gap:8px;min-width:0}
+.sky-units .mini{width:32px;height:30px;flex:none}
+.sky-units>b{text-align:right;font-size:14px;color:#a9bdcf}.sky-units>b.positive{color:#74efbd}.sky-units>b.negative{color:#ff9f95}
+.warning{color:#ffd08a}
 #stage[data-scene][data-natural=true] :is(#lens .key,#districts){display:none}
 
 /* Play, pause and the speeds are one group. */
@@ -373,6 +390,7 @@ body[data-mode]{--accent:#f0c987}
 #game[data-inspector=units] .unit-step button{width:32px;min-width:0;height:32px;min-height:0;padding:0;font-size:17px}
 #game[data-inspector=units] .oprow button.danger{background:#a93646;color:white}
 .unit-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tip.sky{display:flex;align-items:center;gap:8px}.tip.sky .ico{width:20px;height:20px;flex:none;color:#bfe0ff}.tip.sky b{color:#e4f1fb}
 #game[data-inspector=units] .unit-step{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:3px 0;margin:0;padding:5px;border-radius:13px;background:#ffffff0f}
 #game[data-inspector=units] .unit-step .mini{width:30px;height:28px}
 #game[data-inspector=units] .unit-step label{grid-column:2/-1;align-self:center;min-width:0;padding-left:4px;font:600 12.5px DM;color:#c4d5e4}

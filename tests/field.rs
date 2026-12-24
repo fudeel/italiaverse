@@ -147,23 +147,23 @@ fn a_post_is_part_of_the_garrison_and_only_gains_cover_near_a_fort() {
     let (w, mut g, a, _) = start();
     g.apply(&w, Queue(a, Task::Build(2, Kind::Tower))).unwrap();
     g.apply(&w, Next).unwrap();
-    g.set_army(a, [6, 0, 0]);
-    let baseline = g.defense_at(a, [0; 3]);
+    g.set_army(a, [6, 0, 0, 0, 0]);
+    let baseline = g.defense_at(a, [0; 5]);
     let (x, y) = LOTS[2];
     let mut p = Post {
-        army: [3, 0, 0],
+        army: [3, 0, 0, 0, 0],
         x: x + 7,
         y,
     };
     g.apply(&w, Deploy(a, Some(p))).unwrap();
-    assert_eq!(g.defense_at(a, [0; 3]), baseline + 3);
+    assert_eq!(g.defense_at(a, [0; 5]), baseline + 3);
     p.x = 15;
     g.apply(&w, Deploy(a, Some(p))).unwrap();
-    assert_eq!(g.defense_at(a, [0; 3]), baseline);
-    p.army = [0, 1, 0];
+    assert_eq!(g.defense_at(a, [0; 5]), baseline);
+    p.army = [0, 1, 0, 0, 0];
     assert!(g.apply(&w, Deploy(a, Some(p))).is_err());
-    g.set_army(a, [1, 0, 0]);
-    assert_eq!(g.camps[a].post.unwrap().army, [1, 0, 0]);
+    g.set_army(a, [1, 0, 0, 0, 0]);
+    assert_eq!(g.camps[a].post.unwrap().army, [1, 0, 0, 0, 0]);
     g.change_owner(a, 4);
     assert!(g.camps[a].post.is_none())
 }

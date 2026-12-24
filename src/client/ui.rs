@@ -155,7 +155,11 @@ impl App {
                 if siege.fighting { "swords" } else { "flag" },
                 &title,
                 &detail,
-                &duration(siege.until - g.now),
+                &if siege.waiting() {
+                    "Waiting".into()
+                } else {
+                    duration(siege.until - g.now)
+                },
             )
         }
         if g.camps[i].disrupted_until > g.now {
@@ -190,6 +194,7 @@ impl App {
                     body += &self.budget()
                 }
             }
+            4 => body += &self.skies(i),
             2 => {
                 body += &self.mood();
                 for (k, v) in [
@@ -237,7 +242,7 @@ impl App {
         let mut s = format!(
             "<div class='line'><b>{} troops</b><span>{} defense</span></div>",
             number(p.troops as i64),
-            number(g.defense_at(i, [0; 3]) as i64)
+            number(g.defense_at(i, Army::default()) as i64)
         );
         if let Err(why) = g.hostility_check(r, p.owner) {
             s += &format!("<p class='tip'>{why}</p>")
@@ -254,14 +259,25 @@ impl App {
             for j in armies.into_iter().take(3) {
                 let army = g.camps[j].army;
                 let wins = g.battle(r, i, army).won();
+                let foot = crate::camp::humans(army) > 0;
                 write!(
                     s,
                     "<button class='row' data-action='with:{j}'>{}<div><b>Attack from {}</b><small>{} troops</small></div><strong class='{}'>{}</strong>{}</button>",
                     icon("swords"),
                     self.w.places[j].city(),
                     count(army),
-                    if wins { "positive" } else { "negative" },
-                    if wins { "Win" } else { "Lose" },
+                    if !wins {
+                        "negative"
+                    } else if foot {
+                        "positive"
+                    } else {
+                        "warning"
+                    },
+                    match (wins, foot) {
+                        (false, _) => "Lose",
+                        (true, true) => "Win",
+                        (true, false) => "Win, not take",
+                    },
                     icon("right")
                 )
                 .unwrap()

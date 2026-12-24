@@ -4,7 +4,7 @@ import {camera,light,noise,program,layout,hash,smooth} from "./camera.js";
 import {landscape,ground,water,territory,visible} from "./terrain.js";
 import {ribbons,polylines,STYLE} from "./ribbons.js";
 import {plant,settle} from "./scatter.js";
-import {particles,smoke,fire,shells,fireworks,wake,trail,wildlife,mist} from "./life.js";
+import {particles,smoke,fire,shells,fireworks,wake,trail,wildlife,mist,shower} from "./life.js";
 
 const el=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
@@ -162,7 +162,7 @@ function anchors(view,meshes) {
       angle:heading?Number(use.dataset.azimuth):mesh.angle+yaw,
       hue:color(use.dataset.hue),
       army:use.dataset.army?.split(" ").map(Number),
-      troop:/^m(soldier|rival|cavalry|cannon)$/.test(key),
+      troop:/^m(soldier|rival|cavalry|cannon|ranger|amphibian)$/.test(key),
       seed:tag(use),
       animated:vehicle?.dataset.running==="true",
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
@@ -473,8 +473,8 @@ function renderer(gl,meshes,image,quality) {
       gl.uniform3fv(shader.skylight,sky_.skylight);
       gl.uniform4f(shader.reach,...reach);
       gl.uniform1i(shader.shade,3);
-      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,view.strategic==="3"?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
-      if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:view.strategic==="3"?.86:1);
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:({3:.86,4:1.5})[view.strategic]||1);
     };
 
     const root=stage.getBoundingClientRect(),points=[];
@@ -492,6 +492,7 @@ function renderer(gl,meshes,image,quality) {
         points.push(bank.x+(i-7)*14+26*Math.sin(t*.12+phase*.06),18+10*Math.sin(phase+t*.16),bank.y/pitch+30*Math.cos(phase),
           80+34*Math.cos(phase),...bank.hue,bank.alpha);
       }
+      for(const cell of air.showers)shower(points,cell,t,view);
       for(const {x,y,seed} of air.embers) {
         const k=Math.min(1.6,.35+zoom*.16);
         smoke(pieces,[x,1,y/pitch],t,{count:5,rise:58*k,size:8*k,drift:22*k,spread:4*k,speed:.12,seed});
@@ -588,7 +589,7 @@ function muster(pieces,points,a,t,view,animated) {
   const {key,x,hue,seed,chosen}=a;
   const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
   const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
-  const foot=key==="msoldier"||key==="mrival";
+  const foot=/^m(soldier|rival|ranger)$/.test(key);
   const angle=siege?0:a.angle;
   const gait=fighting||a.element.classList.contains("work")?2:moving?1:0,step=moving?t*8.5:0;
   const c=Math.cos(angle),s=Math.sin(angle);
@@ -596,14 +597,19 @@ function muster(pieces,points,a,t,view,animated) {
     pieces.add(name,x+(dx*c-dz*s)*size,0,z+(dx*s+dz*c)*size,size*k,angle+turn,{hue,gait,seed,...more});
   if(a.troop) {
     // Men in front, armor behind them, guns at the rear. Feet fall out of step.
-    const [men,armor,guns]=a.army&&a.army.some(n=>n)?a.army:key==="mcavalry"?[0,2,0]:key==="mcannon"?[0,0,2]:[3,0,0];
+    const [infantry,tanks,guns,rangers=0,boats=0]=a.army&&a.army.some(n=>n)?a.army:
+      {mcavalry:[0,2,0],mcannon:[0,0,2],mranger:[0,0,0,3],mamphibian:[0,0,0,0,2]}[key]||[3,0,0];
+    const men=infantry+rangers,armor=tanks+boats;
     const alone=!armor&&!guns,rank=key==="mrival"?key:"msoldier";
     const squad=!men?0:alone?Math.min(6,2+men):Math.min(4,1+men);
     const lines=alone?[[28,0],[4,-34],[4,34],[-34,-18],[-34,18],[52,-30]]:[[62,-24],[60,26],[38,-58],[36,58]];
+    // Every kind shows up in its share, and at least once.
+    const share=(part,all,n)=>!part?0:part===all?n:Math.min(n-1,Math.max(1,Math.round(n*part/all)));
+    const hoods=share(rangers,men,squad),line=Math.min(2,armor),wet=share(boats,armor,line);
     lines.slice(0,squad).forEach(([dx,dz],i)=>
-      put(rank,dx,dz,alone?.76:.62,siege?0:.16*Math.sin(i*2.4),{step:step+i*1.7,seed:(seed+i*.23)%1}));
-    for(const [kind,count,dx] of [["mcavalry",Math.min(2,armor),men?0:18],["mcannon",Math.min(2,guns),armor?-72:men?-22:0]])
-      for(let i=0;i<count;i++)put(kind,dx-(i?10:0),count>1?(i?32:-32):0,men||armor&&guns||count>1?.70:.95,0,{step,seed:(seed+i*.4)%1});
+      put(i<squad-hoods?rank:"mranger",dx,dz,alone?.76:.62,siege?0:.16*Math.sin(i*2.4),{step:step+i*1.7,seed:(seed+i*.23)%1}));
+    for(const [kind,count,dx] of [["mcavalry",line,men?0:18],["mcannon",Math.min(2,guns),armor?-72:men?-22:0]])
+      for(let i=0;i<count;i++)put(kind==="mcavalry"&&i>=line-wet?"mamphibian":kind,dx-(i?10:0),count>1?(i?32:-32):0,men||armor&&guns||count>1?.70:.95,0,{step,seed:(seed+i*.4)%1});
     if(a.element.dataset.hue) {
       pieces.add("mbanner",x-22*size-8,0,z-24*size,.40+size*.42,.12,{hue,seed});
       if(!fighting)pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:hue.map(v=>.25+.75*v)});

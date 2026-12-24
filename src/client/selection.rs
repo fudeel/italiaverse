@@ -344,6 +344,16 @@ impl App {
                         &format!("Train {}", UNITS[u]),
                     );
                 }
+                if let Some(u) = b.kind.specialist()
+                    && self.trains(self.g.region, u)
+                {
+                    offer(
+                        "special",
+                        SiteAction::Special,
+                        Task::Special(slot),
+                        &format!("Train {}", UNITS[u]),
+                    );
+                }
                 offer(
                     "attack",
                     SiteAction::Upgrade,

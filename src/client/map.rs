@@ -1,5 +1,5 @@
 use super::{App, art, attr, html, models, works::Building};
-use crate::camp::{MODELS, main_unit};
+use crate::camp::{MODELS, SCHOOL, main_unit};
 use crate::{game::*, geo::*};
 use std::fmt::Write;
 pub const PALETTE: [&str; 20] = [
@@ -168,12 +168,12 @@ pub fn init(w: &World) {
     }
     write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts">{districts}</g><g id="roads"><path d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
-    write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
+    write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
 }
 /// The make-up of a force, for the figures that stand for it.
 fn squad(army: crate::camp::Army) -> String {
-    format!("data-army='{} {} {}'", army[0], army[1], army[2])
+    format!("data-army='{}'", army.map(|n| n.to_string()).join(" "))
 }
 impl App {
     pub fn pitch(&self) -> f32 {
@@ -350,6 +350,11 @@ impl App {
                     opinion_color(v.clamp(-100, 100) as i16)
                 }
                 1 => hue(p.wealth),
+                4 => {
+                    let sky = self.g.weather(i, self.g.now);
+                    write!(title, " · {}", sky.name()).unwrap();
+                    super::sky::TONES[sky as usize]
+                }
                 2 => hue(p.happiness),
                 _ => PALETTE[p.owner],
             };
@@ -661,23 +666,24 @@ impl App {
             let capital = p.capital();
             let main = i == self.selected && self.show && self.node.is_none();
             let city = p.city();
-            let tw = (city.chars().count() as f32 * 7.5 + 12.).max(if self.layer == 2 {
-                66.
-            } else {
-                44.
-            });
+            let tw =
+                (city.chars().count() as f32 * 7.5 + 12.).max(if matches!(self.layer, 2 | 4) {
+                    66.
+                } else {
+                    44.
+                });
             let scale = city_scale(p, state.population, z);
             let town = (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
-            } else if self.layer == 2 {
+            } else if matches!(self.layer, 2 | 4) {
                 46.
             } else {
                 20.
             };
             let dy = if town {
                 16. - h * 0.5
-            } else if self.layer == 2 {
+            } else if matches!(self.layer, 2 | 4) {
                 -4.
             } else {
                 7.
@@ -726,6 +732,10 @@ impl App {
                 let width = (value.len() as i32 * 7 + 14).max(43);
                 let dy = if town { -scale * 79. } else { 0. };
                 write!(s,r##"<g transform="translate(0 {dy})"><rect x="{}" y="-25" width="{width}" height="18" rx="5" fill="#152331" stroke="#bad6eb"/><text class="unitcount" y="-12">{value}</text></g>"##,-width/2).unwrap()
+            }
+            if draw && self.layer == 4 {
+                let dy = if town { -scale * 42. } else { 0. };
+                s += &super::sky::badge(self.g.weather(i, self.g.now), dy)
             }
             s += "</g>";
             if self.layer == 3
@@ -799,7 +809,7 @@ impl App {
                     let (model, lv) = if masked {
                         ("rival", "?".to_string())
                     } else {
-                        (model, self.g.levels[state.owner][u].to_string())
+                        (model, self.g.levels[state.owner][SCHOOL[u]].to_string())
                     };
                     let depot = self.w.depot(i);
                     let action = if self.g.owns(i) { "soldiers" } else { "pick" };
@@ -937,7 +947,11 @@ impl App {
         let model = if o.kind.armed() {
             let u = main_unit(o.army);
             force = squad(o.army);
-            for (idx, branch) in (0..3).filter(|&j| j != u && o.army[j] > 0).enumerate() {
+            for (idx, branch) in (0..o.army.len())
+                .filter(|&j| j != u && o.army[j] > 0)
+                .take(2)
+                .enumerate()
+            {
                 let dx = if idx == 0 { -28 } else { 28 };
                 write!(formation,r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model aide" data-hue="{hue}" data-azimuth="{angle}"/>"##,MODELS[branch]).unwrap()
             }
@@ -971,6 +985,8 @@ impl App {
         let area = &self.w.areas[siege.area()].name;
         let title = if siege.fighting {
             format!("Battle for {area}")
+        } else if siege.waiting() {
+            format!("Vehicles at {area} wait for troops on foot")
         } else {
             format!(
                 "Occupying {area} · {} of {}",
@@ -1006,6 +1022,8 @@ impl App {
         let left = super::duration(siege.until - self.g.now);
         let label = if siege.fighting {
             format!("Battle · {left}")
+        } else if siege.waiting() {
+            "Needs infantry".into()
         } else {
             format!("{}/{} · {left}", siege.taken + 1, siege.path.len())
         };
@@ -1174,7 +1192,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                let army = n.map_or([0; 3], |n| n.army);
+                let army = n.map_or(crate::camp::Army::default(), |n| n.army);
                 write!(s,r##"<use href="#m{}" data-hue="{}" {} class="model" transform="translate(4 -4) scale(.42)"/>"##,MODELS[main_unit(army)],PALETTE[self.g.military_owner(&self.w, a)],squad(army)).unwrap();
                 write!(s,r##"<g data-action="{cmd}:{a}" {drag} transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
             }

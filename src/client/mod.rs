@@ -20,6 +20,7 @@ mod models;
 mod peek;
 mod props;
 mod roads;
+mod sky;
 mod treaties;
 mod ui;
 mod victory;
@@ -119,7 +120,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 launched: false,
                 tab: 0,
                 plot: 2,
-                force: [0; 3],
+                force: Army::default(),
                 aim: None,
                 placing: None,
                 negotiating: false,
@@ -274,6 +275,9 @@ impl App {
             || g.provinces != self.g.provinces
             || g.levels != self.g.levels
             || g.rules != self.g.rules;
+        // The sky changes every few hours, on the hour.
+        let slot = |t: i64| t.div_euclid(crate::weather::SLOT);
+        let sky = self.layer == 4 && slot(g.now) != slot(self.g.now);
         let redraw = changes
             || g.victory != self.g.victory
             || ok
@@ -463,12 +467,14 @@ impl App {
             || ok
             || redraw && self.layer == 3
             || self.layer == 1 && self.goods.is_some() && fresh
+            || sky
         {
             self.land();
             self.labels();
             self.select_border()
         }
         if redraw
+            || sky
             || !self.g.network.spies.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
@@ -652,8 +658,10 @@ impl App {
                 // The same as the red button on the card.
                 "Enter" => self.confirm(true),
                 "s" => self.halt(),
-                // The map first, then its three lenses.
-                "1" | "2" | "3" | "4" => self.mode((data.parse::<usize>().unwrap() + 2) % 4),
+                // The map first, then its lenses.
+                "1" | "2" | "3" | "4" | "5" => {
+                    self.mode(hud::LENSES[data.parse::<usize>().unwrap() - 1].0)
+                }
                 " " => self.toggle(),
                 "+" | "=" => self.handle("in", 0., 0., 0.),
                 "-" => self.handle("out", 0., 0., 0.),
@@ -961,7 +969,7 @@ impl App {
             "market" => self.begin_placement("market_hall"),
             "water" => self.begin_placement("fountains"),
             "relief" => send(Command::Civic(self.selected, Project::Relief)),
-            "amount0" | "amount1" | "amount2" => {
+            "amount0" | "amount1" | "amount2" | "amount3" | "amount4" => {
                 let u = cmd.as_bytes()[6] as usize - 48;
                 self.force[u] = (id as u32).min(self.available_units()[u]);
                 self.tools();
@@ -1009,18 +1017,14 @@ impl App {
                 }
             }
             "default-rules" => send(Command::Configure(Rules::default())),
-            "tab" | "plot" | "build" | "train" | "improve" | "hire" | "worker+" | "worker-"
-            | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
+            "tab" | "plot" | "build" | "train" | "special" | "improve" | "hire" | "worker+"
+            | "worker-" | "cancel" | "demolish" | "remove" | "finish" | "erect" | "campgo" => {
                 self.camp_action(cmd, id)
             }
             "suggest" => {
-                if let Some(to) = self.target {
-                    let province = self.w.areas[to].province;
-                    let army = self.available_units();
-                    if let Some(army) = self.g.enough(self.g.region, army, province) {
-                        self.force = army;
-                        self.redraw()
-                    }
+                if let Some(army) = self.plan().and_then(|p| self.just_enough(&p)) {
+                    self.force = army;
+                    self.redraw()
                 }
             }
             "invest" => send(Command::Invest(self.selected)),

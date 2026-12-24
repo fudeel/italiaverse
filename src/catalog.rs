@@ -1,6 +1,6 @@
 //! Shared catalogue with embedded defaults and optional server-side overrides. The host and the WASM client read the same definitions.
 use crate::{
-    camp::{Camp, Price, Task},
+    camp::{BRANCHES, Camp, Price, Task},
     game::Game,
 };
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ pub const GOODS: [&str; 8] = [
     "Electronics",
     "Silicon",
 ];
-pub const BRANCH: [&str; 3] = ["infantry", "armor", "artillery"];
+pub const BRANCH: [&str; BRANCHES] = ["infantry", "armor", "artillery", "rangers", "amphibians"];
 pub const BUILDINGS: [&str; 5] = ["barracks", "motor_pool", "arsenal", "radar", "bunker"];
 pub type Stock = [i64; 8];
 
@@ -166,6 +166,8 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
             "fortification",
             "logistics",
             "automation",
+            "weathercraft",
+            "amphibious",
         ]
         .contains(&id.as_str())
         {
@@ -314,12 +316,8 @@ impl Task {
         Ok(match self {
             Self::Build(_, k) => BUILDINGS[k as usize],
             Self::Improve(i) => BUILDINGS[c.building(i)?.kind as usize],
-            Self::Train(i) => {
-                BRANCH[c
-                    .building(i)?
-                    .kind
-                    .unit()
-                    .ok_or("Select a training building")?]
+            Self::Train(_) | Self::Special(_) => {
+                BRANCH[self.recruit(c).ok_or("Select a training building")?]
             }
             Self::Research(_) => "unit_upgrade",
             Self::Hire => "worker",

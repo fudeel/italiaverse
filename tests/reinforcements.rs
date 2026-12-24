@@ -32,10 +32,10 @@ fn rally_dispatches_the_trained_type_after_switching_and_reloading() {
         (order.region, order.from, order.to, order.kind),
         (11, from, to, Transfer)
     );
-    assert_eq!(order.army, [0, BATCH[1], 0]);
+    assert_eq!(order.army, [0, BATCH[1], 0, 0, 0]);
     assert_eq!(order.start, g.now);
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.camps[to].army, [1, 1 + BATCH[1], 1]);
+    assert_eq!(g.camps[to].army, [1, 1 + BATCH[1], 1, 0, 0]);
     assert_eq!(g.provinces[to].troops, count(g.camps[to].army));
 }
 
@@ -71,7 +71,7 @@ fn reject_hostile_distant_and_invalid_destinations_and_clear_captured_routes() {
 #[test]
 fn simultaneous_queues_cannot_displace_garrison_or_reserve_the_same_space() {
     let (w, mut g, from, to) = campaign();
-    g.set_army(to, [MAX_MEN - BATCH[0], 0, 0]);
+    g.set_army(to, [MAX_MEN - BATCH[0], 0, 0, 0, 0]);
     g.apply(&w, Rally(from, Some(to))).unwrap();
     g.apply(&w, Queue(from, Task::Train(0))).unwrap();
     g.apply(&w, Queue(from, Task::Train(0))).unwrap();
