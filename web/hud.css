@@ -346,8 +346,8 @@ body[data-mode]{--accent:#f0c987}
 #stage[data-follow=true] :is(#notes,#hint,#lens){display:none}
 
 #stage .town .hit{fill:transparent;stroke:none}
-#stage[data-scene] #labels .junction .good{opacity:1}
-#stage .junction .good{color:#dfeaf3;pointer-events:none}
+#stage[data-scene] :is(#labels,#movement) .good{opacity:1}
+#stage .good{color:#dfeaf3;pointer-events:none}
 
 #panel .scene .only{position:absolute;right:0;top:11px;background:none;border:0}
 

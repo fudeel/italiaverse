@@ -706,6 +706,11 @@ impl App {
             }
         }
         let home = self.g.home(&self.w);
+        // Garrisons stand clear of the harbors.
+        let harbors: Vec<Point> = (0..self.w.places.len())
+            .filter(|&i| self.layer == 3 && self.shows_port(i))
+            .filter_map(|i| self.harbor_spot(i))
+            .collect();
         let mut order: Vec<usize> = (0..self.w.places.len()).collect();
         order.sort_by_key(|&i| {
             let p = &self.w.places[i];
@@ -863,13 +868,20 @@ impl App {
                     (0., -27.),
                     (side * off, 46.),
                     (-side * off, 46.),
+                    // Beside the name of the city when a harbor takes the usual places.
+                    (side * (off + 6.), 20.),
+                    (-side * (off + 6.), 20.),
+                    (0., 86.),
                 ]
                 .into_iter()
-                .take(if mine || main { 5 } else { 1 })
+                .take(if mine || main { 8 } else { 1 })
                 .any(|(dx, dy)| {
                     a = x + dx * k;
                     b = y + dy * k;
-                    fits(a, b - 21. * k, 53. * k, 77. * k, false)
+                    let blocked = harbors
+                        .iter()
+                        .any(|h| (h.0 - a).abs() < 50. * k && (h.1 - b).abs() < 46. * k);
+                    !blocked && fits(a, b - 21. * k, 53. * k, 77. * k, false)
                 });
                 if !placed && mine {
                     a = x + side * off * k;
@@ -1137,7 +1149,7 @@ impl App {
 impl App {
     /// Where the harbor of a province is drawn: on its shore, and clear of the name of the city
     /// when the camera is far away.
-    fn harbor_spot(&self, i: usize) -> Option<Point> {
+    pub fn harbor_spot(&self, i: usize) -> Option<Point> {
         let (x, y) = self.spot(self.w.places[i].harbor?);
         let (u, v) = self.at(i);
         let (dx, dy) = (x - u, y - v);
@@ -1145,17 +1157,35 @@ impl App {
         let out = (46. / self.scale / length - 1.).max(0.);
         Some((x + dx * out, y + dy * out))
     }
+    /// Whether siege ships fire at a port or troops tear it down.
+    fn attacked(&self, i: usize) -> bool {
+        let raids = &self.g.harbors.raids;
+        raids
+            .iter()
+            .any(|x| x.to == i && x.phase == Phase::Shelling)
+            || self.g.port(i).is_some_and(|p| p.raze.is_some())
+    }
     /// The ports in sight, and the free shores where the player can build one.
-    fn port_markers(&self, s: &mut String) {
+    fn shows_port(&self, i: usize) -> bool {
+        let Some(h) = self.w.places[i].harbor else {
+            return false;
+        };
+        let port = self.g.port(i);
         let z = self.scale;
-        if self.placing.is_some() || self.tracking.is_some() {
-            return;
-        }
-        for (i, place) in self.w.places.iter().enumerate() {
-            let (Some(h), Some((x, y))) = (place.harbor, self.harbor_spot(i)) else {
+        self.placing.is_none()
+            && self.tracking.is_none()
+            && self.shows(h)
+            && (self.show && self.node.is_none() && self.selected == i
+                || self.building == Some(Building::Port(i))
+                || self.attacked(i)
+                || z >= 1.3 && port.is_some()
+                || z >= 2.2 && self.g.owns(i))
+    }
+    fn port_markers(&self, s: &mut String) {
+        for i in (0..self.w.places.len()).filter(|&i| self.shows_port(i)) {
+            let Some((x, y)) = self.harbor_spot(i) else {
                 continue;
             };
-            let own = self.g.owns(i);
             let port = self.g.port(i);
             let class = if self.building == Some(Building::Port(i)) {
                 " chosen"
@@ -1167,19 +1197,6 @@ impl App {
                 Some(p) if p.ruined => "ruins",
                 _ => "",
             };
-            let shelled = self
-                .g
-                .harbors
-                .raids
-                .iter()
-                .any(|x| x.to == i && x.phase == Phase::Shelling);
-            let attacked = shelled || port.is_some_and(|p| p.raze.is_some());
-            let job = port.is_some_and(|p| p.job.is_some());
-            let city = self.show && self.node.is_none() && self.selected == i;
-            let seen = attacked || job || city || !class.is_empty();
-            if !self.shows(h) || !(seen || z >= 1.3 && !model.is_empty() || z >= 2.2 && own) {
-                continue;
-            }
             let (u, v) = self.at(i);
             let azimuth = ((y - v) / self.pitch()).atan2(x - u);
             // Selected troops march to the city behind the harbor.
@@ -1188,14 +1205,14 @@ impl App {
             } else {
                 "building:port"
             };
-            write!(s,r##"<g class="town harbor{class}" data-battle="{attacked}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##,1./z).unwrap();
+            write!(s,r##"<g class="town harbor{class}" data-battle="{}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##,self.attacked(i),1./self.scale).unwrap();
             if model.is_empty() {
-                let hue = if own { "#9fdcff" } else { "#8f9399" };
+                let hue = if self.g.owns(i) { "#9fdcff" } else { "#8f9399" };
                 write!(s,r##"<circle r="11" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-anchor" x="-7" y="-7" width="14" height="14"/>"##).unwrap()
             } else {
                 write!(s,r##"<rect class="hit" x="-24" y="-32" width="48" height="42"/><use href="#m{model}" class="model" transform="scale(.46)" data-azimuth="{azimuth}"/>"##).unwrap()
             }
-            if job {
+            if port.is_some_and(|p| p.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(19 4) scale(.3)"/>"##
             }
             let ships = port.map_or(0, |p| p.ships);

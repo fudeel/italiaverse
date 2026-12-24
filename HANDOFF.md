@@ -72,6 +72,14 @@ On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and 
 
 On 24 December 2026 all 147 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In isolated campaigns Emilia-Romagna moved its capital to Parma and switched Welfare state on, and Lazio won Terni with two missions and set one tax everywhere. The panel was read at 1024 and 390 pixels wide.
 
+### Sea lanes and ports
+
+`data/sea.json` holds 39 harbors, 220 crossings and 488 lanes, drawn by `scripts/sea-lanes.mjs`. `src/sea.rs` adds them after the local areas, so the ids of the land in saves never change. `Way::Retired` keeps the old city to city ferries for trips that were under way.
+
+`src/harbor.rs` has the rules. Troops go to sea from a port of their own, an ally or open borders, and land at a hostile city only where no port stands. Troops at an intersection of the province or besieging its city tear a port down. Siege ships (research **Naval gunnery**) shell it from another port. Goods need no port. The ferry cities start with a port, with Latina for Rome, which is 26 km inland. AI governments do not build ports yet. The save version stays at 12.
+
+`src/client/works.rs` draws the port card, `src/client/map.rs` the ports and ships, `web/life.js` the buoys and merchant ships. On 24 December 2026 siege ships were sent from Livorno in an isolated campaign, destroyed the port of Genova and came home. A landing and a port torn down by troops are covered by `cargo test --locked --test harbor`, but were not watched on screen.
+
 ### Low-poly map
 
 The 3D view was rebuilt in December 2026 as a low-poly world. The simulation, the save version and the SVG layer that carries labels, clicks and drags are unchanged. The flat map and the software-rendered icons remain the fallback.

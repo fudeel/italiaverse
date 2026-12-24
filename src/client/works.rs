@@ -70,6 +70,17 @@ impl App {
             Building::Deposit(a) | Building::Site(a, _) => self.w.areas[a].province,
         };
         self.building = Some(b);
+        // A port chosen from a list may lie far off.
+        if let Building::Port(i) = b
+            && let Some((x, y)) = self.harbor_spot(i)
+        {
+            let (dx, dy) = (x - self.center.0, y - self.center.1);
+            let (w, h) = (self.width / self.scale, self.height / self.scale);
+            if dx.abs() > w * 0.4 || !(-h * 0.38..h * 0.1).contains(&dy) {
+                self.center = (x, y + h * 0.16);
+                self.view()
+            }
+        }
         self.redraw()
     }
     /// The icon, the name and the place of a building.
@@ -255,12 +266,8 @@ impl App {
                 .iter()
                 .filter(|r| r.way != Way::Road && r.way != Way::Retired)
                 .count();
-            s += &product(
-                &icon("branch"),
-                "Sea lanes",
-                &lanes.to_string(),
-                "sea lanes",
-            )
+            let note = if lanes == 1 { "sea lane" } else { "sea lanes" };
+            s += &product(&icon("map"), "Sea lanes", &lanes.to_string(), note)
         }
         s
     }
@@ -382,7 +389,7 @@ impl App {
             } else {
                 s += "<h3>Ports to shell</h3>"
             }
-            for (to, time) in targets.into_iter().take(4) {
+            for (to, time) in targets.into_iter().take(3) {
                 let owner = g.provinces[to].owner;
                 let war = g.diplomacy.at_war(g.region, owner);
                 write!(
@@ -481,6 +488,7 @@ impl App {
                 Err(_) => (),
             }
         }
+        let bound = !raids.is_empty();
         for x in raids {
             s += &self.raid_row(x)
         }
@@ -502,7 +510,7 @@ impl App {
                 .any(|(&k, p)| g.owns(k) && p.ships > 0);
             let missing = match g.hostility_check(r, owner) {
                 Err(why) if any => why,
-                _ if any => String::new(),
+                _ if any || bound => String::new(),
                 _ => "Siege ships can shell it from the sea. Build them in a port of yours".into(),
             };
             if !missing.is_empty() {
