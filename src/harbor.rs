@@ -176,8 +176,15 @@ impl Game {
                 || self.partners(r, owner)
                 || self.diplomacy.open_borders(owner, r) && !self.diplomacy.at_war(owner, r))
     }
-    /// Why troops cannot use a harbor on their route. No permission to pass changes that.
-    pub fn harbor_block(&self, w: &World, r: usize, t: &Trip, closed: &[usize]) -> Option<String> {
+    /// The harbor troops cannot use on their route, by province, and why. No permission to pass
+    /// changes that.
+    pub fn harbor_block(
+        &self,
+        w: &World,
+        r: usize,
+        t: &Trip,
+        closed: &[usize],
+    ) -> Option<(usize, String)> {
         let k = t
             .stops
             .iter()
@@ -190,7 +197,7 @@ impl Game {
             i = goal
         }
         let city = w.places[i].city();
-        Some(if self.provinces[i].owner == r {
+        let why = if self.provinces[i].owner == r {
             format!("Build a port in {city} first")
         } else if leaving {
             "Troops go to sea only from a port of yours, of an ally or with open borders".into()
@@ -198,7 +205,8 @@ impl Game {
             format!("The port of {city} still stands. Destroy it before you land")
         } else {
             format!("Attack {city} itself to land there")
-        })
+        };
+        Some((i, why))
     }
     /// Open areas for troops bound for one place. A landing on a hostile shore is an attack on
     /// its city, never a way to the land behind it.

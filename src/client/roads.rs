@@ -39,6 +39,8 @@ impl App {
         let province = self.w.areas[area].province;
         if closed.contains(&area) {
             "#ff6b6b"
+        } else if !self.w.land(area) {
+            "#8fdcff"
         } else if target == Some(province) {
             "#ff9b78"
         } else if self.g.owns(province) {
@@ -70,7 +72,10 @@ impl App {
             let target = p.attack.then(|| self.w.areas[p.to].province);
             let mut label = duration(p.minutes);
             let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
-            if !p.closed.is_empty() {
+            if p.barred.is_some() {
+                label += " · no port";
+                tone = "#ff8f8f"
+            } else if !p.closed.is_empty() {
                 label += " · no passage";
                 tone = "#ff8f8f"
             } else if let Some(b) = self.battle(&p) {
@@ -220,7 +225,10 @@ impl App {
         let z = 1. / self.scale;
         for &a in closed {
             let p = self.w.areas[a].province;
-            write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap();
+            // A harbor has no land to shade.
+            if self.w.land(a) {
+                write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap()
+            }
             let (x, y) = self.spot(a);
             write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
         }
@@ -243,8 +251,11 @@ impl App {
             .iter()
             .map(|&a| {
                 let owner = g.area_owner(&self.w, a);
+                let sea = self.w.ground(a) == crate::areas::Ground::Sea;
                 let class = if closed.contains(&a) {
                     "closed"
+                } else if sea {
+                    "sea"
                 } else if owner == g.region {
                     "own"
                 } else {
@@ -252,7 +263,8 @@ impl App {
                 };
                 format!(
                     r#"<span class="{class}" title="{}">{}</span>"#,
-                    REGIONS[owner], self.w.areas[a].name
+                    if sea { "Open sea" } else { REGIONS[owner] },
+                    self.w.areas[a].name
                 )
             })
             .collect::<Vec<_>>()

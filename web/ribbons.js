@@ -67,7 +67,7 @@ function strip(out,points,height,width,seed) {
   }
 }
 
-export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6};
+export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7};
 
 export function ribbons(gl) {
   const shader=program(gl,`${camera}${light}
@@ -126,6 +126,11 @@ export function ribbons(gl) {
       } else if(style==6) {
         // Solid strokes for the borders of the Region view, by day and by night.
         color = vec4(ink.rgb,ink.a*(1.-smoothstep(.90-soft,.90,u)));
+      } else if(style==7) {
+        // Sea lanes are a dotted course on the chart. The dots keep their size on screen.
+        float beat = fract(uv.y*.055*exp2(floor(log2(frame.z)+.5)));
+        float dash = smoothstep(.0,.10,beat)*(1.-smoothstep(.46,.56,beat));
+        color = vec4(ink.rgb*mix(1.,.72,night),ink.a*smoothstep(.45,1.3,frame.z)*dash*(1.-smoothstep(.5,1.,u)));
       } else {
         float core = 1.-smoothstep(.42,.42+soft*1.4,u);
         float rim = 1.-smoothstep(.55,1.,u);

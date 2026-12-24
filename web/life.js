@@ -113,7 +113,7 @@ export function trail(pieces,x,z,angle,k,t) {
 }
 
 // Life that belongs to the place, not to the game: it never blocks or explains anything.
-export function wildlife(map,roads,ferries,volcanoes,towns) {
+export function wildlife(map,roads,lanes,buoys,volcanoes,towns) {
   const boats=[],gulls=[],clouds=[];
   for(let i=0;i<900&&(boats.length<34||gulls.length<46);i++) {
     const x=hash(i,71)*1040-520,z=hash(i,72)*1300-600,d=map.shore(x,z);
@@ -121,28 +121,31 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
     else if(Math.abs(d)<7&&map.id(x,z)!==1&&gulls.length<46)gulls.push({x,z,r:4+hash(i,76)*7,phase:hash(i,77)*TAU,n:2+Math.floor(hash(i,78)*4)});
   }
   for(let i=0;i<30;i++)clouds.push({x:hash(i,81)*1900-950,z:-760+1500*(i+.5)/30,size:.7+hash(i,83)*.8,speed:1.5+hash(i,84)*1.5});
-  // Cars wander along a fixed chain of streets, there and back.
-  const key=([x,z])=>Math.round(x*4)+","+Math.round(z*4),exits=new Map();
-  for(const [a,b] of roads)for(const [p,q] of [[a,b],[b,a]]) {
-    if(!exits.has(key(p)))exits.set(key(p),[]);
-    exits.get(key(p)).push(q);
-  }
-  const cars=[];
-  for(let i=0;i<170;i++) {
-    let at=roads[Math.floor(hash(i,91)*roads.length)][0],before=null;
-    const path=[at],lengths=[0];
-    for(let k=0;k<16;k++) {
-      const next=exits.get(key(at)).filter(p=>!before||key(p)!==key(before));
-      if(!next.length)break;
-      const to=next[Math.floor(hash(i*17+k,92)*next.length)];
-      lengths.push(lengths.at(-1)+Math.hypot(to[0]-at[0],to[1]-at[1]));
-      path.push(to);
-      before=at;
-      at=to;
+  // Cars and ships wander along a fixed chain of roads or lanes, there and back.
+  const wander=(lines,count,legs,salt)=>{
+    const key=([x,z])=>Math.round(x*4)+","+Math.round(z*4),exits=new Map(),trips=[];
+    for(const [a,b] of lines)for(const [p,q] of [[a,b],[b,a]]) {
+      if(!exits.has(key(p)))exits.set(key(p),[]);
+      exits.get(key(p)).push(q);
     }
-    if(path.length>2)cars.push({path,lengths,speed:1.5+hash(i,93)*.9,phase:hash(i,94)*2,
-      hue:[[.88,.35,.26],[.95,.93,.88],[.26,.56,.70],[.95,.73,.28],[.35,.42,.47]][i%5]});
-  }
+    for(let i=0;i<count;i++) {
+      let at=lines[Math.floor(hash(i,salt)*lines.length)][0],before=null;
+      const path=[at],lengths=[0];
+      for(let k=0;k<legs;k++) {
+        const next=exits.get(key(at)).filter(p=>!before||key(p)!==key(before));
+        if(!next.length)break;
+        const to=next[Math.floor(hash(i*17+k,salt+1)*next.length)];
+        lengths.push(lengths.at(-1)+Math.hypot(to[0]-at[0],to[1]-at[1]));
+        path.push(to);
+        before=at;
+        at=to;
+      }
+      if(path.length>2)trips.push({path,lengths,i});
+    }
+    return trips;
+  };
+  const cars=wander(roads,170,16,91).map(({i,...trip})=>({...trip,speed:1.5+hash(i,93)*.9,phase:hash(i,94)*2,
+    hue:[[.88,.35,.26],[.95,.93,.88],[.26,.56,.70],[.95,.73,.28],[.35,.42,.47]][i%5]}));
   const follow=({path,lengths},distance)=>{
     const total=lengths.at(-1),lap=((distance%(2*total))+2*total)%(2*total),back=lap>total,d=back?2*total-lap:lap;
     let k=1;
@@ -150,13 +153,9 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
     const [x,z]=path[k-1],[u,v]=path[k],f=(d-lengths[k-1])/(lengths[k]-lengths[k-1]||1),angle=Math.atan2(v-z,u-x);
     return {x:x+(u-x)*f,z:z+(v-z)*f,angle:back?angle+Math.PI:angle,side:back?-1:1};
   };
-  const crossings=ferries.map((line,i)=>{
-    const [a,b]=line,length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-    // Ships wait outside the harbour, never on the shore.
-    const wet=(p,q)=>{let f=0;while(f<.45&&map.shore(p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f)>-2)f+=.01;return f};
-    const from=wet(a,b),to=1-wet(b,a),cut=f=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
-    return {path:[cut(from),cut(to)],lengths:[0,length*(to-from)],speed:2.6,phase:i*31};
-  });
+  // Merchant ships keep to open water, clear of the harbors.
+  const open=lanes.filter(line=>line.every(([x,z])=>map.shore(x,z)<-3.5));
+  const crossings=wander(open,26,9,95).map(({i,...trip})=>({...trip,speed:2.6,phase:i*31}));
   return (pieces,points,view,t,night,dark)=>{
     const {zoom,yaw}=view,at=lens(view);
     const put=(name,x,y,z,size,angle,more)=>{
@@ -176,6 +175,14 @@ export function wildlife(map,roads,ferries,volcanoes,towns) {
       const size=1.15*zoom*smooth(1.1,1.7,zoom);
       pieces.add("sail",...p,size,angle+yaw,{seed:hash(b.phase*99,1)});
       if(zoom>2)wake(points,p[0],p[2],angle+yaw,size*.030,t,.7);
+    }
+    // Buoys grow slowly with the camera and light up after dark.
+    if(zoom>.75)for(const [i,[x,z]] of buoys.entries()) {
+      const p=at(x,-.35+.12*Math.sin(t*1.3+i*1.7),z);
+      if(!inside(view,p,40))continue;
+      const size=(2.6+1.15*zoom)*smooth(.75,1.15,zoom);
+      pieces.add("buoy",...p,size,yaw+.1*Math.sin(t*.9+i),{seed:hash(i,97)});
+      if(night>.2)points.push(p[0],p[1]+2.1*size,p[2],size*4.5,1,.80,.42,.75*night*(.55+.45*Math.sin(t*2.1+i*2.3)));
     }
     for(const f of crossings) {
       const {x,z,angle}=follow(f,(t+f.phase)*f.speed),p=at(x,-.5,z);

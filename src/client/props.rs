@@ -1057,6 +1057,16 @@ fn motion(add: &mut dyn FnMut(&str, Draw)) {
         );
         m.triangle([0.2, 3.1, 0.], [1.4, 0.75, 0.], [0.25, 0.85, 0.3], 0xf7b64c);
     });
+    // A sea mark, where lanes cross.
+    add("buoy", &|m| {
+        m.prism([0., -0.25, 0.], 0.62, 0.72, 0.6, 8, 0xd8402f);
+        m.prism([0., 0.35, 0.], 0.72, 0.3, 0.3, 8, 0xf4efe2);
+        m.prism([0., 0.6, 0.], 0.3, 0.15, 1.3, 6, 0xd8402f);
+        m.prism([0., 1.15, 0.], 0.235, 0.21, 0.3, 6, 0xf4efe2);
+        m.joint(joint::LAMP, [0.; 3]);
+        m.prism([0., 1.9, 0.], 0.2, 0.12, 0.34, 6, 0xffe08a);
+        m.rigid();
+    });
     add("car", &|m| {
         m.joint(joint::DYED, [0.; 3]);
         m.block([0., 0.14, 0.], [1.05, 0.26, 0.5], 0xe05a43);
@@ -1132,6 +1142,16 @@ fn motion(add: &mut dyn FnMut(&str, Draw)) {
 /// Buildings drawn in map units on a pad of six by five, then scaled into the icon space.
 fn pad(m: &mut Model, c: u32) {
     m.taper([0., -0.05, 0.], [6.2, 0.22, 5.], 0.97, c)
+}
+/// The stone front of a port, its jetty and a breakwater reaching out along x.
+fn quay(m: &mut Model) {
+    m.block([-1.6, -0.6, 0.], [3.9, 0.8, 5.4], 0xcfc0a0);
+    m.block([0.3, -0.6, 0.], [0.25, 0.86, 5.4], 0xa8987c);
+    m.block([2., -0.1, -0.9], [3.4, 0.22, 0.7], 0xb98552);
+    for x in [1., 2.2, 3.4] {
+        m.block([x, -0.6, -0.9], [0.16, 0.6, 0.6], 0x8a5f3c)
+    }
+    m.taper([2.2, -0.6, 2.3], [3.9, 0.76, 1.1], 0.72, 0xa79f92);
 }
 /// The town icons of the interface, a sample of the streets on the map.
 fn streets(m: &mut Model, kind: &str) {
@@ -1258,6 +1278,75 @@ pub(super) fn building(m: &mut Model, key: &str) {
                     m.block([x + u, 0., 1.75], [0.08, 1.3, 0.08], wood)
                 }
             }
+        }
+        // The sea lies ahead, along x.
+        "port" => {
+            quay(m);
+            m.block([-2.3, 0.2, -1.2], [1.7, 1.5, 2.6], 0xe39b63);
+            m.gable([-2.3, 1.7, -1.2], [1.7, 0.8, 2.6], 0x4f9d94, 0xe39b63);
+            m.house([-2.4, 1.7], [1.5, 1.6, 1.4], PLASTER[1], TILES[1]);
+            // A crane swings over the ship at the jetty.
+            for z in [-0.35, 0.35] {
+                m.rod([0.1, 0.2, z], [0.35, 3., 0.], 0.11, 0xe8a531);
+                m.rod([0.7, 0.2, z], [0.35, 3., 0.], 0.11, 0xe8a531)
+            }
+            m.rod([-0.9, 2.7, 0.], [2.6, 3.9, 0.], 0.13, 0xe8a531);
+            m.block([-0.9, 2.3, 0.], [0.6, 0.55, 0.5], 0x59646b);
+            m.rod([2.5, 3.85, 0.], [2.5, 1.9, 0.], 0.03, 0x39444c);
+            crate_box(m, 2.5, 1.35, 0., 0.55);
+            let (o, s) = m.frame;
+            m.frame = (
+                [o[0] + 2.7 * s, o[1] - 0.12 * s, o[2] + 0.25 * s],
+                s * 0.021,
+            );
+            m.vessel();
+            m.frame = (o, s);
+            // The light at the end of the breakwater.
+            m.prism([3.6, 0.15, 2.3], 0.5, 0.32, 1.5, 8, 0xfff6e2);
+            m.prism([3.6, 1.65, 2.3], 0.33, 0.26, 0.8, 8, 0xd8402f);
+            m.prism([3.6, 2.45, 2.3], 0.4, 0.4, 0.1, 8, 0x59646b);
+            m.joint(joint::LAMP, [0.; 3]);
+            m.prism([3.6, 2.55, 2.3], 0.22, 0.22, 0.35, 8, 0xffe08a);
+            m.rigid();
+            m.prism([3.6, 2.9, 2.3], 0.36, 0., 0.35, 8, 0xd8402f);
+            crate_box(m, -0.7, 0.2, 1.7, 0.6);
+            crate_box(m, -0.75, 0.2, -1.6, 0.7);
+            flag(m, [-1., 0.2, 2.3], 3.2);
+        }
+        // What is left of a port after an attack.
+        "ruins" => {
+            quay(m);
+            for (x, z, w, h, d) in [
+                (-3., -1.2, 0.25, 1.3, 2.4),
+                (-2.2, -2.4, 1.6, 0.8, 0.25),
+                (-1.5, -0.6, 0.25, 0.5, 1.),
+                (-2.5, 2.2, 1.2, 1., 0.25),
+            ] {
+                m.block([x, 0.2, z], [w, h, d], 0x7d6a5a)
+            }
+            m.rod([0.2, 0.2, 0.3], [2.4, 0.9, -0.7], 0.13, 0x9a7430);
+            m.rod([0.3, 0.2, -0.4], [1.2, 1.5, 0.2], 0.11, 0x9a7430);
+            for (k, (x, z, r)) in [
+                (-2.2, -1.3, 0.7),
+                (-1.1, 0.6, 0.45),
+                (-2., 1.5, 0.55),
+                (0.2, -1.5, 0.4),
+                (3.5, 2.3, 0.6),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                m.blob(
+                    [x, 0.25, z],
+                    [r, r * 0.6, r * 0.9],
+                    [0x5b5048, 0x8a7c6c][k % 2],
+                    30 + k,
+                )
+            }
+            let (o, s) = m.frame;
+            m.frame = ([o[0] + 2.9 * s, o[1] - 0.3 * s, o[2] + 0.6 * s], s * 0.017);
+            m.hull(122., 38., 20., 0x6e4a3e, 0x3b3f45, 0x7f7462);
+            m.frame = (o, s);
         }
         "barracks" => {
             pad(m, 0xb9b07c);

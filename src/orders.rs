@@ -254,7 +254,7 @@ impl Game {
         let c = self
             .redirection(w, &o, to)
             .ok_or("This column cannot change course")?;
-        if let Some(why) = self.harbor_block(w, r, &c.trip, &c.closed) {
+        if let Some((_, why)) = self.harbor_block(w, r, &c.trip, &c.closed) {
             return Err(why);
         }
         if !trespass && !c.closed.is_empty() {

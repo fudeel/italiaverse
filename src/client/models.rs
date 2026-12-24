@@ -345,7 +345,7 @@ impl Model {
             }
         }
     }
-    fn vessel(&mut self) {
+    pub(super) fn vessel(&mut self) {
         self.hull(122., 38., 20., 0xc2452f, 0x274b66, 0xd9c9a8);
         self.block([-38., 20., 0.], [22., 26., 28.], 0xfaf3e3);
         self.block([-38., 38., 0.], [23., 4., 29.], 0x3d6f8f);
@@ -364,6 +364,27 @@ impl Model {
                 )
             }
         }
+    }
+    /// Low, grey and built around two pairs of heavy guns.
+    fn siege_ship(&mut self) {
+        self.hull(134., 33., 15., 0x55656f, 0x2f3b46, 0x9aa7ad);
+        self.block([-14., 15., 0.], [44., 10., 21.], 0x8d9ba3);
+        self.block([-12., 25., 0.], [22., 13., 16.], 0xaab6bb);
+        self.block([-11.6, 31., 0.], [22.4, 3.6, 16.6], 0x1b2c3f);
+        self.prism([-30., 25., 0.], 5., 4., 13., 8, 0x4c5860);
+        for (x, bow) in [(29., 1.), (-49., -1.)] {
+            self.taper([x, 15., 0.], [21., 10., 18.], 0.78, 0x71818a);
+            for z in [-4.5, 4.5] {
+                self.rod(
+                    [x + 7. * bow, 20.5, z],
+                    [x + 31. * bow, 26., z],
+                    1.7,
+                    0x38434b,
+                )
+            }
+        }
+        self.rod([-14., 38., 0.], [-14., 66., 0.], 1.1, 0x39444c);
+        self.block([-20., 59., 0.], [11., 7., 1.], RED);
     }
     fn suv(&mut self, color: u32) {
         self.taper([0., 9., 0.], [88., 17., 40.], 0.94, color);
@@ -854,6 +875,7 @@ pub fn definitions() -> String {
     add("amphibian", 0.55, Model::amphibian);
     add("envoy", 0.6, |m| m.suv(0xf6f1e4));
     add("ship", 0.5, Model::vessel);
+    add("siegeship", 0.5, Model::siege_ship);
     add("yacht", 0.95, Model::yacht);
     add("cruiser", -0.62, Model::motor_yacht);
     add("balloons", 0.3, Model::balloons);
@@ -879,6 +901,8 @@ pub fn definitions() -> String {
         "fountain",
         "pond",
         "works",
+        "port",
+        "ruins",
     ] {
         let angle = if matches!(key, "barricade" | "trap") {
             1.1

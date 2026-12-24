@@ -28,6 +28,8 @@ pub struct Plan {
     pub army: Army,
     pub trip: Trip,
     pub closed: Vec<usize>,
+    /// The harbor in the way, by province, and why it is closed to these troops.
+    pub barred: Option<(usize, String)>,
     pub minutes: i64,
 }
 
@@ -97,6 +99,7 @@ impl App {
                 (army, trip, closed, time)
             }
         };
+        let barred = g.harbor_block(&self.w, g.region, &trip, &closed);
         // The attack itself opens the land of its victim.
         let victim = attack.then(|| g.military_owner(&self.w, to));
         let mut closed = closed;
@@ -108,6 +111,7 @@ impl App {
             army,
             trip,
             closed,
+            barred,
             minutes,
         })
     }
@@ -132,7 +136,7 @@ impl App {
         let Some(plan) = self.source().and_then(|s| self.plan_from(s, to)) else {
             return;
         };
-        if plan.attack || !plan.closed.is_empty() {
+        if plan.attack || plan.barred.is_some() || !plan.closed.is_empty() {
             self.target = Some(to);
             self.redraw()
         } else {
@@ -172,6 +176,9 @@ impl App {
     /// Why the host would refuse an order, apart from closed roads.
     fn refusal(&self, p: &Plan) -> Option<String> {
         let g = &self.g;
+        if let Some((_, why)) = &p.barred {
+            return Some(why.clone());
+        }
         if p.attack
             && let Err(why) = g.hostility_check(g.region, g.military_owner(&self.w, p.to))
         {
@@ -415,7 +422,19 @@ impl App {
         if let Some(why) = &refusal {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         }
-        if !p.closed.is_empty() {
+        if let Some((i, _)) = &p.barred {
+            write!(
+                s,
+                "<div class='oprow'>{}</div>",
+                button(
+                    &format!("building:port:{i}"),
+                    "anchor",
+                    &format!("Port of {}", self.w.places[*i].city()),
+                    "secondary"
+                )
+            )
+            .unwrap()
+        } else if !p.closed.is_empty() {
             let offers = self.offers(&p.closed);
             if p.attack {
                 write!(
@@ -493,7 +512,7 @@ impl App {
         )
     }
     /// The war an attack declares, in one line.
-    fn war_note(&self, b: usize) -> String {
+    pub(super) fn war_note(&self, b: usize) -> String {
         let g = &self.g;
         if g.diplomacy.at_war(g.region, b) || g.hostility_check(g.region, b).is_err() {
             return String::new();

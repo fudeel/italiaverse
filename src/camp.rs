@@ -1224,7 +1224,7 @@ impl Game {
             // Without consent to trespass, a closed area blocks the march. Attacks halt at
             // the border of their target and take it area by area.
             let (route, blocked) = self.march_route(w, from, to, travel);
-            if let Some(why) = self.harbor_block(w, self.region, &route, &blocked) {
+            if let Some((_, why)) = self.harbor_block(w, self.region, &route, &blocked) {
                 return Err(why);
             }
             if !trespass && !blocked.is_empty() {

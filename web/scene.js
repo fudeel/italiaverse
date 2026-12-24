@@ -357,11 +357,13 @@ function renderer(gl,meshes,image,quality) {
   const height=(x,z)=>Math.max(.02,map.height(x,z));
   lines.set("rivers",streams.map(r=>r.points),height,{style:STYLE.river,width:1.3,pixels:.8,widths:streams.map(r=>r.width)});
   lines.set("roads",roads,height,{style:STYLE.road,width:.80,pixels:.6,ink:[1,1,1,.9]});
+  const lanes=polylines(document.querySelector("#roads path:last-child").getAttribute("d"));
+  lines.set("lanes",lanes,()=>.02,{style:STYLE.lane,width:.10,pixels:1.15,ink:[.80,.95,1,.62],step:400});
   const places=JSON.parse(el("world").dataset.places);
   const {trees,clear}=plant(map,roads,streams,places);
   const wild=models.fixed(trees);
   let hearths=[],lamps=[];
-  const life=wildlife(map,roads,polylines(document.querySelector("#roads path:last-child").getAttribute("d")),trees.filter(a=>a.smoke),()=>hearths);
+  const life=wildlife(map,roads,lanes,places.buoys,trees.filter(a=>a.smoke),()=>hearths);
   let towns,built,borders,chosen,cargo,marches;
   // Buildings of the game among the scenery, the one under the pointer and the one on the card.
   const yards=trees.filter(a=>a.key);
@@ -570,7 +572,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["rivers","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -618,7 +620,7 @@ function muster(pieces,points,a,t,view,animated) {
   const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
   const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
   const foot=/^m(soldier|rival|ranger)$/.test(key);
-  const angle=siege?0:a.angle;
+  const angle=siege&&a.troop?0:a.angle;
   const gait=fighting||a.element.classList.contains("work")?2:moving?1:0,step=moving?t*8.5:0;
   const c=Math.cos(angle),s=Math.sin(angle);
   const put=(name,dx,dz,k=1,turn=0,more={})=>
@@ -663,7 +665,7 @@ function muster(pieces,points,a,t,view,animated) {
       fire(pieces,[x+70*size,1,z-20*size],t,7*size,seed);
     } else if(moving&&!foot)trail(pieces,x,z,angle,size,t);
   } else {
-    const afloat=/^(myacht|mcruiser|mship|rig4)$/.test(key),aloft=/^m(hotair|balloons)$/.test(key);
+    const afloat=/^(myacht|mcruiser|mship|msiegeship|rig4)$/.test(key),aloft=/^m(hotair|balloons)$/.test(key);
     const y=animated?(afloat?Math.sin(t*1.5+seed*9)*size*1.6-1.5:aloft?(Math.sin(t*.8+seed*9)+1)*size*9:0):0;
     if(/^m(worker|farmer|logger|mason)$/.test(key)&&a.vehicle) {
       for(const [i,[dx,dz]] of [[20,0],[-12,-22],[-14,24]].entries())
@@ -673,6 +675,12 @@ function muster(pieces,points,a,t,view,animated) {
     else if(moving&&!/^mworker$/.test(key))trail(pieces,x,z,angle,size,t);
     if(key==="mworks")for(const [i,[dx,dy,dz]] of [[9,72,-20],[22,60,-14],[34,51,-22]].entries())
       smoke(pieces,[x+(dx*c-dz*s)*size,dy*size,z+(dx*s+dz*c)*size],t,{count:6,rise:86*size,size:12*size,drift:52*size,spread:2*size,speed:.12,from:[.40,.37,.33],to:[.76,.73,.66],seed:i*.27});
+    // A port under attack burns between the bursts, and its ruins go on smoking.
+    if(fighting) {
+      shells(pieces,[x,z],t,size*1.5,seed);
+      smoke(pieces,[x-20*size,8*size,z],t,{count:9,rise:150*size,size:20*size,drift:52*size,spread:8*size,speed:.12,from:[.20,.19,.20],to:[.66,.64,.63],seed});
+      fire(pieces,[x-18*size,4*size,z+10*size],t,9*size,seed);
+    } else if(key==="mruins")smoke(pieces,[x-20*size,4*size,z],t,{count:5,rise:80*size,size:11*size,drift:30*size,spread:5*size,speed:.10,seed});
     if(key==="mfoundry")smoke(pieces,[x+(24*c+18*s)*size,64*size,z+(24*s-18*c)*size],t,{count:5,rise:70*size,size:9*size,drift:30*size,spread:2*size});
     if(key==="mballoons"&&animated)fireworks(pieces,[x+50*size,z],t,size*1.7,seed);
   }

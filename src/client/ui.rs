@@ -350,6 +350,9 @@ impl App {
                 s += &pair(site.name(), effect)
             }
         }
+        if g.has_port(i) {
+            s += &pair("Port", "Holds off landings")
+        }
         for j in &c.queue {
             s += &pair(
                 &j.task.label(c, g.scale),

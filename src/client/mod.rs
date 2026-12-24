@@ -278,8 +278,10 @@ impl App {
         if negotiated {
             self.reform = None;
         }
-        let orders =
-            g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
+        let orders = g.orders != self.g.orders
+            || g.parties != self.g.parties
+            || g.sieges != self.g.sieges
+            || g.harbors != self.g.harbors;
         let sight = g.sight(&self.w, g.region);
         let changes = switching
             || sight != self.sight
@@ -503,6 +505,7 @@ impl App {
                 && (!self.g.trade.shipments.is_empty() || !self.g.network.commerce.loads.is_empty())
             || !self.g.orders.is_empty()
             || self.g.field_events().next().is_some()
+            || self.g.harbor_events().next().is_some()
         {
             self.panel()
         }
@@ -511,6 +514,7 @@ impl App {
             || !self.g.orders.is_empty()
             || !self.g.parties.is_empty()
             || !self.g.sieges.is_empty()
+            || self.g.harbor_events().next().is_some()
             || self.layer == 1
                 && (!self.g.trade.shipments.is_empty() || !self.g.network.commerce.loads.is_empty())
         {

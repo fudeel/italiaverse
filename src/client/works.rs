@@ -7,8 +7,11 @@ use super::{
     *,
 };
 use crate::{
-    catalog::{GOODS, PRICES},
+    areas::Way,
+    catalog::{GOODS, PRICES, item},
+    harbor::{Action, MAX_SHIPS, Phase, Raid, shelling_minutes},
     network::Site,
+    passage::plural,
 };
 use std::fmt::Write;
 
@@ -24,6 +27,8 @@ pub enum Building {
     Deposit(usize),
     /// A structure at an intersection, by its place in the list there.
     Site(usize, usize),
+    /// The harbor of a coastal city, with a port or without one.
+    Port(usize),
 }
 /// The resource sites in the order of the goods. Food and stone have none.
 const PLANTS: [&str; 8] = [
@@ -51,6 +56,7 @@ impl App {
             "town" if town => Some(Building::Town(id)),
             "farms" if town => Some(Building::Farms(id)),
             "works" if town => Some(Building::Works(id)),
+            "port" if town && self.w.places[id].harbor.is_some() => Some(Building::Port(id)),
             "deposit" => self.w.deposit(id).map(|_| Building::Deposit(id)),
             "site" if self.w.junction(id) => Some(Building::Site(id, parts.next()?.parse().ok()?)),
             _ => None,
@@ -60,7 +66,7 @@ impl App {
         self.open("");
         self.deselect();
         self.selected = match b {
-            Building::Town(i) | Building::Farms(i) | Building::Works(i) => i,
+            Building::Town(i) | Building::Farms(i) | Building::Works(i) | Building::Port(i) => i,
             Building::Deposit(a) | Building::Site(a, _) => self.w.areas[a].province,
         };
         self.building = Some(b);
@@ -81,6 +87,7 @@ impl App {
                 format!("Army works of {}", city(i)),
                 land(i).into(),
             ),
+            Building::Port(i) => ("anchor", format!("Port of {}", city(i)), land(i).into()),
             Building::Deposit(a) => {
                 let k = self.w.deposit(a)?;
                 (GOOD_ICONS[k], PLANTS[k].into(), at(a))
@@ -102,6 +109,7 @@ impl App {
     fn output(&self, b: Building) -> String {
         let made = match b {
             Building::Town(i) => return self.town_output(i),
+            Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),
             Building::Works(i) => {
                 let c = &self.g.camps[i];
@@ -196,6 +204,9 @@ impl App {
         let g = &self.g;
         let (symbol, name, place) = self.sign(b)?;
         let mut s = head(symbol, &name, &place) + &self.output(b);
+        if let Building::Port(i) = b {
+            return Some(s + &self.port_work(i));
+        }
         let go = match b {
             Building::Town(i) => Some((format!("pick:{i}"), "bank", "Open town")),
             Building::Farms(i) if g.owns(i) => {
@@ -221,6 +232,301 @@ impl App {
             .unwrap()
         }
         Some(s)
+    }
+    /// How a port stands: its state, the siege ships in it and the lanes that start there.
+    fn port_state(&self, i: usize) -> String {
+        let port = self.g.port(i);
+        let (state, note) = match port {
+            Some(p) if p.raze.is_some() => ("Burning", "torn down"),
+            Some(p) if p.standing => ("Open", "no enemy lands"),
+            Some(p) if p.ruined => ("Ruins", "enemies can land"),
+            _ => ("None", "enemies can land"),
+        };
+        let mut s = product(&icon("anchor"), "Port", state, note);
+        // Other governments keep the number of their ships to themselves.
+        if self.g.owns(i) && self.g.has_port(i) {
+            let ships = format!("{} of {MAX_SHIPS}", port.map_or(0, |p| p.ships));
+            let key = barracks::model("siegeship");
+            s += &product(&key, "Siege ships", &ships, "siege ships")
+        }
+        if let Some(h) = self.w.places[i].harbor {
+            let lanes = self.w.areas[h]
+                .roads
+                .iter()
+                .filter(|r| r.way != Way::Road && r.way != Way::Retired)
+                .count();
+            s += &product(
+                &icon("branch"),
+                "Sea lanes",
+                &lanes.to_string(),
+                "sea lanes",
+            )
+        }
+        s
+    }
+    /// What the player can do with a port: build it and its ships, or bring it down.
+    fn port_work(&self, i: usize) -> String {
+        if self.g.owns(i) {
+            self.own_port(i)
+        } else {
+            self.foreign_port(i)
+        }
+    }
+    fn harbor_button(&self, action: Action, symbol: &str, label: &str, class: &str) -> String {
+        let json = serde_json::to_string(&Command::Harbor(action)).unwrap();
+        // The orders of a harbor hold numbers only.
+        format!(
+            "<button type='button' class='{class}' data-action='act:{json}'>{}<span>{label}</span></button>",
+            icon(symbol)
+        )
+    }
+    /// A port or a siege ship to build, with its price and what is missing.
+    fn harbor_offer(&self, i: usize, id: &str) -> String {
+        let (mesh, name, detail, action) = if id == "port" {
+            let text = "Troops sail from here. No enemy lands while it stands";
+            ("port", "Port", text, Action::Build(i))
+        } else {
+            let text = "Shells enemy ports from the sea";
+            ("siegeship", "Siege ship", text, Action::Ship(i))
+        };
+        let g = &self.g;
+        let p = item(id);
+        let why = g.harbor_plan(&self.w, i, id).err();
+        let button = self.harbor_button(action, "plus", "Build", "tiny fill");
+        let time = g.network.regions[g.region].minutes(p.minutes, true);
+        format!(
+            "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>",
+            barracks::model(mesh),
+            self.price_tag(i, p.gold, p.materials(), time),
+            why.as_ref().map_or(String::new(), |why| format!(
+                "<small class='missing'>{why}</small>"
+            )),
+            if why.is_some() {
+                button.replacen("<button", "<button disabled", 1)
+            } else {
+                button
+            }
+        )
+    }
+    /// The port among the buildings of a city.
+    pub fn harbor_row(&self, i: usize) -> String {
+        let g = &self.g;
+        let job = g.port(i).and_then(|p| p.job.as_ref());
+        if !g.has_port(i) && job.is_none() {
+            return self.harbor_offer(i, "port");
+        }
+        let ships = g.port(i).map_or(0, |p| p.ships);
+        let detail = match job {
+            Some(j) => format!("Under construction · {}", duration(j.end - g.now)),
+            None => plural(ships as usize, "siege ship"),
+        };
+        format!(
+            "<div class='structure'>{}<div><b>Port</b><small>{detail}</small></div><button class='tiny fill' data-action='building:port:{i}'>Open</button></div>",
+            barracks::model(if g.has_port(i) { "port" } else { "ruins" })
+        )
+    }
+    fn own_port(&self, i: usize) -> String {
+        let g = &self.g;
+        let mut s = String::new();
+        if let Some(x) = g.port(i).and_then(|p| p.raze) {
+            write!(
+                s,
+                "<p class='shortage'><b>{} troops tear it down.</b> {} left. Drive them out of the province to save it.</p>",
+                REGIONS[x.region],
+                duration(x.end - g.now)
+            )
+            .unwrap()
+        }
+        for x in g.harbors.raids.iter().filter(|x| x.to == i) {
+            write!(
+                s,
+                "<p class='shortage'><b>{} against this port.</b> {} left.</p>",
+                self.raid_text(x),
+                duration(x.end - g.now)
+            )
+            .unwrap()
+        }
+        if let Some(job) = g.port(i).and_then(|p| p.job.as_ref()) {
+            let name = if job.id == "port" {
+                "Port"
+            } else {
+                "Siege ship"
+            };
+            write!(
+                s,
+                "<div class='job'><div><b>{name}</b><small>{}</small><div class='track'><i style='width:{}%'></i></div></div></div><div class='duo'>{}{}</div>",
+                duration(job.end - g.now),
+                (g.now - job.start) * 100 / (job.end - job.start).max(1),
+                self.harbor_button(Action::Cancel(i, job.key), "close", "Cancel", "secondary"),
+                self.harbor_button(
+                    Action::Rush(i, job.key),
+                    "token",
+                    &format!("Finish · {}", job.paid.rush_tokens),
+                    "primary"
+                )
+            )
+            .unwrap()
+        } else {
+            s += &self.harbor_offer(i, if g.has_port(i) { "siege_ship" } else { "port" })
+        }
+        for x in g.harbors.raids.iter().filter(|x| x.from == i) {
+            if x.region == g.region {
+                s += &self.raid_row(x)
+            }
+        }
+        let ships = g.port(i).map_or(0, |p| p.ships);
+        if ships > 0 {
+            let targets = self.targets(i, ships);
+            if targets.is_empty() {
+                s += "<p class='tip'>No enemy port is within reach of these ships.</p>"
+            } else {
+                s += "<h3>Ports to shell</h3>"
+            }
+            for (to, time) in targets.into_iter().take(4) {
+                let owner = g.provinces[to].owner;
+                let war = g.diplomacy.at_war(g.region, owner);
+                write!(
+                    s,
+                    "<button class='row' data-action='building:port:{to}'>{}<div><b>{}</b><small>{}{}</small></div><strong>{}</strong>{}</button>",
+                    icon("anchor"),
+                    self.w.places[to].city(),
+                    REGIONS[owner],
+                    if war { " · at war" } else { "" },
+                    duration(time),
+                    icon("right")
+                )
+                .unwrap()
+            }
+        }
+        s
+    }
+    /// Enemy ports the ships of a port can sail to, those of wars under way and close ones first.
+    fn targets(&self, from: usize, ships: u32) -> Vec<(usize, i64)> {
+        let g = &self.g;
+        let mut list: Vec<(usize, i64)> = (0..self.w.places.len())
+            .filter(|&to| g.has_port(to) && !g.owns(to))
+            .filter_map(|to| Some((to, g.raid_plan(&self.w, from, to, ships).ok()?.1)))
+            .collect();
+        list.sort_by_key(|&(to, time)| {
+            (!g.diplomacy.at_war(g.region, g.provinces[to].owner), time)
+        });
+        list
+    }
+    fn raid_row(&self, x: &Raid) -> String {
+        let left = duration(x.end - self.g.now);
+        let recall = if x.phase == Phase::Returning {
+            String::new()
+        } else {
+            self.harbor_button(Action::Recall(x.id), "stop", "Call back", "tiny")
+        };
+        format!(
+            "<div class='oprow'><span><b>{}</b><br><small>{left} left</small></span>{recall}</div>",
+            self.raid_text(x)
+        )
+    }
+    /// What siege ships are doing, in one line.
+    pub fn raid_text(&self, x: &Raid) -> String {
+        let ships = plural(x.ships as usize, "siege ship");
+        let city = |i: usize| self.w.places[i].city();
+        match x.phase {
+            Phase::Sailing => format!("{ships} bound for {}", city(x.to)),
+            Phase::Shelling => format!("{ships} shelling {}", city(x.to)),
+            Phase::Returning => format!("{ships} sailing home to {}", city(x.from)),
+        }
+    }
+    /// The ways to bring down a foreign port, or to use it.
+    fn foreign_port(&self, i: usize) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let owner = g.provinces[i].owner;
+        let city = self.w.places[i].city();
+        let mut s = String::new();
+        if !g.has_port(i) {
+            write!(
+                s,
+                "<p class='tip'>No port protects this shore. Troops from one of your ports can land here when they attack {city}.</p>"
+            )
+            .unwrap();
+            return s;
+        }
+        if g.may_board(r, i) {
+            return "<p class='tip'>Your troops may use this port.</p>".into();
+        }
+        let raids: Vec<_> = g
+            .harbors
+            .raids
+            .iter()
+            .filter(|x| x.to == i && x.region == r)
+            .collect();
+        if let Some(x) = g.port(i).and_then(|p| p.raze) {
+            write!(
+                s,
+                "<p class='tip'>{} troops tear it down. {} left. They have to stay until it is done.</p>",
+                REGIONS[x.region],
+                duration(x.end - g.now)
+            )
+            .unwrap()
+        } else {
+            match g.raze_plan(&self.w, i) {
+                Ok((_, time)) => {
+                    let label = format!("Tear it down · {}", duration(time));
+                    let button = self.harbor_button(Action::Raze(i), "swords", &label, "danger");
+                    write!(s, "<div class='duo'>{button}</div>").unwrap()
+                }
+                Err(why) if raids.is_empty() => write!(
+                    s,
+                    "<p class='tip'>No troops can land while it stands. {why}.</p>"
+                )
+                .unwrap(),
+                Err(_) => (),
+            }
+        }
+        for x in raids {
+            s += &self.raid_row(x)
+        }
+        // The nearest own port with ships comes first.
+        let mut fleets: Vec<(usize, u32, i64)> = (0..self.w.places.len())
+            .filter(|&k| g.owns(k))
+            .filter_map(|k| {
+                let ships = g.port(k)?.ships;
+                let (_, time) = g.raid_plan(&self.w, k, i, ships).ok()?;
+                Some((k, ships, time))
+            })
+            .collect();
+        fleets.sort_by_key(|f| f.2);
+        if fleets.is_empty() {
+            let any = g
+                .harbors
+                .ports
+                .iter()
+                .any(|(&k, p)| g.owns(k) && p.ships > 0);
+            let missing = match g.hostility_check(r, owner) {
+                Err(why) if any => why,
+                _ if any => String::new(),
+                _ => "Siege ships can shell it from the sea. Build them in a port of yours".into(),
+            };
+            if !missing.is_empty() {
+                write!(s, "<p class='tip'>{missing}.</p>").unwrap()
+            }
+            return s;
+        }
+        s += &self.war_note(owner);
+        for (from, ships, time) in fleets.into_iter().take(3) {
+            let price = g.scale.mission_cost(Mission::Attack, ships).0;
+            let label = format!(
+                "Shell it with {ships} from {} · {} · {price} gold",
+                self.w.places[from].city(),
+                duration(time + shelling_minutes(ships))
+            );
+            let order = Action::Bombard { from, to: i, ships };
+            write!(
+                s,
+                "<div class='duo'>{}</div>",
+                self.harbor_button(order, "anchor", &label, "danger")
+            )
+            .unwrap()
+        }
+        s
     }
     pub fn building_note(&self, b: Building) -> Option<String> {
         let (symbol, name, place) = self.sign(b)?;

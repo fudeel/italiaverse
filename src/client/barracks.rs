@@ -611,6 +611,10 @@ impl App {
             )
             .unwrap()
         }
+        if self.w.places[self.selected].harbor.is_some() {
+            s += "<h3>On the coast</h3>";
+            s += &self.harbor_row(self.selected)
+        }
         s + &self.road_list()
     }
     fn site(&self) -> String {

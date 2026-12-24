@@ -126,7 +126,10 @@ impl Game {
                 Travel::Troops { region, .. } => self.harbor_block(w, region, &trip, &closed),
                 Travel::Cargo { .. } => None,
             };
-            Err(sea.unwrap_or_else(|| format!("No permitted route · {}", self.closure(w, &closed))))
+            Err(sea.map_or_else(
+                || format!("No permitted route · {}", self.closure(w, &closed)),
+                |(_, why)| why,
+            ))
         }
     }
     /// Closed areas grouped by the government that can open them, in route order. Harbors follow

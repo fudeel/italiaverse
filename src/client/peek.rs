@@ -12,6 +12,8 @@ pub enum Peek {
     /// Troops at rest in a local area.
     Army(usize),
     Building(Building),
+    /// Siege ships at sea.
+    Raid(u32),
 }
 impl App {
     pub fn peek_at(&mut self, key: &str) {
@@ -20,6 +22,7 @@ impl App {
         let peek = match (kind, id) {
             ("column", Ok(id)) => Some(Peek::Column(id as u32)),
             ("siege", Ok(i)) => Some(Peek::Siege(i)),
+            ("raid", Ok(id)) => Some(Peek::Raid(id as u32)),
             // Selected troops show their own road to that place instead.
             ("army", Ok(a)) if a < self.w.areas.len() && self.source().is_none() => {
                 Some(Peek::Army(a))
@@ -93,6 +96,12 @@ impl App {
                 s
             }
             Peek::Building(b) => return self.building_note(b),
+            Peek::Raid(id) => {
+                let x = g.harbors.raids.iter().find(|x| x.id == id)?;
+                let left = duration(x.end - g.now);
+                let detail = format!("{}{left} left", whose(x.region));
+                caption("anchor", &self.raid_text(x), &detail, "")
+            }
         })
     }
 }

@@ -482,7 +482,7 @@ impl Game {
             return Err("Garrison full".into());
         }
         let (trip, closed) = self.road_route(w, a, b);
-        if let Some(why) = self.harbor_block(w, r, &trip, &closed) {
+        if let Some((_, why)) = self.harbor_block(w, r, &trip, &closed) {
             return Err(why);
         }
         if !trespass && !closed.is_empty() {

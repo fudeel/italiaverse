@@ -1,6 +1,11 @@
 use super::{App, art, attr, html, models, works::Building};
 use crate::camp::{MODELS, SCHOOL, main_unit};
-use crate::{game::*, geo::*};
+use crate::{
+    areas::{Ground, Way},
+    game::*,
+    geo::*,
+    harbor::{Phase, Raid},
+};
 use std::fmt::Write;
 pub const PALETTE: [&str; 20] = [
     "#96b2ce", "#d4b8db", "#deb26e", "#86b496", "#d09280", "#c9a7ba", "#a9cd95", "#da8a61",
@@ -81,7 +86,15 @@ fn backdrop(w: &World) {
         })
         .collect();
     let volcanoes = [project(14.43, 40.82), project(15., 37.75)];
-    let places = serde_json::json!({"towns": towns, "sites": sites, "volcanoes": volcanoes});
+    let buoys: Vec<_> = w
+        .areas
+        .iter()
+        .filter(|a| a.ground == Ground::Sea)
+        .map(|a| (round(a.center.0), round(a.center.1)))
+        .collect();
+    let places = serde_json::json!({
+        "towns": towns, "sites": sites, "volcanoes": volcanoes, "buoys": buoys
+    });
     attr("world", "data-places", &places.to_string());
     let rivers: Vec<_> = rivers()
         .iter()
@@ -112,7 +125,7 @@ pub fn init(w: &World) {
         )
         .unwrap()
     }
-    for (k, a) in w.areas.iter().enumerate() {
+    for (k, a) in w.areas.iter().enumerate().filter(|(k, _)| w.land(*k)) {
         write!(s, r#"<path id="a{k}" d="{}"/>"#, path(&a.cell, true)).unwrap()
     }
     for (key, hue) in [
@@ -152,14 +165,21 @@ pub fn init(w: &World) {
         .unwrap()
     }
     // Roads are static. Text stays upright as the camera turns.
-    let (mut roads, mut ferries) = (String::new(), String::new());
+    let (mut roads, mut lanes, mut buoys) = (String::new(), String::new(), String::new());
     for (k, a) in w.areas.iter().enumerate() {
         for r in a.roads.iter().filter(|r| r.to > k) {
             let leg = path(&[a.center, w.areas[r.to].center], false);
-            if r.ferry { &mut ferries } else { &mut roads }.push_str(&leg)
+            match r.way {
+                Way::Road => roads += &leg,
+                Way::Retired => (),
+                _ => lanes += &leg,
+            }
+        }
+        if a.ground == Ground::Sea {
+            write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{ferries}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s,r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="roads"><path id="roadbed" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s,r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##,models::sprites()).unwrap();
     html("map", &s)
@@ -488,10 +508,13 @@ impl App {
         }
         let mut names = String::new();
         for (i, area) in self.w.areas.iter().enumerate() {
-            if self.w.depot(area.province) == i || !self.shows(i) {
+            // The names of the sea are no secret.
+            let sea = area.ground == Ground::Sea;
+            if self.w.depot(area.province) == i || !sea && !self.shows(i) {
                 continue;
             }
-            let (x, y) = self.spot(i);
+            let harbor = self.w.harbor_of(i).and_then(|p| self.harbor_spot(p));
+            let (x, y) = harbor.unwrap_or_else(|| self.spot(i));
             let (tx, ty) = (x * z, y * z + 16.);
             let width = area.name.chars().count() as f32 * 5.9;
             if boxes.iter().any(|&(a, b, w, h)| {
@@ -635,7 +658,8 @@ impl App {
         }
         self.districts(occupied);
         if self.layer == 1 {
-            self.road_markers(&mut names)
+            self.road_markers(&mut names);
+            self.port_markers(&mut names)
         }
         html("labels", &(markers + &names))
     }
@@ -674,19 +698,6 @@ impl App {
             for siege in &self.g.sieges {
                 let (x, y) = self.spot(siege.area());
                 fits(x, y - 14. / z, 124. / z, 90. / z, true);
-            }
-        }
-        for (x, y, size) in [
-            (-122., -25., 0.48),
-            (211., -68., 0.53),
-            (-75., 219., 0.52),
-            (-212., -184., 0.43),
-            (332., -51., 0.38),
-            (22., 358., 0.48),
-        ] {
-            if self.layer == 3 && z > 1.0 {
-                let (x, y) = self.project((x, y));
-                write!(s,r##"<g transform="translate({x} {y}) scale({})"><use class="ship" href="#mship"/></g>"##,size*k).unwrap()
             }
         }
         let home = self.g.home(&self.w);
@@ -883,7 +894,8 @@ impl App {
         }
         self.districts(occupied);
         if self.layer == 3 || self.placing.is_some() {
-            self.road_markers(&mut s)
+            self.road_markers(&mut s);
+            self.port_markers(&mut s)
         }
         html("labels", &s)
     }
@@ -909,6 +921,10 @@ impl App {
             for siege in &self.g.sieges {
                 self.siege_marker(&mut s, siege)
             }
+            for raid in &self.g.harbors.raids {
+                self.raid_marker(&mut s, raid)
+            }
+            self.raze_markers(&mut s)
         }
         html("commerce", &lines);
         html("movement", &s);
@@ -993,7 +1009,12 @@ impl App {
         let hue = PALETTE[o.region];
         let mut formation = String::new();
         let mut force = String::new();
-        let model = if o.kind.armed() {
+        let at_sea = o
+            .leg(self.g.now)
+            .is_some_and(|([a, b], _)| self.w.ferry(a, b));
+        let model = if at_sea {
+            "ship"
+        } else if o.kind.armed() {
             let u = main_unit(o.army);
             force = squad(o.army);
             for (idx, branch) in (0..o.army.len())
@@ -1088,6 +1109,153 @@ impl App {
             ""
         };
         write!(s,r##"<g class="town siege{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##,siege.fighting,PALETTE[siege.defender],-width/2,-width/2+2,width-4,-width/2+2).unwrap()
+    }
+}
+
+/// Ports and siege ships.
+impl App {
+    /// Where the harbor of a province is drawn: on its shore, and clear of the name of the city
+    /// when the camera is far away.
+    fn harbor_spot(&self, i: usize) -> Option<Point> {
+        let (x, y) = self.spot(self.w.places[i].harbor?);
+        let (u, v) = self.at(i);
+        let (dx, dy) = (x - u, y - v);
+        let length = dx.hypot(dy).max(0.01);
+        let out = (46. / self.scale / length - 1.).max(0.);
+        Some((x + dx * out, y + dy * out))
+    }
+    /// The ports in sight, and the free shores where the player can build one.
+    fn port_markers(&self, s: &mut String) {
+        let z = self.scale;
+        if self.placing.is_some() || self.tracking.is_some() {
+            return;
+        }
+        for (i, place) in self.w.places.iter().enumerate() {
+            let (Some(h), Some((x, y))) = (place.harbor, self.harbor_spot(i)) else {
+                continue;
+            };
+            let own = self.g.owns(i);
+            let port = self.g.port(i);
+            let class = if self.building == Some(Building::Port(i)) {
+                " chosen"
+            } else {
+                ""
+            };
+            let model = match port {
+                Some(p) if p.standing => "port",
+                Some(p) if p.ruined => "ruins",
+                _ => "",
+            };
+            let shelled = self
+                .g
+                .harbors
+                .raids
+                .iter()
+                .any(|x| x.to == i && x.phase == Phase::Shelling);
+            let attacked = shelled || port.is_some_and(|p| p.raze.is_some());
+            let job = port.is_some_and(|p| p.job.is_some());
+            let city = self.show && self.node.is_none() && self.selected == i;
+            let seen = attacked || job || city || !class.is_empty();
+            if !self.shows(h) || !(seen || z >= 1.3 && !model.is_empty() || z >= 2.2 && own) {
+                continue;
+            }
+            let (u, v) = self.at(i);
+            let azimuth = ((y - v) / self.pitch()).atan2(x - u);
+            // Selected troops march to the city behind the harbor.
+            let action = if self.source().is_some() {
+                "pick"
+            } else {
+                "building:port"
+            };
+            write!(s,r##"<g class="town harbor{class}" data-battle="{attacked}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##,1./z).unwrap();
+            if model.is_empty() {
+                let hue = if own { "#9fdcff" } else { "#8f9399" };
+                write!(s,r##"<circle r="11" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-anchor" x="-7" y="-7" width="14" height="14"/>"##).unwrap()
+            } else {
+                write!(s,r##"<rect class="hit" x="-24" y="-32" width="48" height="42"/><use href="#m{model}" class="model" transform="scale(.46)" data-azimuth="{azimuth}"/>"##).unwrap()
+            }
+            if job {
+                *s += r##"<use href="#mworker" class="model work" transform="translate(19 4) scale(.3)"/>"##
+            }
+            let ships = port.map_or(0, |p| p.ships);
+            if ships > 0 {
+                write!(s,r##"<g transform="translate(0 -42)"><rect x="-20" y="-10" width="40" height="18" rx="6" fill="#163952" stroke="#9fdcff"/><use class="good" href="#i-anchor" x="-15" y="-7.5" width="13" height="13"/><text x="8" y="3" class="unitcount">{ships}</text></g>"##).unwrap()
+            }
+            *s += "</g>"
+        }
+    }
+    /// Siege ships at sea, or off the port they shell.
+    fn raid_marker(&self, s: &mut String, raid: &Raid) {
+        let q = 1. / self.scale;
+        let own = raid.region == self.g.region;
+        let threat = raid.defender == self.g.region && raid.phase != Phase::Returning;
+        let color = if threat {
+            "#ff6b6b"
+        } else if own && raid.phase == Phase::Returning {
+            "#9ff6fc"
+        } else if own {
+            "#ff9b78"
+        } else {
+            "#cfd8e0"
+        };
+        let stops = &raid.trip.stops;
+        let firing = raid.phase == Phase::Shelling;
+        let ([a, b], f) = raid.leg(self.g.now);
+        let from = if firing { stops[stops.len() - 2] } else { a };
+        let ((p, r), (u, v)) = (self.spot(from), self.spot(b));
+        let (dx, dy) = (u - p, v - r);
+        let (x, y) = if firing {
+            // They keep off the shore while they fire.
+            let back = 62. * q / dx.hypot(dy).max(0.01);
+            (u - dx * back, v - dy * back)
+        } else {
+            (p + dx * f, r + dy * f)
+        };
+        if (own || threat) && !firing {
+            let leg = stops.iter().position(|&k| k == b).unwrap_or(0);
+            let mut line = format!("M{x} {y}");
+            for &k in &stops[leg..] {
+                let (u, v) = self.spot(k);
+                write!(line, "L{u} {v}").unwrap()
+            }
+            write!(s,r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="2.4" stroke-dasharray=".1 7"/>"##).unwrap()
+        }
+        let azimuth = (dy / self.pitch()).atan2(dx);
+        let label = format!(
+            "{} · {}",
+            raid.ships,
+            super::duration(raid.end - self.g.now)
+        );
+        let width = (label.chars().count() as i32 * 7 + 14).max(56);
+        let travel = if firing {
+            String::new()
+        } else {
+            format!(r#"data-travel="raid-{}""#, raid.id)
+        };
+        write!(s,r##"<g class="town column" data-action="building:port:{}" data-peek="raid:{}" {travel} data-running="{}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-26" y="-40" width="52" height="46"/>"##,raid.to,raid.id,self.g.speed>0,REGIONS[raid.region],self.raid_text(raid)).unwrap();
+        for (dx, dy) in [(0, 0), (-30, -14), (30, -16)]
+            .into_iter()
+            .take(raid.ships as usize)
+        {
+            write!(s,r##"<use href="#msiegeship" class="model" transform="translate({dx} {dy}) scale(.5)" data-azimuth="{azimuth}"/>"##).unwrap()
+        }
+        write!(s,r##"<rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##,-width/2).unwrap()
+    }
+    /// The time left to a port that troops tear down.
+    fn raze_markers(&self, s: &mut String) {
+        for (&i, port) in &self.g.harbors.ports {
+            let (Some(raze), Some((x, y))) = (port.raze, self.harbor_spot(i)) else {
+                continue;
+            };
+            let label = super::duration(raze.end - self.g.now);
+            let width = label.chars().count() as i32 * 7 + 34;
+            let hue = if raze.region == self.g.region {
+                "#ff9b78"
+            } else {
+                "#ff6b6b"
+            };
+            write!(s,r##"<g class="town" data-action="building:port:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})"><rect x="{}" y="10" width="{width}" height="18" rx="9" fill="#24160f" stroke="{hue}"/><use class="good" href="#i-swords" x="{}" y="13" width="12" height="12"/><text x="8" class="unitcount" y="23">{label}</text></g>"##,1./self.scale,-width/2,7-width/2).unwrap()
+        }
     }
 }
 

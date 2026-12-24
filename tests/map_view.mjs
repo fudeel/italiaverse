@@ -41,17 +41,20 @@ send("mode:0");
 send("pan", 110, -230);
 const focus = center();
 const roads = markup.get("map").match(/id="roads">(.+?)<\/g>/)[1];
-assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, 6);
+// The last line holds the sea lanes, and the scene sets a buoy where they cross.
+const chart = JSON.parse(readFileSync("data/sea.json","utf8"));
+assert.equal((roads.split("<path").at(-1).match(/M/g)||[]).length, chart.lanes.length);
 assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 110);
 // Every place, river and shore the scene builds on is published with the map.
 const places = JSON.parse(attributes.get("world.data-places"));
 assert.equal(places.towns.length, 110);
+assert.equal(places.buoys.length, chart.crossings.length);
 assert.ok(places.sites.length > 100 && places.volcanoes.length > 0);
 assert.ok(JSON.parse(attributes.get("world.data-rivers")).every(r => r.points.length === r.width.length));
 assert.equal(attributes.get("world.data-towns").split(",").length, 110);
 for (const name of ["pine","pine-far","oak","olive","cypress","crops","house","house-far","palazzo","church","colosseum",
   "volcano","site1","cloud","sail","car","gull","puff","spark","mbanner","mring","mfarm","mforest","mquarry","msoldier",
-  "mcavalry","mcannon","mranger","mamphibian","mrome","mbarricade","mtrap","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
+  "mcavalry","mcannon","mranger","mamphibian","mrome","mbarricade","mtrap","mport","mruins","msiegeship","mship","buoy","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }
 for (const mode of [0,1,2,3,4]) {
