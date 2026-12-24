@@ -433,6 +433,7 @@ fn handle(
         "/camera.js" => ("text/javascript", include_bytes!("../web/camera.js")),
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
         "/scatter.js" => ("text/javascript", include_bytes!("../web/scatter.js")),
+        "/hold.js" => ("text/javascript", include_bytes!("../web/hold.js")),
         "/life.js" => ("text/javascript", include_bytes!("../web/life.js")),
         "/models.js" => ("text/javascript", include_bytes!("../web/models.js")),
         "/flight.js" => ("text/javascript", include_bytes!("../web/flight.js")),

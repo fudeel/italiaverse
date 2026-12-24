@@ -233,14 +233,14 @@ body[data-mode]{--accent:#f0c987}
 #rail,#ribbon,#minimap,#notes,#action{position:absolute;z-index:3}
 #launch,#dock,#lens,.speeds,#hint,.map-toggle{background:var(--glass);border:1px solid #ffffff1c;border-radius:16px;box-shadow:var(--plate)}
 #rail{left:var(--edge);top:var(--edge);display:grid;gap:7px;justify-items:start;z-index:4}
-#launch{display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto);gap:3px;padding:5px}
+#launch{display:grid;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px;padding:5px}
 .launch{position:relative;flex-direction:column;gap:3px;width:76px;height:54px;border-radius:12px;color:#c4d5e4;font:650 11.5px DM}
 #stage .launch .ico{width:22px;height:22px;color:#e9f3fb}
 .launch.extra{display:none;flex-direction:row;justify-content:flex-start;width:168px;gap:10px;padding:0 12px;font-size:13.5px}
 .tools-open .launch.extra{display:flex}
 #stage .launch.extra .ico{width:19px;height:19px}
 .launch.extra:not(.manage-link){grid-column:2}
-.launch.manage-link{grid-area:6/1/auto/span 2;width:auto;background:none;min-height:0;height:38px;justify-content:center;padding:0;border:0;color:#a9c0d2;border-top:1px solid var(--rim);border-radius:0}
+.launch.manage-link{grid-area:7/1/auto/span 2;width:auto;background:none;min-height:0;height:38px;justify-content:center;padding:0;border:0;color:#a9c0d2;border-top:1px solid var(--rim);border-radius:0}
 .launch:hover{background:#ffffff14;color:white}
 .launch.open{background:#ffffff1f;color:var(--ring)}
 #stage .launch.open .ico{color:var(--ring)}
@@ -503,6 +503,8 @@ body[data-mode]{--accent:#f0c987}
  #game[data-inspector=units] #panel{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));max-height:calc(100dvh - var(--head) - 90px)}
  .province-open #panel-close{display:flex}
 }
+/* Six main screens above the map views on a low window. */
+@media(max-height:620px) and (min-height:541px){.launch{height:46px}}
 @media(max-height:540px) and (orientation:landscape){
  .launch{height:38px}
  #stage #minimap{left:calc(var(--edge) + 68px);transform:none;width:min(330px,50%)}
@@ -512,6 +514,7 @@ body[data-mode]{--accent:#f0c987}
  .speeds button{height:27px;font-size:12px}
  #game[data-inspector=units] #panel{left:auto;right:74px;transform:none;bottom:var(--edge);max-height:calc(100dvh - var(--head) - 18px)}
 }
+@media(max-height:360px) and (orientation:landscape){.launch{height:31px}}
 
 /* Government: the region first, then goals, then parts */
 .realm-card{display:flex;align-items:center;gap:14px;padding:4px 2px 12px}
@@ -662,4 +665,53 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
  .lab-line b,.lab-node b{font-size:12px;overflow-wrap:anywhere}
  .lab-head:first-child{padding-left:6px}
  .lab-tabs button{padding:10px 13px}
+}
+
+/* Messages between players. The button starts dim and fills from left to right with the bright
+   gold of the other buttons while it is held. Its words stay dark, so both halves read well. */
+.dialog:has(#dialog-messages){height:min(640px,90dvh)}
+#dialog-messages{display:flex;flex-direction:column;flex:1;min-height:0}
+.mail{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;flex:1;min-height:0;padding-top:6px}
+#mail-players{display:grid;align-content:start;gap:6px;overflow-y:auto;scrollbar-width:thin}
+#mail-players button{display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:9px 11px;text-align:left;border-radius:12px;background:#122539;border:1px solid #95bcdf24}
+#mail-players button:hover{background:#1a3047}
+#mail-players button[aria-pressed=true]{border-color:var(--ring);background:#1c3850}
+#mail-players .crest{width:34px;flex:none}
+#mail-players span{display:grid;gap:1px;min-width:0}
+#mail-players b{display:flex;align-items:center;gap:6px;font-size:14px;color:#f3f9ff}
+#mail-players .seat{width:8px;height:8px;border-radius:50%;background:#7b8a99;flex:none}
+#mail-players .seat.on{background:#3ee08f}
+#mail-players small{font-size:12px;color:#a5bdd2}
+#mail-players .fresh .state{color:#ffb86b;font-weight:700}
+.mail section{display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:14px;background:#0b1a29;border:1px solid #95bcdf24}
+/* The reversed column keeps the newest message in view. */
+#mail-thread{display:flex;flex-direction:column-reverse;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:12px 14px}
+#mail-thread>div{display:grid;gap:9px;margin-bottom:auto}
+#mail-thread .tip{margin:0}
+#mail-thread p:not(.tip){display:grid;gap:3px;width:fit-content;max-width:82%;margin:0;padding:9px 13px;border-radius:15px;background:#1b344b;color:#eef6fd;font-size:14.5px;line-height:1.4}
+#mail-thread p span{overflow-wrap:anywhere;unicode-bidi:isolate}
+#mail-thread p small{font-size:11.5px;color:#a5bdd2}
+#mail-thread p.theirs{border-bottom-left-radius:4px}
+#mail-thread p.mine{justify-self:end;border-bottom-right-radius:4px;background:#28533f}
+#mail-thread p.mine small{color:#b4d6c4}
+#mail-writer{padding:12px 14px;border-top:1px solid #95bcdf24}
+#mail-writer form{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:0 0 7px}
+#mail-writer textarea{width:100%;min-height:58px;resize:none;border:1px solid #3b5f78;border-radius:11px;background:#0a1e2e;color:#f0f8ff;padding:9px 11px;font:500 15px/1.4 DM}
+#mail-writer textarea:focus{outline:2px solid var(--ring);outline-offset:0}
+#mail-writer small{font-size:12.5px;color:#a5bdd2}
+#mail-writer .missing{color:#ffb3a8}
+.wait{display:flex;align-items:center;gap:9px;margin:4px 0;color:#d5e4f1}
+.hold{position:relative;isolation:isolate;overflow:hidden;width:100%;height:48px;border:0;border-radius:12px;background:#b08f58;color:#1d1303;font:750 15px DM;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hold i{position:absolute;inset:0;z-index:-1;background:linear-gradient(#ffe9b8,#f7c763);transform:scaleX(0);transform-origin:left}
+.hold:hover:not(:disabled){background:#bb9a62;color:#1d1303}
+.hold .busy,.hold.held .idle{display:none}
+.hold.held .busy{display:inline}
+.hold:disabled{background:#2a3c4d;color:#9fb3c4}
+@media(max-width:700px){
+ .dialog:has(#dialog-messages){height:100%}
+ .mail{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:9px}
+ #mail-players{display:flex;overflow-x:auto;overflow-y:hidden;padding-bottom:3px}
+ #mail-players button{flex:0 0 auto;max-width:215px;padding:7px 10px}
+ #mail-players .crest{width:28px}
+ #mail-writer textarea{font-size:16px}
 }

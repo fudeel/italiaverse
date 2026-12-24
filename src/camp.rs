@@ -646,6 +646,7 @@ impl Game {
         self.check_politics(w)?;
         self.check_treasury()?;
         self.check_players()?;
+        self.check_messages()?;
         self.check_routes(w)?;
         self.check_trade(w)?;
         self.migrate_victory(legacy_victory)

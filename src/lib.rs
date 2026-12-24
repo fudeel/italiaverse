@@ -13,6 +13,7 @@ pub mod geo;
 pub mod harbor;
 pub mod lobby;
 pub mod logistics;
+pub mod messages;
 pub mod network;
 pub mod orders;
 pub mod passage;

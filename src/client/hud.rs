@@ -306,7 +306,7 @@ impl App {
             .filter(|p| p.offer.to == r)
             .count()
     }
-    /// The five big screens, then the rest behind one button.
+    /// The six big screens, then the rest behind one button.
     fn launch_bar(&self) -> String {
         let g = &self.g;
         let freight = g
@@ -334,6 +334,13 @@ impl App {
         for (action, k, label, key, badge) in [
             ("open:government", "crown", "Government", "G", 0),
             ("open:diplomacy", "deal", "Diplomacy", "D", self.asked()),
+            (
+                "open:messages",
+                "mail",
+                messages::TITLE,
+                "C",
+                g.unread(g.region, None),
+            ),
             ("open:research", "star", "Research", "B", 0),
             ("marketplace", "truck", "Trade", "M", freight),
             ("open:victory", "trophy", "Victory", "V", 0),
@@ -616,6 +623,8 @@ impl App {
         let r = self.g.region;
         if e.icon == "trophy" {
             self.open("victory")
+        } else if e.icon == "mail" {
+            self.open_messages(None)
         } else if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r) && e.icon == "branch" {
             self.open("proposals")
         } else if let Some(i) = e.place {

@@ -65,6 +65,7 @@ impl Game {
     }
     pub fn unseat(&mut self, region: usize) {
         self.players.retain(|s| s.region != region);
+        self.forget_messages(region);
         self.remove_membership(region);
         self.network.spies.retain(|m| m.region != region);
         for n in self
@@ -87,6 +88,7 @@ impl Game {
         let mut g = self.clone();
         g.region = r;
         g.log.retain(|e| e.visible(r));
+        g.messages.retain(|m| m.involves(r));
         g.network.spies.retain(|v| v.region == r);
         for (owner, d) in g.network.regions.iter_mut().enumerate() {
             if owner != r {

@@ -272,6 +272,7 @@ impl Room {
         }
         if let Some(r) = r {
             if self.game.victory.finished() {
+                self.game.forget_messages(r);
                 for p in self.game.players.iter_mut().filter(|p| p.region == r) {
                     p.name = "Former player".into();
                 }

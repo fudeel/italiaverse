@@ -65,6 +65,10 @@ pub fn definitions() -> String {
             r#"<path d="M6 16V4Q6 1 3 2Q1 3 2 7H6M4 2H17Q20 2 20 5V20Q20 22 17 22H5Q2 22 2 17H16Q16 22 19 22M10 7H16M10 11H15"/>"#,
         ),
         (
+            "mail",
+            r#"<rect x="2" y="5" width="20" height="15" rx="2.5"/><path d="M3 7L12 14L21 7"/>"#,
+        ),
+        (
             "horn",
             r#"<path fill="currentColor" d="M3 9H8L20 3V19L8 14H3ZM7 14L10 21L13 20L10 14"/>"#,
         ),

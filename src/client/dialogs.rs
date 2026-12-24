@@ -77,6 +77,10 @@ impl App {
                 s += &self.proposals_view();
                 "Proposals".into()
             }
+            "messages" => {
+                s += &self.messages_view();
+                messages::TITLE.into()
+            }
             "deal" => {
                 s += &self.deal_view();
                 format!("Deal with {}", REGIONS[self.draft.to])
@@ -483,6 +487,7 @@ impl App {
                     ("Shift + drag", "Turn and tilt the map"),
                     ("Q E R", "Turn the map, face north"),
                     ("G D B", "Government, diplomacy, research"),
+                    ("C", "Messages to other players"),
                     ("M V W", "Trade, victory, rankings"),
                     ("L", "History"),
                 ] {
@@ -657,6 +662,7 @@ impl App {
                         | "victory"
                         | "result"
                         | "proposals"
+                        | "messages"
                         | "war"
                 ) {
                     " screen"

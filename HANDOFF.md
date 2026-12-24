@@ -18,7 +18,7 @@ The HUD and the map controls were rebuilt in December 2026 around one rule: clic
 
 `src/client/command.rs` decides what a click on the map means for the selected `Source`: a garrison, a station or a column. `plan_from` prepares the order. Open roads dispatch at once, while attacks and trespass show `order_card` and wait for `confirm`. The victim's own land never counts as closed. `App::steering` separates a column that was just sent from one waiting for a new target, so the next click on the map cannot redirect it by accident.
 
-`src/client/hud.rs` draws five main screens, and the rest under **More**. Crests appear only for governments that matter now. `web/bridge.js` sends right clicks and drags as `command:` and keeps `<details>` open across redraws. `tests/orders.rs` covers the commands. `tests/map_gestures.mjs` and `tests/victory_view.mjs` cover the gestures and the card.
+`src/client/hud.rs` draws six main screens, and the rest under **More**. Crests appear only for governments that matter now. `web/bridge.js` sends right clicks and drags as `command:` and keeps `<details>` open across redraws. `tests/orders.rs` covers the commands. `tests/map_gestures.mjs` and `tests/victory_view.mjs` cover the gestures and the card.
 
 ### Routes and buildings under the pointer
 
@@ -121,6 +121,16 @@ The host serves the file at `/api/comuni`. `web/bridge.js` loads it after the ma
 To make comuni the playable unit later, the grouping already maps every comune to one area: the remaining work is in the simulation, the save format and the road network.
 
 On 24 December 2026 all 156 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs` (which now loads the comuni and zooms over Rome), `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs` and `tests/launcher.mjs` passed. In headless Chrome, as Lazio, checked the comune borders and names at 10 and 21 pixels per map unit in the 3D view, the Political view and the flat map, and the note under the pointer.
+
+### Messages between players
+
+`src/messages.rs` holds the rules. `Command::Message` costs the gold of `message` in `data/prices.json` and is refused while `Game::awaits_reply` says that the sender wrote last. Every pair of players has its own turn. `Game::view` leaves only a player's own conversations in `Game::messages`, so the words never reach another browser, and the history tells only the receiver that a message came. `forget_messages` clears them when a player leaves a region, so the next one does not read them. The list is part of the saved state with a serde default, `KEPT` limits each conversation and `SAVE_VERSION` is unchanged. The words are stored as typed: `safe` in `src/client/messages.rs` escapes them, so use it wherever they are shown.
+
+All texts of the feature are in the `text` module at the top of `src/messages.rs` and of `src/client/messages.rs`. An update from the host changes only the parts of the open screen that differ, so the text being typed stays in place. `Command::ReadMessages` clears the badge.
+
+`web/hold.js` measures the five seconds for the button and for Enter. This is a rule of the interface: the host checks the gold and the turn, and cannot check a finger. Updates pause during a press.
+
+Run `cargo test --locked --test messages` and `node tests/hold.mjs`. `tests/portal.mjs` checks the same rules over HTTP between three accounts and across a restart. On 24 December 2026, in headless Chrome with two players, one of them on a phone-sized touch screen, a press that was too short kept the gold and the text, Enter sent after five seconds, the answer by a long touch opened the turn again, and HTML in a message stayed text.
 
 ### Website, accounts and administration
 

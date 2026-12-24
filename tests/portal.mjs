@@ -137,6 +137,16 @@ try {
   assert.equal((await a("wallet")).balance,20);
   assert.equal((await a("wallet")).entries.length,3);
   assert.equal((await read(a,id)).regions[11].power,145);
+  // One message to a player, paid with gold. The next one waits for the answer.
+  const letter=(to,text)=>({id,command:{Message:{to,text}}});
+  const words="Peace on our border? <b>Giulia</b>";
+  const before=(await read(a,id)).regions[11].gold;
+  await a("order",letter(2,words));
+  assert.match((await a("order",letter(2,"Hello?"),422)).error,/Simone/);
+  await a("order",letter(5,"A computer"),422);
+  assert.equal((await read(a,id)).regions[11].gold,before-50);
+  assert.equal((await read(b,id)).messages[0].text,words);
+  await b("order",{id,command:{ReadMessages:11}});
   const atExit=(await read(a,id)).now;
   await stop();
   await delay(1150);
@@ -147,6 +157,11 @@ try {
   await start();
   assert.equal((await read(a,id)).speed,1);
   assert.ok((await read(a,id)).now>atExit);
+  // Conversations and whose turn it is are saved with the game.
+  assert.equal((await read(a,id)).messages[0].text,words);
+  await a("order",letter(2,"Hello?"),422);
+  await b("order",letter(11,"Yes"));
+  await a("order",letter(2,"Good"));
   assert.equal((await a("wallet")).balance,20);
   // The host of a game manages it. Guests see their own side of it and can leave.
   const room=await a("room",{id});
@@ -173,6 +188,8 @@ try {
   await c("invite",{invite},404);
   const fresh=(await a("manage",{id,op:"invite"})).invite;
   await c("join",{invite:fresh,region:4});
+  assert.equal((await read(b,id)).messages.length,3);
+  assert.equal((await read(c,id)).messages,undefined);
   await a("manage",{id,op:"remove",region:11},422);
   await a("manage",{id,op:"remove",region:4});
   await c("state",{id},404);
@@ -320,7 +337,7 @@ try {
   assert.equal(await appoint("nobody@test.invalid"),1);
   assert.equal(await appoint(credentials.email),0);
   assert.equal((await ask()).status,200);
-  console.log("Passed authentication, campaign isolation, invitations, wallet, concurrency, restart, recovery, game settings and administration.");
+  console.log("Passed authentication, campaign isolation, invitations, messages, wallet, concurrency, restart, recovery, game settings and administration.");
 }finally{
   await stop();
   for(const name of ["test.sqlite3","test.sqlite3-wal","test.sqlite3-shm",exe])rmSync(join(dir,name),{force:true});

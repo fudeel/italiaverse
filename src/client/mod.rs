@@ -6,6 +6,7 @@ mod command;
 mod council;
 mod fleet;
 mod market;
+mod messages;
 mod region;
 mod research;
 mod selection;
@@ -146,6 +147,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 effects: true,
                 lens: 0,
                 peer: 0,
+                letter: None,
                 draft: Default::default(),
                 reform: None,
                 desk: None,
@@ -228,6 +230,8 @@ struct App {
     lens: usize,
     /// The government on the diplomacy screen.
     peer: usize,
+    /// The player whose messages are on the message screen.
+    letter: Option<usize>,
     /// The deal being drafted for the peer.
     draft: crate::treaty::Offer,
     /// A reform being drafted on the government screen.
@@ -295,6 +299,7 @@ impl App {
             self.reform = None;
             self.study.clear();
             self.draft = Default::default();
+            self.letter = None;
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
             self.collect_notes(&old, &g);
@@ -460,6 +465,8 @@ impl App {
             ) || ok && self.dialog == "victory")
         {
             self.dialog_view()
+        } else if !switching && self.dialog == "messages" {
+            self.refresh_messages()
         } else if ok || switching {
             self.tax_draft = None;
             self.open("")
@@ -727,6 +734,7 @@ impl App {
                 "?" => self.open("help"),
                 "g" => self.open("government"),
                 "d" => self.open("diplomacy"),
+                "c" => self.open_messages(None),
                 "b" => self.open("research"),
                 "w" => self.open("rankings"),
                 "v" => self.open("victory"),
@@ -888,6 +896,8 @@ impl App {
                 }
                 self.pick(id, true)
             }
+            "open" if data == "messages" => self.open_messages(None),
+            "message" => self.open_messages(Some(id)),
             "open" => self.open(data),
             "mode" => self.mode(id),
             "effects" => {
@@ -1163,6 +1173,10 @@ impl App {
             "rate" => Command::Speed(v("rate")),
             "jump" => Command::Advance(v("hours") as i64 * 60),
             "tax" => Command::Tax(id, v("tax")),
+            "message" => Command::Message {
+                to: v("to") as usize,
+                text: f["text"].clone(),
+            },
             _ => return,
         })
     }

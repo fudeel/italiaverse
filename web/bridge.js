@@ -1,9 +1,12 @@
 // Browser ABI. Rust builds the interface, interprets inputs and owns the camera.
 import { startScene } from "./scene.js";
+import { holdButton } from "./hold.js";
 const meshes = new Map();
 const el = id => document.getElementById(id);
 const utf8 = new TextDecoder(), encoder = new TextEncoder();
 let drag=null,moved=false;
+// A long press on a button that sends something. The page stays as it is meanwhile.
+let holding=()=>false;
 let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
 const portal = location.pathname === "/game/play";
@@ -66,7 +69,7 @@ async function request(body, boost) {
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && !boost && (drag || document.querySelector("button:active, input:active, select:focus"))) return;
+    if (!body && !boost && (drag || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
     if (body || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
     if (portal && el("coin-count")) el("coin-count").textContent=balance;
@@ -211,12 +214,14 @@ try {
   startScene(meshes).then(live=>{scene=live});
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !drag && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
+  setInterval(()=>{if(!document.hidden && !drag && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
+  const submit=form=>send("form:"+JSON.stringify(Object.fromEntries(new FormData(form))));
   document.addEventListener("submit",e=>{
     e.preventDefault();
-    send("form:"+JSON.stringify(Object.fromEntries(new FormData(e.target))));
+    submit(e.target);
   });
+  holding=holdButton(()=>el("overlay").querySelector("button[data-hold]"),submit,notify);
   document.addEventListener("input",e=>{
     if(e.target.id==="search"){
       const query=e.target.value.trim().toLocaleLowerCase();
@@ -265,7 +270,7 @@ try {
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","a","b","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","a","b","c","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   el("terrain").addEventListener("click",()=>{

@@ -136,9 +136,9 @@ A port goes to whoever takes its city. Lazio has its port in Latina, because Rom
 
 ### The screen
 
-![The campaign screen as Lazio: balances along the top, five main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
+![The campaign screen as Lazio: balances along the top, the main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar shows your balances and the date. The five buttons on the left open **Government**, **Diplomacy**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. Governments you are at war with, have a treaty with or owe an answer appear as crests under the date. Small chips point at what needs you, such as idle workers or a hungry province. Click one to go there.
+The top bar shows your balances and the date. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. Governments you are at war with, have a treaty with or owe an answer appear as crests under the date. Small chips point at what needs you, such as idle workers or a hungry province. Click one to go there.
 
 ### Government
 
@@ -161,6 +161,12 @@ The cards change taxes, upkeep, freight, happiness, reputation from missions, at
 Open **Diplomacy** (D) to see every government and the active coalitions. Create a coalition there, review applications and invite up to four other players. Select a government for relations and **Make a deal** to negotiate tribute, transfers or treaties.
 
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
+
+### Messages to other players
+
+Open **Messages** (C), or press **Message** on the card of a government that a player runs. Write up to 280 characters, then hold the button, or the Enter key, for five seconds. The button fills from left to right. Letting go early sends nothing and costs nothing.
+
+Each message costs 50 gold, answers included. After a message to a player you wait for their answer before you can write to them again. Conversations with different players do not wait for each other. Only the two players can read a conversation. It is saved with the game, with its last 30 messages, and ends when one of them leaves the region. Computer governments do not read messages.
 
 ### Politics and trade
 
@@ -256,6 +262,7 @@ The host defaults to loopback. Account games use expiring session cookies and se
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play on a local network with one seat per region, private proposals and notifications, and a continuous clock.
+- [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.
 - [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens and the store.

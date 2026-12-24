@@ -82,6 +82,7 @@ impl App {
             s += &button("open:war", "swords", "Declare war", "danger");
         }
         s += "</div>";
+        s += &self.message_link(b);
         if let Some(p) = g.diplomacy.pending(b, a) {
             s += &self.proposal_card(p)
         }

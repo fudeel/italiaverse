@@ -272,6 +272,9 @@ pub struct Game {
     /// Regions commanded by people. Every other region is run by the AI.
     #[serde(default)]
     pub players: Vec<crate::lobby::Seat>,
+    /// Private messages between players, oldest first. A player's view holds only their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub messages: Vec<crate::messages::Message>,
     pub version: u32,
     pub region: usize,
     pub now: i64,
@@ -314,6 +317,13 @@ pub enum Command {
     Propose(crate::treaty::Offer),
     Answer(u32, bool),
     Retract(u32),
+    /// Write to another player. It costs gold and the next one waits for the answer.
+    Message {
+        to: usize,
+        text: String,
+    },
+    /// The messages of this player are on the screen now.
+    ReadMessages(usize),
     /// Change the form of government and the policy cards together.
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
     /// Rule from another province.
@@ -498,6 +508,7 @@ impl Game {
             treasury: Default::default(),
             capitals: crate::capital::historic(w),
             players: vec![],
+            messages: vec![],
             camps,
             levels: initial_levels(),
             region: r,
@@ -678,6 +689,8 @@ impl Game {
             Propose(offer) => self.propose(w, offer)?,
             Answer(id, accept) => self.answer(w, id, accept)?,
             Retract(id) => self.retract(id)?,
+            Message { to, text } => self.write_message(to, &text)?,
+            ReadMessages(from) => self.read_messages(from),
             Reform(form, cards) => self.reform(form, cards)?,
             Capital(i) => self.move_capital(w, i)?,
             Join { region: n, name } => {
