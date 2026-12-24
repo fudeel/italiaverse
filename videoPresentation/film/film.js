@@ -57,8 +57,8 @@ const share=stage.home.reduce((a,r)=>(a[r]=(a[r]||0)+1,a),[]);
 const name=r=>stage.names[r].split("/")[0].replace("Valle d'Aosta","Valle d’Aosta");
 const gold=[1,.72,.20];
 const wordmark=(x,y,size,k,options={})=>{
-  const word="ItaliaVersalis",style={face:"head",weight:700,space:.01},big=fit(g,word,size,1680,style);
-  return line(g,word,x,y,big,{...style,by:"letter",align:"center",color:i=>i<6?INK.foam:"#ffd77f",k,rise:.35,...options});
+  const word="GARIBALDI",style={face:"head",weight:700,space:.01},big=fit(g,word,size,1680,style);
+  return line(g,word,x,y,big,{...style,by:"letter",align:"center",color:i=>i<800?INK.foam:"#ffd77f",k,rise:.35,...options});
 };
 const flash=(k,color="#fff6dc")=>{if(k>0){g.globalAlpha=clamp(k);g.fillStyle=color;g.fillRect(0,0,1920,1080);g.globalAlpha=1}};
 
