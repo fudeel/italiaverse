@@ -25,7 +25,7 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Map** and select a province you own. Its panel has **Build**, **Army**, **Workers** and **City**. The following practice steps are independent of the capture example below.
+Stay on **Region** and select a province you own. Its panel has **Build**, **Army**, **Workers** and **City**. The following practice steps are independent of the capture example below.
 
 1. Choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
@@ -36,10 +36,10 @@ Stay on **Map** and select a province you own. Its panel has **Build**, **Army**
 | Site | Function | Base output or bonus |
 | --- | --- | --- |
 | Town hall | Hire one worker in one hour | 30 gold and 40 food |
-| Barracks | Infantry | 1 in 60 minutes |
-| Motor pool | Armor | 1 in 90 minutes |
+| Barracks | Infantry, and rangers after All-weather training | 1 in 60 minutes, rangers 1 in 90 |
+| Motor pool | Armor, and amphibians after Amphibious engineering | 1 in 90 minutes, amphibians 1 in 120 |
 | Arsenal | Artillery | 1 in 120 minutes |
-| Radar post | Local defense | +9 per level |
+| Radar post | Local defense, sees two intersections ahead | +9 per level |
 | Command bunker | Local defense | +24 per level |
 
 Every province has six plots in addition to the town hall. Multiple radar posts are allowed. Each other building has a limit of one per province. Training time divides by the level of the building. A building under renovation cannot train troops. Demolition frees the plot without a refund. On a change of government, workers, completed structures and supplies remain in place. Unfinished work and rally orders clear.
@@ -64,17 +64,17 @@ In **Province**, choose a soldier type or drag a box around multiple troop marke
 4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat takes 12 hours to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
 5. For a losing case, reset and send just 2 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
-Attack strength must **exceed** defense at arrival. Infantry contribute 10 strength per unit, armor 16 and artillery 13, before regional upgrades. The defender gains 10% plus one percentage point per five happiness points. Each artillery unit bypasses eight points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
+Attack strength must **exceed** defense at arrival. Infantry contribute 10 strength per unit, armor 16, artillery 13, rangers 9 and amphibians 13, before regional upgrades. Rangers use the level of infantry and amphibians that of armor. Vehicles gain up to 50% more, in proportion to the share of the enemy that fights on foot, and this holds for a garrison's vehicles too. The [weather](#weather-and-celebrations) on arrival changes the strength of the attacker. The defender gains 10% plus one percentage point per five happiness points. Each artillery unit bypasses eight points of fort defense. The campaign defense multiplier applies to the combined result. Pure armor takes two thirds of normal travel time. Artillery slows a column by 25%.
 
 **Suggest** chooses a proportional force in 1% steps, aiming to exceed the current defense by 10%. The forecast estimates casualties from the same calculation used at arrival. If the attack succeeds, it loses the fraction of troops equal to defense divided by attack strength, rounded down. Otherwise, all attackers are lost and the defenders lose three quarters of the corresponding attack-to-defense fraction. The surviving force keeps its composition as closely as possible. The attack fee is 50 gold plus 5 per troop.
 
-Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
+Conquest takes time. An attack marches only to the first local area of its target, where it fights the garrison. A battle lasts two hours plus half an hour per 20 strength of the weaker side, up to 12 hours, and the rules above decide it when it ends. Once no defender is left, the army occupies the local areas along the road to the seat, one after another. Each takes six hours, and the seat of a regional capital takes twelve. The province changes owner when its seat falls. Defenders who reach the province during the occupation stop it and a new battle starts at once. A second column from the same government joins the siege. Only troops on foot occupy land: vehicles without infantry or rangers can beat the garrison, but then they wait at the border until soldiers on foot join them. A mixed army that wins always keeps at least one soldier on foot. If the province changes hands meanwhile, the besiegers join its garrison when they belong to the new owner, or face the new defender otherwise. Occupied areas take the attacker's color with a hatch. The march plan shows when the province would fall, and the clock button lists every battle and occupation.
 
 Troops march by road between local areas. Each province splits into three to six local areas, and roads join neighboring areas inside a province and across every shared border. The six ferry links in `src/geo.rs` join the central areas of their ports. A march takes 60 minutes plus 4 per road kilometre, scaled by the travel rule and the column's composition. Your own areas are always open. An attack may also enter its target province. Every other area, including other provinces of the target's government, needs passage from its owner. Civilian missions can still reach any foreign province directly.
 
 ## 3. Win a province without fighting
 
-1. Start with fresh Lazio. Choose **Relations** (2) and click **Terni**, north of Roma.
+1. Start with fresh Lazio. Choose **Political** (2) and click **Terni**, north of Roma.
 2. Under **Win it over**, select **Diplomatic mission**. The forecast should read **53% → 88%**. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
 3. Send the envoy. Skip to arrival. Terni joins Lazio with all 7 defenders preserved. No battle occurred.
 4. Repeat on a fresh game with **Propaganda** or **Economic aid**. Both also succeed in Terni. For a tougher test choose a prosperous province and send multiple missions.
@@ -92,7 +92,7 @@ A successful peaceful transfer raises happiness by up to 12 points. All campaign
 
 ### Public opinion and government relations
 
-The Relations map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Map colors provinces by controller.
+The Political map shows each foreign government's view of you. Gray means neutral. Each new relationship starts at zero. At home the same lens shows approval. Region colors provinces by controller and darkens what you cannot see. [Line of sight](README.md#line-of-sight) has the rules.
 
 At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Local support determines peaceful accession independently.
 
@@ -113,7 +113,7 @@ Click a marching column to change its target, stop it or call it back. Stop hold
 
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
-When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Relations** (2) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
+When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** (2) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
 
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
@@ -138,7 +138,7 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 ### Economy and Happiness
 
-In **Relations** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
+In **Political** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
 
 **Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. Choose **Budget** and use the tax slider for a preview, then apply the rate. A market hall costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
 
@@ -173,15 +173,37 @@ In **Relations** and **Economy**, hover a building to see what it makes and clic
 2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
 3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a regional capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
-5. A non-aggression pact or an alliance also rules out war. **Relations** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
+5. A non-aggression pact or an alliance also rules out war. **Political** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
 
 Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves.
 
 ### Weather and celebrations
 
-Fog gathers in the Po plain and the inland basins from late evening, is thickest around dawn and lifts by late morning. Some days stay clear and others stay murky. Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls turns weather and effects off. With reduced motion set in the operating system the effects stay still.
+Every province has one sky: clear, rain, storm, fog or snow. It may change every three hours. Fronts drift from west to east, altitude and winter turn rain into snow, and fog forms in calm air over the Po plain and the inland basins, thickest around dawn. The campaign's climate number, chosen when it starts, decides all of it in advance, so the forecast in the **Weather** view (key 5) is always right and every player sees the same one. Older saves receive a climate when they load.
 
-The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
+Each number below is a percentage of a clear day. A column moves at the pace of its slowest troops, through the weather it meets on the way.
+
+| Time on the road | Infantry | Armor | Artillery | Rangers | Amphibians | Ferry |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rain | 115 | 130 | 140 | 100 | 90 | 100 |
+| Storm | 135 | 150 | 170 | 110 | 100 | 150 |
+| Fog | 115 | 120 | 120 | 100 | 115 | 120 |
+| Snow | 130 | 140 | 160 | 100 | 125 | 110 |
+
+| Strength in an attack | Infantry | Armor | Artillery | Rangers | Amphibians |
+| --- | --- | --- | --- | --- | --- |
+| Rain | 95 | 80 | 80 | 120 | 125 |
+| Storm | 85 | 65 | 60 | 110 | 115 |
+| Fog | 100 | 85 | 70 | 120 | 90 |
+| Snow | 85 | 80 | 80 | 120 | 85 |
+
+In fog, storms and snow infantry, armor and artillery see only the place where they stand, and amphibians one intersection ahead instead of two. Rangers always see two, and one ranger is enough for the whole army. Research adds to these numbers. Garrisons fight from shelter, so the weather never changes their defense. The time on the attack card, its odds and **Just enough to win** already use the weather on arrival.
+
+To try it, open **Weather**, find a province where rain is due and compare the attack card of an artillery force with one of rangers. **All-weather training** costs 350 gold and 14 influence at research level 2, and **Amphibious engineering** 500 gold and 22 influence at level 3.
+
+Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The cloud button beside the zoom controls hides rain, fog and the other effects. The rules stay. With reduced motion set in the operating system the effects stay still.
+
+The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March, whatever falls that day. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
 
 ## 4. Exercise the admin controls
 
@@ -235,6 +257,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
+| `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
+| `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
@@ -261,9 +285,10 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 | `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, resource sites and small moving things |
 | `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
 | `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
-| `src/client/effects.rs` | Fog, festivities, smog, battle smoke and occupied areas drawn over the map |
+| `src/client/effects.rs` | Where the weather shows, festivities, smog, battle smoke and occupied areas drawn over the map |
 | `src/bin/terrain.rs`, `data/rivers.json` | After geography, river or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
+| `data/climate.csv` | Typical altitude and fog of every province, in the order of the map |
 | `data/` | ISTAT province topology, surrounding land extract and approximate city anchors |
 | `tests/field.rs`, `tests/campaign.rs`, `tests/camp_rules.rs`, `tests/reinforcements.rs` | Deterministic simulation and validation tests |
 
@@ -277,6 +302,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs` and `node tests/map_v
 - [x] Check desktop and narrow browser layouts. Exercise switching, clock changes, changing resources, regional edits, investing, recruiting, reinforcements, combat and peaceful transfers.
 - [x] Split provinces into local areas with roads, permitted routes, passage negotiation and a live route preview for troops and cargo.
 - [x] Make battles and occupation take game time, and bring the map to life with fog, smoke, smog and celebrations.
+- [x] Weather that changes marches, attacks and sight, with a forecast and troops trained for it. Only troops on foot conquer.
 - [x] Add forms of government with policy cards, a ledger with loans and bankruptcy, declared wars with casus belli and war score, truces, treaties, deals and rankings.
 - [x] Seat one player per region on a local network, with a lobby, private proposals and notifications, and admin commands only from the host computer.
 - [ ] Add persistent user accounts and server-side authorization in place of browser keys.

@@ -22,10 +22,14 @@ const HINTS: [&str; BRANCHES] = [
     "On foot. At their best in rain, fog and snow",
     "Vehicle. Fast and strong in the rain",
 ];
-fn purpose(kind: Kind, scale: Scale) -> String {
+pub fn purpose(kind: Kind, scale: Scale) -> String {
     match kind.unit() {
         Some(i) => match kind.specialist() {
-            Some(j) => format!("Trains {} and {}", UNITS[i], UNITS[j]).to_lowercase(),
+            Some(j) => format!(
+                "Trains {} and {}",
+                UNITS[i].to_lowercase(),
+                UNITS[j].to_lowercase()
+            ),
             None => format!("Trains {}", UNITS[i].to_lowercase()),
         },
         None => format!("+{} defense a level", kind.bonus(scale)),

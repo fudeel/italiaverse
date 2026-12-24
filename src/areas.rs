@@ -40,6 +40,13 @@ pub struct Area {
     pub roads: Vec<Road>,
 }
 
+impl Area {
+    /// Radius of a circle as large as the area.
+    pub fn radius(&self) -> f32 {
+        (shoelace(&self.cell).abs() / std::f32::consts::PI).sqrt()
+    }
+}
+
 fn shoelace(r: &[Point]) -> f32 {
     let mut sum = 0.;
     for (k, &(x, y)) in r.iter().enumerate() {

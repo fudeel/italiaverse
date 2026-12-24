@@ -331,15 +331,15 @@ impl Game {
     }
     /// World ranking score: land, people, treasury and army.
     pub fn score(&self, r: usize) -> i64 {
-        let (mut land, mut people, mut troops) = (0, 0, 0);
+        let (mut land, mut people) = (0, 0);
         for p in self.provinces.iter().filter(|p| p.owner == r) {
             land += 1;
             people += p.population as i64;
-            troops += p.troops as i64;
         }
         if land == 0 {
             return 0;
         }
+        let troops = self.garrisons(r);
         let contribution = match self.scale {
             crate::game::Scale::Units => people * 5 + troops * 2,
             crate::game::Scale::Legacy => people / 20_000 + troops / 200,

@@ -272,6 +272,9 @@ pub struct Game {
     /// Battles and occupations under way, in the order they began.
     #[serde(default)]
     pub sieges: Vec<crate::siege::Siege>,
+    /// Garrison troops of each region that a player's map leaves out. The host keeps none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen: Vec<u32>,
     pub log: Vec<Event>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -489,6 +492,7 @@ impl Game {
             ],
             orders: vec![],
             sieges: vec![],
+            unseen: vec![],
             log: vec![],
         };
         g.record(

@@ -476,7 +476,7 @@ impl App {
                     ("Enter", "Confirm an attack"),
                     ("Esc", "Cancel or deselect"),
                     ("A", "Select all troops here"),
-                    ("1–4", "Map, relations, economy, happiness"),
+                    ("1–4", "Region, political, economy, happiness"),
                     ("H", "Your capital"),
                     ("F", "Fit Italy"),
                     ("Scroll", "Zoom"),

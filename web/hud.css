@@ -315,7 +315,7 @@ body[data-mode]{--accent:#f0c987}
 .forecast span{display:grid;justify-items:center;gap:5px;padding:7px 0;border-radius:9px}
 .forecast span:first-child{background:#ffffff14}
 .forecast small{font-size:11px;color:#a9bdcf}.forecast .ico{width:21px;height:21px}
-.sky-units{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 16px}
+.sky-units{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:4px 16px}
 .sky-units>small{color:#a9bdcf;font-size:12px;text-align:right}
 .sky-units>div{display:flex;align-items:center;gap:8px;min-width:0}
 .sky-units .mini{width:32px;height:30px;flex:none}
@@ -494,6 +494,7 @@ body[data-mode]{--accent:#f0c987}
  #stage #notes{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));left:var(--edge);right:auto;justify-items:start;width:270px;max-width:calc(100% - 80px)}
  .note~.note,#notes .more,#game[data-inspector=units] #notes{display:none}
  #game[data-inspector=open] #region-toggle{display:flex;left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom))}
+ #game[data-inspector=open]:has(#lens .options) #region-toggle{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
  #game[data-inspector=open] #notes{display:none}
  #game[data-inspector=units] #panel{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));max-height:calc(100dvh - var(--head) - 90px)}
  .province-open #panel-close{display:flex}

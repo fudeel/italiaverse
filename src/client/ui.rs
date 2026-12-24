@@ -239,11 +239,24 @@ impl App {
         let i = self.selected;
         let r = g.region;
         let p = &g.provinces[i];
-        let mut s = format!(
-            "<div class='line'><b>{} troops</b><span>{} defense</span></div>",
-            number(p.troops as i64),
-            number(g.defense_at(i, Army::default()) as i64)
-        );
+        let hall = self.w.depot(i);
+        let seen = self.sight.troops(hall);
+        let mut s = String::new();
+        if seen {
+            write!(
+                s,
+                "<div class='line'><b>{} troops</b><span>{} defense</span></div>",
+                number(p.troops as i64),
+                number(g.defense_at(i, Army::default()) as i64)
+            )
+            .unwrap();
+            if p.troops > 0 {
+                s += &self.roll(g.camps[i].army, p.owner)
+            }
+        } else {
+            s += "<div class='line'><b>Unknown defenders</b></div>"
+        }
+        s += &self.outlook(i);
         if let Err(why) = g.hostility_check(r, p.owner) {
             s += &format!("<p class='tip'>{why}</p>")
         } else {
@@ -258,32 +271,95 @@ impl App {
             }
             for j in armies.into_iter().take(3) {
                 let army = g.camps[j].army;
-                let wins = g.battle(r, i, army).won();
                 let foot = crate::camp::humans(army) > 0;
+                let (class, odds) = match seen.then(|| g.battle(r, i, army).won()) {
+                    Some(true) if foot => ("positive", "Win"),
+                    Some(true) => ("warning", "Win, not take"),
+                    Some(false) => ("negative", "Lose"),
+                    None => ("", "?"),
+                };
                 write!(
                     s,
-                    "<button class='row' data-action='with:{j}'>{}<div><b>Attack from {}</b><small>{} troops</small></div><strong class='{}'>{}</strong>{}</button>",
+                    "<button class='row' data-action='with:{j}'>{}<div><b>Attack from {}</b><small>{} troops</small></div><strong class='{class}'>{odds}</strong>{}</button>",
                     icon("swords"),
                     self.w.places[j].city(),
                     count(army),
-                    if !wins {
-                        "negative"
-                    } else if foot {
-                        "positive"
-                    } else {
-                        "warning"
-                    },
-                    match (wins, foot) {
-                        (false, _) => "Lose",
-                        (true, true) => "Win",
-                        (true, false) => "Win, not take",
-                    },
                     icon("right")
                 )
                 .unwrap()
             }
         }
+        if self.sight.lit(hall) {
+            s += "<h3>Buildings</h3>";
+            s += &self.estate(i)
+        }
         s + "<h3>Win it over</h3>" + &self.politics_panel()
+    }
+    /// Who lets the player look into a foreign province, or how to see more of it.
+    fn outlook(&self, i: usize) -> String {
+        use crate::sight::{SHOWS_BUILDINGS, SHOWS_TROOPS, View};
+        let g = &self.g;
+        let sight = self.sight.view(self.w.depot(i));
+        let friends = g.insight(i, g.region);
+        let near = sight > friends;
+        let tip = match (sight, friends) {
+            (View::Troops, _) if near => {
+                "Your troops or buildings nearby can see this town.".into()
+            }
+            (View::Troops, _) if g.standing(i, g.region) >= SHOWS_TROOPS => {
+                "The people here help you. They show you their buildings and troops.".into()
+            }
+            (View::Troops, _) => return String::new(),
+            (View::Buildings, _) => format!(
+                "The people here help you. They show you their buildings, and at {SHOWS_TROOPS}% reputation also the troops."
+            ),
+            (View::Dark, _) => format!(
+                "Out of sight. Bring troops or a radar post closer, or send a spy. Above {SHOWS_BUILDINGS}% reputation the people show you their buildings, from {SHOWS_TROOPS}% also the troops."
+            ),
+        };
+        format!("<p class='tip'>{tip}</p>")
+    }
+    /// The buildings of a foreign province in sight, and what is under way there.
+    fn estate(&self, i: usize) -> String {
+        use crate::network::Site;
+        let g = &self.g;
+        let c = &g.camps[i];
+        let civic = &g.provinces[i].civic;
+        let mut s: String = c
+            .plots
+            .iter()
+            .flatten()
+            .map(|b| {
+                pair(
+                    &format!("{} · Lv {}", b.kind.name(), b.level),
+                    barracks::purpose(b.kind, g.scale),
+                )
+            })
+            .collect();
+        let stores = g.network.nodes.values();
+        for (built, site, effect) in [
+            (civic.market, Site::Market, "+18 jobs, +14 wealth"),
+            (civic.water, Site::Fountains, "+8 happiness"),
+            (
+                stores.clone().any(|n| n.province == i && n.warehouse),
+                Site::Warehouse,
+                "Stores and ships goods",
+            ),
+        ] {
+            if built {
+                s += &pair(site.name(), effect)
+            }
+        }
+        for j in &c.queue {
+            s += &pair(
+                &j.task.label(c, g.scale),
+                format!("{} left", duration(j.left)),
+            )
+        }
+        if s.is_empty() {
+            s += "<p class='tip'>No army or public buildings</p>"
+        }
+        s
     }
     /// Happiness, taxes and services of an own town.
     pub fn city(&self) -> String {

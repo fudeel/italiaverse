@@ -90,30 +90,24 @@ impl App {
         if sky == Weather::Clear {
             s += "<p class='tip'>Nothing. Everyone marches and fights as usual.</p>"
         }
-        s += "<div class='sky-units'><span></span><small>On the road</small><small>Attacking</small>";
+        s += "<div class='sky-units'><span></span><small>March</small><small>Attack</small><small>Sight</small>";
         for u in 0..BRANCHES {
             let march = sky.march()[u] - 100;
             let force = sky.strength()[u] as i64 - 100;
+            let (range, fair) = (sky.sight()[u], Weather::Clear.sight()[u]);
             write!(
                 s,
-                "<div title='{}'>{}<span>{}</span></div>{}{}",
+                "<div title='{}'>{}<span>{}</span></div>{}{}<b class='{}'>{range}</b>",
                 if FOOT[u] { "On foot" } else { "Vehicle" },
                 barracks::model(MODELS[u]),
                 UNITS[u],
                 effect(march, march < 0),
-                effect(force, force > 0)
+                effect(force, force > 0),
+                if range < fair { "negative" } else { "" }
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>On the road, + means a longer march. Garrisons fight from shelter, so the weather never changes their defense.</p>";
-        if sky.sight(2) < 2 {
-            write!(
-                s,
-                "<p class='tip'>{}Troops see one intersection less in this weather.</p>",
-                icon("eye")
-            )
-            .unwrap()
-        }
+        s += "</div><p class='tip'>For a march, + means more time. Sight counts the intersections ahead that troops see. Garrisons fight from shelter, so the weather never changes their defense.</p>";
         let missing: Vec<_> = (0..BRANCHES)
             .filter(|&u| u > 2 && !self.trains(g.region, u))
             .map(|u| UNITS[u].to_lowercase())

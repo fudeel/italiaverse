@@ -143,19 +143,31 @@ impl App {
             String::new(),
             String::new(),
         );
-        // The game's weather: fog banks, showers, thunderstorms and snowfall over their
-        // provinces. The scene draws its own, more of them, where these stand.
+        // The game's weather. The scene draws clouds, rain and snow over every local area of
+        // a province, the flat map one sprite at its seat.
         let mut showers = String::new();
         for i in 0..self.w.places.len() {
             let (x, y) = self.at(i);
             let sky = self.g.weather(i, self.g.now);
-            match sky {
-                Weather::Clear => continue,
-                Weather::Fog => (),
-                _ => {
-                    write!(showers,r##"<g data-sky="{}" data-size="{:.0}" transform="translate({x:.1} {y:.1})"><g class="fall" style="animation-delay:-{:.1}s"><use href="#w{}"/></g></g>"##,super::sky::ICONS[sky as usize],self.w.town_radius(i).max(12.),noise(i as u64 * 53) * 2.,if sky == Weather::Snow { "flakes" } else { "drops" }).unwrap();
-                    continue;
-                }
+            if !self.shows(self.w.depot(i)) {
+                continue;
+            }
+            if sky == Weather::Clear {
+                continue;
+            }
+            let kind = super::sky::ICONS[sky as usize];
+            for &a in &self.w.places[i].areas {
+                let ((x, y), size) = (self.spot(a), self.w.areas[a].radius().clamp(4., 14.));
+                write!(showers,r#"<g data-sky="{kind}" data-size="{size:.1}" transform="translate({x:.1} {y:.1})"/>"#).unwrap()
+            }
+            if sky != Weather::Fog {
+                let sprite = if sky == Weather::Snow {
+                    "flakes"
+                } else {
+                    "drops"
+                };
+                write!(showers,r##"<g class="fall" data-sky="{kind}" transform="translate({x:.1} {y:.1})"><g style="animation-delay:-{:.1}s"><use href="#w{sprite}"/></g></g>"##,noise(i as u64 * 53) * 2.).unwrap();
+                continue;
             }
             let seed = i as u64 * 31;
             let s = 0.34 + noise(seed) * 0.26;
@@ -166,6 +178,9 @@ impl App {
             write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
         };
         for (i, p) in self.g.provinces.iter().enumerate() {
+            if !self.shows(self.w.depot(i)) {
+                continue;
+            }
             let seat = self.at(i);
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;

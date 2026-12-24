@@ -81,6 +81,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
         } else if let Some(data) = s.strip_prefix("geo:") {
             let w = World::new(data);
             let g = Game::new(&w, 11);
+            let sight = g.sight(&w, g.region);
             let marinas = effects::marinas(&w);
             html("art", &art::definitions());
             map::init(&w);
@@ -89,6 +90,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 selected: g.home(&w),
                 w,
                 g,
+                sight,
                 center: (0., 0.),
                 scale: 1.8,
                 width: 0.,
@@ -142,6 +144,8 @@ struct App {
     portal: bool,
     w: World,
     g: Game,
+    /// What the player's land, troops and buildings see. The Region view darkens the rest.
+    sight: crate::sight::Sight,
     selected: usize,
     show: bool,
     node: Option<usize>,
@@ -266,7 +270,9 @@ impl App {
         }
         let orders =
             g.orders != self.g.orders || g.parties != self.g.parties || g.sieges != self.g.sieges;
+        let sight = g.sight(&self.w, g.region);
         let changes = switching
+            || sight != self.sight
             || g.network != self.g.network
             || g.players != self.g.players
             || g.diplomacy != self.g.diplomacy
@@ -330,6 +336,7 @@ impl App {
             None
         };
         self.g = g;
+        self.sight = sight;
         if switching {
             self.placing = None;
             self.tracking = None;
@@ -658,9 +665,11 @@ impl App {
                 // The same as the red button on the card.
                 "Enter" => self.confirm(true),
                 "s" => self.halt(),
-                // The map first, then its lenses.
+                // The views in the order of their buttons.
                 "1" | "2" | "3" | "4" | "5" => {
-                    self.mode(hud::LENSES[data.parse::<usize>().unwrap() - 1].0)
+                    if let Some(lens) = hud::LENSES.get(data.parse::<usize>().unwrap() - 1) {
+                        self.mode(lens.0)
+                    }
                 }
                 " " => self.toggle(),
                 "+" | "=" => self.handle("in", 0., 0., 0.),
@@ -975,6 +984,7 @@ impl App {
                 self.tools();
                 self.panel();
                 self.select_border();
+                self.route_view();
                 self.labels()
             }
             "drop" => self.drop_order(data, x, y),
@@ -1022,7 +1032,10 @@ impl App {
                 self.camp_action(cmd, id)
             }
             "suggest" => {
-                if let Some(army) = self.plan().and_then(|p| self.just_enough(&p)) {
+                if let Some(p) = self.plan()
+                    && self.sight.troops(p.to)
+                    && let Some(army) = self.just_enough(&p)
+                {
                     self.force = army;
                     self.redraw()
                 }

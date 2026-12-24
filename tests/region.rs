@@ -75,7 +75,7 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
 #[test]
 fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
-    assert_eq!(TREE.len(), 7);
+    assert_eq!(TREE.len(), 9);
     let i = w.id("RM");
     let build = Task::Build(3, Kind::Castle);
     assert!(g.plan(i, build).is_err());

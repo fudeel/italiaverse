@@ -58,6 +58,8 @@
     "engineering": {"gold":300,"power":12},
     "fortification": {"gold":400,"power":18},
     "logistics": {"gold":450,"power":20},
+    "optics": {"gold":350,"power":16},
+    "reconnaissance": {"gold":600,"power":28},
     "automation": {"gold":550,"power":25},
     "weathercraft": {"gold":350,"power":14},
     "amphibious": {"gold":500,"power":22},

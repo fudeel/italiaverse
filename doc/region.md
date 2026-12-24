@@ -2,11 +2,11 @@
 
 ## Control a city or intersection
 
-On **Map** (1), select a city you control. The sidebar opens **Build**. Choose a plot and a building. A translucent model follows your pointer and snaps to eligible road intersections. Click to start construction or, on a touchscreen, tap a junction and press **Place**. **Cancel** or Escape leaves placement without spending anything. The chosen junction determines which province supplies the plot and local materials. Market halls and public fountains use the same controls. The queue shows the remaining time. **Finish** spends campaign tokens on the active construction. Cancelling returns the gold and half of each material, rounded down to whole units. **Train**, **Troops** and **Workers** use the same sidebar. Use the close button, Escape or empty map space to clear the selection.
+On **Region** (1), select a city you control. The sidebar opens **Build**. Choose a plot and a building. A translucent model follows your pointer and snaps to eligible road intersections. Click to start construction or, on a touchscreen, tap a junction and press **Place**. **Cancel** or Escape leaves placement without spending anything. The chosen junction determines which province supplies the plot and local materials. Market halls and public fountains use the same controls. The queue shows the remaining time. **Finish** spends campaign tokens on the active construction. Cancelling returns the gold and half of each material, rounded down to whole units. **Train**, **Troops** and **Workers** use the same sidebar. Use the close button, Escape or empty map space to clear the selection.
 
 Select a troop marker to choose the units on its card. Move the pointer near a junction or city to preview the road. Click the destination or drag the troops there. A move over open roads starts at once. An attack or a road through closed land asks for one confirmation. Click a marching column to change its target, stop it at the next junction or call it back. Holding a place for 0.48 seconds opens the action wheel. Release early or pan to cancel.
 
-Zoom in on the roads in **Map** or **Economy**, or use the list of intersections in a city. A non-city road point with at least two links is a playable intersection. A junction order ends at that point. Winning a fight there stations your survivors at the junction. The province and city remain under their existing government. Select the stationed troops and issue a new attack on the city to start a siege. Leaving a foreign junction empty returns control to the province. Peace recalls the occupying force.
+Zoom in on the roads in **Region** or **Economy**, or use the list of intersections in a city. A non-city road point with at least two links is a playable intersection. A junction order ends at that point. Winning a fight there stations your survivors at the junction. The province and city remain under their existing government. Select the stationed troops and issue a new attack on the city to start a siege. Leaving a foreign junction empty returns control to the province. Peace recalls the occupying force.
 
 With troops deselected, hold a completed building you control to open its actions. **Next** switches buildings sharing the same junction. **Upgrade** improves a regional building. **Train** at a barracks, motor pool or arsenal recruits infantry, armor or artillery respectively. Recruits gather at that intersection. City buildings still use their rally point. **Demolish** asks for confirmation and gives no refund. Finish or cancel pending work first. Empty a warehouse and close its requests and deliveries before removing it.
 
@@ -14,7 +14,7 @@ A garrison guards its route. A barricade adds 15 defense and a trap removes one 
 
 ## Relations and conquest
 
-Select a foreign province in **Relations**. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+Select a foreign province in **Political**. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
 
 | Assignment | Effect |
 | --- | --- |
@@ -39,6 +39,8 @@ Above 50%, each point adds 2% of the normal duration. A siege keeps its initial 
 ## Research and coalitions
 
 Open **Research** (B) in the upper-left menu. The Army and Industry branches show each project's requirements, price, progress and benefit. Invest in installments or fund the remaining cost at once. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
+
+**Field optics** (Army, level 2, after Ballistics) lets troops see one more road intersection ahead. **Aerial reconnaissance** (Army, level 3) adds one more for troops and radar posts.
 
 Unit upgrades in **Train** take effect immediately across your region and their gold cost counts toward research. Construction and training bonuses apply to new orders. Previously paid projects are credited when loading an older campaign. The scientific victory program has separate objectives and counts peaceful midnights.
 
@@ -76,6 +78,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `area_minutes`, `capital_minutes` | Normal occupation times for a local area and a regional capital's seat. |
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
+| `troop_sight`, `tower_sight` | Road intersections added to what troops and radar posts see. Completed projects add up. |
 
 For example, set `items.warehouse.rush_tokens` to 3 to charge three tokens for a new warehouse rush. To require Ballistics for building an arsenal, add `"arsenal"` to the Ballistics unlock list alongside `"artillery"`. Existing units and completed structures stay in place.
 

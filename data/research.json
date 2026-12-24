@@ -4,6 +4,8 @@
   {"id":"fortification","name":"Field fortifications","branch":"Industry","level":2,"min_investment":250,"requires":["engineering"],"unlocks":["bunker","trap"]},
   {"id":"logistics","name":"Training logistics","branch":"Army","level":2,"min_investment":250,"requires":["ballistics"],"unlocks":[],"train_pct":20},
   {"id":"weathercraft","name":"All-weather training","branch":"Army","level":2,"min_investment":250,"requires":[],"unlocks":["rangers"]},
+  {"id":"optics","name":"Field optics","branch":"Army","level":2,"min_investment":250,"requires":["ballistics"],"unlocks":[],"troop_sight":1},
+  {"id":"reconnaissance","name":"Aerial reconnaissance","branch":"Army","level":3,"min_investment":1000,"requires":["optics"],"unlocks":[],"troop_sight":1,"tower_sight":1},
   {"id":"automation","name":"Factory automation","branch":"Industry","level":3,"min_investment":1000,"requires":["engineering","logistics"],"unlocks":[],"build_pct":20,"train_pct":15},
   {"id":"amphibious","name":"Amphibious engineering","branch":"Army","level":3,"min_investment":1000,"requires":["weathercraft"],"unlocks":["amphibians"]}
 ]

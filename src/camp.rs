@@ -159,7 +159,14 @@ impl Task {
             Self::Improve(i) => format!("Upgrade {}", c.plots[i].unwrap().kind.name()),
             Self::Train(_) | Self::Special(_) => {
                 let u = self.recruit(c).unwrap();
-                format!("Train {} {}", scale.batch()[u], UNITS[u])
+                let n = scale.batch()[u];
+                // Infantry, armor and artillery have no plural.
+                let name = if n == 1 {
+                    UNITS[u].trim_end_matches('s')
+                } else {
+                    UNITS[u]
+                };
+                format!("Train {n} {name}")
             }
             Self::Research(i) => format!(
                 "Upgrade {}",

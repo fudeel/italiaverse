@@ -67,16 +67,35 @@ Press **V** or select the gold trophy for the nine victory paths. Each shows you
 
 The first victory stops the clock. The simulator host can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
 
-### The four map views
+### The five map views
 
-The game opens on **Map**, where you play. The other three views color the same map by one subject and change what a province offers. Press 1 to 4 to switch. Your selection stays.
+The game opens on **Region**, where you play. The other four views color the same map by one subject and change what a province offers. Press 1 to 5 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Map | Armies, buildings, workers and intersections | Click a troop marker, then click a city or an intersection. |
-| 2 · Relations | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
+| 1 · Region | Armies, buildings, workers, intersections and the borders of every region | Click a troop marker, then click a city or an intersection. |
+| 2 · Political | Opinion of your rule and treaties, peaceful accession | Click Terni and send a diplomatic mission. It can win the province without a fight. |
 | 3 · Economy | Wealth, taxes, goods and shipments | Select Roma, choose Food and check tonight's demand. |
 | 4 · Happiness | Wellbeing and its causes | Provide food relief today or fund public fountains for a lasting improvement. |
+| 5 · Weather | The sky over every province, the next 24 hours and what they do to each kind of troops | Click a province you want to attack and wait for a clear day. |
+
+### Line of sight
+
+The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others.
+
+| Who looks | Intersections ahead |
+| --- | --- |
+| Infantry, armor, artillery, town halls and other buildings | 1 |
+| Infantry, armor and artillery in fog, storms or snow | 0, only where they stand |
+| Rangers, and amphibians except in fog, storms or snow | 2 |
+| Radar posts | 2 |
+| Troops after **Field optics** | 1 more |
+| Troops and radar posts after **Aerial reconnaissance** | 1 more again |
+
+
+A column on the road lights the land around it as it goes. Nobody sees across a ferry. Allies in a coalition and a spy who scouts troops show you a province too.
+
+The people help a government they like. Above 90% reputation a province shows you its buildings, and from 95% its troops as well. An attack on troops you cannot see gives no forecast, and its card says so.
 
 ### Armies and conquest
 
@@ -87,6 +106,16 @@ A marching column stays yours to command. Click it to **Change target**, **Stop*
 **Army** in a province has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
 
 Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twelve for a regional capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. The attack card estimates when the province will fall using [conquest.json](data/conquest.json).
+
+**Only troops on foot can take a province.** Vehicles hit soldiers on foot up to 50% harder and win battles, but then they wait outside until infantry or rangers arrive to occupy the land.
+
+| Troops | Trained in | On foot | Strength | Best use |
+| --- | --- | --- | --- | --- |
+| Infantry | Barracks | Yes | 10 | Cheap, takes provinces |
+| Armor | Motor pool | No | 16 | Fast on clear days, beats soldiers on foot |
+| Artillery | Arsenal | No | 13 | Beats fortifications |
+| Rangers | Barracks, after **All-weather training** | Yes | 9 | Bad weather, scouting, takes provinces |
+| Amphibians | Motor pool, after **Amphibious engineering** | No | 13 | Rain and storms |
 
 Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops, build a warehouse or place defenses. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
 
@@ -118,7 +147,7 @@ Open **Diplomacy** (D) to see every government and the active coalitions. Create
 
 ### Politics and trade
 
-Choose a foreign province in **Relations** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Budget** still controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
@@ -138,7 +167,9 @@ It uses WebGL 2 and works offline. The picture lowers its own detail when a comp
 
 ### Weather and life on the map
 
-Fog settles over the Po valley and the inland basins around dawn and clears by late morning. The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The cloud button beside the zoom controls turns all effects off. **3D** and **2D** switch between an angled and a flat view of the map.
+Every province has its own weather: clear, rain, storm, fog or snow. It changes every three hours, moves from west to east and is the same for every player. Snow falls in the mountains and the north in winter, and fog likes the Po valley around dawn. Bad weather makes marches longer, weakens most attackers and shortens what troops see. Garrisons fight from shelter and keep their defense. The Weather view shows the forecast for the next 24 hours, and the attack card already counts the weather on arrival.
+
+The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The cloud button beside the zoom controls turns all effects off. **3D** and **2D** switch between an angled and a flat view of the map.
 
 [GUIDE.md](GUIDE.md) has step-by-step walkthroughs, the exact rules and admin experiments.
 
@@ -155,9 +186,9 @@ Fog settles over the Po valley and the inland basins around dawn and clears by l
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
 | Click a province | Show it in the current view. |
-| Click a building in Relations or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
+| Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place or right-click it with nothing selected | Open the order wheel where there are orders to give. |
-| 1–4 | Map, Relations, Economy and Happiness. |
+| 1–5 | Region, Political, Economy, Happiness and Weather. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
@@ -191,10 +222,11 @@ The host defaults to loopback. Account games use expiring session cookies and se
 
 - [x] Rust simulation, local HTTP host, WebAssembly client and admin access without sign-in.
 - [x] 20 playable regions, 110 provinces, six island crossings, regional capitals and connected land borders.
-- [x] Interactive map with four modes, event log, province details and selectable regions.
+- [x] Interactive map with five views, event log, province details and selectable regions.
 - [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-route previews and passage negotiated with each area's owner.
-- [x] Timed battles and occupation, battle smoke, morning fog, smog over army industry and celebrations in the happiest towns.
+- [x] Timed battles and occupation, battle smoke, smog over army industry and celebrations in the happiest towns.
+- [x] Weather with a forecast that changes marches, attacks and sight, two kinds of troops for bad weather, and conquest on foot only.
 - [x] Workers, construction, troop training, regional upgrades, rally points, reinforcements and peaceful campaigns.
 - [x] Nine victory paths with live progress, shared coalition results, a civilian satellite program and free play.
 - [x] Daily taxes, employment, happiness, prosperity, income, garrison upkeep, civilian demand and influence.

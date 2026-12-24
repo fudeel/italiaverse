@@ -1,6 +1,6 @@
 // Roads, rivers, frontiers and routes: flat strips laid over the ground. Their lines
 // come from the same SVG paths the player points at.
-import {camera,light,noise,program,layout,hash} from "./camera.js";
+import {camera,light,noise,veil,program,layout,hash} from "./camera.js";
 
 export function polylines(d) {
   return (d||"").split("M").filter(Boolean).map(run=>{
@@ -11,6 +11,27 @@ export function polylines(d) {
     if(/Z\s*$/.test(run)&&points.length>2)points.push([...points[0]]);
     return points;
   }).filter(p=>p.length>1);
+}
+// Drop the small wiggles of a border and round its corners, for a broad and even line.
+export function ease(points,slack) {
+  const keep=new Set([0,points.length-1]),spans=[[0,points.length-1]];
+  while(spans.length) {
+    const [a,b]=spans.pop(),[x,z]=points[a],u=points[b][0]-x,v=points[b][1]-z,l=Math.hypot(u,v);
+    let worst=slack,at=0;
+    for(let i=a+1;i<b;i++) {
+      const p=points[i][0]-x,q=points[i][1]-z,d=l>.01?Math.abs(p*v-q*u)/l:Math.hypot(p,q);
+      if(d>worst){worst=d;at=i}
+    }
+    if(at){keep.add(at);spans.push([a,at],[at,b])}
+  }
+  let line=points.filter((_,i)=>keep.has(i));
+  for(let n=0;n<2;n++)line=line.flatMap((p,i)=>{
+    const q=line[i+1];
+    if(!q)return [p];
+    const at=f=>[p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f];
+    return [...i?[]:[p],at(.25),at(.75)];
+  });
+  return line;
 }
 // Split long straight runs so a strip can follow the land.
 export function divide(points,step) {
@@ -46,7 +67,7 @@ function strip(out,points,height,width,seed) {
   }
 }
 
-export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5};
+export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6};
 
 export function ribbons(gl) {
   const shader=program(gl,`${camera}${light}
@@ -68,7 +89,7 @@ export function ribbons(gl) {
       gl_Position = project(at);
       // Lie just above the facets underneath without floating over nearer hills.
       gl_Position.z -= min(1.3*frame.z,9.)/16384.;
-    }`,`${camera}${light}${noise}
+    }`,`${camera}${light}${noise}${veil}
     in vec3 at;
     in vec2 spot;
     in vec2 uv;
@@ -88,7 +109,7 @@ export function ribbons(gl) {
         vec3 rgb = mix(vec3(.18,.62,.72),vec3(.36,.80,.82),smoothstep(.45,.80,u+wob));
         rgb = mix(rgb,vec3(.86,.98,1.),smoothstep(.70,.74,flow)*.55+smoothstep(.80,.84,flow)*.2);
         rgb = mix(rgb,vec3(.86,.79,.60),smoothstep(.76-soft,.76,u+wob));
-        color = vec4(illuminate(rgb,up,open),bank);
+        color = vec4(gloomy(illuminate(rgb,up,open),dark(spot)),bank);
       } else if(style==1) {
         float rough = (noise(spot*1.5)-.5)*.42;
         float body = 1.-smoothstep(.86-soft,.86+soft,u+rough);
@@ -96,11 +117,15 @@ export function ribbons(gl) {
         vec3 rgb = mix(vec3(.74,.67,.49),vec3(.82,.75,.57),noise(spot*2.4));
         rgb = mix(rgb,vec3(.62,.54,.40),rut*.45);
         rgb = mix(rgb,vec3(.56,.60,.36),smoothstep(.58,.80,u+rough)*.45);
-        color = vec4(illuminate(rgb,up,open),body*ink.a);
+        // Roads out of sight are not on the map.
+        color = vec4(illuminate(rgb,up,open),body*ink.a*(1.-smoothstep(.2,.8,dark(spot))));
       } else if(style==5) {
         float beat = fract(uv.y*.16-time*.55);
         float dash = smoothstep(.08,.14,beat)*(1.-smoothstep(.55,.62,beat));
         color = vec4(ink.rgb,ink.a*dash*(1.-smoothstep(.55,1.,u)));
+      } else if(style==6) {
+        // Solid strokes for the borders of the Region view, by day and by night.
+        color = vec4(ink.rgb,ink.a*(1.-smoothstep(.90-soft,.90,u)));
       } else {
         float core = 1.-smoothstep(.42,.42+soft*1.4,u);
         float rim = 1.-smoothstep(.55,1.,u);
@@ -135,7 +160,10 @@ export function ribbons(gl) {
         gl.uniform1i(shader.style,set.style);
         gl.uniform2f(shader.width,set.width,set.pixels);
         gl.uniform4f(shader.ink,...set.ink);
+        // No hill hides the border of a region.
+        if(set.style===STYLE.region)gl.disable(gl.DEPTH_TEST);
         gl.drawArrays(gl.TRIANGLES,0,set.count);
+        gl.enable(gl.DEPTH_TEST);
       }
     }
   };

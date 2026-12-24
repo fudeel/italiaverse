@@ -8,6 +8,7 @@ use crate::{
     game::Game,
     geo::{Point, World, project},
     shipping::Trip,
+    sight::{LOOKOUT, STANDARD},
 };
 use std::sync::LazyLock;
 
@@ -60,13 +61,22 @@ impl Weather {
     pub fn sailing(self) -> i64 {
         [100, 100, 150, 120, 110][self as usize]
     }
-    /// How many intersections away troops still see in this weather when they see `range` of
-    /// them on a clear day. They always see the next one.
-    pub fn sight(self, range: usize) -> usize {
+    /// Road intersections ahead that the same branches see. At zero they still see the place
+    /// where they stand. Rangers find their way in any weather.
+    pub fn sight(self) -> [usize; BRANCHES] {
         match self {
-            Self::Clear | Self::Rain => range,
-            Self::Storm | Self::Fog | Self::Snow => range.saturating_sub(1).max(1),
+            Self::Clear | Self::Rain => [STANDARD, STANDARD, STANDARD, LOOKOUT, LOOKOUT],
+            Self::Storm | Self::Fog | Self::Snow => [0, 0, 0, LOOKOUT, STANDARD],
         }
+    }
+    /// The best eyes of an army look out for all of it.
+    pub fn view(self, army: Army) -> usize {
+        army.into_iter()
+            .zip(self.sight())
+            .filter(|(n, _)| *n > 0)
+            .map(|(_, range)| range)
+            .max()
+            .unwrap_or(0)
     }
     /// The slowest branch sets the pace of a column.
     pub fn pace(self, army: Army) -> i64 {

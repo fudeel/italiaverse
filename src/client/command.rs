@@ -208,7 +208,7 @@ impl App {
     }
     /// The battle an attack leads to, if the player can judge it.
     pub fn battle(&self, p: &Plan) -> Option<Battle> {
-        if !p.attack {
+        if !p.attack || !self.sight.troops(p.to) {
             return None;
         }
         let g = &self.g;
@@ -217,7 +217,7 @@ impl App {
             return Some(g.battle_at(g.region, province, p.army, self.arrival(p)));
         }
         let node = g.network.nodes.get(&p.to);
-        // Troops at a foreign intersection stay hidden without a scout.
+        // Occupiers leave somebody behind. If nobody shows, the count is a secret.
         if node.is_some_and(|n| n.occupier.is_some() && count(n.army) == 0) {
             return None;
         }
@@ -245,9 +245,13 @@ impl App {
         if self.w.areas[entry].province != self.w.areas[p.to].province {
             return None;
         }
-        let when = self.arrival(p);
-        let g = &self.g;
-        let time = g.siege_estimate_at(&self.w, g.region, entry, p.army, when);
+        // How long it takes depends on the garrison, so somebody has to see it.
+        let time = if self.sight.troops(p.to) {
+            let (g, when) = (&self.g, self.arrival(p));
+            g.siege_estimate_at(&self.w, g.region, entry, p.army, when)
+        } else {
+            None
+        };
         Some((self.w.invasion(entry), time))
     }
     pub fn select_column(&mut self, id: u32) {
@@ -386,7 +390,7 @@ impl App {
             )
             .unwrap()
         } else if p.attack {
-            s += "<p class='tip'>Unknown defenders. A spy can count them.</p>"
+            s += "<p class='tip'>Unknown defenders. Bring troops or a radar post closer, or send a spy to count them.</p>"
         }
         s += &self.weather_note(p);
         let city = p.attack && !self.w.junction(p.to);
@@ -395,7 +399,7 @@ impl App {
         }
         if let Source::Place(_) = p.source {
             s += &self.steppers();
-            let enough = city.then(|| self.just_enough(p));
+            let enough = (city && self.sight.troops(p.to)).then(|| self.just_enough(p));
             let shares = self.shares(matches!(enough, Some(Some(army)) if army != self.force));
             if lost && enough == Some(None) {
                 s += "<p class='tip'>Even all of them would lose. Gather more troops first.</p>"

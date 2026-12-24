@@ -396,11 +396,46 @@ fn intersections_follow_the_same_rules() {
 }
 
 #[test]
-fn bad_weather_shortens_the_view_of_scouts_but_never_blinds_anyone() {
-    for sky in WEATHERS {
-        assert_eq!(sky.sight(1), 1);
-        assert!((1..=2).contains(&sky.sight(2)));
+fn bad_weather_shortens_the_view_of_troops() {
+    let (w, mut g) = campaign();
+    g.settle_climate(4);
+    let tr = w.id("TR");
+    let a = w.depot(tr);
+    // Places Lazio sees only because of troops on foreign ground.
+    let lit = |g: &mut Game, army: Army, sky: Weather| {
+        g.now = find(g, tr, sky);
+        let before = g.sight(&w, LAZIO);
+        g.network.nodes.insert(
+            a,
+            Node {
+                province: tr,
+                army,
+                occupier: Some(LAZIO),
+                ..Default::default()
+            },
+        );
+        let after = g.sight(&w, LAZIO);
+        g.network.nodes.remove(&a);
+        assert!(after.troops(a), "they always see where they stand");
+        let count = |s: &versalis::sight::Sight| (0..w.areas.len()).filter(|&a| s.lit(a)).count();
+        count(&after) - count(&before)
+    };
+    let (men, rangers, boats) = ([3, 0, 0, 0, 0], [0, 0, 0, 3, 0], [0, 0, 0, 0, 3]);
+    for sky in [Weather::Fog, Weather::Storm] {
+        let clear = lit(&mut g, men, Weather::Clear);
+        assert!(lit(&mut g, men, sky) < clear);
+        assert_eq!(lit(&mut g, men, Weather::Rain), clear);
+        // Rangers see farther, whatever the weather. One of them helps everybody else.
+        let scouts = lit(&mut g, rangers, Weather::Clear);
+        assert!(scouts > clear);
+        assert_eq!(lit(&mut g, rangers, sky), scouts);
+        assert_eq!(lit(&mut g, [9, 9, 9, 1, 0], sky), scouts);
+        assert_eq!(lit(&mut g, boats, Weather::Rain), scouts);
+        assert_eq!(lit(&mut g, boats, sky), clear);
     }
-    assert_eq!(Weather::Rain.sight(2), 2);
-    assert_eq!(Weather::Fog.sight(2), 1);
+    // Research still adds its share on top.
+    g.network.regions[LAZIO].completed.push("optics".into());
+    let eye = versalis::sight::Eye::Troops(men);
+    assert_eq!(g.sight_range(LAZIO, eye, Weather::Fog), 1);
+    assert_eq!(g.sight_range(LAZIO, eye, Weather::Clear), 2);
 }

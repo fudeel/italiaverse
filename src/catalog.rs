@@ -159,18 +159,10 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
                 .all(|v| (0..=100).contains(v)),
         "Invalid exchange prices"
     );
+    // Custom files may leave out research projects.
+    let projects: Vec<Technology> = serde_json::from_str(DEFAULT_TREE).unwrap();
     for (id, original) in defaults.items {
-        if [
-            "ballistics",
-            "engineering",
-            "fortification",
-            "logistics",
-            "automation",
-            "weathercraft",
-            "amphibious",
-        ]
-        .contains(&id.as_str())
-        {
+        if projects.iter().any(|t| t.id == id) {
             continue;
         }
         let p = c
@@ -231,6 +223,12 @@ pub struct Technology {
     pub build_pct: i64,
     #[serde(default)]
     pub train_pct: i64,
+    /// Road intersections added to the sight of every army.
+    #[serde(default)]
+    pub troop_sight: usize,
+    /// Road intersections added to the sight of radar posts.
+    #[serde(default)]
+    pub tower_sight: usize,
 }
 pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
     let tree: Vec<Technology> = serde_json::from_str(SOURCES.get().map_or(DEFAULT_TREE, |v| &v.1))
@@ -245,6 +243,8 @@ pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
                 && !t.name.contains(['<', '>', '&'])
                 && (0..=80).contains(&t.train_pct)
                 && (0..=80).contains(&t.build_pct)
+                && t.troop_sight <= 3
+                && t.tower_sight <= 3
         );
         assert!(
             ids.insert(&t.id)

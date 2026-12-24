@@ -1,8 +1,8 @@
 // GPU presentation only. The client supplies geometry, projected anchors, towns,
 // labels, hit regions, route legs, effects and camera state from Rust.
-import {camera,light,noise,program,layout,hash,smooth} from "./camera.js";
+import {camera,light,noise,veil,program,layout,hash,smooth} from "./camera.js";
 import {landscape,ground,water,territory,visible} from "./terrain.js";
-import {ribbons,polylines,STYLE} from "./ribbons.js";
+import {ribbons,polylines,ease,STYLE} from "./ribbons.js";
 import {plant,settle} from "./scatter.js";
 import {particles,smoke,fire,shells,fireworks,wake,trail,wildlife,mist,shower} from "./life.js";
 
@@ -12,7 +12,7 @@ const rad=Math.PI/180;
 const STRIDE=13; // floats per instance: place, size, turn, step, gait, hue, seed, lift
 
 // Moving parts are marked in Rust: each vertex names its joint and the joint's pivot.
-const objectVertex=`${camera}${light}
+const objectVertex=`${camera}${light}${veil}
 layout(location=0) in vec4 vertex;  // XYZ, packed 24-bit RGB
 layout(location=1) in vec4 rig;     // joint, pivot
 layout(location=2) in vec4 origin;  // place and size, in the world or on the screen
@@ -20,12 +20,14 @@ layout(location=3) in vec4 pose;    // cos and sin of heading, step, gait
 layout(location=4) in vec4 hue;     // cloth color, seed
 layout(location=5) in float lift;
 uniform bool placed;
+uniform bool secret;    // buildings and fields leave the map where nobody sees them
 uniform bool shadow;
 out vec3 at;
 out float height;
 flat out vec4 paint;
 flat out float seed;
 flat out float cold;
+flat out float gloom;
 vec2 spin(vec2 p, float a) { float c=cos(a), s=sin(a); return mat2(c,s,-s,c)*p; }
 void main() {
     int bits = int(vertex.w), joint = int(rig.x+.5);
@@ -76,6 +78,7 @@ void main() {
     if(joint>0 && joint<5 || joint==15 || joint==19) v.y += abs(sin(pose.z))*walk*2.2;
     height = v.y;
     seed = hue.w;
+    gloom = placed ? dark(origin.xz) : 0.;
     cold = origin.y+5.5*smoothstep(420.,-460.,origin.z);
     vec3 p;
     if(placed) {
@@ -89,14 +92,16 @@ void main() {
     }
     at = p;
     gl_Position = shadow ? umbra(p) : project(p);
+    if(secret && gloom>.5) gl_Position = vec4(2.,2.,2.,1.);
 }`;
 
-const objectFragment=`${camera}${light}
+const objectFragment=`${camera}${light}${veil}
 in vec3 at;
 in float height;
 flat in vec4 paint;
 flat in float seed;
 flat in float cold;
+flat in float gloom;
 uniform bool shadow;
 uniform bool hidden;
 uniform float winter;
@@ -119,7 +124,7 @@ void main() {
     float rim = pow(max(0.,1.-dot(n,vec3(0.,slope))),3.);
     rgb += rim*.10*skylight;
     rgb = mix(rgb,vec3(1.,.80,.42)*(paint.a>.99?max(paint.rgb*1.15,vec3(.2)):vec3(1.)),paint.a);
-    color = vec4(rgb,1.);
+    color = vec4(gloomy(rgb,gloom),1.);
 }`;
 
 function viewState(stage) {
@@ -204,6 +209,7 @@ function makeModels(gl,meshes) {
     return vao;
   };
   const leafy=/^(grove|pine|oak|cypress|parasol|olive|vines|bush)/;
+  const natural=/^(grove|pine|oak|cypress|parasol|olive|palm|bush|rock|volcano)/;
   const batch=()=>{
     const lists=new Map();
     return {
@@ -228,6 +234,7 @@ function makeModels(gl,meshes) {
       },
       draw(shader) {
         gl.uniform1i(shader.placed,0);
+        gl.uniform1i(shader.secret,0);
         gl.uniform1f(shader.leafy,0);
         for(const [name,{vao,total}] of lists) {
           if(!total)continue;
@@ -259,13 +266,13 @@ function makeModels(gl,meshes) {
       const buffer=gl.createBuffer(),model=models.get(name),lean=models.get(name+"-far");
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-      sets.push({buffer,blocks,leaves:leafy.test(name),low:/^(bush|rock|hay|sheep|crops|vines|site)/.test(name),
+      sets.push({buffer,blocks,leaves:leafy.test(name),secret:!natural.test(name),low:/^(bush|rock|hay|sheep|crops|vines|site)/.test(name),
         near:{...model,vao:bind(model,buffer)},far:lean&&{...lean,vao:bind(lean,buffer)}});
     }
     return {
       draw(shader,view,shadow=false) {
         gl.uniform1i(shader.placed,1);
-        for(const {near,far,buffer,blocks,leaves,low} of sets) {
+        for(const {near,far,buffer,blocks,leaves,secret,low} of sets) {
           if(shadow&&low&&view.zoom<FAR)continue;
           const {vao,tall,count}=view.zoom<FAR&&far||near;
           let bound=false;
@@ -276,6 +283,7 @@ function makeModels(gl,meshes) {
               gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
               gl.uniform1f(shader.tall,tall*.45);
               gl.uniform1f(shader.leafy,leaves?1:0);
+              gl.uniform1i(shader.secret,secret?1:0);
               bound=true;
             }
             layout(gl,STRIDE*4,block.first*STRIDE*4,1,[[2,4],[3,4],[4,4],[5,1]]);
@@ -361,11 +369,19 @@ function renderer(gl,meshes,image,quality) {
 
   // Frontiers, the selected province and cargo routes change with the game, not the camera.
   function outlines(view) {
-    if(borders!==el("borders")._html) {
-      borders=el("borders")._html;
+    const bold=view.strategic==="3",rim=bold+el("borders")._html;
+    if(borders!==rim) {
+      borders=rim;
       const of=rank=>Array.from(el("borders").children).filter(p=>p.dataset.rank===rank).flatMap(p=>polylines(p.getAttribute("d")));
-      lines.set("frontiers",of("1"),height,{style:STYLE.frontier,width:.42,pixels:1.5,ink:[.96,.95,.86,.80]});
-      lines.set("own",of("2"),height,{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
+      // The Region view draws them broad and bright over a dark casing.
+      const others=bold?of("1").map(run=>ease(run,.7)):of("1"),own=bold?of("2").map(run=>ease(run,.7)):of("2");
+      const stroke=(width,pixels,ink)=>({style:STYLE.region,width,pixels,ink,step:1.5});
+      lines.set("casing",bold?others:[],height,stroke(1.05,5.2,[.02,.05,.08,.9]));
+      lines.set("rampart",bold?own:[],height,stroke(1.25,6.4,[.02,.05,.08,.9]));
+      lines.set("frontiers",others,height,bold?stroke(.62,3.1,[1,.98,.92,1])
+        :{style:STYLE.frontier,width:.42,pixels:1.5,ink:[.96,.95,.86,.80]});
+      lines.set("own",own,height,bold?stroke(.80,4.1,[1,.83,.32,1])
+        :{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
     }
     if(chosen!==el("selection")._html) {
       chosen=el("selection")._html;
@@ -404,7 +420,7 @@ function renderer(gl,meshes,image,quality) {
       return d<limit&&(limit=d,true);
     };
     for(const list of [yards,homes])for(const a of list)
-      if((a.lift||0)<=zoom&&nearer((a.x*c-a.z*s-left)*zoom,((a.x*s+a.z*c)*pitch-top-a.y*lean)*zoom,models.tall(a.type)*zoom*.8,a.room*zoom))best=a;
+      if((a.lift||0)<=zoom&&!claims.dark(a.x,a.z)&&nearer((a.x*c-a.z*s-left)*zoom,((a.x*s+a.z*c)*pitch-top-a.y*lean)*zoom,models.tall(a.type)*zoom*.8,a.room*zoom))best=a;
     for(const a of items)
       if(a.key==="mworks"&&nearer(a.x,a.y,72*a.size,44*a.size))best={key:"works"};
     // A house stands for its whole town.
@@ -473,7 +489,8 @@ function renderer(gl,meshes,image,quality) {
       gl.uniform3fv(shader.skylight,sky_.skylight);
       gl.uniform4f(shader.reach,...reach);
       gl.uniform1i(shader.shade,3);
-      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claims.box)}
       if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:({3:.86,4:1.5})[view.strategic]||1);
     };
 
@@ -486,7 +503,7 @@ function renderer(gl,meshes,image,quality) {
       muster(pieces,points,a,t,view,animated);
     }
     if(fx) {
-      life(flock,points,view,t,sky_.night);
+      life(flock,points,view,t,sky_.night,claims.dark);
       for(const bank of air.banks)for(let i=0;i<14;i++) {
         const phase=bank.seed+i*2.4;
         points.push(bank.x+(i-7)*14+26*Math.sin(t*.12+phase*.06),18+10*Math.sin(phase+t*.16),bank.y/pitch+30*Math.cos(phase),
@@ -504,8 +521,8 @@ function renderer(gl,meshes,image,quality) {
         if(x>-90&&x<w+90&&z>-90&&z<h/pitch+90)points.push(x,y*zoom,z,size,1,.72,.32,alpha*sky_.night);
       };
       if(sky_.night>.2) {
-        for(const town of places.towns)lamp(town,2,0,town.r*zoom*(town.capital?4.2:3.2),.26);
-        if(zoom>1.3)for(const house of lamps)lamp(house,.6,.9*zoom,(1.5+1.3*house.seed)*zoom,.85);
+        for(const town of places.towns)if(!claims.dark(town.x,town.z))lamp(town,2,0,town.r*zoom*(town.capital?4.2:3.2),.26);
+        if(zoom>1.3)for(const house of lamps)if(!claims.dark(house.x,house.z))lamp(house,.6,.9*zoom,(1.5+1.3*house.seed)*zoom,.85);
       }
     }
     if(stage.dataset.building!=="true")pinned=null;
@@ -552,7 +569,8 @@ function renderer(gl,meshes,image,quality) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    lines.draw(["rivers","roads","frontiers","own",...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
+    lines.draw(["rivers","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -560,6 +578,16 @@ function renderer(gl,meshes,image,quality) {
     gl.uniform1i(object.hidden,0);
     wild.draw(object,view);
     towns.draw(object,view);
+    // Woods and hills never hide where a region ends, and troops stand in front of it.
+    if(bold) {
+      activate(lines.shader);
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      lines.draw(borderlines);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      activate(object);
+    }
     // Pieces behind a ridge or a wood still show as a pale outline.
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.GREATER);
