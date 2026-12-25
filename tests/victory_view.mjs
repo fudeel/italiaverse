@@ -235,19 +235,30 @@ try {
   assert.equal(reset.victory.result, null);
   assert.equal(reset.victory.progress[11].research.completed, 0);
   // Run real marketplace and coalition commands from the packaged interface.
-  send("marketplace");
-  const sell = action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}');
-  const listed = await state(sell);
+  send("marketplace");send("goods:3");send("trade-side:2");
+  assert.match(html.get("panel"),/Everyone on the market/);
+  const listed = await state(action('form:{"form":"post","wanted":"0","good":"3","qty":"7","price":"42","coin":"0","to":"0"}'));
   assert.equal(listed.network.regions[1].reserve[3],reset.network.regions[1].reserve[3]-7);
-  const lot = listed.network.commerce.listings[0];
+  const lot = listed.network.commerce.listings.find(l=>l.owner===1);
   const buyer = reset.provinces.findIndex(p=>p.owner===2);
-  const purchase = {Trade:{Buy:{province:buyer,listing:lot.id,qty:5}}};
+  const purchase = {Trade:{Take:{province:buyer,listing:lot.id}}};
   const bought = await (await guest(purchase)).json();
-  assert.equal(bought.network.regions[2].reserve[3],105);
-  assert.equal(bought.network.commerce.listings[0].qty,2);
+  // The payment is there at once. The goods are on the road without another click.
+  assert.equal(bought.network.commerce.loads[0].terms.qty,7);
   assert.equal((await guest(purchase)).status,422);
   const paid = await state();
-  assert.equal(paid.regions[1].gold,reset.regions[1].gold+30);
+  assert.equal(paid.regions[1].gold,reset.regions[1].gold+42);
+  // A request for one player waits behind a number on the Trade button of that player.
+  const favour = {Trade:{Post:{province:buyer,wanted:true,good:4,qty:5,price:{good:3,amount:6},audience:{Player:1}}}};
+  assert.equal((await guest(favour)).status,200);
+  const asked = await state();
+  send("quick:market");
+  assert.match(html.get("panel"),/For you/);
+  assert.match(html.get("launch"),/badge'>1</);
+  const helped = await state(action(html.get("panel").match(/data-action='(act:[^']+Take[^']+)'/)[1]));
+  assert.equal(helped.network.regions[1].reserve[3],asked.network.regions[1].reserve[3]+6);
+  assert.equal(helped.network.regions[1].reserve[4],asked.network.regions[1].reserve[4]-5);
+  assert.doesNotMatch(html.get("launch"),/badge'>1</);
   send("open:coalitions");
   const group = await state(action('form:{"form":"create-group","name":"Alps","open":"0","charter":"Transit"}'));
   const id = group.network.coalitions[0].id;
@@ -288,22 +299,25 @@ try {
   send("quick:stock:"+aosta);
   assert.equal(html.get("panel").match(/data-action='goods:\d'/g).length,8);
   assert.match(html.get("panel"),/No trucks yet/);
-  assert.match(html.get("panel"),/Find \/ Apply for Cooperation/);
-  assert.match(html.get("panel"),/Publish request/);
   await state(action(order('"truck"')));
   const ready = await state(action(order("Rush")));
   assert.equal(ready.network.nodes[depot].trucks,1);
   assert.match(html.get("panel"),/1 of 1 trucks free/);
-  // One press trades at the price on the button, once or every day.
-  send("goods:1");send("trade-qty:50");
-  const once = action(order("Exchange")).Exchange;
+  // Towns nearby trade in one press at the price on the button, or every day from the full form.
+  const nearby = () => action(html.get("town-trades").match(/data-action='(act:[^']+Exchange[^']*)'/)[1]).Exchange;
+  send("quick:market");send("trade-side:0");send("goods:1");send("bid-qty:50");
+  const once = nearby();
   assert.deepEqual([once[0].home,once[0].good,once[0].amount,once[0].import,once[2]],[aosta,1,50,true,false]);
-  send("trade-daily:1");send("trade-side:2");
-  const daily = action(order("Exchange")).Exchange;
+  send("trade-side:2");send("bid-qty:120");
+  assert.deepEqual([nearby()[0].import,nearby()[0].amount],[false,150]);
+  send("plan-trade:2");send("weekly:1");
+  const daily = action(overlay().match(/data-action="(exchange:[^"]+)"/)[1]).Exchange;
   assert.deepEqual([daily[0].import,daily[2]],[false,true]);
-  send("trade-side:3");
+  send("close");send("bid-qty:100");
+  send("economy_tab:0");send("trade-qty:50");
+  send("storing:1");
   assert.deepEqual(action(order("Store")).Trade.Store,{area:depot,good:1,qty:50,withdraw:false});
-  send("trade-side:0");send("trade-daily:0");send("trade-qty:100");
+  send("storing:0");send("trade-side:0");send("trade-qty:100");
   send("open:research");
   const investment=()=>Array.from(overlay().matchAll(/data-action='(act:[^']+ballistics[^']+)'/g),m=>m[1]);
   const first = await state(action(investment()[0]));
@@ -333,7 +347,7 @@ try {
   assert.deepEqual(later.camps[spyTarget].army,[0,0,0,0,0]);
   assert.deepEqual(later.network.regions[1].completed,["ballistics"]);
   // Only the offers of computer governments are left.
-  assert.ok(later.network.commerce.listings.every(l=>![1,2].includes(l.seller)));
+  assert.ok(later.network.commerce.listings.every(l=>![1,2].includes(l.owner)));
   assert.ok(later.network.regions[1].reserve[3] >= reset.network.regions[1].reserve[3]-7);
   // Run the same WASM client as a campaign owner. No clock path should submit anything.
   wasm = (await WebAssembly.instantiate(binary,{host})).instance.exports;
@@ -479,8 +493,9 @@ try {
     send("deselect");send(node);
     assert.doesNotMatch(html.get("panel"),/site:warehouse/);
     assert.deepEqual(action("site:barricade").Junction.Build,[Number(node.slice(5)),"barricade"]);
-    send("marketplace");send("pool:3");assert.match(html.get("panel"),/Buy oil/i);
-    assert.deepEqual(action('form:{"form":"sell","good":"3","qty":"7","unit":"6"}').Trade.Sell,{province:aosta,good:3,qty:7,unit:6});
+    send("marketplace");send("pool:3");assert.match(html.get("panel"),/aria-pressed='true' title='Oil'/);
+    assert.deepEqual(action('form:{"form":"post","wanted":"1","good":"3","qty":"7","price":"42","coin":"5","to":"3"}').Trade.Post,
+      {province:aosta,wanted:true,good:3,qty:7,price:{good:4,amount:42},audience:{Player:1}});
     // A column on the road can be selected, redirected and called back.
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;

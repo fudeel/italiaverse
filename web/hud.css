@@ -452,11 +452,22 @@ body[data-mode]{--accent:#f0c987}
 .ledger{display:flex;gap:4px 16px;flex-wrap:wrap;margin:9px 2px 4px;font-size:12.5px;color:#a9c0d2}
 .ledger b{margin-left:5px;font-weight:650;color:#e4f1fb;font-variant-numeric:tabular-nums}
 .details .segments{margin:0 0 7px}
-.details .row.deal{min-height:52px;padding-block:6px}
+.details .row.deal{display:flex;align-items:center;min-height:52px;padding-block:6px}
 .row.deal .crest{width:26px;height:26px}
 .details .row.deal strong{font-size:14px;color:#ffdf9e}
 .details .row.deal strong.positive{color:#74efbd}
 .row.deal strong small{display:block;font-size:11px}
+.row.deal .missing{color:#ffb0a6}
+.tag{display:inline-block;padding:1px 7px;border-radius:9px;background:#35536b;color:#e4f1fb;font:650 11px/16px DM;white-space:nowrap}
+.tag.you{background:#e0862f;color:white}
+.decline{display:inline;padding:0;color:#f3b69e;font:inherit;text-decoration:underline}
+:is(.segments,.economy_tab) .badge{position:static;display:inline-block;margin-left:6px;background:#e0862f;color:white}
+.goods.wares{margin-bottom:4px}
+.operations.post{grid-template-columns:1fr 1fr 1.5fr}
+.operations.post :is(label:last-of-type,.primary){grid-column:1/-1;width:100%}
+.details .oprow small{display:block}
+.operations.post select{margin:0}
+.operations.post+.tip{margin:0 0 12px}
 .structure>.rig{width:52px;height:44px;flex:none}
 .structure .track{margin-top:7px}
 .details>.textlink{display:flex;flex-direction:row-reverse;align-items:center;gap:5px;margin:10px auto 0}

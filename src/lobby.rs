@@ -80,6 +80,7 @@ impl Game {
     pub fn unseat(&mut self, region: usize) {
         self.players.retain(|s| s.region != region);
         self.forget_messages(region);
+        self.leave_market(region);
         self.remove_membership(region);
         self.network.spies.retain(|m| m.region != region);
         for n in self
@@ -91,11 +92,6 @@ impl Game {
             n.army = Army::default();
             n.occupier = None;
         }
-        let c = &mut self.network.commerce;
-        c.links.retain(|pair| !pair.contains(&region));
-        c.pending.retain(|pair| !pair.contains(&region));
-        c.offers.retain(|o| o.receiver != region);
-        c.routes.retain(|s| s.sender != region);
     }
     /// The world as one player may know it. `look` also leaves out what is out of sight.
     pub fn view(&self, r: usize) -> Game {
@@ -120,13 +116,9 @@ impl Game {
                 c.applications.retain(|&b| b == r)
             }
         }
-        let partners: Vec<_> = (0..20).filter(|&b| self.cooperating(r, b)).collect();
         let c = &mut g.network.commerce;
-        c.pending.retain(|pair| pair.contains(&r));
-        c.links.retain(|pair| pair.contains(&r));
-        c.offers
-            .retain(|o| o.receiver == r || partners.contains(&o.receiver));
-        c.routes.retain(|s| s.sender == r);
+        c.listings
+            .retain(|l| l.owner == r || self.sees_listing(r, l));
         c.loads.retain(|l| l.sender == r || l.terms.receiver == r);
         for (i, c) in g.camps.iter_mut().enumerate() {
             let owner = g.provinces[i].owner;

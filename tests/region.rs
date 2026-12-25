@@ -2,9 +2,8 @@ use versalis::{
     camp::{Kind, Task},
     catalog::{HOURS_48, TREE, item},
     coalitions::Action as Group,
-    game::{Command, Game, MAX_FUNDS},
+    game::{Command, Game},
     geo::World,
-    logistics::{Action as Trade, Currency, Frequency},
     network::RoadOrder,
 };
 const LAZIO: usize = 11;
@@ -147,60 +146,6 @@ fn road_marches_follow_real_stops_and_survive_restart() {
     }
 }
 #[test]
-fn market_orders_are_price_sorted_partial_immediate_and_expire() {
-    let (w, mut g) = setup();
-    let i = w.id("RM");
-    let j = w.id("TR");
-    let start = g.network.regions[LAZIO].reserve[3];
-    for unit in [9, 2, 4] {
-        g.apply(
-            &w,
-            Command::Trade(Trade::Sell {
-                province: i,
-                good: 3,
-                qty: 10,
-                unit,
-            }),
-        )
-        .unwrap();
-    }
-    assert_eq!(g.network.regions[LAZIO].reserve[3], start - 30);
-    let listings = &g.network.commerce.listings;
-    assert_eq!(
-        listings.iter().map(|l| l.unit).collect::<Vec<_>>(),
-        [2, 4, 9]
-    );
-    let listing = listings[0].id;
-    g.region = UMBRIA;
-    let buy = Command::Trade(Trade::Buy {
-        province: j,
-        listing,
-        qty: 7,
-    });
-    let before = g.clone();
-    g.apply(&w, buy.clone()).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, before.regions[LAZIO].gold + 14);
-    assert_eq!(g.regions[UMBRIA].gold, before.regions[UMBRIA].gold - 14);
-    assert_eq!(
-        g.network.regions[UMBRIA].reserve[3],
-        before.network.regions[UMBRIA].reserve[3] + 7
-    );
-    let unchanged = reload(&g, &w);
-    assert!(g.apply(&w, buy).is_err());
-    assert_eq!(g, unchanged);
-    // Computer governments sell their own surplus on the same market.
-    let own = |g: &Game| {
-        let listings = g.network.commerce.listings.iter();
-        listings.filter(|l| g.human(l.seller)).count()
-    };
-    g.tick(&w, HOURS_48 - 1);
-    assert_eq!(own(&g), 3);
-    let stock = g.network.regions[LAZIO].reserve[3];
-    g.tick(&w, 1);
-    assert_eq!(own(&g), 0);
-    assert_eq!(g.network.regions[LAZIO].reserve[3], stock + 23);
-}
-#[test]
 fn five_member_limit_applies_to_approvals_and_invitations() {
     let (w, mut g) = setup();
     g.apply(
@@ -251,105 +196,6 @@ fn five_member_limit_applies_to_approvals_and_invitations() {
         .unwrap();
     assert_eq!(g.membership(UMBRIA).unwrap().members[0], UMBRIA);
 }
-#[test]
-fn shipment_pays_on_arrival_repeats_and_refunds_on_capture() {
-    let (w, mut g) = setup();
-    let a = w.depot(w.id("RI"));
-    let b = w.depot(w.id("TR"));
-    warehouse(&w, &mut g, a);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: a,
-            good: 0,
-            qty: 120,
-            withdraw: false,
-        }),
-    )
-    .unwrap();
-    g.region = UMBRIA;
-    warehouse(&w, &mut g, b);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Request {
-            to: b,
-            good: 0,
-            qty: 40,
-            pay: Currency::Tokens,
-            reward: 5,
-        }),
-    )
-    .unwrap();
-    let offer = g.network.commerce.offers[0].id;
-    let send = Command::Trade(Trade::Ship {
-        from: a,
-        offer,
-        frequency: Frequency::Daily,
-    });
-    let receiver = g.network.regions[UMBRIA].tokens;
-    g.region = LAZIO;
-    assert!(g.apply(&w, send.clone()).is_err());
-    g.apply(&w, Command::Trade(Trade::Apply(UMBRIA))).unwrap();
-    g.region = UMBRIA;
-    g.apply(&w, Command::Trade(Trade::Reply(LAZIO, true)))
-        .unwrap();
-    g.region = LAZIO;
-    let sender = g.network.regions[LAZIO].tokens;
-    g.apply(&w, send).unwrap();
-    assert_eq!(g.network.regions[LAZIO].tokens, sender);
-    assert_eq!(g.network.regions[UMBRIA].tokens, receiver - 5);
-    assert_eq!(g.network.nodes[&a].stock[0], 80);
-    assert_eq!(g.network.nodes[&b].stock[0], 0);
-    let mut g = reload(&g, &w);
-    let dt = g.network.commerce.loads[0].end - g.now;
-    g.tick(&w, dt);
-    assert_eq!(g.network.regions[LAZIO].tokens, sender + 5);
-    assert_eq!(g.network.nodes[&b].stock[0], 40);
-    g.tick(&w, 1440 - dt);
-    assert_eq!(g.network.nodes[&a].stock[0], 40);
-    g.change_owner(w.areas[b].province, 3);
-    g.tick(&w, dt);
-    assert_eq!(g.network.regions[LAZIO].tokens, sender + 5);
-    assert_eq!(g.network.regions[UMBRIA].tokens, receiver - 5);
-    assert_eq!(g.network.nodes[&a].stock[0], 80);
-    g.tick(&w, 1440);
-    assert!(g.network.commerce.routes.is_empty());
-}
-#[test]
-fn expired_sale_returns_to_seller_even_after_loss_and_rejects_bad_prices() {
-    let (w, mut g) = setup();
-    let i = w.id("FR");
-    let initial = g.clone();
-    for unit in [-1, 0, MAX_FUNDS, i64::MAX] {
-        assert!(
-            g.apply(
-                &w,
-                Command::Trade(Trade::Sell {
-                    province: i,
-                    good: 0,
-                    qty: 5,
-                    unit
-                })
-            )
-            .is_err()
-        );
-        assert_eq!(g, initial)
-    }
-    g.apply(
-        &w,
-        Command::Trade(Trade::Sell {
-            province: i,
-            good: 0,
-            qty: 12,
-            unit: 2,
-        }),
-    )
-    .unwrap();
-    g.change_owner(i, UMBRIA);
-    g.tick(&w, HOURS_48);
-    assert_eq!(g.network.regions[LAZIO].reserve[0], 12);
-}
-
 #[test]
 fn civic_work_can_be_cancelled_or_finished_only_once() {
     use versalis::field::Project::Water;
@@ -425,79 +271,6 @@ fn hidden_traps_stop_a_single_invader_once() {
     assert!(!g.network.nodes[&b].trap);
     assert_eq!(g.camps[to].army, army);
     assert!(g.sieges.is_empty());
-}
-
-#[test]
-fn weekly_shipments_reserve_space_and_close_without_cancelling_cargo() {
-    let (w, mut g) = setup();
-    let a = w.depot(w.id("RI"));
-    let b = w.depot(w.id("TR"));
-    warehouse(&w, &mut g, a);
-    let initial = g.network.regions[LAZIO].reserve[3];
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: a,
-            good: 3,
-            qty: 30,
-            withdraw: false,
-        }),
-    )
-    .unwrap();
-    assert_eq!(g.network.regions[LAZIO].reserve[3], initial - 30);
-    g.apply(&w, Command::Trade(Trade::Apply(UMBRIA))).unwrap();
-    g.region = UMBRIA;
-    warehouse(&w, &mut g, b);
-    let space = g.storage_room(b);
-    g.apply(&w, Command::Trade(Trade::Reply(LAZIO, true)))
-        .unwrap();
-    g.apply(
-        &w,
-        Command::Trade(Trade::Request {
-            to: b,
-            good: 3,
-            qty: 10,
-            pay: Currency::Bullion,
-            reward: 2,
-        }),
-    )
-    .unwrap();
-    let offer = g.network.commerce.offers[0].id;
-    g.region = LAZIO;
-    let cmd = Command::Trade(Trade::Ship {
-        from: a,
-        offer,
-        frequency: Frequency::Weekly,
-    });
-    let start = g.network.regions[LAZIO].reserve[5];
-    g.apply(&w, cmd.clone()).unwrap();
-    assert!(g.apply(&w, cmd).is_err());
-    assert_eq!(g.storage_room(b), space - 10);
-    let travel = g.network.commerce.loads[0].end - g.now;
-    g.tick(&w, travel);
-    assert_eq!(g.network.regions[LAZIO].reserve[5], start + 2);
-    g.tick(&w, 10080 - travel - 1);
-    assert_eq!(g.network.nodes[&a].stock[3], 20);
-    g.tick(&w, 1);
-    assert_eq!(g.network.nodes[&a].stock[3], 10);
-    assert_eq!(g.storage_room(b), space - 20);
-    g.region = UMBRIA;
-    g.apply(&w, Command::Trade(Trade::Close(offer))).unwrap();
-    assert!(g.network.commerce.routes.is_empty());
-    let mut g = reload(&g, &w);
-    g.tick(&w, travel);
-    assert_eq!(g.network.nodes[&b].stock[3], 20);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: b,
-            good: 3,
-            qty: 20,
-            withdraw: true,
-        }),
-    )
-    .unwrap();
-    assert_eq!(g.storage_room(b), space);
 }
 
 #[test]

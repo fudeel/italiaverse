@@ -108,11 +108,20 @@ impl App {
                 "<nav class='economy_tab' aria-label='{}'>",
                 t!("word.economy")
             );
-            for (j, key) in [(0, t!("word.goods")), (2, t!("ui.budget"))] {
+            for (j, key) in [
+                (0, t!("word.goods")),
+                (1, t!("word.trade")),
+                (2, t!("ui.budget")),
+            ] {
                 write!(
                     s,
-                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}</button>",
-                    self.economy_tab == j
+                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
+                    self.economy_tab == j,
+                    if j == 1 {
+                        trade::badge(self.invitations(None))
+                    } else {
+                        String::new()
+                    }
                 )
                 .unwrap();
             }
@@ -179,6 +188,7 @@ impl App {
             0 => body += &self.politics_panel(),
             1 if self.tracking.is_some() => body += &self.fleet_panel(),
             1 if self.economy_tab == 0 => body += &self.goods_panel(),
+            1 if self.economy_tab == 1 => body += &self.trade_panel(),
             1 => {
                 for (k, v) in [
                     (t!("word.taxes"), g.province_taxes(i)),

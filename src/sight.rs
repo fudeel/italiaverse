@@ -262,14 +262,6 @@ impl Game {
                 c.post = None;
             }
         }
-        // Warehouses in an open delivery stay known to both sides.
-        let c = &g.network.commerce;
-        let traded: Vec<usize> = c
-            .offers
-            .iter()
-            .map(|o| o.to)
-            .chain(c.loads.iter().flat_map(|l| [l.from, l.terms.to]))
-            .collect();
         g.network.nodes.retain(|a, n| {
             let mine = n.occupier == Some(r) || self.provinces[n.province].owner == r;
             n.army = if mine || sight.troops(*a) {
@@ -277,7 +269,7 @@ impl Game {
             } else {
                 Army::default()
             };
-            mine || sight.lit(*a) || traded.contains(a)
+            mine || sight.lit(*a)
         });
         g
     }

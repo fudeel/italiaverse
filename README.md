@@ -279,13 +279,13 @@ Each message costs 50 gold, answers included. After a message to a player you wa
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M) or set up warehouse cooperation. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M). Ask for goods under **Buy** and pay with gold or any other good, or accept what others ask for under **Sell**. Requests and offers go to everyone, to your coalition or to one player, who sees a number on **Trade**. The payment is immediate and the goods set out on their own. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
 To follow a shipment:
 
-1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Buy**, **Send** or **Sell**. **Choose another town** plans a trade with any town.
+1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Send**, or under **Buy** or **Sell** in the **Trade** tab. **Choose another town** plans a trade with any town.
 2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
 3. **Daily routes** lists the deliveries that repeat for a week, and **Stop** ends one.
 

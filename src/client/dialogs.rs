@@ -108,10 +108,6 @@ impl App {
                 s += &self.coalition_screen(true);
                 t!("dialogs.coalitions").into()
             }
-            "cooperation" => {
-                s += &self.cooperation_screen();
-                t!("dialogs.warehouse_cooperation").into()
-            }
             "rankings" => {
                 s += &btn("open:victory", "trophy", t!("dialogs.victory_paths_v"));
                 s += &self.rankings_view();

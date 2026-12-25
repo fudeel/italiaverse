@@ -171,17 +171,27 @@ const host = {
     for(const f of node.querySelectorAll("form.operations")) {
       const draft=drafts.get(f.id);
       if(!draft) continue;
-      for(const input of f.elements) if(input.name && input.type!=="hidden" && draft.has(input.name)){
+      // The game itself remembers the choices that it draws again for.
+      for(const input of f.elements) if(input.name && input.type!=="hidden" && !input.dataset.change && draft.has(input.name)){
         input.value=draft.get(input.name);
-        if(input.type==="number"&&input.max&&Number(input.value)>Number(input.max))input.value=input.max;
+        // A price above the maximum stays, so that the form refuses it instead of paying it all.
+        if(input.type==="number"&&input.max&&!("exact" in input.dataset)&&Number(input.value)>Number(input.max))input.value=input.max;
       }
     }
+    // A number cannot tell where its cursor was. Writing it again puts the cursor at the end.
+    const type=input=>{
+      input?.focus({preventScroll:true});
+      if(input?.type!=="number")return;
+      const text=input.value;
+      input.value="";
+      input.value=text;
+    };
     if(focused) {
       const input=el(focused[0])?.elements.namedItem(focused[1]);
-      input?.focus({preventScroll:true});
+      type(input);
       if(input && focused[2]!=null)input.setSelectionRange(focused[2],focused[2]);
     }
-    if(field) node.querySelector('[data-live="'+CSS.escape(field)+'"]')?.focus({preventScroll:true});
+    if(field) type(node.querySelector('[data-live="'+CSS.escape(field)+'"]'));
     if(action) node.querySelector(`button[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
     node.querySelectorAll("[data-language]").forEach(switcher);
     for (const [name,y,x] of offsets) el(name)?.scrollTo(x,y);

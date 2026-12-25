@@ -149,19 +149,6 @@ impl Game {
                         (self.regions[r].gold + job.paid.gold).min(self.trade.gold_limit(r))
                 }
             }
-            let c = &mut self.network.commerce;
-            for o in c.offers.iter_mut().filter(|o| o.to == a) {
-                o.to = town
-            }
-            for s in c.routes.iter_mut().filter(|s| s.from == a) {
-                s.from = town
-            }
         }
-        // One open request for each good, and one schedule for each request.
-        let c = &mut self.network.commerce;
-        let mut seen = std::collections::BTreeSet::new();
-        c.offers.retain(|o| seen.insert((o.to, o.good)));
-        let mut seen = std::collections::BTreeSet::new();
-        c.routes.retain(|s| seen.insert((s.from, s.offer)));
     }
 }

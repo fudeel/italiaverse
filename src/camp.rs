@@ -648,6 +648,7 @@ impl Game {
             }
         }
         self.move_warehouses(w);
+        self.upgrade_market();
         self.check_network(w)?;
         self.check_field()?;
         self.found_ports(w);

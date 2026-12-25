@@ -226,24 +226,21 @@ fn computer_governments_sell_what_they_have_plenty_of() {
     g.network.regions[UMBRIA].reserve[4] = 0;
     g.tick(&w, 1440);
     let listings = &g.network.commerce.listings;
-    assert!(listings.iter().all(|l| l.seller != LAZIO && l.good >= 3));
-    let own: Vec<_> = listings.iter().filter(|l| l.seller == UMBRIA).collect();
+    assert!(listings.iter().all(|l| l.owner != LAZIO && l.good >= 3));
+    let own: Vec<_> = listings.iter().filter(|l| l.owner == UMBRIA).collect();
     assert!(own.iter().all(|l| l.good != 4));
     let oil = own.iter().find(|l| l.good == 3).unwrap();
-    let (id, unit) = (oil.id, oil.unit);
+    let (listing, qty, price) = (oil.id, oil.qty, oil.price.amount);
     let gold = g.regions[LAZIO].gold;
     let held = g.network.regions[LAZIO].reserve[3];
-    let buy = versalis::logistics::Action::Buy {
-        province: w.id("RM"),
-        listing: id,
-        qty: 20,
-    };
+    let province = w.id("RM");
+    let buy = versalis::logistics::Action::Take { listing, province };
     g.apply(&w, Command::Trade(buy)).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, gold - 20 * unit);
-    assert_eq!(g.network.regions[LAZIO].reserve[3], held + 20);
+    assert_eq!(g.regions[LAZIO].gold, gold - price);
+    assert_eq!(g.arriving(province, 3), qty);
     let mut g = reload(&g, &w);
-    let log = g.log.len();
     g.tick(&w, 4320);
-    assert!(g.log.len() >= log);
-    assert!(g.log.iter().all(|e| !e.message.contains("Sale expired")));
+    assert!(g.network.regions[LAZIO].reserve[3] >= held + qty);
+    // What nobody bought goes back without a word.
+    assert!(g.log.iter().all(|e| !e.message.contains("came_back")));
 }

@@ -263,6 +263,10 @@ fn lay(under: &mut Value, over: Value) {
         (a, b) => *a = b,
     }
 }
+/// Whether all the texts inside a stored text still exist.
+pub fn readable(text: &str) -> bool {
+    !all()[ENGLISH].read(text).contains(CLOSE)
+}
 /// Files next to the program add a language without a new build.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_files() {

@@ -334,12 +334,6 @@ impl App {
     /// The six big screens, then the rest behind one button.
     fn launch_bar(&self) -> String {
         let g = &self.g;
-        let freight = g
-            .trade
-            .shipments
-            .iter()
-            .filter(|s| s.visible(g.region))
-            .count();
         let mut s = String::new();
         let mut put = |class: &str, action: &str, k: &str, label: &str, title: &str, badge| {
             let open = action.strip_prefix("open:") == Some(self.dialog.as_str());
@@ -373,7 +367,13 @@ impl App {
                 g.unread(g.region, None),
             ),
             ("open:research", "star", t!("word.research"), "B", 0),
-            ("marketplace", "truck", t!("word.trade"), "M", freight),
+            (
+                "marketplace",
+                "truck",
+                t!("word.trade"),
+                "M",
+                self.invitations(None),
+            ),
             ("open:victory", "trophy", t!("word.victory"), "V", 0),
         ] {
             put(
@@ -677,6 +677,8 @@ impl App {
             self.open_messages(None)
         } else if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r) && e.icon == "branch" {
             self.open("proposals")
+        } else if e.icon == "coins" && self.invitations(None) > 0 {
+            self.handle("marketplace", 0., 0., 0.)
         } else if let Some(i) = e.place {
             self.pick(i, true)
         } else {

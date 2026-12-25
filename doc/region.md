@@ -8,9 +8,9 @@ Select a troop marker to choose the units on its card. Move the pointer near a j
 
 Zoom in on the roads in **Region** or **Economy**, or use the list of intersections in a city. A non-city road point with at least two links is a playable intersection. A junction order ends at that point. Winning a fight there stations your survivors at the junction. The province and city remain under their existing government. Select the stationed troops and issue a new attack on the city to start a siege. Leaving a foreign junction empty returns control to the province. Peace recalls the occupying force.
 
-With troops deselected, hold a completed building you control to open its actions. **Next** switches buildings sharing the same junction. **Upgrade** improves a regional building. **Train** at a barracks, motor pool or arsenal recruits infantry, armor or artillery respectively. Recruits gather at that intersection. City buildings still use their rally point. **Demolish** asks for confirmation and gives no refund. Finish or cancel pending work first. Empty a warehouse and close its requests and deliveries before removing it.
+With troops deselected, hold a completed building you control to open its actions. **Next** switches buildings sharing the same junction. **Upgrade** improves a regional building. **Train** at a barracks, motor pool or arsenal recruits infantry, armor or artillery respectively. Recruits gather at that intersection. City buildings still use their rally point. **Demolish** asks for confirmation and gives no refund. Finish or cancel pending work first. Empty a warehouse before removing it.
 
-A garrison guards its route. A barricade adds 15 defense and a trap removes one attacker before it expires. Some intersections supply wood, iron, oil, bullion, electronics or silicon at midnight. Claim reserve wood in the market of a city you control. Food, wood and stone normally come from city stock. The other materials come from regional reserves.
+A garrison guards its route. A barricade adds 15 defense and a trap removes one attacker before it expires. Some intersections supply wood, iron, oil, bullion, electronics or silicon at midnight. That wood goes to the stock of the city. Food, wood and stone normally come from city stock. The other materials come from regional reserves.
 
 ## Relations and conquest
 
@@ -44,19 +44,20 @@ Open **Research** (B) in the upper-left menu. **Army** and **Industry** are tabs
 
 The last rows of **Army** upgrade your infantry, armor and artillery. One city with the right building pays. Unit upgrades, here or in **Train**, take effect immediately across your region and their gold cost counts toward research. Construction and training bonuses apply to new orders. Previously paid projects are credited when loading an older campaign. The scientific victory program has separate objectives and counts peaceful midnights.
 
-Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment rule. Leaders can invite players, review applications and remove members. Leaving passes leadership to the next member. A coalition has up to five players including the leader. Members share passage and warehouse cooperation and cannot attack one another. **Diplomacy** (D) lists active coalitions. Select a government crest to negotiate a separate deal.
+Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment rule. Leaders can invite players, review applications and remove members. Leaving passes leadership to the next member. A coalition has up to five players including the leader. Members share passage, can trade among themselves only and cannot attack one another. **Diplomacy** (D) lists active coalitions. Select a government crest to negotiate a separate deal.
 
 ## Trade and storage
 
-In **Economy**, choose a city you control and one of the goods. Oil, iron, gold bullion, electronics and silicon trade on a common market. **Buy** lists offers by unit price, and a buyer can take part or all of one. **Sell** offers yours to the other players at a price in treasury gold. Selling removes the listed quantity immediately. Unsold goods return after 48 campaign hours. If the city was lost or has no space, check the reserve in the market. Every midnight, computer governments that hold 200 or more of a good offer 50 of it.
+Open **Trade** (M), the second tab of **Economy**. All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains requests, offers and who sees them.
 
-Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it from **Economy** to store and take out goods and to build trucks. Each warehouse adds its own storage space. For deliveries between players, open **Requests from other players** and use **Find / Apply for Cooperation**, or join a coalition.
+- What you give is set aside when you post: the payment of a request, or the goods of an offer. It comes from your warehouses, then from the regional reserve and last from your fullest cities. **Withdraw** gives it back.
+- A price is gold or any other good. Account coins and campaign tokens never pay for goods.
+- Whoever accepts takes the whole lot. The payment arrives at once, and the goods travel to the city that the buyer has selected, or to the capital. They count for **Trade leadership** on arrival.
+- Bought food, wood and stone go to that city. What does not fit goes to your other cities and then to the reserve.
+- You can have 100 open requests and offers. If you leave the game or lose your last province, they end. A request for you alone goes back to its sender.
+- Every midnight, computer governments that hold 200 or more of a good offer 50 of it for 48 hours.
 
-1. The receiver opens a warehouse and publishes a request with the quantity and reward per shipment. A request stays open until closed or the warehouse changes hands. More than one partner can supply it.
-2. The sender deposits the requested stock in a warehouse and chooses a partner's request. **Accept & send** dispatches immediately. Choose once, daily or weekly. The recurring options repeat from the first departure time.
-3. Departure reserves the cargo, the receiving space and the reward. A successful delivery pays the sender in treasury gold, gold bullion or campaign tokens. A failed delivery returns the goods and payment. Stop a schedule or close the request to prevent further departures. Already dispatched cargo finishes its trip.
-
-A recurring route stops if stock, space, payment, cooperation or passage is unavailable when it is due. Shipments spend only campaign balances. Account coins can be converted to campaign tokens through the existing wallet with confirmation.
+Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it from **Economy** to store and take out goods and to build trucks. Each warehouse adds its own storage space.
 
 ## Change the balance
 
@@ -70,7 +71,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The four `spy_*` entries set mission fees and travel times. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
 | `surplus_price` | Gold for one unit of each good that computer governments sell at midnight. 0 keeps a good off the market. |
-| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. The player market uses the seller’s unit price. |
+| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. On the market, players set their own prices. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
 | Research `branch`, `track`, `model` | The tab, the row and the picture of the project. A project without a `track` joins the row of the project it requires. `model` is optional and names a mesh. |

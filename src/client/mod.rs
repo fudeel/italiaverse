@@ -26,6 +26,7 @@ mod props;
 mod roads;
 mod sky;
 mod towns;
+mod trade;
 mod treaties;
 mod ui;
 mod victory;
@@ -124,8 +125,10 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 goods: None,
                 deal: None,
                 weekly: false,
-                trade_side: 0,
+                storing: false,
                 trade_qty: 100,
+                trade_side: warehouse::BUY,
+                bid: Default::default(),
                 tracking: None,
                 economy_tab: 0,
                 inclined: true,
@@ -192,9 +195,12 @@ struct App {
     deal: Option<crate::economy::Deal>,
     /// Trade every day instead of once.
     weekly: bool,
-    /// What the trade desk does with the selected good, and how much of it.
-    trade_side: usize,
+    /// The desk of the Goods tab stores the good instead of sending it, and how much of it.
+    storing: bool,
     trade_qty: i64,
+    /// The Trade tab buys or sells, and the listing in its form.
+    trade_side: usize,
+    bid: trade::Bid,
     tracking: Option<(u32, bool)>,
     economy_tab: usize,
     inclined: bool,
@@ -316,6 +322,7 @@ impl App {
             self.study.clear();
             self.draft = Default::default();
             self.letter = None;
+            self.bid = Default::default();
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
             self.collect_notes(&old, &g);
@@ -323,6 +330,10 @@ impl App {
         }
         if negotiated {
             self.reform = None;
+        }
+        let mut own = g.network.commerce.listings.iter();
+        if let Some(l) = own.rfind(|l| l.owner == g.region) {
+            self.bid.last = self.bid.last.max(l.id)
         }
         let orders = g.orders != self.g.orders
             || g.parties != self.g.parties
@@ -478,7 +489,7 @@ impl App {
         } else if !switching
             && (matches!(
                 self.dialog.as_str(),
-                "research" | "cooperation" | "coalitions" | "diplomacy"
+                "research" | "coalitions" | "diplomacy"
             ) || ok && self.dialog == "victory")
         {
             self.dialog_view()
@@ -547,7 +558,7 @@ impl App {
             || !self.g.network.spies.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
-            || self.layer == 1 && self.economy_tab == 0
+            || self.layer == 1 && self.economy_tab < 2
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
             || fresh
@@ -1024,6 +1035,11 @@ impl App {
                 self.trade_side = id;
                 self.panel()
             }
+            "bid-qty" | "bid-coin" | "bid-to" => self.edit_bid(cmd, id),
+            "storing" => {
+                self.storing = id == 1;
+                self.panel()
+            }
             "trade-qty" if id > 0 => {
                 self.trade_qty = id as i64;
                 self.panel()
@@ -1032,7 +1048,7 @@ impl App {
                 self.weekly = id == 1;
                 self.panel()
             }
-            "plan-trade" => self.plan_trade(),
+            "plan-trade" => self.plan_trade(id),
             "trade" => self.start_trade(id),
             "stockroom" => {
                 if let Some((i, k)) = data.split_once(':')

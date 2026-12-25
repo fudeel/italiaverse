@@ -9,7 +9,7 @@
 | Path | What you need | When you win | Where to start |
 | --- | --- | --- | --- |
 | **Diplomacy** | 8 active partners at +30 or more both ways and 4 active trade pacts | 5 consecutive peaceful midnights | Set Support, earn computer support through visits or negotiate with players. |
-| **Trade leadership** | 2,000 units of foreign goods delivered, 4 distinct trading partners | 3 consecutive peaceful midnights | In **Economy**, choose a good and press an offer under **Buy** or **Sell**. Check **Routes** for deliveries. |
+| **Trade leadership** | 2,000 units of foreign goods delivered, 4 distinct trading partners | 3 consecutive peaceful midnights | Open **Trade** (M) and press an offer under **Buy** or **Sell**. Check **Routes** for daily deliveries. |
 | **Cultural influence** | 6 foreign governments with at least +60 opinion of you, the **Cultural exchange** card active and average happiness of at least 75% | 4 consecutive peaceful midnights | Pick the card in **Government**. Use state visits abroad and food relief at home. |
 | **Civic prosperity** | A completed market hall and public fountains in every province you own, average employment and happiness each at least 85% | 5 consecutive peaceful midnights | Open **Jobs & markets** and **Fountains & relief** from the trophy screen. Check shortages in **Economy**. |
 | **Scientific breakthrough** | Complete all 3 stages of the satellite program. At least one province you own must have both a market and fountains. | 9 peaceful midnights of funded work, split into 2 + 3 + 4 | Build both services in the same province. Press **V** to fund each stage. |
@@ -23,7 +23,7 @@
 - **Midnight** means 00:00 in game time, after daily finances, supply, projects, deliveries and battles due at that moment. The first qualifying midnight counts as one. Missing any requirement at a check resets that path's streak. Science keeps completed work. While paused, the host can press **V → Advance to midnight** to step through the checks.
 - **Peace** means your government has no active war at the check. A war elsewhere does not matter. For a coalition, this applies to every member. A previous war does not permanently disqualify you.
 - **Diplomacy and culture** use active foreign governments. Diplomacy checks both opinions. Culture checks only their opinion of you. Trade pacts and friendships can overlap. Averages give each owned province equal weight.
-- **Trade** credits both sides of each completed foreign shipment, including repeat deliveries. Both warehouses must still belong to their original governments at delivery. Domestic transfers, seized loads and cargo still in transit earn nothing.
+- **Trade** credits both sides of each completed foreign shipment, including repeat deliveries. For shipments between towns, both must still belong to their original governments at delivery. Domestic transfers, seized loads and cargo still in transit earn nothing.
 - **Territorial points** give each ordinary province 1 point and each original regional capital 6 in total. The 90 ordinary provinces and 20 capitals add up to 210. Only the players on the coalition roster count. Changing the roster starts a new streak at the next qualifying check.
 - **World score** adds 100 per province, 5 per population level, 2 per garrisoned troop, 1 per complete 50 gold. Workers are counted separately and give no score. Older campaigns with full headcounts retain 1 per 20,000 inhabitants and 1 per 200 troops. This is separate from territorial points and war score.
 

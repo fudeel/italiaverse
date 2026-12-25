@@ -146,7 +146,7 @@ impl App {
             "march-now" if id < self.w.areas.len() => return self.command(id),
             "marketplace" => {
                 self.mode(1);
-                self.economy_tab = 0;
+                self.open_trade();
                 let i = if self.show && self.g.owns(self.selected) {
                     self.selected
                 } else {
@@ -155,6 +155,7 @@ impl App {
                 self.pick(i, false)
             }
             "pool" => {
+                self.economy_tab = 1;
                 self.market_good = id.min(GOODS - 1);
                 self.trade_side = super::warehouse::BUY;
                 return self.panel();
@@ -212,7 +213,7 @@ impl App {
                     "budget" => self.layer = 2,
                     "stock" | "market" => {
                         self.layer = 1;
-                        self.economy_tab = 0
+                        self.economy_tab = usize::from(key == "market")
                     }
                     "happiness" => self.layer = 2,
                     "spy" => self.open("espionage"),

@@ -72,12 +72,12 @@ impl App {
         s
     }
     /// Plan the trade on the desk with any town, where closed roads can ask for passage.
-    pub fn plan_trade(&mut self) {
+    pub fn plan_trade(&mut self, side: usize) {
         let g = &self.g;
         let r = g.region;
         let i = self.selected;
-        let import = self.side() == super::warehouse::BUY;
-        let internal = self.side() == super::warehouse::SEND;
+        let import = side == super::warehouse::BUY;
+        let internal = side == super::warehouse::SEND;
         let home = if g.owns(i) { i } else { g.home(&self.w) };
         // Prefer a town that can trade now, and reduce the amount if necessary.
         let mut candidates = (0..g.provinces.len())

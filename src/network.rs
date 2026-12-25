@@ -257,15 +257,7 @@ impl Game {
                 let n = self.network.nodes.get_mut(&a).unwrap();
                 match site {
                     Site::Warehouse => {
-                        let c = &self.network.commerce;
-                        let ours = |x: usize| w.areas[x].province == i;
-                        if out > 0
-                            || n.job.is_some()
-                            || n.stock.iter().any(|&v| v > 0)
-                            || c.loads.iter().any(|l| ours(l.from) || ours(l.terms.to))
-                            || c.offers.iter().any(|o| o.to == a)
-                            || c.routes.iter().any(|s| s.from == a)
-                        {
+                        if out > 0 || n.job.is_some() || n.stock.iter().any(|&v| v > 0) {
                             return Err(t!("network.empty_warehouse_finish_all").into());
                         }
                         n.warehouse = false;
@@ -656,8 +648,8 @@ impl Game {
             n.job = None;
             n.trap = false;
         }
-        self.network.commerce.offers.retain(|o| o.province != i);
         if !self.active_region(old) {
+            self.leave_market(old);
             self.remove_membership(old)
         }
     }

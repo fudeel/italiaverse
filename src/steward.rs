@@ -334,20 +334,15 @@ impl Game {
         }
         Ok(())
     }
-    /// Nothing in the warehouse, on its trucks or promised to it.
+    /// Nothing in the warehouse or on its trucks.
     fn warehouse_idle(&self, w: &World, i: usize) -> bool {
         let a = w.depot(i);
-        let ours = |x: usize| w.areas[x].province == i;
-        let c = &self.network.commerce;
         self.trucks_out(i) == 0
             && self
                 .network
                 .nodes
                 .get(&a)
                 .is_none_or(|n| n.stock.iter().all(|&v| v == 0))
-            && !c.loads.iter().any(|l| ours(l.from) || ours(l.terms.to))
-            && !c.offers.iter().any(|o| o.to == a)
-            && !c.routes.iter().any(|s| s.from == a)
     }
     fn settle_camp(&mut self, i: usize, e: &Estate) {
         let c = &mut self.camps[i];

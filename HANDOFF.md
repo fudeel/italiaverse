@@ -88,13 +88,25 @@ On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and 
 
 ### Economy panel, warehouses and trucks
 
-`src/client/warehouse.rs` draws the whole Goods tab: the eight goods with `Game::daily_net`, the warehouse and its trucks, and one desk for Buy, Send, Sell and Store. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
+`src/client/warehouse.rs` draws the whole Goods tab: the eight goods with `Game::daily_net`, the warehouse and its trucks, and one desk for Send and Store. Buying and selling are in the Trade tab, described below. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
 
-`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Deliveries between players do not use trucks and still have no freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock, requests and schedules. `SAVE_VERSION` is unchanged.
+`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Deliveries between players do not use trucks and still have no freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock. `SAVE_VERSION` is unchanged.
 
 Wood from deposits now goes to the stock of the town at midnight (`Game::dig`), so use `Game::tonight` and not `forecast_stock` when deposits matter. `Game::sell_surplus` lets computer governments sell goods 3 to 7. Tests that count listings must leave their sellers out.
 
 Run `cargo test --locked --test warehouse` for these rules. On 24 December 2026, with the reputation, capital, Government and Research work merged in, all 155 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign Roma built a warehouse and a truck, stored food, sent food to Rieti for seven days, bought food from Terni and oil from Toscana, and sold wood to Grosseto. The panel was read on a wide and a phone-sized window.
+
+### Requests and offers between players
+
+`src/logistics.rs` has one `Listing` for both sides of the market: `wanted` tells a request from an offer, and `audience` is everyone, the coalition or one player. `Listing::gives` is what the owner pays in when posting and gets back with **Withdraw**. `Listing::asks` is what the other side pays. `Trade::Take` settles the whole lot in one step: the payment arrives at once and `Game::deliver` puts the goods on the road as a `Load`. Nothing waits for a second click. `Payment` has a good or gold, and there is no way to name tokens in it.
+
+`Game::funds`, `charge` and `credit` treat warehouses, the reserve and the towns of a government as one purse, in that order, so nobody needs a warehouse to trade. `take_check` gives the reason why a listing cannot be taken, for the host and for the button. `sees_listing` decides who receives a listing at all, and `Game::view` uses it, so a request for one player never reaches the browser of another. `leave_market` ends the listings of a player who leaves or loses the last province.
+
+`src/client/trade.rs` draws the tab. `App::invitations` counts the listings for this player alone, for the numbers on **Trade**, on the tab and on Buy and Sell. The form keeps its price while the clock runs. A price above the treasury stays in the field (`data-exact` in `web/bridge.js`), so the form refuses it.
+
+This replaced the cooperation between warehouses, requests with a reward on arrival, and daily or weekly deliveries between players. `Game::upgrade_market` reads older saves: a price per unit becomes a price for the lot, and goods on the road pay their sender at once. `SAVE_VERSION` is unchanged. Computer governments sell for 48 hours but do not answer requests.
+
+Run `cargo test --locked --test market` for these rules. On 25 December 2026 all 203 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs`, `tests/launcher.mjs`, `tests/hold.mjs` and `tests/text.mjs` passed. In headless Chrome without WebGL, three accounts played one game: a request for one player showed its number on **Trade** and was accepted, the truck left at once, an offer priced in wood was bought, an offer was declined, and a price above the treasury was refused. The tab was read in English and Italian, 1366 and 390 pixels wide.
 
 ### Sea lanes and ports
 

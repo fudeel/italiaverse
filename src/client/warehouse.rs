@@ -1,5 +1,5 @@
-//! The Economy panel. The goods of a province come first, then its warehouse and trucks, and one
-//! desk that buys, sends, sells and stores whichever good is selected.
+//! The Goods tab of the Economy panel. The goods of a province come first, then its warehouse and
+//! trucks, and one desk that sends the selected good to another town or stores it.
 use super::{
     art::{GOOD_ICONS, crest, icon},
     region::{action, project},
@@ -7,37 +7,36 @@ use super::{
     *,
 };
 use crate::{
-    catalog::{GOODS, PRICES, item},
+    catalog::{PRICES, item},
     economy::{Deal, Quote},
-    logistics::Action as Trade,
+    logistics::{Action as Trade, Payment},
     network::{Construction, RoadOrder, Site, SiteAction},
     warehouse::{MAX_TRUCKS, TRUCK_LOAD, trucks_for},
 };
 use std::fmt::Write;
 
+/// What to do with a good. The Trade tab buys and sells, the desk here sends.
 pub const BUY: usize = 0;
 pub const SEND: usize = 1;
-pub const STORE: usize = 3;
-/// The sides of the desk in the order of their numbers.
+pub const SELL: usize = 2;
 fn side_name(side: usize) -> &'static str {
-    [
-        t!("warehouse.buy"),
-        t!("word.send"),
-        t!("warehouse.sell"),
-        t!("warehouse.store"),
-    ][side]
+    [t!("warehouse.buy"), t!("word.send"), t!("warehouse.sell")][side]
 }
 const AMOUNTS: [i64; 4] = [50, 100, 200, 500];
 /// Offers on the desk, and how many nearby towns are asked for one.
 const OFFERS: usize = 4;
 const ASKED: usize = 12;
 
-fn order(cmd: &Command) -> String {
+pub fn order(cmd: &Command) -> String {
     let json = serde_json::to_string(cmd).unwrap();
     format!("act:{}", json.replace('\'', "&#39;"))
 }
 /// Buttons of which one is chosen.
-fn segments<'a>(cmd: &str, current: i64, options: impl Iterator<Item = (i64, &'a str)>) -> String {
+pub fn segments<'a>(
+    cmd: &str,
+    current: i64,
+    options: impl Iterator<Item = (i64, &'a str)>,
+) -> String {
     let mut s = String::from("<div class='segments'>");
     for (value, label) in options {
         write!(
@@ -64,16 +63,14 @@ impl App {
         let own = self.g.owns(i);
         let mut s = self.yields(i);
         if own {
-            s += &self.storehouse(i)
-        }
-        s += &self.trade_desk(i);
-        if !own {
+            s += &self.storehouse(i);
+            s += &self.goods_desk(i)
+        } else {
             s += &self.trade_ties(self.g.provinces[i].owner)
         }
         s += &self.routes(false, true);
         s += &self.manifest(true);
         if own && self.g.warehouse(&self.w, i).is_some() {
-            s += &self.partner_requests(self.w.depot(i));
             s += &self.demolition(i)
         }
         s
@@ -130,8 +127,10 @@ impl App {
                 "−",
                 g.provinces[i].needs(i, g.scale)[k],
             ));
-            entries.push((t!("warehouse.arriving"), "", g.trade.incoming(i)[k]));
         }
+        let incoming = if k < 3 { g.trade.incoming(i)[k] } else { 0 };
+        let arriving = incoming + g.arriving(i, k);
+        entries.push((t!("warehouse.arriving"), "", arriving));
         for (label, sign, n) in entries.into_iter().filter(|e| e.2 > 0) {
             write!(s, "<span>{label}<b>{sign}{}</b></span>", number(n)).unwrap()
         }
@@ -293,15 +292,6 @@ impl App {
             button(&order(&raze), "close", t!("barracks.demolish"), "danger")
         )
     }
-    /// The side of the desk in use. A foreign town only buys and sells.
-    pub fn side(&self) -> usize {
-        let i = self.selected;
-        match self.trade_side {
-            SEND if !self.g.owns(i) => BUY,
-            STORE if !self.g.owns(i) || self.g.warehouse(&self.w, i).is_none() => BUY,
-            side => side.min(STORE),
-        }
-    }
     /// The own town that trades with a foreign one: the nearest with trucks to spare, or the
     /// nearest of all.
     fn trading_post(&self, other: usize, amount: i64) -> Option<usize> {
@@ -316,11 +306,16 @@ impl App {
                 )
             })
     }
-    /// The best deals for the good, the side and the amount on the desk, or why there are none.
-    fn deals(&self, i: usize, side: usize) -> Result<Vec<(Deal, Quote)>, String> {
+    /// The best deals with towns for the selected good, or why there are none.
+    pub fn deals(
+        &self,
+        i: usize,
+        side: usize,
+        amount: i64,
+        daily: bool,
+    ) -> Result<Vec<(Deal, Quote)>, String> {
         let g = &self.g;
         let k = self.market_good;
-        let amount = self.trade_qty;
         let deal = |home: usize, other: usize| Deal {
             region: g.region,
             home,
@@ -362,7 +357,7 @@ impl App {
             let running = |r: &crate::economy::Route| {
                 r.deal.good == d.good && r.deal.endpoints() == d.endpoints()
             };
-            if self.weekly && g.trade.routes.iter().any(running) {
+            if daily && g.trade.routes.iter().any(running) {
                 reason.get_or_insert(t!("warehouse.daily_routes_already_run").to_owned());
                 continue;
             }
@@ -389,7 +384,7 @@ impl App {
         found.truncate(OFFERS);
         Ok(found)
     }
-    fn deal_row(&self, d: Deal, q: Quote) -> String {
+    pub fn deal_row(&self, d: Deal, q: Quote, side: usize, daily: bool) -> String {
         let g = &self.g;
         let foreign = !g.owns(self.selected);
         let place = if foreign { d.home } else { d.other };
@@ -425,41 +420,42 @@ impl App {
             n if n > 0 => t!("warehouse.gold", n),
             n => t!("treaty.gold", -n),
         };
-        format!(
-            "<button class='row deal' data-action='{}' title='{} {} {}'>{}<div><b>{way}</b><small>{note}</small></div><strong class='{}'>{price}{}</strong></button>",
-            order(&Command::Exchange(d, net, self.weekly)),
-            side_name(self.side()),
-            d.amount,
-            some_good(d.good),
-            crest(owner),
-            if net > 0 { "positive" } else { "" },
-            if self.weekly {
-                format!("<small>{}</small>", t!("warehouse.each_day"))
-            } else {
-                String::new()
-            }
+        let class = if net > 0 { "positive" } else { "" };
+        let each = if daily {
+            format!("<small>{}</small>", t!("warehouse.each_day"))
+        } else {
+            String::new()
+        };
+        let lot = Payment {
+            good: Some(d.good),
+            amount: d.amount,
+        };
+        self.trade_row(
+            lot,
+            &format!("{way} · {note}"),
+            &format!("<strong class='{class}'>{price}{each}</strong>"),
+            &order(&Command::Exchange(d, net, daily)),
+            side_name(side),
+            None,
         )
     }
-    /// Buy, send, sell or store the selected good.
-    fn trade_desk(&self, i: usize) -> String {
-        let g = &self.g;
-        let own = g.owns(i);
+    /// Send the selected good to another own town, or store it.
+    fn goods_desk(&self, i: usize) -> String {
         let k = self.market_good;
         let name = some_good(k);
-        let side = self.side();
-        let mut s = format!("<h3>{} {name}</h3>", side_name(side));
-        let stored = own && g.warehouse(&self.w, i).is_some();
-        let open = (0..4).filter(|&j| match j {
-            SEND => own,
-            STORE => stored,
-            _ => true,
-        });
-        s += &segments(
-            "trade-side",
-            side as i64,
-            open.map(|j| (j as i64, side_name(j))),
-        );
-        if side == SEND && k >= 3 {
+        let stored = self.g.warehouse(&self.w, i).is_some();
+        let storing = self.storing && stored;
+        let title = if storing {
+            t!("warehouse.store")
+        } else {
+            t!("word.send")
+        };
+        let mut s = format!("<h3>{title} {name}</h3>");
+        if stored {
+            let sides = [(0, t!("word.send")), (1, t!("warehouse.store"))];
+            s += &segments("storing", i64::from(storing), sides.into_iter())
+        }
+        if !storing && k >= 3 {
             return s + &format!(
                 "<p class='tip'>{}</p>",
                 t!("warehouse.all_provinces_already_share", name)
@@ -468,30 +464,24 @@ impl App {
         let labels = AMOUNTS.map(|n| n.to_string());
         let amounts = AMOUNTS.into_iter().zip(labels.iter().map(String::as_str));
         s += &segments("trade-qty", self.trade_qty, amounts);
-        if side == STORE {
+        if storing {
             return s + &self.shelves(i);
-        }
-        if k >= 3 {
-            return s + &self.shared_goods(i, side);
         }
         s += &segments(
             "trade-daily",
             i64::from(self.weekly),
             [(0, t!("market.once")), (1, t!("warehouse.every_day_week"))].into_iter(),
         );
-        match self.deals(i, side) {
+        match self.deals(i, SEND, self.trade_qty, self.weekly) {
             Ok(list) => {
                 for (d, q) in list {
-                    s += &self.deal_row(d, q)
+                    s += &self.deal_row(d, q, SEND, self.weekly)
                 }
             }
             Err(why) => write!(s, "<p class='tip'>{why}.</p>").unwrap(),
         }
-        if side == BUY && own {
-            s += &self.listings(i)
-        }
         s + &button(
-            "plan-trade",
+            &format!("plan-trade:{SEND}"),
             "right",
             t!("warehouse.choose_another_town"),
             "textlink",
@@ -544,100 +534,6 @@ impl App {
         }
         s + &format!("<p class='tip'>{}</p>", t!("warehouse.people_do_not_use"))
     }
-    /// Oil, iron and the like belong to the whole region and trade on the open market.
-    fn shared_goods(&self, i: usize, side: usize) -> String {
-        let g = &self.g;
-        let k = self.market_good;
-        let name = some_good(k);
-        if !g.owns(i) {
-            return button(
-                "home",
-                "focus",
-                t!("warehouse.trade_from_home"),
-                "secondary",
-            );
-        }
-        if side != BUY {
-            return self.sales(i);
-        }
-        let s = self.listings(i);
-        if s.is_empty() {
-            return format!(
-                "<p class='tip'>{}</p>",
-                t!("warehouse.nobody_sells_now_new", name)
-            );
-        }
-        s
-    }
-    /// Offers of other governments, the cheapest first. They change hands at once.
-    fn listings(&self, i: usize) -> String {
-        let g = &self.g;
-        let k = self.market_good;
-        let mut s = String::new();
-        let foreign = g.network.commerce.listings.iter();
-        for l in foreign
-            .filter(|l| l.good == k && l.seller != g.region)
-            .take(OFFERS)
-        {
-            let qty = self.trade_qty.min(l.qty);
-            let cmd = Command::Trade(Trade::Buy {
-                province: i,
-                listing: l.id,
-                qty,
-            });
-            write!(
-                s,
-                "<button class='row deal' data-action='{}'>{}<div><b>{}</b><small>{} · {}</small></div><strong>{}</strong></button>",
-                order(&cmd),
-                crest(l.seller),
-                t!("warehouse.from_2", qty, REGIONS[l.seller]),
-                t!("market.gold_each", l.unit),
-                t!("warehouse.here_at_once"),
-                t!("treaty.gold", number(l.unit * qty))
-            )
-            .unwrap()
-        }
-        s
-    }
-    /// Offer goods to the other players.
-    fn sales(&self, i: usize) -> String {
-        let g = &self.g;
-        let r = g.region;
-        let k = self.market_good;
-        let qty = self.trade_qty.min(g.available_stock(r, i, k));
-        let mut s = String::new();
-        let company = g.players.iter().any(|p| p.region != r);
-        if qty > 0 && company {
-            write!(
-                s,
-                "<form class='operations' id='sell-{i}-{k}'><input type='hidden' name='form' value='sell'><input type='hidden' name='good' value='{k}'><input type='hidden' name='qty' value='{qty}'><label>{}<input required type='number' name='unit' min='1' max='100000' value='{}'></label><button class='primary'>{}</button></form>",
-                t!("warehouse.gold_each"),
-                PRICES.surplus_price[k].max(1),
-                t!("warehouse.offer", qty)
-            )
-            .unwrap()
-        }
-        let note = if company {
-            t!("warehouse.other_players_see_offer")
-        } else {
-            t!("warehouse.only_other_players_buy")
-        };
-        write!(s, "<p class='tip'>{note}</p>").unwrap();
-        for l in &g.network.commerce.listings {
-            if l.seller == r {
-                write!(
-                    s,
-                    "<div class='oprow'><b>{} {} · {}</b><small>{}</small></div>",
-                    l.qty,
-                    some_good(l.good),
-                    t!("market.gold_each", l.unit),
-                    t!("time.left", duration(l.until - g.now))
-                )
-                .unwrap()
-            }
-        }
-        s
-    }
     /// Whether a government trades with the player, and the way to talk to it.
     fn trade_ties(&self, b: usize) -> String {
         let g = &self.g;
@@ -659,32 +555,6 @@ impl App {
             council::score(g.diplomacy.opinion[b][g.region]),
             icon("right")
         )
-    }
-    /// Show the desk with a good on it, ready to buy.
-    pub fn start_trade(&mut self, good: usize) {
-        let g = &self.g;
-        let r = g.region;
-        if !g.active_region(r) {
-            notice(t!("warehouse.region_needs_province_first_2"));
-            return;
-        }
-        let other = g.provinces[self.selected].owner;
-        if r != other && g.human(other) && !g.diplomacy.pact(r, other) {
-            self.peer = other;
-            self.open("relations");
-            return;
-        }
-        self.open("");
-        if self.layer != 1 || self.tracking.is_some() {
-            self.mode(1)
-        }
-        self.reset_selection();
-        self.node = None;
-        self.economy_tab = 0;
-        self.market_good = good.min(GOODS - 1);
-        self.trade_side = BUY;
-        self.show = true;
-        self.redraw()
     }
     /// Warehouses beside the main towns, clear of the labels of passing trucks.
     pub fn depot_markers(&self, s: &mut String) {
