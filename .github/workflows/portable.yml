@@ -15,10 +15,13 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked
       - run: python3 scripts/package-linux.py
+        env:
+          IV_BUILD: build ${{ github.run_number }}
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
       - run: node tests/launcher.mjs
+      - run: sudo CI=true tests/deploy.sh Garibaldi-linux.run
       - uses: actions/upload-artifact@v4
         with:
           name: Garibaldi-linux-x86_64
@@ -31,6 +34,14 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked
       - run: ./update.ps1
+        env:
+          IV_BUILD: build ${{ github.run_number }}
+      # With the C library inside, so that it runs on a fresh Windows.
+      - run: cargo test --locked && cargo build --locked --release
+        working-directory: deploy
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
@@ -39,3 +50,33 @@ jobs:
           name: Garibaldi-windows-x86_64
           path: Garibaldi.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Garibaldi-deploy
+          path: deploy/target/release/Garibaldi-deploy.exe
+          if-no-files-found: error
+  # Garibaldi-deploy.exe installs the newest release, so only a tested main gets here.
+  release:
+    needs: [linux, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "A newer main is on its way."
+            exit 0
+          fi
+          sha256sum Garibaldi-linux.run > Garibaldi-linux.run.sha256
+          gh release create "build-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --latest \
+            --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "Garibaldi-deploy.exe puts the newest build on the server. The other files are what it installs and the game for Windows." \
+            Garibaldi-linux.run Garibaldi-linux.run.sha256 Garibaldi-deploy.exe Garibaldi.exe
