@@ -78,14 +78,31 @@ impl Game {
             r.trucks = 0
         }
     }
-    /// What a province gains or loses of a good in a full day: its workers and production sites
-    /// less what its people and troops use.
-    pub fn daily_net(&self, w: &World, i: usize, k: usize) -> i64 {
-        if k < 3 {
-            self.daily_balance(w, i, k)
+    /// What a province makes of a good in a full day: its workers and its production sites.
+    pub fn made(&self, w: &World, i: usize, k: usize) -> i64 {
+        let town = if k < 3 {
+            self.camps[i].hourly(k, self.scale) * 24
         } else {
-            self.produced(w, i, k)
-        }
+            0
+        };
+        town + self.produced(w, i, k)
+    }
+    /// What its people and troops use of a good at midnight.
+    pub fn used(&self, i: usize, k: usize) -> i64 {
+        let needs = self.provinces[i].needs(i, self.scale);
+        needs.get(k).copied().unwrap_or(0)
+    }
+    /// What a province gains or loses of a good in a full day.
+    pub fn daily_net(&self, w: &World, i: usize, k: usize) -> i64 {
+        self.made(w, i, k) - self.used(i, k)
+    }
+    /// What all provinces of a region make and use of a good in a full day.
+    pub fn balance(&self, w: &World, r: usize, k: usize) -> (i64, i64) {
+        (0..self.provinces.len())
+            .filter(|&i| self.provinces[i].owner == r)
+            .fold((0, 0), |(made, used), i| {
+                (made + self.made(w, i, k), used + self.used(i, k))
+            })
     }
     /// Older campaigns built warehouses at road intersections. They move to the main town of
     /// their province with everything in them, and share one roof if there were several.

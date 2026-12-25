@@ -161,7 +161,6 @@
     }
   },
   "word": {
-    "production": "Produzione",
     "gold": "Oro",
     "influence": "Influenza",
     "tokens": "Gettoni",
@@ -1387,7 +1386,6 @@
     "shell_from": "Bombardalo con {0} da {1}"
   },
   "production": {
-    "title": "Assegna la produzione",
     "common": "Beni comuni",
     "rare": "Beni rari",
     "rich": "Terra ricca",
@@ -1399,7 +1397,25 @@
     "starts_in": "inizia tra {0}",
     "no_deposit": "Nessun giacimento qui: {0}",
     "already_makes": "Produce già: {0}",
-    "now_makes": "{0} ora produce {1}"
+    "now_makes": "{0} ora produce {1}",
+    "develops": "{0} sta sviluppando",
+    "change": "Cambia produzione",
+    "now": "In produzione",
+    "sites": "Siti: {0}",
+    "sites_open": "I siti aprono tra {0}"
+  },
+  "balance": {
+    "title": "Profitti e perdite al giorno",
+    "a_day": "al giorno",
+    "made": "Prodotto",
+    "used": "Usato",
+    "net": "Saldo",
+    "stock": "Scorte",
+    "town": "Città",
+    "lasts": {
+      "one": "{0} giorno",
+      "other": "{0} giorni"
+    }
   },
   "market": {
     "ferries": {
@@ -1943,11 +1959,8 @@
     "buy": "Compra",
     "sell": "Vendi",
     "store": "Deposita",
-    "production": "Bilancio giornaliero",
     "day": "{0}, {1} al giorno",
     "sites": "Siti produttivi",
-    "made": "Prodotto",
-    "used": "Usato",
     "arriving": "In arrivo",
     "happiness_falls_by_3": "La felicità cala di 3",
     "jobs_fall_by_2": "L’occupazione cala di 2",

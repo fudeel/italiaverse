@@ -1,5 +1,6 @@
 //! All control flow, view state and interface generation live in Rust.
 mod art;
+mod balance;
 mod barracks;
 mod cabinet;
 mod command;
@@ -116,6 +117,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 show: false,
                 node: None,
                 market_good: 0,
+                choosing: false,
+                folded: false,
                 initialized: false,
                 dialog: String::new(),
                 layer: 3,
@@ -179,6 +182,10 @@ struct App {
     node: Option<usize>,
     /// The good selected in the Economy panel.
     market_good: usize,
+    /// The Goods tab lists what the province can turn to.
+    choosing: bool,
+    /// The balance of the region shows its title only.
+    folded: bool,
     initialized: bool,
     center: Point,
     scale: f32,
@@ -358,6 +365,11 @@ impl App {
             || self.g.log != g.log;
         let id = self.selected;
         let fresh = g.camps[id] != self.g.camps[id];
+        // A new choice closes the list and explains the good that was chosen.
+        if g.camps[id].product != self.g.camps[id].product {
+            self.choosing = false;
+            self.market_good = g.product(&self.w, id)
+        }
         let jobs_changed = g.camps[id].assigned != self.g.camps[id].assigned
             || g.camps[id].fishing != self.g.camps[id].fishing;
         let worker_move = ok && self.group.is_some() && g.parties.len() > self.g.parties.len();
@@ -584,6 +596,10 @@ impl App {
         self.open("");
         self.tracking = None;
         self.weekly = false;
+        self.choosing = false;
+        if self.economy_tab == 0 {
+            self.market_good = self.goods.unwrap_or(self.g.product(&self.w, id))
+        }
         self.reset_selection();
 
         self.tab = 1;
@@ -1030,6 +1046,14 @@ impl App {
                 self.panel()
             }
             "bid-qty" | "bid-coin" | "bid-to" => self.edit_bid(cmd, id),
+            "choose-product" => {
+                self.choosing = !self.choosing;
+                self.panel()
+            }
+            "fold-balance" => {
+                self.folded = !self.folded;
+                self.tools()
+            }
             "storing" => {
                 self.storing = id == 1;
                 self.panel()

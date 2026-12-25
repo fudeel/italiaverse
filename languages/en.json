@@ -6,7 +6,6 @@
     "decimal": "."
   },
   "word": {
-    "production": "Production",
     "gold": "Gold",
     "influence": "Influence",
     "tokens": "Tokens",
@@ -1217,7 +1216,6 @@
     "shell_from": "Shell it with {0} from {1}"
   },
   "production": {
-    "title": "Assign production",
     "common": "Common goods",
     "rare": "Rare goods",
     "rich": "Rich land",
@@ -1229,7 +1227,25 @@
     "starts_in": "starts in {0}",
     "no_deposit": "This province has no {0}",
     "already_makes": "It already makes {0}",
-    "now_makes": "{0} now makes {1}"
+    "now_makes": "{0} now makes {1}",
+    "develops": "{0} is developing",
+    "change": "Change production",
+    "now": "In production",
+    "sites": "Sites: {0}",
+    "sites_open": "Sites open in {0}"
+  },
+  "balance": {
+    "title": "Profit and loss a day",
+    "a_day": "a day",
+    "made": "Made",
+    "used": "Used",
+    "net": "Net",
+    "stock": "Stock",
+    "town": "Town",
+    "lasts": {
+      "one": "{0} day",
+      "other": "{0} days"
+    }
   },
   "market": {
     "ferries": {
@@ -1770,11 +1786,8 @@
     "buy": "Buy",
     "sell": "Sell",
     "store": "Store",
-    "production": "Daily balance",
     "day": "{0}, {1} a day",
     "sites": "Sites",
-    "made": "Made",
-    "used": "Used",
     "arriving": "Arriving",
     "happiness_falls_by_3": "Happiness falls by 3",
     "jobs_fall_by_2": "Jobs fall by 2",

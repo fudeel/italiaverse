@@ -302,6 +302,7 @@ impl App {
         });
         html("action", &self.action());
         html("notes", &self.notes_view());
+        html("balance", &self.region_balance());
         // One short line, only when a click does something unusual.
         let hint = match self.layer {
             _ if self.planning() => t!("hud.choose_another_place_change"),

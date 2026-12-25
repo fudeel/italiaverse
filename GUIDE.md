@@ -346,6 +346,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/passage.rs`, `src/client/roads.rs` | Passage rights, permitted routes, negotiation, the live route preview and route cards |
 | `tests/passage.rs` | Passage grants, refusals, expiry, revocation, trespass, cargo routes and migration |
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
+| `src/client/balance.rs` | Profit and loss of the goods: the card of the region, and the headline and balance sheet of a province |
 | `src/client/barracks.rs` | Interactive camp, rally points, workers and mixed-force dispatch |
 | `src/game.rs` | Game state, commands, economic changes, support, combat, events, arrival scheduling, rules and validation |
 | `src/siege.rs`, `tests/siege.rs` | Timed battles, occupation of local areas, relief, joined columns and conquest estimates |

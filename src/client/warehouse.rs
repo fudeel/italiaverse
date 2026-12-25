@@ -1,5 +1,5 @@
-//! The Goods tab of the Economy panel. The goods of a province come first, then its warehouse and
-//! trucks, and one desk that sends the selected good to another town or stores it.
+//! The Goods tab of the Economy panel. What a province develops and gains comes first, then its
+//! warehouse and trucks, and one desk that sends the selected good to another town or stores it.
 use super::{
     art::{GOOD_ICONS, crest, icon},
     region::{action, project},
@@ -11,7 +11,6 @@ use crate::{
     economy::{Deal, Quote},
     logistics::{Action as Trade, Payment},
     network::{Construction, RoadOrder, Site, SiteAction},
-    production::{COMMON, RARE},
     warehouse::{MAX_TRUCKS, TRUCK_LOAD, trucks_for},
 };
 use std::fmt::Write;
@@ -62,8 +61,8 @@ impl App {
     pub fn goods_panel(&self) -> String {
         let i = self.selected;
         let own = self.g.owns(i);
-        let mut s = self.assignment(i);
-        s += &self.yields(i);
+        let mut s = self.development(i);
+        s += &self.balance_sheet(i);
         if own {
             s += &self.storehouse(i);
             s += &self.goods_desk(i)
@@ -74,162 +73,6 @@ impl App {
         s += &self.manifest(true);
         if own && self.g.warehouse(&self.w, i).is_some() {
             s += &self.demolition(i)
-        }
-        s
-    }
-    /// What the province works on and everything it can turn to. A rare good without a deposit
-    /// stays locked.
-    fn assignment(&self, i: usize) -> String {
-        let g = &self.g;
-        let own = g.owns(i);
-        let current = g.product(&self.w, i);
-        let status = match g.setup_left(i) {
-            0 => t!("works.every_day").into(),
-            t => t!("production.starts_in", duration(t)),
-        };
-        let mut s = format!(
-            "<div class='line goods-head'><h3>{}</h3><small>{status}</small></div>",
-            if own {
-                t!("production.title")
-            } else {
-                t!("word.production")
-            }
-        );
-        for (label, goods) in [
-            (t!("production.common"), COMMON),
-            (t!("production.rare"), RARE),
-        ] {
-            write!(
-                s,
-                "<div class='lines-of'>{label}</div><div class='goods lines'>"
-            )
-            .unwrap();
-            for k in goods {
-                let name = good(k);
-                let rate = self.w.yields(i, k);
-                let suits = self.w.suits(i, k);
-                let land = match (rate, k) {
-                    (0, _) => t!("production.locked"),
-                    (_, 3 | 5..) => t!("production.deposit"),
-                    _ if suits => t!("production.rich"),
-                    _ => t!("production.basic"),
-                };
-                let (class, rate) = match rate {
-                    0 => ("locked", icon("lock")),
-                    n if suits => ("rich", format!("+{}", number(n))),
-                    n => ("", format!("+{}", number(n))),
-                };
-                let hint = match g.production_check(&self.w, i, k) {
-                    Err(why) if own => why,
-                    _ => t!("production.make", some_good(k)),
-                };
-                let action = if k == current {
-                    String::new()
-                } else {
-                    format!("data-action='{}'", order(&Command::Produce(i, k)))
-                };
-                write!(
-                    s,
-                    "<button class='{class}' {action} aria-pressed='{}' title='{hint}' {}>{}<strong>{name}</strong><b>{rate}</b><small>{land}</small></button>",
-                    k == current,
-                    if own && class != "locked" { "" } else { "disabled" },
-                    icon(GOOD_ICONS[k])
-                )
-                .unwrap()
-            }
-            s += "</div>"
-        }
-        if own {
-            write!(
-                s,
-                "<p class='tip'>{}</p>",
-                t!(
-                    "production.setup",
-                    duration(PRICES.production.setup_minutes)
-                )
-            )
-            .unwrap()
-        }
-        s
-    }
-    /// Every good with what the province gains or loses in a day, and one of them in detail.
-    fn yields(&self, i: usize) -> String {
-        let g = &self.g;
-        let own = g.owns(i);
-        let k = self.market_good;
-        let mut s = format!("<h3>{}</h3><div class='goods'>", t!("warehouse.production"));
-        for (j, symbol) in GOOD_ICONS.iter().enumerate() {
-            let name = good(j);
-            let net = g.daily_net(&self.w, i, j);
-            let (class, arrow) = trend(net);
-            // What a foreign region shares among its provinces is its own business.
-            let stock = if j < 3 || own {
-                number(g.available_stock(g.region, i, j))
-            } else {
-                "?".into()
-            };
-            let rate = if net == 0 {
-                "0".into()
-            } else {
-                format!("{}{}", if net > 0 { "+" } else { "−" }, number(net.abs()))
-            };
-            write!(
-                s,
-                "<button data-action='goods:{j}' aria-pressed='{}' title='{name} · {}' aria-label='{}'>{}<b class='{class}'>{rate}<i>{arrow}</i></b><small>{stock}</small></button>",
-                j == k,
-                t!("hud.day", format_args!("{:+}", net)),
-                t!("warehouse.day", name, format_args!("{:+}", net)),
-                icon(symbol)
-            )
-            .unwrap()
-        }
-        s += "</div><div class='ledger'>";
-        let sites = g.produced(&self.w, i, k);
-        let mut entries = vec![(t!("warehouse.sites"), "+", sites)];
-        if k < 3 {
-            entries.insert(
-                0,
-                (
-                    t!("warehouse.made"),
-                    "+",
-                    g.camps[i].hourly(k, g.scale) * 24,
-                ),
-            );
-            entries.push((
-                t!("warehouse.used"),
-                "−",
-                g.provinces[i].needs(i, g.scale)[k],
-            ));
-        }
-        let incoming = if k < 3 { g.trade.incoming(i)[k] } else { 0 };
-        let arriving = incoming + g.arriving(i, k);
-        entries.push((t!("warehouse.arriving"), "", arriving));
-        for (label, sign, n) in entries.into_iter().filter(|e| e.2 > 0) {
-            write!(s, "<span>{label}<b>{sign}{}</b></span>", number(n)).unwrap()
-        }
-        s += "</div>";
-        if own && k < 3 && g.forecast_stock(&self.w, i, k) < 0 {
-            write!(
-                s,
-                "<p class='shortage'>{}</p>",
-                t!(
-                    "warehouse.runs_out_tonight",
-                    good(k),
-                    [
-                        t!("warehouse.happiness_falls_by_3"),
-                        t!("warehouse.jobs_fall_by_2"),
-                        t!("warehouse.wealth_falls_by_2")
-                    ][k]
-                )
-            )
-            .unwrap()
-        } else if own && k >= 3 {
-            write!(
-                s,
-                "<p class='tip'>{}</p>",
-                t!("warehouse.all_provinces_share", some_good(k))
-            )
-            .unwrap()
         }
         s
     }

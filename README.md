@@ -279,7 +279,7 @@ Each message costs 50 gold, answers included. After a message to a player you wa
 
 ### Production
 
-Open **Economy** and select one of your provinces. The cards on top show what it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
+Open **Economy** and select one of your provinces. The headline says which good it is developing. **Change production** shows what else it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
 
 | Good | Rich land or deposit | Other provinces |
 | --- | --- | --- |
@@ -291,6 +291,8 @@ Open **Economy** and select one of your provinces. The cards on top show what it
 | Gold bullion | 48 a day | locked |
 
 New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers from the **Army** panel still add to food, wood and stone.
+
+Below the headline, **Profit and loss a day** lists what the province makes, uses, gains and has in stock of every good. A good that loses shows for how many days its stock lasts. The card in the bottom right corner of the map adds up your whole region. Click a good there to see the share of every province on the map, or click its title to fold it.
 
 ### Politics and trade
 

@@ -201,7 +201,7 @@ body[data-placement]:not([data-placement=""]) #site-controls{display:flex;positi
 .site-choices button:hover{border-color:#84e7d2}
 #labels .junction[data-site=true] circle{fill:#065245;stroke-width:2}
 body[data-placement]:not([data-placement=""]) #labels .junction[data-site=false]{opacity:.35}
-body[data-placement]:not([data-placement=""]) :is(#action,#notes,#hint){display:none}
+body[data-placement]:not([data-placement=""]) :is(#action,#corner,#hint){display:none}
 @media(max-width:700px),(max-height:540px){body[data-placement]:not([data-placement=""]) #site-controls{top:auto;bottom:calc(85px + env(safe-area-inset-bottom));font-size:14px;padding:8px}}
 
 
@@ -230,7 +230,7 @@ body[data-mode]{--accent:#f0c987}
    on the left, governments at the top right, lenses at the bottom left, the clock at the bottom
    right and the card of the selected troops in the middle. */
 :root{--glass:#0d1e2ef0;--edge:14px;--ring:#f0c987;--plate:0 6px 20px #02101c66}
-#rail,#ribbon,#minimap,#notes,#action{position:absolute;z-index:3}
+#rail,#ribbon,#minimap,#corner,#action{position:absolute;z-index:3}
 #launch,#dock,#lens,.speeds,#hint,.map-toggle{background:var(--glass);border:1px solid #ffffff1c;border-radius:16px;box-shadow:var(--plate)}
 #rail{left:var(--edge);top:var(--edge);display:grid;gap:7px;justify-items:start;z-index:4}
 #launch{display:grid;grid-auto-flow:column;grid-template-rows:repeat(6,auto);gap:3px;padding:5px}
@@ -336,9 +336,11 @@ body[data-mode]{--accent:#f0c987}
 .act.finish .ring{background:linear-gradient(#e0ab4c,#8e5a1a)}
 .act:hover .ring{filter:brightness(1.12)}
 
-#notes{right:var(--edge);bottom:calc(var(--edge) + 82px);display:grid;gap:6px;width:min(300px,calc(100% - 2 * var(--edge)));justify-items:end}
-#notes:empty{display:none}
-.live-game #stage:has(#action:empty) #notes{bottom:var(--edge)}
+#corner{right:var(--edge);bottom:calc(var(--edge) + 82px);width:min(360px,calc(100% - 2 * var(--edge)));display:grid;gap:8px;justify-items:end;pointer-events:none}
+#corner>*{pointer-events:auto}
+.live-game #stage:has(#action:empty) #corner{bottom:var(--edge)}
+#notes{display:grid;gap:6px;width:min(300px,100%);justify-items:end}
+#notes:empty,#balance:empty{display:none}
 .note{display:flex;align-items:stretch;width:100%;background:var(--glass);border:1px solid #ffffff1c;border-radius:13px;box-shadow:var(--plate);overflow:hidden;animation:slidein .3s ease-out}
 .note .go{flex:1;justify-content:flex-start;gap:10px;padding:9px 4px 9px 12px;text-align:left;min-width:0;border-radius:0}
 .note .go span{display:grid;gap:2px;min-width:0}
@@ -352,7 +354,7 @@ body[data-mode]{--accent:#f0c987}
 #stage #hint{top:var(--edge);bottom:auto;left:50%;right:auto;transform:translateX(-50%);max-width:min(60%,420px);min-height:0;padding:8px 16px;font-size:13px}
 .map-toggle{position:absolute;z-index:5;height:38px;padding:0 16px;font:700 13px DM;color:#deefff}
 #region-toggle,#panel-close{display:none}
-#stage[data-follow=true] :is(#notes,#hint,#lens){display:none}
+#stage[data-follow=true] :is(#corner,#hint,#lens){display:none}
 
 #stage .town .hit{fill:transparent;stroke:none}
 #stage[data-scene] :is(#labels,#movement) .good{opacity:1}
@@ -440,7 +442,66 @@ body[data-mode]{--accent:#f0c987}
 #panel .stock-grid div{display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 2px;background:#ffffff0a;border-radius:9px}
 #panel .stock-grid .ico{width:17px;height:17px;flex:none}
 #panel .stock-grid b{font:650 13px DM}
-/* The goods of a province: what it gains or loses in a day, over what it has. */
+/* Profit and loss of the region, in the corner of the Economy map. */
+#balance{width:100%;background:var(--glass);border:1px solid #ffffff1c;border-radius:16px;box-shadow:var(--plate);overflow:hidden}
+#balance .heading{display:flex;align-items:center;gap:9px;width:100%;padding:8px 12px 7px 10px;border-radius:0;text-align:left}
+#balance .heading span{flex:1;display:flex;align-items:baseline;gap:8px}
+#balance .heading b{font:700 14px DM;color:#f3f9ff}
+#balance .heading small{font:550 12px DM;color:#a9c0d2}
+#balance .crest{width:24px;flex:none}
+#stage #balance .heading .ico{width:14px;height:14px;color:#a9c0d2;transform:rotate(180deg)}
+#stage #balance .heading[aria-expanded=true] .ico{transform:none}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:0 7px 7px}
+.tiles button{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:3px 7px;align-items:center;padding:5px 9px 4px;border-radius:11px;background:#ffffff0a;border:1px solid transparent;text-align:left}
+.tiles button:hover{background:#ffffff17}
+.tiles button[aria-pressed=true]{border-color:var(--ring);background:#ffffff1a}
+#stage .tiles .ico{width:18px;height:18px;color:#f4d58d}
+.tiles strong{font:600 12.5px DM;color:#dbe8f2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiles b{font:700 14px DM}
+.tiles .cover{grid-column:1/-1}
+.tiles small{display:flex;gap:4px;grid-column:1/3;font:500 11px DM;color:#8fa9c0}
+.tiles small+small{grid-column:3;justify-content:end}
+.tiles em{font-style:normal;color:#c4d5e4}
+:is(.tiles,.sheet) b{display:flex;align-items:center;justify-content:end;gap:3px;white-space:nowrap}
+:is(.tiles,.sheet) :is(b,em,span){font-variant-numeric:tabular-nums}
+:is(.tiles,.sheet) i{font:normal 9px DM}
+:is(.tiles,.sheet) .still{color:#8ea5b8}
+/* What is made, up to what is used. The end is left over or missing. */
+.cover{display:block;height:4px;border-radius:2px;overflow:hidden;background:#ffffff14}
+.cover i{display:block;height:100%;background:#7c95aa;box-shadow:2px 0 #0d1e2e}
+.cover.spare{background:#5fdcaa}
+.cover.short{background:#ff8f88}
+/* The one good a province develops. */
+.develops{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:2px 12px;align-items:center;margin:2px 0 6px;padding:12px;border-radius:16px;background:linear-gradient(135deg,#f0c98733,#f0c9870d);border:1px solid #f0c98780}
+.emblem{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#0d1e2e;border:1.5px solid var(--ring)}
+.details .emblem .ico{width:32px;height:32px;color:var(--ring)}
+.develops small{display:block;font:550 12.5px/1.35 DM;color:#c9d8e4}
+.develops strong{display:block;font:750 23px/1.15 DM;color:#fff}
+.develops>b{font:750 20px/1.15 DM;color:#74efbd;text-align:right;font-variant-numeric:tabular-nums}
+.develops p{grid-column:1/-1;display:flex;gap:7px;margin:9px 0 0;font:500 12.5px/1.4 DM;color:#c9d8e4}
+.details .develops p .ico{width:15px;height:15px;flex:none;margin-top:1px;color:var(--ring)}
+.develops .track{grid-column:1/-1;margin-top:7px}
+.develops .secondary{grid-column:1/-1;width:100%;margin:10px 0 0;height:38px;border-radius:11px}
+.develops[data-waits=true]>b{color:#c9d8e4}
+/* Profit and loss of a province, one good on each line. */
+.sheet{display:grid;gap:2px}
+.sheet>*{display:grid;grid-template-columns:20px minmax(0,1fr) 46px 46px 64px 52px;gap:0 6px;align-items:center;text-align:right}
+.sheet>div{padding:0 8px 3px}
+.sheet>div small{font:550 11.5px DM;color:#8fa9c0}
+.sheet>div small:first-child{grid-column:3}
+.sheet button{min-height:36px;padding:4px 8px;border-radius:10px;border:1px solid transparent;font:500 12.5px DM;color:#c4d5e4}
+.sheet button:hover{background:#ffffff14}
+.sheet button[aria-pressed=true]{border-color:#ffffff4d;background:#ffffff12}
+.sheet button.product{background:#f0c98726;box-shadow:inset 3px 0 var(--ring)}
+.details .sheet .ico{width:20px;height:20px;color:#f4d58d}
+.sheet strong{display:grid;gap:5px;font:600 13px DM;color:#eaf3fa;text-align:left}
+.sheet .cover{height:3px}
+.sheet b{font:700 13.5px DM}
+.sheet span small{display:block;font:600 11px DM;color:#ff9797}
+.sheet .idle{color:#7d93a6}
+.sheet .idle strong{color:#a9c0d2}
+.details .sheet .idle .ico{opacity:.5}
+/* Goods to choose from. */
 .goods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .goods button{display:grid;justify-items:center;gap:3px;padding:9px 2px 7px;border-radius:12px;background:#ffffff0a;border:1px solid transparent}
 .goods button:hover{background:#ffffff14}
@@ -459,7 +520,7 @@ body[data-mode]{--accent:#f0c987}
 .lines .locked:disabled{background:#ffffff04;border:1px dashed #ffffff1f;cursor:not-allowed}
 .lines .locked>.ico{filter:grayscale(1);opacity:.4}
 .lines .locked :is(strong,small){color:#7d93a6}
-.ledger{display:flex;gap:4px 16px;flex-wrap:wrap;margin:9px 2px 4px;font-size:12.5px;color:#a9c0d2}
+.ledger{display:flex;gap:4px 16px;flex-wrap:wrap;margin:9px 8px 4px;font-size:12.5px;color:#a9c0d2}
 .ledger b{margin-left:5px;font-weight:650;color:#e4f1fb;font-variant-numeric:tabular-nums}
 .details .segments{margin:0 0 7px}
 .details .row.deal{display:flex;align-items:center;min-height:52px;padding-block:6px}
@@ -500,6 +561,20 @@ body[data-mode]{--accent:#f0c987}
 .todo.ask{border-color:#ff9d92;color:#ffc2b8}
 #bar .calendar{line-height:1.3;gap:0}
 
+/* Next to an open panel on a smaller screen the card keeps to the results. */
+@media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
+ .tiles{grid-template-columns:repeat(4,1fr);gap:4px;padding:0 5px 5px}
+ .tiles button{grid-template-columns:18px 1fr;padding:6px 7px}
+ .tiles b{font-size:12.5px}
+ .tiles :is(strong,small){display:none}
+}
+@media(max-width:1280px) and (min-width:951px){
+ #game[data-inspector=open] #corner{bottom:calc(var(--edge) + 108px)}
+ #game[data-inspector=open] .tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:0 5px 5px}
+ #game[data-inspector=open] .tiles button{grid-template-columns:18px 1fr;gap:5px 4px;padding:7px 6px}
+ #game[data-inspector=open] .tiles b{font-size:12.5px}
+ #game[data-inspector=open] .tiles :is(strong,small,b i){display:none}
+}
 @media(max-width:1180px) and (min-width:951px){.lenses button{min-width:62px;padding:0 5px}}
 @media(max-width:1040px) and (min-width:951px){#game[data-inspector=units] #panel{bottom:calc(var(--edge) + 78px)}}
 @media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
@@ -529,12 +604,14 @@ body[data-mode]{--accent:#f0c987}
  #lens .options{justify-content:center;padding:4px}
  #lens .options .good{padding:0 5px}
  .lenses button{flex:1;min-width:0;height:44px;padding:0}
- #stage #notes{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));left:var(--edge);right:auto;justify-items:start;width:270px;max-width:calc(100% - 80px)}
- #stage:has(#lens .options) #notes{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
- .note~.note,#notes .more,#game[data-inspector=units] #notes{display:none}
+ #stage #corner{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));left:var(--edge);right:var(--edge);width:auto;justify-items:start}
+ #stage:has(#lens .options) #corner{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
+ #notes{justify-items:start;width:270px;max-width:calc(100% - 70px)}
+ #balance{justify-self:center;width:min(100%,430px)}
+ .note~.note,#notes .more,#game[data-inspector=units] #corner{display:none}
  #game[data-inspector=open] #region-toggle{display:flex;left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom))}
  #game[data-inspector=open]:has(#lens .options) #region-toggle{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
- #game[data-inspector=open] #notes{display:none}
+ #game[data-inspector=open] #corner{display:none}
  #game[data-inspector=units] #panel{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));max-height:calc(100dvh - var(--head) - 90px)}
  .province-open #panel-close{display:flex}
 }
@@ -545,7 +622,7 @@ body[data-mode]{--accent:#f0c987}
  #stage #minimap{left:calc(var(--edge) + 68px);transform:none;width:min(330px,50%)}
  .lenses button{height:36px;font-size:10.5px;gap:1px}
  #stage .lenses .ico{width:16px;height:16px}
- #stage #notes{display:none}
+ #stage #corner{display:none}
  .speeds button{height:27px;font-size:12px}
  #game[data-inspector=units] #panel{left:auto;right:74px;transform:none;bottom:var(--edge);max-height:calc(100dvh - var(--head) - 18px)}
 }

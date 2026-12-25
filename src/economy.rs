@@ -156,9 +156,6 @@ impl Game {
         );
         Ok(())
     }
-    pub fn daily_balance(&self, w: &World, i: usize, k: usize) -> i64 {
-        self.hourly(w, i, k) * 24 - self.provinces[i].needs(i, self.scale)[k]
-    }
     pub fn route_balance(&self, i: usize, k: usize) -> i64 {
         // Only cargo already arriving by midnight can cover that day's consumption.
         let midnight = self.now + 1440 - self.now % 1440;

@@ -303,8 +303,13 @@ try {
   let ready = await state(action(order("Rush")));
   assert.equal(ready.network.nodes[depot].trucks,1);
   assert.match(html.get("panel"),/1 of 1 trucks free/);
+  // The headline names what the province develops. The choice waits behind its button.
+  const headline=()=>html.get("panel").match(/class='develops'.*?<small>(.*?)<\/small><strong>(.*?)<\/strong>/s).slice(1).join(" ");
+  assert.equal(headline(),"Aosta is developing Iron");
+  assert.doesNotMatch(html.get("panel"),/lines-of/);
+  send("choose-product");
   // Eight goods to choose from. Aosta has iron, wood and gold, and what it lacks stays locked.
-  const cards=()=>[...html.get("panel").match(/<h3>Assign production.*?<h3>/s)[0].matchAll(/<button (.*?)>.*?<strong>(.*?)<\/strong>/gs)]
+  const cards=()=>[...html.get("panel").match(/class='lines-of'.*?<h3>/s)[0].matchAll(/<button (.*?)>.*?<strong>(.*?)<\/strong>/gs)]
     .map(([,rules,name])=>({name,rules}));
   const chosen=()=>cards().filter(c=>c.rules.includes("aria-pressed='true'")).map(c=>c.name);
   assert.deepEqual(cards().map(c=>c.name),["Food","Wood","Stone","Iron","Oil","Gold bullion","Electronics","Silicon"]);
@@ -314,8 +319,21 @@ try {
   assert.equal(refusal.status,422);
   ready=await state(action(order('"Produce":\\['+aosta+",5")));
   assert.equal(ready.camps[aosta].product,5);
-  assert.deepEqual(chosen(),["Gold bullion"]);
-  assert.match(html.get("panel"),/starts in 6h/);
+  // The list closes on the new headline, and the balance sheet marks the same good.
+  assert.equal(headline(),"Aosta is developing Gold bullion");
+  assert.doesNotMatch(html.get("panel"),/lines-of/);
+  assert.match(html.get("panel"),/Sites open in 6h/);
+  assert.match(html.get("panel"),/class='product' data-action='goods:5' aria-pressed='true'/);
+  send("choose-product");assert.deepEqual(chosen(),["Gold bullion"]);send("choose-product");
+  // The corner of the Economy map adds up the region. A good opens on the map and closes again.
+  const tiles=()=>[...html.get("balance").matchAll(/data-action='lens-goods:(\d)' aria-pressed='(\w+)'.*?<strong>(.*?)<\/strong><b class='\w+'>(.*?)<i>/gs)].map(m=>m.slice(1));
+  assert.equal(tiles().length,8);
+  assert.deepEqual(tiles()[5],["5","false","Gold bullion","+48"]);
+  send("lens-goods:5");
+  assert.deepEqual(tiles()[5],["8","true","Gold bullion","+48"]);
+  send("lens-goods:8");
+  send("fold-balance");assert.equal(tiles().length,0);assert.match(html.get("balance"),/Profit and loss a day/);
+  send("fold-balance");assert.equal(tiles().length,8);
   // Towns nearby trade in one press at the price on the button, or every day from the full form.
   const nearby = () => action(html.get("town-trades").match(/data-action='(act:[^']+Exchange[^']*)'/)[1]).Exchange;
   send("quick:market");send("trade-side:0");send("goods:1");send("bid-qty:50");
@@ -557,7 +575,7 @@ try {
       send("peek:worksite:"+mine);
       assert.match(html.get("peek"),/Gold mine in .+\+48/s);
       send("building:worksite:"+mine);
-      assert.match(html.get("panel"),/<h1>Aosta<\/h1>.*Assign production/s);
+      assert.match(html.get("panel"),/<h1>Aosta<\/h1>.*Aosta is developing/s);
     }
     send("peek:nothing:1");
     assert.equal(html.get("peek"),"");

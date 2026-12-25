@@ -202,7 +202,9 @@ fn the_daily_net_matches_what_midnight_changes() {
     let i = (0..w.places.len())
         .find(|&i| g.owns(i) && g.product(&w, i) == 1)
         .expect("Lazio has a forest");
-    assert_eq!(g.daily_net(&w, i, 1), g.daily_balance(&w, i, 1));
+    let sites = w.yields(i, 1);
+    assert_eq!(g.made(&w, i, 1), g.camps[i].hourly(1, g.scale) * 24 + sites);
+    assert_eq!(g.daily_net(&w, i, 1), g.made(&w, i, 1) - g.used(i, 1));
     assert!(g.daily_net(&w, i, 1) > w.yields(i, 1) / 2);
     for k in 3..8 {
         assert_eq!(g.daily_net(&w, i, k), 0)
@@ -214,6 +216,13 @@ fn the_daily_net_matches_what_midnight_changes() {
     g.tick(&w, 1440);
     assert_eq!(g.camps[i].stores.map(|v| v / 5), net);
     assert_eq!(g.network.regions[LAZIO].reserve[1], shared[1]);
+    // The balance of the region is the sum of its provinces and of nobody else.
+    for k in 0..8 {
+        let (made, used) = g.balance(&w, LAZIO, k);
+        let own = (0..w.places.len()).filter(|&i| g.owns(i));
+        assert_eq!(made - used, own.map(|i| g.daily_net(&w, i, k)).sum::<i64>());
+        assert!(k < 3 || used == 0);
+    }
 }
 #[test]
 fn computer_governments_sell_what_they_have_plenty_of() {
