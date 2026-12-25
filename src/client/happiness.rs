@@ -116,7 +116,7 @@ impl App {
                 t!("happiness.heading_one_point_day", target)
             }
         );
-        if g.owns(i) && g.forecast_stock(i, 0) < 0 {
+        if g.owns(i) && g.forecast_stock(&self.w, i, 0) < 0 {
             s += &format!(
                 "<p class='shortage'>{}</p>",
                 t!("happiness.food_runs_out_tonight")

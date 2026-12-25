@@ -909,8 +909,31 @@ fn flag(m: &mut Model, [x, y, z]: V, h: f32) {
     }
     m.rigid();
 }
-/// Resource deposits, keyed by the goods order: wood, oil, iron, gold, electronics, silicon.
+/// Production sites, keyed by the goods order: food, wood, stone, oil, iron, gold, electronics
+/// and silicon.
 fn sites(add: &mut dyn FnMut(&str, Draw)) {
+    add("site0", &|m| {
+        m.house([-1.5, -1.3], [1.9, 1.05, 1.4], 0xc4482f, 0xfaf3e3);
+        m.prism([0.15, 0., -1.6], 0.42, 0.42, 2.1, 8, 0xe3e7e2);
+        m.prism([0.15, 2.1, -1.6], 0.46, 0., 0.5, 8, TILES[0]);
+        for i in 0..5 {
+            let z = -0.2 + i as f32 * 0.6;
+            m.joint(joint::LEAF, [0.; 3]);
+            m.taper(
+                [0.1, -0.1, z],
+                [4.6, 0.62, 0.42],
+                0.9,
+                [0xf0cd5d, 0xe3b94b, 0x8fbf4e][i % 3],
+            );
+            m.rigid()
+        }
+        // A tractor crosses the field.
+        m.block([1.5, 0.35, -0.9], [0.9, 0.4, 0.5], 0x2f8f56);
+        m.block([1.25, 0.7, -0.9], [0.42, 0.45, 0.46], 0x24404f);
+        for (x, r) in [(1.15, 0.36), (1.85, 0.24)] {
+            m.cylinder([x, r, -0.9], r, 0.72, true, 0x25292e, 0xf2b13a)
+        }
+    });
     add("site1", &|m| {
         for (y, z) in [
             (0.28, 0.6),
@@ -927,6 +950,28 @@ fn sites(add: &mut dyn FnMut(&str, Draw)) {
             m.prism([x, 0., z], 0.3, 0.26, 0.3, 7, 0xd9a867)
         }
         tree(m, 1.7, -1.6, 0.8, 1, "pine");
+    });
+    add("site2", &|m| {
+        // Terraces cut into pale rock, blocks ready to go and the crane that lifts them.
+        m.block([-0.7, 0., -1.2], [3., 1.7, 1.1], 0xcfc7b4);
+        m.block([-0.9, 0., -0.5], [2.6, 1.05, 0.7], 0xe0d9c8);
+        m.block([-1.1, 0., 0.1], [2.1, 0.5, 0.7], 0xeee8da);
+        m.blob([0.9, 0.5, -1.4], [0.9, 1.1, 0.8], 0xb8b0a2, 24);
+        for (x, y, z) in [
+            (-1.4, 0., 1.2),
+            (-0.6, 0., 1.35),
+            (-1., 0.46, 1.25),
+            (0.2, 0., 1.1),
+        ] {
+            m.block([x, y, z], [0.7, 0.46, 0.55], 0xf4efe4)
+        }
+        m.block([1.5, 0., 0.7], [0.9, 0.35, 0.9], 0x3c342c);
+        m.joint(joint::BEAM, [1.5, 1.9, 0.7]);
+        m.block([1.5, 0.35, 0.7], [0.26, 2., 0.26], 0xf2a93b);
+        m.rod([1.7, 2.25, 0.7], [-0.4, 2.55, 0.7], 0.1, 0xf2a93b);
+        m.rod([-0.3, 2.5, 0.7], [-0.3, 1.3, 0.7], 0.04, 0x3c342c);
+        m.block([-0.3, 1., 0.7], [0.42, 0.3, 0.36], 0xf4efe4);
+        m.rigid();
     });
     add("site3", &|m| {
         m.block([0., 0., 0.], [3., 0.18, 1.1], 0x8b8f8c);

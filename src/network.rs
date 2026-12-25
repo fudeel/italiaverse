@@ -141,21 +141,6 @@ impl World {
                 && x.roads.len() >= 2
         })
     }
-    pub fn deposit(&self, a: usize) -> Option<usize> {
-        if !self.junction(a) {
-            return None;
-        }
-        [
-            Some(3),
-            Some(4),
-            Some(5),
-            None,
-            Some(1),
-            Some(6),
-            Some(7),
-            None,
-        ][a % 8]
-    }
 }
 impl Game {
     pub fn military_owner(&self, w: &World, a: usize) -> usize {
@@ -666,7 +651,9 @@ impl Game {
             self.finish_site(w, a)
         }
         if self.now % 1440 == 0 {
-            self.dig(w);
+            for i in 0..self.camps.len() {
+                self.collect(w, i)
+            }
             self.sell_surplus()
         }
         self.finish_commerce(w)

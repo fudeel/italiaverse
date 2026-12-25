@@ -141,9 +141,6 @@ fn road_marches_follow_real_stops_and_survive_restart() {
     for r in 0..20 {
         assert!((0..w.areas.len()).any(|a| w.junction(a) && g.area_owner(&w, a) == r))
     }
-    for k in [1, 3, 4, 5, 6, 7] {
-        assert!((0..w.areas.len()).any(|a| w.deposit(a) == Some(k)))
-    }
 }
 #[test]
 fn five_member_limit_applies_to_approvals_and_invitations() {
@@ -339,7 +336,7 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
     assert!(g.apply(&w, Command::Spy(usize::MAX, Secrets)).is_err());
     let base = g.mission_gain(i, LAZIO, Mission::Propaganda);
-    let income = g.camps[i].hourly(0, g.scale);
+    let income = g.hourly(&w, i, 0);
     for op in [Recon, Secrets, Influence, Sabotage] {
         g.apply(&w, Command::Spy(i, op)).unwrap();
         let before = reload(&g, &w);
@@ -361,11 +358,11 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         g.mission_gain(i, LAZIO, Mission::Propaganda),
         base + SUPPORT
     );
-    assert_eq!(g.camps[i].hourly(0, g.scale), 0);
-    assert!(g.camps[w.id("FR")].hourly(0, g.scale) > 0);
+    assert_eq!(g.hourly(&w, i, 0), 0);
+    assert!(g.hourly(&w, w.id("FR"), 0) > 0);
     let mut g = reload(&g, &w);
     g.tick(&w, WINDOW);
-    assert_eq!(g.camps[i].hourly(0, g.scale), income);
+    assert_eq!(g.hourly(&w, i, 0), income);
     assert!(!g.view(LAZIO).network.nodes[&a].trap);
     assert!(g.network.spies.is_empty());
     assert!(g.view(LAZIO).camps[i].masked_defense.is_some());

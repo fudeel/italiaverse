@@ -1,7 +1,11 @@
 {
   "starting_tokens": 40,
   "warehouse_capacity": 2500,
-  "deposit_per_day": 24,
+  "production": {
+    "common": [288, 288, 288, 0, 30, 0, 0, 0],
+    "rich": [1152, 1152, 1152, 96, 120, 48, 64, 72],
+    "setup_minutes": 360
+  },
   "surplus_price": [0, 0, 0, 6, 5, 12, 9, 8],
   "exchange": {
     "food_lot":24, "wood_lot":30, "stone_lot":36,

@@ -133,12 +133,30 @@ pub struct Exchange {
     pub neutral_duty_pct: i64,
     pub hostile_duty_pct: i64,
 }
+/// Units a province makes in a day of the good it works on. The goods without a common yield are
+/// rare: only the provinces with a deposit make them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Production {
+    pub common: Stock,
+    pub rich: Stock,
+    /// How long new sites take before they start to work.
+    pub setup_minutes: i64,
+}
+/// Custom price files from before provinces chose what to make keep their other values.
+impl Default for Production {
+    fn default() -> Self {
+        let c: Catalog = serde_json::from_str(DEFAULT_PRICES).unwrap();
+        c.production
+    }
+}
 #[derive(Deserialize)]
 pub struct Catalog {
     pub exchange: Exchange,
     pub starting_tokens: i64,
     pub warehouse_capacity: i64,
-    pub deposit_per_day: i64,
+    #[serde(default)]
+    pub production: Production,
     /// Gold for one unit where computer governments sell their surplus. They keep what costs 0.
     #[serde(default)]
     pub surplus_price: Stock,
@@ -216,7 +234,9 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     }
     assert!(
         (1..=1_000_000).contains(&c.warehouse_capacity)
-            && (0..=1_000_000).contains(&c.deposit_per_day)
+            && (c.production.common.iter().chain(&c.production.rich))
+                .all(|v| (0..=1_000_000).contains(v))
+            && (0..=1_000_000).contains(&c.production.setup_minutes)
             && c.surplus_price.iter().all(|v| (0..=10_000).contains(v))
             && (0..=1_000_000).contains(&c.starting_tokens)
     );

@@ -603,7 +603,7 @@ impl App {
         let g = &self.g;
         let mut s = String::new();
         let own = || (0..self.w.places.len()).filter(|&i| g.owns(i));
-        if let Some(i) = own().find(|&i| g.forecast_stock(i, 0) < 0) {
+        if let Some(i) = own().find(|&i| g.forecast_stock(&self.w, i, 0) < 0) {
             write!(
                 s,
                 "<button class='todo ask' data-action='trade-food:{i}'>{}{}</button>",

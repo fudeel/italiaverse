@@ -186,7 +186,7 @@ impl Game {
                     )
                 }
                 Operation::Sabotage => {
-                    self.camps[i].disrupted_until = self.now + WINDOW;
+                    self.close_sites(w, i, self.now + WINDOW);
                     self.whisper("alert", t!("espionage.sabotage", name), Some(i), &[b]);
                     t!("espionage.local_production_fortifications_disabled").into()
                 }

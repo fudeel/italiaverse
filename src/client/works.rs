@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     areas::Way,
-    catalog::{PRICES, item},
+    catalog::item,
     harbor::{Action, MAX_SHIPS, Phase, Raid, shelling_minutes},
     network::Site,
 };
@@ -22,19 +22,19 @@ pub enum Building {
     Farms(usize),
     /// The army buildings of an industrial district.
     Works(usize),
-    /// The mine, well or plant beside an intersection.
-    Deposit(usize),
+    /// A farm, a logging camp, a mine or a plant in one municipality.
+    Worksite(usize),
     /// A structure at an intersection, by its place in the list there.
     Site(usize, usize),
     /// The harbor of a coastal city, with a port or without one.
     Port(usize),
 }
-/// The resource sites in the order of the goods. Food and stone have none.
+/// The production sites in the order of the goods.
 fn plant(k: usize) -> &'static str {
     [
-        "",
-        t!("works.sawmill"),
-        "",
+        t!("works.farm"),
+        t!("works.logging_camp"),
+        t!("works.quarry"),
         t!("works.oil_well"),
         t!("works.iron_mine"),
         t!("works.gold_mine"),
@@ -58,7 +58,7 @@ impl App {
             "farms" if town => Some(Building::Farms(id)),
             "works" if town => Some(Building::Works(id)),
             "port" if town && self.w.places[id].harbor.is_some() => Some(Building::Port(id)),
-            "deposit" => self.w.deposit(id).map(|_| Building::Deposit(id)),
+            "worksite" if id < self.w.comuni.len() => Some(Building::Worksite(id)),
             "site" if self.w.junction(id) || self.w.town(id) => {
                 Some(Building::Site(id, parts.next()?.parse().ok()?))
             }
@@ -66,11 +66,17 @@ impl App {
         }
     }
     pub fn select_building(&mut self, b: Building) {
+        // Production belongs to the whole province, so its sites lead to the choice of goods.
+        if let Building::Worksite(j) = b {
+            let i = self.w.comuni[j].province;
+            return self.select_action("quick", &format!("stock:{i}"), i);
+        }
         self.open("");
         self.deselect();
         self.selected = match b {
             Building::Town(i) | Building::Farms(i) | Building::Works(i) | Building::Port(i) => i,
-            Building::Deposit(a) | Building::Site(a, _) => self.w.areas[a].province,
+            Building::Worksite(j) => self.w.comuni[j].province,
+            Building::Site(a, _) => self.w.areas[a].province,
         };
         self.building = Some(b);
         // A port chosen from a list may lie far off.
@@ -98,9 +104,12 @@ impl App {
             Building::Farms(i) => ("food", t!("works.farms", city(i)), daily(i)),
             Building::Works(i) => ("shield", t!("works.army_works", city(i)), land(i).into()),
             Building::Port(i) => ("anchor", t!("harbor.port_of", city(i)), land(i).into()),
-            Building::Deposit(a) => {
-                let k = self.w.deposit(a)?;
-                (GOOD_ICONS[k], plant(k).into(), at(a))
+            Building::Worksite(j) => {
+                let c = &self.w.comuni[j];
+                let k = g.product(&self.w, c.province);
+                let name = t!("works.plant_in", plant(k), c.name);
+                let place = format!("{} · {}", self.w.places[c.province].name, land(c.province));
+                (GOOD_ICONS[k], name, place)
             }
             Building::Site(a, n) => {
                 let site = *g.sites_at(&self.w, a).get(n)?;
@@ -130,15 +139,16 @@ impl App {
                     .filter_map(|slot| Some(self.structure(i, Site::Plot(slot, c.plots[slot]?))))
                     .collect()
             }
-            Building::Deposit(a) => self.w.deposit(a).map_or(String::new(), |k| {
-                let rate = format!("+{}", PRICES.deposit_per_day);
-                product(
-                    &icon(GOOD_ICONS[k]),
-                    good(k),
-                    &rate,
-                    t!("works.every_day_note"),
-                )
-            }),
+            Building::Worksite(j) => {
+                let i = self.w.comuni[j].province;
+                let k = self.g.product(&self.w, i);
+                let rate = format!("+{}", number(self.w.yields(i, k)));
+                let note = match self.g.setup_left(i) {
+                    0 => t!("works.every_day_note").into(),
+                    t => t!("production.starts_in", duration(t)),
+                };
+                product(&icon(GOOD_ICONS[k]), good(k), &rate, &note)
+            }
             Building::Site(a, n) => match self.g.sites_at(&self.w, a).get(n) {
                 Some(Site::Warehouse) if !self.g.owns(self.w.areas[a].province) => product(
                     &icon("layers"),
@@ -170,6 +180,12 @@ impl App {
         for k in 0..3 {
             s += &self.supply(i, k)
         }
+        let k = g.product(&self.w, i);
+        if k >= 3 {
+            let made = format!("+{}", number(g.produced(&self.w, i, k)));
+            let note = t!("works.every_day_note");
+            s += &product(&icon(GOOD_ICONS[k]), good(k), &made, note)
+        }
         format!(
             "<div class='output' aria-label='{}'>{s}</div>",
             t!("works.every_day")
@@ -177,7 +193,7 @@ impl App {
     }
     fn supply(&self, i: usize, k: usize) -> String {
         let g = &self.g;
-        let made = g.camps[i].hourly(k, g.scale) * 24;
+        let made = g.hourly(&self.w, i, k) * 24;
         let used = g.provinces[i].needs(i, g.scale)[k];
         product(
             &icon(GOOD_ICONS[k]),
@@ -271,9 +287,6 @@ impl App {
                 "shield",
                 t!("works.open_army_works"),
             )),
-            Building::Deposit(a) if g.controls_site(&self.w, a) => {
-                Some((format!("node:{a}"), "plus", t!("region.build_here")))
-            }
             Building::Site(a, _) if g.holds_town(&self.w, a) => {
                 Some((self.site_link(a), "layers", t!("works.open_warehouse")))
             }

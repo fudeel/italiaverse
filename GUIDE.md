@@ -341,7 +341,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
 | `src/sea.rs`, `data/sea.json`, `scripts/sea-lanes.mjs` | Harbors, crossings and lanes, and the script that draws them |
 | `src/harbor.rs`, `tests/harbor.rs` | Ports, landings, tearing ports down and siege ships |
-| `src/comuni.rs`, `src/client/towns.rs` | Comuni grouped into the local areas, area outlines traced along comune borders, and the comune borders, names and notes shown when zoomed in |
+| `src/comuni.rs`, `src/client/towns.rs` | Comuni grouped into the local areas, area outlines traced along comune borders, and the comuni where each province works |
+| `src/production.rs`, `data/resources.csv` | The good each province makes, what its land suits, and the rules for changing it |
 | `src/passage.rs`, `src/client/roads.rs` | Passage rights, permitted routes, negotiation, the live route preview and route cards |
 | `tests/passage.rs` | Passage grants, refusals, expiry, revocation, trespass, cargo routes and migration |
 | `tests/statecraft.rs` | Political, trade, migration and replay checks |
@@ -359,7 +360,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `web/models.js` | Meshes and shaders that the game and the landing page both draw with |
 | `web/terrain.js`, `web/ribbons.js`, `web/camera.js` | Faceted ground and sea, territory colors, roads, rivers, borders and routes, and the camera and light the shaders share |
 | `web/scatter.js`, `web/life.js` | Where woods, farms and streets stand, and what moves: smoke, fire, fireworks, wakes, boats, cars, gulls and mist |
-| `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, resource sites and small moving things |
+| `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, production sites and small moving things |
 | `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
 | `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
 | `src/client/effects.rs` | Where the weather shows, festivities, smog, battle smoke and occupied areas drawn over the map |

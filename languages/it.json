@@ -161,6 +161,7 @@
     }
   },
   "word": {
+    "production": "Produzione",
     "gold": "Oro",
     "influence": "Influenza",
     "tokens": "Gettoni",
@@ -1326,7 +1327,10 @@
     "at_war": "in guerra",
     "every_day": "Ogni giorno",
     "port": "Porto",
-    "sawmill": "Segheria",
+    "farm": "Fattoria",
+    "logging_camp": "Cantiere forestale",
+    "quarry": "Cava",
+    "plant_in": "{0} a {1}",
     "oil_well": "Pozzo di petrolio",
     "iron_mine": "Miniera di ferro",
     "gold_mine": "Miniera d’oro",
@@ -1381,6 +1385,21 @@
     "no_troops_can_land": "Finché è in piedi nessuna truppa può sbarcare. {0}.",
     "siege_ships_can_shell": "Le navi d’assedio possono bombardarlo dal mare. Costruiscile in un tuo porto",
     "shell_from": "Bombardalo con {0} da {1}"
+  },
+  "production": {
+    "title": "Assegna la produzione",
+    "common": "Beni comuni",
+    "rare": "Beni rari",
+    "rich": "Terra ricca",
+    "basic": "Terra povera",
+    "deposit": "Giacimento",
+    "locked": "Assente",
+    "make": "Produci qui: {0}",
+    "setup": "Per cambiare servono {0}.",
+    "starts_in": "inizia tra {0}",
+    "no_deposit": "Nessun giacimento qui: {0}",
+    "already_makes": "Produce già: {0}",
+    "now_makes": "{0} ora produce {1}"
   },
   "market": {
     "ferries": {
@@ -1884,8 +1903,6 @@
     "road_intersections": "Incroci stradali",
     "under_construction": "In costruzione",
     "intersection": "Incrocio",
-    "deposit": "Risorsa: {0|lower}",
-    "day": "+{0} al giorno",
     "move_troops": "Sposta {0} unità",
     "select_army_then_click": "Seleziona un esercito, poi clicca questo incrocio per attaccarlo.",
     "enemies_hold_retake_use": "È in mano ai nemici. Riprendilo per usare i suoi edifici.",
@@ -1926,9 +1943,9 @@
     "buy": "Compra",
     "sell": "Vendi",
     "store": "Deposita",
-    "production": "Produzione",
+    "production": "Bilancio giornaliero",
     "day": "{0}, {1} al giorno",
-    "sites": "Giacimenti",
+    "sites": "Siti produttivi",
     "made": "Prodotto",
     "used": "Usato",
     "arriving": "In arrivo",

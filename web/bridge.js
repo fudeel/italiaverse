@@ -387,9 +387,7 @@ try {
   window.addEventListener("resize",refreshNodes);
   function landing(e){
     const hit=document.elementFromPoint(e.clientX,e.clientY);
-    let direct=hit?.closest("[data-drop]");
-    // A comune hands a drop to its province, which lights up as the destination.
-    if(direct?.closest("#comuni"))direct=el("provinces").querySelector(`[data-drop="${direct.dataset.drop}"]`)||direct;
+    const direct=hit?.closest("[data-drop]");
     if(!map.contains(hit)||direct?.classList.contains("town"))return direct;
     if(body.dataset.armed || /^(soldiers|unit|station|column):/.test(drag?.type||""))return nearest(e)?.element||direct;
     return direct;
@@ -540,15 +538,14 @@ try {
     const found=scene?.locate(e.clientX-box.left,e.clientY-box.top,pointer==="touch"?18:9);
     if(!found||found.key.includes(":"))return found;
     // Fields and factories belong to the province they stand in.
-    const land=e.target.closest("#provinces [data-action]")||e.target.closest("#comuni [data-action]");
+    const land=e.target.closest("#provinces [data-action]");
     return land&&{...found,key:found.key+":"+land.dataset.action.slice(5)};
   }
   function peek(e){
     const camp=e?troopsAt(e):null;
     light(camp);
     const marker=camp||(e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null);
-    // A comune lies under every house and field of the scene, so they come first.
-    const found=e&&(!marker||marker.dataset.peek.startsWith("comune:"))?building(e):null,key=found?.key||marker?.dataset.peek||"";
+    const found=e&&!marker?building(e):null,key=found?.key||marker?.dataset.peek||"";
     if(key!==peeked){
       peeked=key;
       scene?.mark(found);
@@ -669,7 +666,13 @@ try {
       const camp=e.target.closest(TROOPS)?null:troopsAt(e);
       const found=camp?null:building(e);
       scene?.mark(found,true);
-      if(found){drawer();send("building:"+found.key);return}
+      if(found) {
+        drawer();
+        send("building:"+found.key);
+        // A farm or a mine opens its whole province.
+        if(narrow.matches&&found.key.startsWith("worksite:"))drawer("province");
+        return;
+      }
       if(camp)action=camp.querySelector('[data-action^="station:"]')||camp;
       if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
     }
@@ -686,7 +689,7 @@ try {
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
         else if(el("overlay").firstChild||/^(whole|(soldiers|portion|column|siege|with):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
-        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:)/.test(key))drawer("province");
+        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
       }
     }
     else if(e.target===el("overlay"))send("key:Escape");

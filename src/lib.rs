@@ -23,6 +23,7 @@ pub mod network;
 pub mod orders;
 pub mod passage;
 pub mod politics;
+pub mod production;
 pub mod reputation;
 pub mod sea;
 pub mod setup;

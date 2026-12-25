@@ -219,6 +219,12 @@ pub struct Camp {
     pub fishing: u32,
     #[serde(default)]
     pub post: Option<crate::field::Post>,
+    /// The good this province works on. Until its owner chooses, it is what the land suits best.
+    #[serde(default)]
+    pub product: Option<usize>,
+    /// What the sites made is paid until this moment. It lies ahead while they are being set up.
+    #[serde(default)]
+    pub product_from: i64,
     pub assigned: [u32; 4],
     // Each point of material is five worker-minutes, so partial work survives reassignments.
     pub stores: [i64; 3],
@@ -252,6 +258,8 @@ impl Camp {
             workers: 12,
             fishing: 0,
             post: None,
+            product: None,
+            product_from: 0,
             assigned: [3, 3, 2, 3],
             stores: [1800, 1900, 1600],
             queue: vec![],
@@ -337,10 +345,10 @@ impl Camp {
             }
         }
     }
-    fn advance(&mut self, dt: i64, inbound: [i64; 3], scale: Scale) {
+    fn advance(&mut self, dt: i64, harvest: [i64; 3], inbound: [i64; 3], scale: Scale) {
         for (i, incoming) in inbound.into_iter().enumerate() {
-            self.stores[i] =
-                (self.stores[i] + dt * self.hourly(i, scale) / 12).min((MAX_STOCK - incoming) * 5)
+            self.stores[i] = (self.stores[i] + dt * self.hourly(i, scale) / 12 + harvest[i])
+                .min((MAX_STOCK - incoming) * 5)
         }
         let mut busy = [false; PLOTS + 2];
         for job in &mut self.queue {
@@ -608,6 +616,7 @@ impl Game {
             if c.masked_defense.is_some()
                 || c.masked_vehicles.is_some()
                 || c.stores.iter().any(|&v| !(0..=MAX_STOCK * 5).contains(&v))
+                || c.product.is_some_and(|k| k >= crate::catalog::GOODS)
                 || c.workers > MAX_WORKERS
                 || c.fishing > 3
                 || c.fishing as u64 + c.assigned.iter().map(|&n| n as u64).sum::<u64>()
@@ -814,6 +823,9 @@ impl Game {
             self.provinces[i].influence = [0; 20];
             self.relocate(old);
             self.camps[i].post = None;
+            // The new owner has to set the sites to work again.
+            let ready = self.now + crate::catalog::PRICES.production.setup_minutes;
+            self.camps[i].product_from = self.camps[i].product_from.max(ready);
             self.camps[i].queue.clear();
             let c = &mut self.camps[i];
             for (plot, site) in c.plots.iter().zip(&mut c.sites) {
@@ -1049,7 +1061,8 @@ impl Game {
     }
     pub fn work(&mut self, w: &World, dt: i64) {
         for i in 0..self.camps.len() {
-            self.camps[i].advance(dt, self.trade.incoming(i), self.scale);
+            let harvest = self.harvest(w, i, self.now - dt, self.now);
+            self.camps[i].advance(dt, harvest, self.trade.incoming(i), self.scale);
             while let Some(index) = self.camps[i].queue.iter().position(|j| j.left <= 0) {
                 let c = &mut self.camps[i];
                 let j = c.queue.remove(index);

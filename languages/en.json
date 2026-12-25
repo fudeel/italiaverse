@@ -6,6 +6,7 @@
     "decimal": "."
   },
   "word": {
+    "production": "Production",
     "gold": "Gold",
     "influence": "Influence",
     "tokens": "Tokens",
@@ -1162,7 +1163,10 @@
     "at_war": "at war",
     "every_day": "Every day",
     "port": "Port",
-    "sawmill": "Sawmill",
+    "farm": "Farm",
+    "logging_camp": "Logging camp",
+    "quarry": "Quarry",
+    "plant_in": "{0} in {1}",
     "oil_well": "Oil well",
     "iron_mine": "Iron mine",
     "gold_mine": "Gold mine",
@@ -1211,6 +1215,21 @@
     "no_troops_can_land": "No troops can land while it stands. {0}.",
     "siege_ships_can_shell": "Siege ships can shell it from the sea. Build them in a port of yours",
     "shell_from": "Shell it with {0} from {1}"
+  },
+  "production": {
+    "title": "Assign production",
+    "common": "Common goods",
+    "rare": "Rare goods",
+    "rich": "Rich land",
+    "basic": "Poor land",
+    "deposit": "Deposit",
+    "locked": "No deposit",
+    "make": "Make {0} here",
+    "setup": "A change takes {0} to set up.",
+    "starts_in": "starts in {0}",
+    "no_deposit": "This province has no {0}",
+    "already_makes": "It already makes {0}",
+    "now_makes": "{0} now makes {1}"
   },
   "market": {
     "ferries": {
@@ -1708,8 +1727,6 @@
     "road_intersections": "Road intersections",
     "under_construction": "Under construction",
     "intersection": "Intersection",
-    "deposit": "{0} deposit",
-    "day": "+{0} a day",
     "move_troops": {
       "one": "Move {0} troop",
       "other": "Move {0} troops"
@@ -1753,7 +1770,7 @@
     "buy": "Buy",
     "sell": "Sell",
     "store": "Store",
-    "production": "Production",
+    "production": "Daily balance",
     "day": "{0}, {1} a day",
     "sites": "Sites",
     "made": "Made",

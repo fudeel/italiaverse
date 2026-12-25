@@ -61,6 +61,8 @@ pub struct Place {
     pub areas: Vec<usize>,
     /// The harbor of a city close to the sea.
     pub harbor: Option<usize>,
+    /// The goods its land suits, the best one first.
+    pub resources: Vec<usize>,
 }
 impl Place {
     pub fn capital(&self) -> bool {
@@ -255,6 +257,7 @@ impl World {
             }
             w.places.push(Place {
                 name: p.prov_name.split('/').next().unwrap().into(),
+                resources: crate::production::resources(&p.prov_acr),
                 code: p.prov_acr,
                 region: p.reg_istat_code_num - 1,
                 seat,

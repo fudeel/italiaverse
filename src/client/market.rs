@@ -55,7 +55,7 @@ impl App {
             if g.owns(i) {
                 for k in 0..3 {
                     let name = good(k);
-                    let left = g.tonight(&self.w, i, k);
+                    let left = g.forecast_stock(&self.w, i, k);
                     if left < 0 {
                         risks.push((left, i, k, name))
                     }

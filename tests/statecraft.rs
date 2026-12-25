@@ -339,7 +339,7 @@ fn civilian_demand_and_shortfalls_match_midnight_forecast() {
     supplied.camps[i].stores = [12000; 3];
     g.camps[i].stores = [0; 3];
     g.camps[i].assigned = [0, 0, 0, 1];
-    let forecast = [0, 1, 2].map(|k| supplied.tonight(&w, i, k));
+    let forecast = [0, 1, 2].map(|k| supplied.forecast_stock(&w, i, k));
     for v in forecast {
         assert!(v > 0)
     }

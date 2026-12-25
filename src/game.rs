@@ -351,6 +351,8 @@ pub enum Command {
     Exchange(crate::economy::Deal, i64, bool),
     EndRoute(u32),
     LocalSupply(usize, usize),
+    /// Turn a province to another good.
+    Produce(usize, usize),
     Workers {
         from: usize,
         to: usize,
@@ -475,6 +477,7 @@ impl Game {
     pub(crate) fn found(w: &World, r: usize, setup: &Setup) -> Self {
         let mut camps = starting_camps(w, setup.troops(), setup.workers);
         for c in &mut camps {
+            c.product_from = START;
             for (store, units) in c.stores.iter_mut().zip(setup.goods) {
                 *store = units * 5;
             }
@@ -738,6 +741,7 @@ impl Game {
             Exchange(deal, expected, weekly) => self.exchange(w, deal, expected, weekly)?,
             EndRoute(id) => self.end_route(id)?,
             LocalSupply(i, k) => self.local_supply(w, i, k)?,
+            Produce(i, k) => self.produce(w, i, k)?,
             Workers {
                 from,
                 to,

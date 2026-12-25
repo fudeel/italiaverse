@@ -1,4 +1,4 @@
-// Where everything stands: woods, farms, resource sites, landmarks and streets of
+// Where everything stands: woods, farms, production sites, landmarks and streets of
 // houses. A fixed scatter keeps the scenery anchored when the player changes mode.
 import {hash,smooth,value} from "./camera.js";
 
@@ -49,18 +49,6 @@ export function plant(map,roads,streams,places) {
     trees.push({type:"volcano",x:u,y:map.height(u,v)*.3,z:v,size,angle:1,smoke:true});
     taken.push([u,v,7*size]);
   }
-  for(const [x,z,kind,area] of places.sites) {
-    let best=null;
-    for(let k=0;k<16;k++) {
-      const a=k*TAU/16,u=x+4.1*Math.cos(a),v=z+4.1*Math.sin(a);
-      const room=Math.min(clear(u,v),map.shore(u,v));
-      if(!best||room>best[2])best=[u,v,room,a];
-    }
-    const [u,v,,a]=best;
-    trees.push({type:"site"+kind,x:u,y:map.height(u,v)*.6,z:v,size:1,angle:a+Math.PI,seed:next(),lift:1.05,
-      key:"deposit:"+area,room:2.2});
-    taken.push([u,v,2.2]);
-  }
   const STEP=4.3;
   for(let j=-125;j<175;j++)for(let i=-150;i<150;i++) {
     const x=(i+next()*.9)*STEP,z=(j+next()*.9)*STEP;
@@ -98,6 +86,23 @@ export function plant(map,roads,streams,places) {
     }
   }
   return {trees,clear};
+}
+
+// Every province works in a few municipalities, and moves when it turns to another good. The
+// nearest open spot to the middle of each one takes its farm, camp or mine.
+export function industry(sites,places,map,clear) {
+  return sites.map(([x,z,kind,comune])=>{
+    let best=[x,z,-1];
+    for(let k=0;k<60&&best[2]<2.3;k++) {
+      const r=.62*Math.sqrt(k),a=k*2.4,u=x+r*Math.cos(a),v=z+r*Math.sin(a);
+      const town=Math.min(...places.towns.map(p=>Math.hypot(p.x-u,p.z-v)-p.r));
+      const room=Math.min(clear(u,v),map.shore(u,v),town);
+      if(room>best[2])best=[u,v,room];
+    }
+    const [u,v]=best;
+    return {type:"site"+kind,x:u,y:map.height(u,v)*.6,z:v,size:1,angle:hash(comune,7)*TAU,seed:hash(comune,9),lift:1.05,
+      key:"worksite:"+comune,room:2.4};
+  });
 }
 
 // Streets grow outwards from the seat as the population rises, leaving the roads open.

@@ -277,6 +277,21 @@ Open **Messages** (C), or press **Message** on the card of a government that a p
 
 Each message costs 50 gold, answers included. After a message to a player you wait for their answer before you can write to them again. Conversations with different players do not wait for each other. Only the two players can read a conversation. It is saved with the game, with its last 30 messages, and ends when one of them leaves the region. Computer governments do not read messages.
 
+### Production
+
+Open **Economy** and select one of your provinces. The cards on top show what it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
+
+| Good | Rich land or deposit | Other provinces |
+| --- | --- | --- |
+| Food, wood, stone | 1,152 a day | 288 a day |
+| Iron | 120 a day | 30 a day |
+| Oil | 96 a day | locked |
+| Electronics | 64 a day | locked |
+| Silicon | 72 a day | locked |
+| Gold bullion | 48 a day | locked |
+
+New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers from the **Army** panel still add to food, wood and stone.
+
 ### Politics and trade
 
 Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M). Ask for goods under **Buy** and pay with gold or any other good, or accept what others ask for under **Sell**. Requests and offers go to everyone, to your coalition or to one player, who sees a number on **Trade**. The payment is immediate and the goods set out on their own. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
@@ -291,7 +306,7 @@ To follow a shipment:
 
 ### Exploring the 3D map
 
-The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands, industrial sites and local districts. Closer still, the map splits into Italy's 7,896 comuni with their borders and names. Point at one to see its local area, province and owner. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
+The campaign opens on your capital. Hold **Shift** and drag the map or drag the compass to turn and tilt the camera. Click the compass to face north again. Zoom in to see raised roads, individual fields, woodlands and the farms, camps and mines of every province. Point at one to see where it stands and what the province makes. The mountain button switches between natural terrain and the current mode's colors. Numbers on the city markers continue to reflect the selected mode.
 
 The 3D view is a low-poly world: faceted hills and snowy peaks, a rolling sea with foam on the beaches, rivers, woods, farms and towns that grow with their population. Thirty-one cities carry a landmark, from the Colosseo to the Mole. Armies appear as squads with the men, armor and guns they really hold, under a banner in the color of their region. The sun follows the campaign clock, windows light up after dark and snow lies on the high ground in winter.
 

@@ -1,7 +1,7 @@
 //! Selection-specific controls shared by the map, the inspector and touch menu.
 use super::{ui::button, *};
 use crate::{
-    catalog::{PRICES, item},
+    catalog::item,
     coalitions::Action as Group,
     logistics::{Action as Trade, Payment},
 };
@@ -201,7 +201,7 @@ impl App {
             } else if n.is_some_and(|n| n.job.is_some()) {
                 t!("region.under_construction")
             } else {
-                self.w.deposit(a).map_or("", |k| good(k))
+                ""
             };
             write!(s, "<button class='row' data-action='node:{a}'><div><b>{}</b></div><strong>{kind}</strong></button>", x.name).unwrap()
         }
@@ -218,16 +218,6 @@ impl App {
             t!("region.intersection"),
             area.name
         );
-        if let Some(k) = self.w.deposit(a) {
-            write!(
-                s,
-                "<div class='line'><b>{} {}</b><span>{}</span></div>",
-                art::icon(art::GOOD_ICONS[k]),
-                t!("region.deposit", good(k)),
-                t!("region.day", PRICES.deposit_per_day)
-            )
-            .unwrap()
-        }
         let army = g.at_node(&self.w, a);
         let held = g.military_owner(&self.w, a) == r;
         if held {

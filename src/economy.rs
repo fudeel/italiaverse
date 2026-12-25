@@ -156,8 +156,8 @@ impl Game {
         );
         Ok(())
     }
-    pub fn daily_balance(&self, i: usize, k: usize) -> i64 {
-        self.camps[i].hourly(k, self.scale) * 24 - self.provinces[i].needs(i, self.scale)[k]
+    pub fn daily_balance(&self, w: &World, i: usize, k: usize) -> i64 {
+        self.hourly(w, i, k) * 24 - self.provinces[i].needs(i, self.scale)[k]
     }
     pub fn route_balance(&self, i: usize, k: usize) -> i64 {
         // Only cargo already arriving by midnight can cover that day's consumption.
@@ -178,9 +178,12 @@ impl Game {
                 .map(|r| r.deal.amount)
                 .sum::<i64>()
     }
-    pub fn forecast_stock(&self, i: usize, k: usize) -> i64 {
+    /// The stock left after midnight.
+    pub fn forecast_stock(&self, w: &World, i: usize, k: usize) -> i64 {
         let c = &self.camps[i];
-        let produced = c.hourly(k, self.scale) * (1440 - self.now % 1440) / 12;
+        let midnight = self.now + 1440 - self.now % 1440;
+        let produced = c.hourly(k, self.scale) * (midnight - self.now) / 12
+            + self.harvest(w, i, self.now, midnight)[k];
         ((c.stores[k] + produced) / 5).min(MAX_STOCK - self.trade.incoming(i)[k])
             + self.route_balance(i, k)
             - self.provinces[i].needs(i, self.scale)[k]

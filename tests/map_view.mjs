@@ -52,11 +52,11 @@ assert.equal((markup.get("provinces").match(/data-drop="pick:/g)||[]).length, 11
 const places = JSON.parse(attributes.get("world.data-places"));
 assert.equal(places.towns.length, 110);
 assert.equal(places.buoys.length, chart.crossings.length);
-assert.ok(places.sites.length > 100 && places.volcanoes.length > 0);
+assert.ok(places.volcanoes.length > 0);
 assert.ok(JSON.parse(attributes.get("world.data-rivers")).every(r => r.points.length === r.width.length));
 assert.equal(attributes.get("world.data-towns").split(",").length, 110);
 for (const name of ["pine","pine-far","oak","olive","cypress","crops","house","house-far","palazzo","church","colosseum",
-  "volcano","site1","cloud","sail","car","gull","puff","spark","mbanner","mring","mfarm","mforest","mquarry","msoldier",
+  "volcano","site0","site1","site2","site3","site4","site5","site6","site7","cloud","sail","car","gull","puff","spark","mbanner","mring","mfarm","mforest","mquarry","msoldier",
   "mcavalry","mcannon","mranger","mamphibian","mrome","mbarricade","mtrap","mport","mruins","msiegeship","mship","buoy","mfountain","mworks","myacht","mhotair","rig0","rig1","rig2","rig3","rig4"]) {
   assert.ok(meshes.has(name), name+" missing");
 }
@@ -90,22 +90,27 @@ for (const mode of [0,1,2,3,4]) {
 }
 send("pinch",600,400,1.3);
 samePoint(center(),focus);
-// Comuni arrive after the map. Each one is a target, and every local area is redrawn from them.
+// Comuni arrive after the map. Every local area is redrawn from them and every province finds
+// where it works, but only the provinces can be chosen.
+assert.equal(attributes.get("world.data-sites"),undefined);
 send("comuni:"+readFileSync("data/comuni.topo.json","utf8"));
-assert.equal((markup.get("comuni").match(/data-peek="comune:/g)||[]).length, 7896);
-assert.equal((markup.get("comuni").match(/data-drop="pick:/g)||[]).length, 7896);
 assert.doesNotMatch(markup.get("shapes"),/NaN|Infinity/);
-assert.equal(markup.get("townlines"), "");
+const sites=JSON.parse(attributes.get("world.data-sites"));
+assert.ok(sites.length > 110*2 && sites.length <= 110*5, sites.length+" production sites");
+assert.equal(new Set(sites.map(s=>s[3])).size,sites.length);
+assert.deepEqual([...new Set(sites.map(s=>s[2]))].sort(),[0,1,2,3,4,5,6,7]);
 for (let i = 0; i < 12; i++) send("pinch",600,400,2);
-assert.equal(attributes.get("stage.data-detail"),"3");
+assert.equal(attributes.get("stage.data-detail"),"2");
 // Over Rome, which lies at the origin of the projection, a tenth of a degree south of 42°.
 const [vx,vy,vw,vh] = attributes.get("atlas.viewBox").split(" ").map(Number), z = 1200/vw;
 send("pan", (vx+vw/2)*z, (vy+vh/2-10*Number(attributes.get("stage.data-pitch")))*z);
 send("pinch",600,400,1);
-assert.match(markup.get("townlines"),/^<path d="M/);
-const comuni = (markup.get("areanames").match(/class="comune"/g)||[]).length;
-assert.ok(comuni > 20 && comuni <= 500, comuni+" comune names");
-assert.match(markup.get("areanames"),/class="comune"[^>]*>Roma</);
-assert.doesNotMatch(markup.get("areanames"),/NaN|Infinity/);
+assert.doesNotMatch(markup.get("map")+markup.get("areanames"),/comune|Roma Nord/);
+send("mode:1");
+const signs=markup.get("labels").match(/<g class="town worksite"[^>]*>/g)||[];
+assert.ok(signs.length > 0, "no production sites near Rome");
+for (const sign of signs) assert.match(sign,/data-action="building:worksite:\d+" data-drop="pick:\d+" data-peek="worksite:\d+"/);
+assert.doesNotMatch(markup.get("labels"),/NaN|Infinity/);
+send("mode:3");
 assert.equal(attributes.get("stage.data-growing"),"false");
-console.log("Passed geometry, projection, layer switching, reset, pinch and comune checks.");
+console.log("Passed geometry, projection, layer switching, reset, pinch and production site checks.");

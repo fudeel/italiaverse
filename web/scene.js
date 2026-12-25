@@ -4,7 +4,7 @@ import {program,hash,smooth} from "./camera.js";
 import {objectVertex,objectFragment,makeModels,shadowMap,daylight,muster,ring,color,GLOW} from "./models.js";
 import {landscape,ground,water,territory} from "./terrain.js";
 import {ribbons,polylines,ease,STYLE} from "./ribbons.js";
-import {plant,settle} from "./scatter.js";
+import {industry,plant,settle} from "./scatter.js";
 import {particles,smoke,fire,wildlife,mist,shower} from "./life.js";
 
 const el=id=>document.getElementById(id);
@@ -102,13 +102,11 @@ function renderer(gl,meshes,image,quality) {
   lines.set("lanes",lanes,()=>.02,{style:STYLE.lane,width:.10,pixels:1.15,ink:[.80,.95,1,.62],step:400});
   const places=JSON.parse(el("world").dataset.places);
   const {trees,clear}=plant(map,roads,streams,places);
-  const wild=models.fixed(trees);
   let hearths=[],lamps=[];
   const life=wildlife(map,roads,lanes,places.buoys,trees.filter(a=>a.smoke),()=>hearths);
-  let towns,built,borders,chosen,cargo,marches,comuni;
+  let towns,built,wild,works,borders,inner,chosen,cargo,marches;
   // Buildings of the game among the scenery, the one under the pointer and the one on the card.
-  const yards=trees.filter(a=>a.key);
-  let homes=[],over=null,pinned=null;
+  let yards=[],homes=[],over=null,pinned=null;
 
   // Frontiers, the selected province and cargo routes change with the game, not the camera.
   function outlines(view) {
@@ -126,11 +124,11 @@ function renderer(gl,meshes,image,quality) {
       lines.set("own",own,height,bold?stroke(.80,4.1,[1,.83,.32,1])
         :{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
     }
-    // Borders between comuni from the closest zoom levels. Rust lists the ones around the view.
-    if(comuni!==el("townlines")._html) {
-      comuni=el("townlines")._html;
-      lines.set("comuni",polylines(el("townlines").firstChild?.getAttribute("d")),height,
-        {style:STYLE.comune,width:.04,pixels:.9,ink:[1,.95,.80,.55],step:1.5});
+    // Thin lines between the provinces of one government.
+    if(inner!==el("outlines")._html) {
+      inner=el("outlines")._html;
+      lines.set("provinces",polylines(el("outlines").firstChild?.getAttribute("d")),height,
+        {style:STYLE.province,width:.10,pixels:2,ink:[1,.96,.82,.85],step:1.5});
     }
     if(chosen!==el("selection")._html) {
       chosen=el("selection")._html;
@@ -192,6 +190,17 @@ function renderer(gl,meshes,image,quality) {
       air=mist(view,el);
       claims.update();
       outlines(view);
+      if(works!==canvas.dataset.sites) {
+        works=canvas.dataset.sites;
+        wild?.free();
+        // Woods and fields make room for the sites of the provinces.
+        const sites=industry(JSON.parse(works||"[]"),places,map,clear);
+        const cells=new Set(sites.flatMap(s=>[-1,0,1].flatMap(i=>[-1,0,1].map(j=>(Math.round(s.x/4)+i)+","+(Math.round(s.z/4)+j)))));
+        const open=a=>!cells.has(Math.round(a.x/4)+","+Math.round(a.z/4))||a.smoke||sites.every(s=>Math.hypot(a.x-s.x,a.z-s.z)>3.2);
+        const all=trees.filter(open).concat(sites);
+        wild=models.fixed(all);
+        yards=all.filter(a=>a.key);
+      }
       if(built!==canvas.dataset.towns) {
         built=canvas.dataset.towns;
         towns?.free();
@@ -325,7 +334,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["lanes","rivers","comuni","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -434,7 +443,7 @@ export async function startScene(meshes) {
     }
     new MutationObserver(refresh).observe(el("map"),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-clock","data-fog"]});
     new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building","data-sky"]});
-    new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns"]});
+    new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns","data-sites"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
     document.addEventListener("visibilitychange",refresh);

@@ -75,7 +75,7 @@ function strip(out,points,height,width,seed,level=0) {
   }
 }
 
-export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,comune:8};
+export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,province:8};
 
 export function ribbons(gl) {
   const shader=program(gl,`${camera}${light}
@@ -133,7 +133,7 @@ export function ribbons(gl) {
         color = vec4(ink.rgb,ink.a*dash*(1.-smoothstep(.55,1.,u)));
       } else if(style==6 || style==8) {
         // Solid strokes for the borders of the Region view, by day and by night, and the
-        // thin borders between comuni, which hills may hide.
+        // thin borders between provinces, which hills may hide.
         color = vec4(ink.rgb,ink.a*(1.-smoothstep(.90-soft,.90,u)));
       } else if(style==7) {
         // Sea lanes are a dotted course on the chart. The dots keep their size on screen.

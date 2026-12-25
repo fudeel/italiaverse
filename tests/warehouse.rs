@@ -1,5 +1,5 @@
 use versalis::{
-    catalog::{PRICES, item},
+    catalog::item,
     economy::{DELIVERIES, Deal},
     game::{Command, Game},
     geo::World,
@@ -198,20 +198,16 @@ fn old_warehouses_move_into_town_with_everything_in_them() {
 #[test]
 fn the_daily_net_matches_what_midnight_changes() {
     let (w, mut g) = setup();
-    // A town with wood beside its roads, and the goods its region shares.
+    // A town with loggers, and the goods its region shares.
     let i = (0..w.places.len())
-        .find(|&i| g.owns(i) && w.deposits(i, 1) > 0)
+        .find(|&i| g.owns(i) && g.product(&w, i) == 1)
         .expect("Lazio has a forest");
-    assert_eq!(
-        g.daily_net(&w, i, 1),
-        g.daily_balance(i, 1) + w.deposits(i, 1) * PRICES.deposit_per_day
-    );
+    assert_eq!(g.daily_net(&w, i, 1), g.daily_balance(&w, i, 1));
+    assert!(g.daily_net(&w, i, 1) > w.yields(i, 1) / 2);
     for k in 3..8 {
-        assert_eq!(
-            g.daily_net(&w, i, k),
-            w.deposits(i, k) * PRICES.deposit_per_day
-        )
+        assert_eq!(g.daily_net(&w, i, k), 0)
     }
+    g.tick(&w, 1440 - g.now % 1440);
     g.camps[i].stores = [15_000; 3];
     let shared = g.network.regions[LAZIO].reserve;
     let net = [0, 1, 2].map(|k| 3000 + g.daily_net(&w, i, k));

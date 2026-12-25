@@ -63,7 +63,7 @@ fn opinion_color(v: i16) -> &'static str {
         _ => "#099577",
     }
 }
-/// The fixed facts the 3D scene is planted from: towns, resource sites, volcanoes and rivers.
+/// The fixed facts the 3D scene is planted from: towns, volcanoes and rivers.
 fn backdrop(w: &World) {
     let round = |v: f32| (v * 100.).round() / 100.;
     let towns: Vec<_> = w
@@ -80,12 +80,6 @@ fn backdrop(w: &World) {
             })
         })
         .collect();
-    let sites: Vec<_> = (0..w.areas.len())
-        .filter_map(|a| {
-            let (x, z) = w.areas[a].center;
-            w.deposit(a).map(|k| (round(x), round(z), k, a))
-        })
-        .collect();
     let volcanoes = [project(14.43, 40.82), project(15., 37.75)];
     let buoys: Vec<_> = w
         .areas
@@ -94,7 +88,7 @@ fn backdrop(w: &World) {
         .map(|a| (round(a.center.0), round(a.center.1)))
         .collect();
     let places = serde_json::json!({
-        "towns": towns, "sites": sites, "volcanoes": volcanoes, "buoys": buoys
+        "towns": towns, "volcanoes": volcanoes, "buoys": buoys
     });
     attr("world", "data-places", &places.to_string());
     let rivers: Vec<_> = rivers()
@@ -183,7 +177,7 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s, r##"<g id="provinces"></g><g id="comuni"></g><g id="passage"></g><g id="occupied"></g><g id="districts"></g><g id="townlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s, r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##, models::sprites()).unwrap();
     html("map", &s)
@@ -289,9 +283,7 @@ impl App {
         attr("atlas", "viewBox", &frame);
         attr("weather", "viewBox", &frame);
         self.fx_scale();
-        let detail = if z >= super::towns::TOWNS {
-            "3"
-        } else if z >= 3.2 {
+        let detail = if z >= 3.2 {
             "2"
         } else if z >= 1.25 {
             "1"
@@ -479,19 +471,12 @@ impl App {
     pub fn shows(&self, a: usize) -> bool {
         self.sight.lit(a)
     }
-    /// The land out of sight: the scene and the flat map darken it in every view. The local
-    /// areas are outlined where the player sees them.
+    /// The land out of sight: the scene and the flat map darken it in every view. Thin lines
+    /// part the provinces of one government where the player sees them.
     fn veil(&self) {
-        let (mut dark, mut lit, mut districts) = (String::new(), String::new(), String::new());
+        let (mut dark, mut lit) = (String::new(), String::new());
         for (i, p) in self.w.places.iter().enumerate() {
-            let mut d = String::new();
-            for &a in p.areas.iter().filter(|&&a| self.shows(a)) {
-                d += &self.shapes[a]
-            }
-            if !d.is_empty() {
-                write!(districts, r#"<path clip-path="url(#c{i})" d="{d}"/>"#).unwrap()
-            }
-            let seen = p.areas.iter().filter(|&&a| self.sight.lit(a)).count();
+            let seen = p.areas.iter().filter(|&&a| self.shows(a)).count();
             if seen == 0 || seen == p.areas.len() {
                 let part = if seen == 0 { &mut dark } else { &mut lit };
                 write!(part, r##"<use href="#p{i}"/>"##).unwrap();
@@ -506,7 +491,13 @@ impl App {
                 write!(part, r##"<use href="#a{a}" clip-path="url(#c{i})"/>"##).unwrap()
             }
         }
-        html("districts", &districts);
+        let shown = |i: usize| self.w.places[i].areas.iter().any(|&a| self.shows(a));
+        let owner = |i: usize| self.g.provinces[i].owner;
+        let inner = self.w.arcs.iter().filter(
+            |arc| matches!(arc.sides[..], [a, b] if owner(a) == owner(b) && (shown(a) || shown(b))),
+        );
+        let d: String = inner.map(|arc| path(&arc.points, false)).collect();
+        html("outlines", &format!(r#"<path d="{d}"/>"#));
         html("veil", &dark);
         html("seen", &lit)
     }
@@ -537,20 +528,18 @@ impl App {
         }
         html("selection", &s)
     }
-    /// Omit district captions that would cover a unit or another caption.
+    /// The names of the waters, without those that would cover a unit or another name.
     /// Coordinates and exclusions are expressed in zoomed map pixels.
     fn districts(&self, mut boxes: Vec<(f32, f32, f32, f32)>) {
         let z = self.scale;
-        self.town_lines();
         if z < 3.2 || self.tracking.is_some() {
             html("areanames", "");
             return;
         }
         let mut names = String::new();
         for (i, area) in self.w.areas.iter().enumerate() {
-            // The names of the sea are no secret.
-            let sea = area.ground == Ground::Sea;
-            if self.w.depot(area.province) == i || !sea && !self.shows(i) {
+            // Players choose provinces, so only the waters have names of their own.
+            if area.ground != Ground::Sea {
                 continue;
             }
             let harbor = self.w.harbor_of(i).and_then(|p| self.harbor_spot(p));
@@ -571,7 +560,6 @@ impl App {
             )
             .unwrap();
         }
-        self.town_names(&mut boxes, &mut names);
         html("areanames", &names)
     }
     fn strategic_labels(&self) {
@@ -661,8 +649,13 @@ impl App {
             // The Economy view names the good that the number counts.
             let good = self.goods.filter(|_| show_score && self.layer == 1);
             let gap = if good.is_some() { 15. } else { 0. };
+            // Otherwise it shows in front of the name what the province makes.
+            let line = (self.layer == 1 && self.goods.is_none())
+                .then(|| art::GOOD_ICONS[self.g.product(&self.w, i)]);
+            let front = if line.is_some() { 17. } else { 0. };
             let width = (city.chars().count() + star.chars().count()) as f32
                 * if highlight { 8. } else { 7. }
+                + front
                 + if show_score { 58. + gap } else { 18. };
             let crowded = occupied.iter().any(|&(a, b, w, h)| {
                 (a - tx).abs() < (w + width) * 0.5 + 5. && (b - cy).abs() < (h + height) * 0.5 + 3.
@@ -688,10 +681,10 @@ impl App {
             if model {
                 let key = if self.layer == 0 {
                     settlement(p)
-                } else if let Some(good) = self.goods {
-                    ["farm", "forest", "quarry"].get(good).unwrap_or(&"works")
                 } else {
-                    "bank"
+                    // What the province makes, or the good that the view compares.
+                    let good = self.goods.unwrap_or_else(|| self.g.product(&self.w, i));
+                    ["farm", "forest", "quarry"].get(good).unwrap_or(&"works")
                 };
                 write!(names, r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="building:town:{i}"/>"##, 46.*size, 15.*size).unwrap();
             } else {
@@ -703,7 +696,16 @@ impl App {
             }
             let border = if main { "#8cfff8" } else { "#d9f6ff66" };
             let fill = if main { "#06353f" } else { "#0d2134ea" };
-            write!(names, r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{star}{city}</text>"##, -width/2., if highlight{26}else{22}, if main{2}else{1}, if show_score{-17.-gap/2.}else{0.}, if highlight{24}else{21}, if highlight{14}else{12}).unwrap();
+            write!(names, r##"<rect x="{}" y="6" rx="6" width="{width}" height="{}" stroke="{border}" stroke-width="{}" fill="{fill}"/><text x="{}" y="{}" font-size="{}" fill="#f3faff">{star}{city}</text>"##, -width/2., if highlight{26}else{22}, if main{2}else{1}, front/2.+if show_score{-17.-gap/2.}else{0.}, if highlight{24}else{21}, if highlight{14}else{12}).unwrap();
+            if let Some(symbol) = line {
+                write!(
+                    names,
+                    r##"<use class="good" href="#i-{symbol}" x="{}" y="{}" width="14" height="14"/>"##,
+                    8. - width / 2.,
+                    if highlight { 12 } else { 10 }
+                )
+                .unwrap()
+            }
             if show_score {
                 let y = if highlight { 23 } else { 21 };
                 if let Some(k) = good {
@@ -730,6 +732,7 @@ impl App {
         if self.layer == 1 {
             // Under the names, so that every number stays readable.
             self.road_markers(&mut markers);
+            self.worksite_markers(&mut markers);
             self.port_markers(&mut markers);
             self.depot_markers(&mut names)
         }
@@ -998,6 +1001,7 @@ impl App {
         self.districts(occupied);
         if self.layer == 3 || self.placing.is_some() {
             self.road_markers(&mut s);
+            self.worksite_markers(&mut s);
             self.port_markers(&mut s)
         }
         html("labels", &s)
@@ -1411,8 +1415,6 @@ impl App {
                 continue;
             }
             let (x, y) = self.spot(a);
-            let resource = self.w.deposit(a);
-            let label = resource.map_or(t!("map.road_junction"), |k| good(k));
             let hue = if placing {
                 if valid { "#7fffd0" } else { "#8f9399" }
             } else if selected {
@@ -1425,8 +1427,6 @@ impl App {
                 }
             } else if manage || warehouse {
                 "#65f6c6"
-            } else if resource.is_some() {
-                "#ffcf77"
             } else {
                 "#a7c7ed"
             };
@@ -1437,57 +1437,38 @@ impl App {
             } else {
                 5
             };
-            // Buildings show their model. An empty crossing shows its deposit, or that it is free.
+            // Buildings show their model. An empty crossing shows that it is free.
             let badge = if placing {
                 if valid { "+" } else { "×" }
             } else if n.is_some_and(|n| n.job.is_some()) {
                 "…"
-            } else if sites.is_empty()
-                && resource.is_none()
-                && (z > 3. || city)
-                && self.g.owns(area.province)
-            {
+            } else if sites.is_empty() && (z > 3. || city) && self.g.owns(area.province) {
                 "+"
             } else {
                 ""
             };
-            let deposit = resource
-                .filter(|_| {
-                    let near = z > 3. && (self.g.owns(area.province) || self.layer == 1);
-                    !placing && sites.is_empty() && (near || city)
-                })
-                .map_or(String::new(), |k| {
-                    format!(
-                        r##"<use class="good" href="#i-{}" x="-6.5" y="-6.5" width="13" height="13"/>"##,
-                        art::GOOD_ICONS[k]
-                    )
-                });
-            let radius = if deposit.is_empty() { radius } else { 10 };
             // The economy map is about what a place makes, the others about who holds it.
             let trade = self.layer == 1 && !placing;
-            let peek = if trade && resource.is_some() {
-                format!("data-peek='deposit:{a}'")
-            } else if troops > 0 && !placing {
+            let peek = if troops > 0 && !placing {
                 format!("data-peek='army:{a}'")
             } else {
                 String::new()
             };
             let title = if peek.is_empty() {
-                format!("<title>{} · {label} · #{a}</title>", area.name)
+                format!(
+                    "<title>{} · {} · #{a}</title>",
+                    area.name,
+                    t!("map.road_junction")
+                )
             } else {
                 String::new()
             };
-            let action = if trade && resource.is_some() && !occupied {
-                "building:deposit"
-            } else {
-                "node"
-            };
             let class = match self.building {
-                Some(Building::Deposit(b) | Building::Site(b, _)) if a == b => " chosen",
+                Some(Building::Site(b, _)) if a == b => " chosen",
                 _ => "",
             };
             let side = ours(troops > 0 && self.g.military_owner(&self.w, a) == self.g.region);
-            write!(s, r##"<g class="town junction{side}{class}" data-site="{valid}" data-action="{action}:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" {peek} transform="translate({x} {y}) scale({})">{title}<circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/>{deposit}<text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
+            write!(s, r##"<g class="town junction{side}{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-infrastructure="{manage}" {peek} transform="translate({x} {y}) scale({})">{title}<circle r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage)
                 && let Some(site) = sites.first()

@@ -1,8 +1,6 @@
 //! Warehouses stand in the main town of a province. Their trucks carry goods free of freight. A
 //! truck is out until its cargo arrives, or for as long as its daily route runs.
 use crate::{
-    camp::MAX_STOCK,
-    catalog::PRICES,
     economy::{Deal, Route},
     game::Game,
     geo::World,
@@ -24,11 +22,6 @@ impl World {
         self.areas
             .get(a)
             .is_some_and(|x| a == self.depot(x.province))
-    }
-    /// Resource sites of a province that yield a good.
-    pub fn deposits(&self, i: usize, k: usize) -> i64 {
-        let sites = self.places[i].areas.iter();
-        sites.filter(|&&a| self.deposit(a) == Some(k)).count() as i64
     }
 }
 impl Game {
@@ -85,30 +78,13 @@ impl Game {
             r.trucks = 0
         }
     }
-    /// What a province gains or loses of a good in a day: its workers and resource sites less
-    /// what its people and troops use.
+    /// What a province gains or loses of a good in a full day: its workers and production sites
+    /// less what its people and troops use.
     pub fn daily_net(&self, w: &World, i: usize, k: usize) -> i64 {
-        let town = if k < 3 { self.daily_balance(i, k) } else { 0 };
-        town + w.deposits(i, k) * PRICES.deposit_per_day
-    }
-    /// The stock left after midnight, with the yield of the resource sites.
-    pub fn tonight(&self, w: &World, i: usize, k: usize) -> i64 {
-        self.forecast_stock(i, k) + w.deposits(i, k) * PRICES.deposit_per_day
-    }
-    /// Food, wood and stone go to the town beside the site. The region shares everything else.
-    pub(crate) fn dig(&mut self, w: &World) {
-        for a in 0..w.areas.len() {
-            let Some(k) = w.deposit(a) else { continue };
-            let i = w.areas[a].province;
-            let rate = PRICES.deposit_per_day;
-            if k < 3 {
-                let room =
-                    MAX_STOCK - self.trade.incoming(i)[k] - (self.camps[i].stores[k] + 4) / 5;
-                self.camps[i].stores[k] += 5 * rate.min(room.max(0))
-            } else {
-                let v = &mut self.network.regions[self.provinces[i].owner].reserve[k];
-                *v += rate.min((MAX_STOCK - *v).max(0))
-            }
+        if k < 3 {
+            self.daily_balance(w, i, k)
+        } else {
+            self.produced(w, i, k)
         }
     }
     /// Older campaigns built warehouses at road intersections. They move to the main town of

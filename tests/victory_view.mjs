@@ -300,9 +300,22 @@ try {
   assert.equal(html.get("panel").match(/data-action='goods:\d'/g).length,8);
   assert.match(html.get("panel"),/No trucks yet/);
   await state(action(order('"truck"')));
-  const ready = await state(action(order("Rush")));
+  let ready = await state(action(order("Rush")));
   assert.equal(ready.network.nodes[depot].trucks,1);
   assert.match(html.get("panel"),/1 of 1 trucks free/);
+  // Eight goods to choose from. Aosta has iron, wood and gold, and what it lacks stays locked.
+  const cards=()=>[...html.get("panel").match(/<h3>Assign production.*?<h3>/s)[0].matchAll(/<button (.*?)>.*?<strong>(.*?)<\/strong>/gs)]
+    .map(([,rules,name])=>({name,rules}));
+  const chosen=()=>cards().filter(c=>c.rules.includes("aria-pressed='true'")).map(c=>c.name);
+  assert.deepEqual(cards().map(c=>c.name),["Food","Wood","Stone","Iron","Oil","Gold bullion","Electronics","Silicon"]);
+  assert.deepEqual(cards().filter(c=>c.rules.includes("disabled")).map(c=>c.name),["Oil","Electronics","Silicon"]);
+  assert.deepEqual(chosen(),["Iron"]);
+  const refusal=await fetch(url+"/api/command",{headers,method:"POST",body:JSON.stringify({Produce:[aosta,3]})});
+  assert.equal(refusal.status,422);
+  ready=await state(action(order('"Produce":\\['+aosta+",5")));
+  assert.equal(ready.camps[aosta].product,5);
+  assert.deepEqual(chosen(),["Gold bullion"]);
+  assert.match(html.get("panel"),/starts in 6h/);
   // Towns nearby trade in one press at the price on the button, or every day from the full form.
   const nearby = () => action(html.get("town-trades").match(/data-action='(act:[^']+Exchange[^']*)'/)[1]).Exchange;
   send("quick:market");send("trade-side:0");send("goods:1");send("bid-qty:50");
@@ -522,11 +535,14 @@ try {
     assert.equal(html.get("peek"),"");
     assert.equal(html.get("route"),"");
     // Buildings say what they make, on both maps and with the numbers of the simulation.
-    const crew=marching.camps[aosta], well=JSON.parse(attrs.get("world.data-places")).sites[0][3];
+    send("comuni:"+await (await fetch(url+"/api/comuni")).text());
+    const {objects}=JSON.parse(readFileSync("data/comuni.topo.json","utf8"));
+    const mine=JSON.parse(attrs.get("world.data-sites")).find(s=>objects.comuni.geometries[s[3]].properties.prov_acr==="AO")[3];
+    const crew=marching.camps[aosta];
     const food=((36+12*(crew.assigned[0]+2*crew.fishing))*24).toLocaleString("en-US");
     for(const mode of ["mode:0","mode:1"]) {
       send(mode);
-      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["deposit:"+well,"+24"],["site:"+depot+":0","spaces free"]]) {
+      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["site:"+depot+":0","spaces free"]]) {
         send("peek:"+key);
         assert.ok(html.get("peek").includes(made),key);
         send("building:"+key);
@@ -536,6 +552,12 @@ try {
       send("pick:"+aosta);
       send("economy_tab:0");send("goods:0");
       assert.ok(html.get("panel").includes("+"+food));
+      // A mine names its municipality and leads to the choice of goods for the whole province.
+      send(mode);send("deselect");
+      send("peek:worksite:"+mine);
+      assert.match(html.get("peek"),/Gold mine in .+\+48/s);
+      send("building:worksite:"+mine);
+      assert.match(html.get("panel"),/<h1>Aosta<\/h1>.*Assign production/s);
     }
     send("peek:nothing:1");
     assert.equal(html.get("peek"),"");
