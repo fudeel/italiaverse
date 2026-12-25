@@ -402,7 +402,7 @@ async function server() {
     <section class="card"><div class="head"><h2>${t("manage.database")}</h2><button class="gold small" id="backup">${icon("down")}${t("manage.save_copy_now")}</button></div>
       <p>${t("manage.size_in",size(s.bytes),`<code>${esc(s.database)}</code>`)}</p><br><p>${t("manage.holds_every_account_token")}</p><br>
       <div class="rows">${s.copies.slice(0,16).map(row).join("")||`<p>${t("manage.no_copies_yet")}</p>`}</div></section>
-    <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section></div>`);
+    <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section></div>`,{lead:t("manage.version",esc(s.version))});
   submit("#password",async d=>{
     if(d.password!==d.again)throw Error(t("manage.two_new_passwords_not"));
     await api("password",d);

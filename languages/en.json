@@ -2619,6 +2619,7 @@
     "save_copy_now": "Save a copy now",
     "holds_every_account_token": "It holds every account, token and game. Keep its folder when you replace the server file. The server saves a copy of it every day and keeps the last 14.",
     "address": "Address",
+    "version": "Version: {0}",
     "two_new_passwords_not": "The two new passwords are not the same.",
     "password_changed_other_devices": "Password changed. Other devices are signed out.",
     "saved_copy_database": "Saved a copy of the database.",

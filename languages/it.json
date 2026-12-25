@@ -2801,6 +2801,7 @@
     "save_copy_now": "Salva una copia ora",
     "holds_every_account_token": "Contiene tutti gli account, i gettoni e le partite. Conserva la sua cartella quando sostituisci il file del server. Il server ne salva una copia ogni giorno e tiene le ultime 14.",
     "address": "Indirizzo",
+    "version": "Versione: {0}",
     "two_new_passwords_not": "Le due nuove password non coincidono.",
     "password_changed_other_devices": "Password cambiata. Gli altri dispositivi vengono scollegati.",
     "saved_copy_database": "Copia del database salvata.",

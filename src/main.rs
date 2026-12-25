@@ -402,8 +402,15 @@ Garibaldi: the website, the games, the administration and their database in one 
   Garibaldi --restore FILE     Put a copy back. Stop the server first
   Garibaldi --service          Print a systemd service that starts the server with Linux
                                and keeps it running. Options such as --port go along
+  Garibaldi --version          Say which version this is
 
-The database and all saves are in the folder saves beside this file.";
+The database and all saves are in the folder saves beside this file. With --data FOLDER,
+which goes with every line above, they are in that folder, apart from the software.";
+/// The build that GitHub published, or the development version of this computer.
+const VERSION: &str = match option_env!("IV_BUILD") {
+    Some(build) => build,
+    None => "development version",
+};
 
 /// Ask for a new password without showing it, or read it from another program.
 fn secret() -> io::Result<String> {
@@ -441,14 +448,26 @@ fn task() -> Option<platform::Task> {
     }
     flag("--backup").then_some(Task::Backup)
 }
+/// The folder for everything that has to outlive the software: the database and its copies, the
+/// saves of the simulation, `.env` and changed price files. Without it they are beside this file.
+fn data() -> Option<std::path::PathBuf> {
+    option("--data").map(|folder| std::path::absolute(folder).expect("Invalid folder after --data"))
+}
 /// A systemd unit for this file, this folder and the user who asks.
 fn service() -> io::Result<String> {
     let file = std::env::current_exe()?;
-    let folder = file.parent().unwrap_or(&file).display().to_string();
-    let options: Vec<_> = std::env::args()
-        .skip(1)
-        .filter(|a| a != "--service")
-        .collect();
+    let data = data();
+    let folder = data.as_deref().or(file.parent()).unwrap_or(&file);
+    let mut options = vec![];
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--data" {
+            args.next();
+            options.push(format!("--data \"{}\"", folder.display()));
+        } else if arg != "--service" {
+            options.push(arg);
+        }
+    }
     let user = Process::new("id").arg("-un").output()?.stdout;
     // Linux keeps the ports below 1024, such as 80 for the web, for programs with this right.
     let web = option("--port").is_some_and(|p| p.parse().is_ok_and(|p: u16| p < 1024));
@@ -465,7 +484,7 @@ Wants=network-online.target
 
 [Service]
 User={}
-WorkingDirectory={folder}
+WorkingDirectory={}
 ExecStart=\"{}\" --no-open {}
 Restart=always
 RestartSec=3
@@ -475,6 +494,7 @@ NoNewPrivileges=true
 [Install]
 WantedBy=multi-user.target",
         String::from_utf8_lossy(&user).trim(),
+        folder.display(),
         file.display(),
         options.join(" ")
     ))
@@ -484,13 +504,25 @@ fn main() {
     if flag("--help") || flag("-h") {
         return println!("{HELP}");
     }
+    if flag("--version") {
+        return println!("Garibaldi {VERSION}");
+    }
     if flag("--service") {
         return println!("{}", service().expect("Cannot describe the service"));
     }
     let requested = option("--port").map(|p| p.parse::<u16>().expect("Invalid port"));
     let port = requested.unwrap_or(PORT);
     let online = flag("--online");
+    let data = data();
     let wasm: &'static [u8] = client().leak();
+    if let Some(folder) = data {
+        fs::create_dir_all(&folder)
+            .and_then(|()| std::env::set_current_dir(&folder))
+            .unwrap_or_else(|e| {
+                eprintln!("Cannot use the folder {} ({e}).", folder.display());
+                std::process::exit(1)
+            });
+    }
     versalis::catalog::load_files();
     language::load_files();
     // Each answer goes out in the language of its reader.

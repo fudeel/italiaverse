@@ -268,7 +268,7 @@ fn server(cfg: &Config) -> Value {
         .collect();
     let path = std::path::absolute(&cfg.db).unwrap_or_else(|_| cfg.db.clone());
     json!({
-        "database":path.display().to_string(),"copies":copies,"address":cfg.base,
+        "database":path.display().to_string(),"copies":copies,"address":cfg.base,"version":crate::VERSION,
         "bytes":std::fs::metadata(&cfg.db).map_or(0,|f|f.len()),"secure":cfg.public.is_some()
     })
 }
