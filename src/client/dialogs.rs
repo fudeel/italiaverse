@@ -586,6 +586,10 @@ impl App {
                 ];
                 // Players have no clock to steer.
                 let clock = clock.into_iter().filter(|_| !self.portal);
+                // The flat map does not turn.
+                let turns = [t!("dialogs.shift_drag"), "Q E R"];
+                let keys = keys.into_iter();
+                let keys = keys.filter(|(k, _)| self.solid || !turns.contains(k));
                 for (k, what) in clock.chain(keys) {
                     write!(s, "<div><kbd>{k}</kbd><span>{what}</span></div>").unwrap()
                 }

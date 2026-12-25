@@ -249,6 +249,8 @@ To try it, open **Weather**, find a province where rain is due and compare the a
 
 Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The **3D weather** switch hides clouds, rain, snow and fog, and the layers button beside the zoom controls hides every effect and animation. The rules stay. With reduced motion set in the operating system the effects stay still.
 
+With the **3D / 2D** switch on **2D** the same things are said by signs that stand still. A celebrating province has one sign, balloons from 85 happiness and a hot-air balloon from 92. A province full of army buildings has the factory without smoke, a battle has crossed swords on the attacking army, and rain, storms, fog and snow have a small round sign beside the town. **Weather** beside the switch hides those round signs.
+
 The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March, whatever falls that day. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
 
 ## 4. Exercise the admin controls
@@ -364,6 +366,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/props.rs` | Low-poly scenery: trees, farms, houses, city landmarks, production sites and small moving things |
 | `tests/map_view.mjs` | Run `node tests/map_view.mjs` after building the release WebAssembly library to verify the camera, road overlay and mesh exports |
 | `src/client/models.rs` | Mesh construction, orthographic projection, depth buffer, lighting and cached textures, including the boats, balloons, factory and soft weather sprites |
+| `src/client/flat.rs` | The flat signs of the 2D map, one for every picture of `models.rs` under the same id |
 | `src/client/effects.rs` | Where the weather shows, festivities, smog, battle smoke and occupied areas drawn over the map |
 | `src/bin/terrain.rs`, `data/rivers.json` | After geography, river or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |

@@ -314,11 +314,15 @@ The 3D view is a low-poly world: faceted hills and snowy peaks, a rolling sea wi
 
 It uses WebGL 2 and works offline. The picture lowers its own detail when a computer cannot keep up. On devices without WebGL the interactive atlas stays available.
 
+### 3D or 2D
+
+The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is plain and still: every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
+
 ### Weather and life on the map
 
 Every province has its own weather: clear, rain, storm, fog or snow. It changes every three hours, moves from west to east and is the same for every player. Snow falls in the mountains and the north in winter, and fog likes the Po valley around dawn. Bad weather makes marches longer, weakens most attackers and shortens what troops see. Garrisons fight from shelter and keep their defense. The Weather view shows the forecast for the next 24 hours, and the attack card already counts the weather on arrival.
 
-The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The **3D weather** switch above the map views hides clouds, rain, snow and fog, which makes the map lighter for phones and tablets. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off. **3D** and **2D** switch between an angled and a flat view of the map.
+The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The **3D weather** switch above the map views hides clouds, rain, snow and fog, which makes the map lighter for phones and tablets. In 2D the same switch is called **Weather** and hides the weather signs. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off.
 
 [GUIDE.md](GUIDE.md) has step-by-step walkthroughs, the exact rules and admin experiments.
 
@@ -343,10 +347,11 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
-| 3D weather switch | Show or hide clouds, rain, snow and fog on the map. |
-| Eye button | Show the map buttons: 2D or 3D, all effects and animation, natural colors, zoom and fit Italy. |
-| Compass or Shift + drag | Rotate horizontally and tilt vertically. Middle-button drag works too. |
-| Q, E and R | Turn left, turn right or restore north and the default elevation. |
+| 3D / 2D switch | Draw the game as a 3D world or as a plain map with simple signs. |
+| 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
+| Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |
+| Compass or Shift + drag | Rotate horizontally and tilt vertically in 3D. Middle-button drag works too. |
+| Q, E and R | Turn left, turn right or restore north and the default elevation in 3D. |
 | T | Toggle natural terrain colors in 3D. |
 | Pinch | Zoom around the midpoint of two fingers on the campaign map. |
 | Simulator Play or Space | Run or pause. At 1× one game hour lasts six real seconds. |

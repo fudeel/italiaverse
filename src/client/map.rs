@@ -1,4 +1,4 @@
-use super::{App, art, attr, good, html, models, works::Building};
+use super::{App, art, attr, effects, flat, good, html, models, works::Building};
 use crate::camp::{MODELS, SCHOOL, main_unit};
 use crate::{
     areas::{Ground, Way},
@@ -108,7 +108,7 @@ fn backdrop(w: &World) {
 pub fn init(w: &World) {
     backdrop(w);
     let mut s = String::from(r##"<svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##);
-    s += &models::definitions();
+    s += r#"<g id="figures"></g>"#;
     for (i, p) in w.places.iter().enumerate() {
         let mut d = String::new();
         for ring in &p.rings {
@@ -134,21 +134,7 @@ pub fn init(w: &World) {
         write!(s, r##"<pattern id="{key}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V5" stroke="{hue}" stroke-width="1.8" opacity=".75"/></pattern>"##).unwrap()
     }
     // The local areas in sight, filled in by `veil`.
-    s += r##"<clipPath id="seen"></clipPath><pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/>"##;
-    let mut shores = String::new();
-    for arc in w.arcs.iter().filter(|a| a.sides.len() == 1) {
-        shores += &path(&arc.points, false);
-        for (x, y) in arc.points.iter().rev() {
-            write!(shores, "L{x:.2},{:.2}", y + 5.).unwrap()
-        }
-        shores.push('Z')
-    }
-    write!(
-        s,
-        r##"<path class="shelf" d="{shores}" fill="#173448" stroke="#22475b" stroke-width=".5"/>"##
-    )
-    .unwrap();
-
+    s += r##"<clipPath id="seen"></clipPath><pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M72 0H0V72" fill="none" stroke="#88ceec" opacity=".16" stroke-width=".42"/></pattern></defs><g id="plane"><g id="base"></g>"##;
     for (x, y, a, name) in [
         (191, -118, 28, "Mare Adriatico"),
         (-68, 142, 14, "Mar Tirreno"),
@@ -179,8 +165,35 @@ pub fn init(w: &World) {
     }
     write!(s, r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
-    write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>{}<path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##, models::sprites()).unwrap();
+    write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><g id="puffs"></g><path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##).unwrap();
     html("map", &s)
+}
+/// Put the pictures and the ground of one view into the map. In 3D these are the rendered models
+/// and the relief, which also stand in for the scene without WebGL. The 2D map has flat signs
+/// and plain land, so that a small device neither renders models nor loads large images.
+pub fn dress(w: &World, plain: bool) {
+    if plain {
+        html("figures", &flat::definitions());
+        html("puffs", "");
+        let land: String = effects::abroad().iter().map(|r| path(r, true)).collect();
+        return html("base", &format!(r#"<path class="abroad" d="{land}"/>"#));
+    }
+    html("figures", &models::definitions());
+    html("puffs", &models::sprites());
+    let mut shores = String::new();
+    for arc in w.arcs.iter().filter(|a| a.sides.len() == 1) {
+        shores += &path(&arc.points, false);
+        for (x, y) in arc.points.iter().rev() {
+            write!(shores, "L{x:.2},{:.2}", y + 5.).unwrap()
+        }
+        shores.push('Z')
+    }
+    html(
+        "base",
+        &format!(
+            r##"<image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/><path class="shelf" d="{shores}" fill="#173448" stroke="#22475b" stroke-width=".5"/>"##
+        ),
+    )
 }
 /// Marks the player's own troops, which light up in another color under the pointer.
 fn ours(own: bool) -> &'static str {
@@ -192,14 +205,14 @@ fn squad(army: crate::camp::Army) -> String {
 }
 impl App {
     pub fn pitch(&self) -> f32 {
-        if self.inclined {
+        if self.solid {
             self.elevation.to_radians().sin()
         } else {
             1.
         }
     }
     fn yaw(&self) -> f32 {
-        if self.inclined { self.bearing } else { 0. }
+        if self.solid { self.bearing } else { 0. }
     }
     /// Orthographic camera shared by terrain, picking, routes and labels.
     pub fn project(&self, (x, y): Point) -> Point {
@@ -212,7 +225,7 @@ impl App {
         (x * c + y * s, y * c - x * s)
     }
     pub fn orbit(&mut self, angle: f32, tilt: f32) {
-        if !self.inclined {
+        if !self.solid {
             return;
         }
         let focus = self.unproject(self.center);
@@ -259,8 +272,9 @@ impl App {
         attr(
             "stage",
             "data-tilt",
-            if self.pitch() < 1. { "true" } else { "false" },
+            if self.solid { "true" } else { "false" },
         );
+        attr("game", "data-view", if self.solid { "3d" } else { "2d" });
         let (x, y) = self.center;
         let z = self.scale;
         let (fw, fh) = (self.width / z, self.height / z);
@@ -636,7 +650,7 @@ impl App {
             let model = lit
                 && z > 1.0
                 && tracked.is_none()
-                && self.inclined
+                && self.solid
                 && (highlight
                     || (hub && z > 1.05)
                     || (z > 2.65 || (self.layer == 1 && province.civic.market && z > 1.5)));
@@ -815,7 +829,7 @@ impl App {
                     44.
                 });
             let scale = city_scale(p, state.population, z);
-            let town = lit && (self.layer == 3 || self.inclined) && (capital || main) && z >= 1.02;
+            let town = lit && (self.layer == 3 || self.solid) && (capital || main) && z >= 1.02;
             let h = if town {
                 scale * 86. + 21.
             } else if matches!(self.layer, 2 | 4) {
@@ -991,7 +1005,9 @@ impl App {
                         ("", "")
                     };
                     let side = ours(self.g.owns(i));
-                    write!(s, r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({a} {b}) scale({k})">{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate(-12 -54)"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##, -width/2).unwrap()
+                    // The level hangs on the flag, or on the corner of the flat sign.
+                    let corner = if self.solid { "-12 -54" } else { "-20 -34" };
+                    write!(s, r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({a} {b}) scale({k})">{ring}<ellipse rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag"><path d="M-12 0V-58" stroke="#36251b" stroke-width="2"/><path d="M-12 -57Q-3 -61 11 -55L10 -40Q-1 -46 -12 -42Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/><path d="M-7 -50L-2 -54L4 -50" stroke="white" stroke-width="2" fill="none"/></g><use href="#m{model}" data-hue="{color}" style="--hue:{color}" {force} transform="translate(3 0) scale(.5)" class="model"/><rect x="{}" y="-2" width="{width}" height="17" rx="3" fill="#192528" stroke="#bad6eb"/><text y="10" class="unitcount">{badge}</text><g transform="translate({corner})"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##, -width/2).unwrap()
                 }
             }
         }
@@ -1045,6 +1061,14 @@ impl App {
         let (u, v) = self.at(a.to);
         let t = (self.g.now - a.start) as f32 / (a.end - a.start) as f32;
         write!(s, r##"<path class="march lane" d="M{x} {y}L{u} {v}" stroke="#a9f9b9" stroke-width="2" stroke-dasharray=".1 7"/><g class="town" data-action="go:{}" data-peek="crew:{}:{}" data-travel="{key}" data-running="{running}" transform="translate({} {}) scale({})"><use href="#mworker" transform="scale(.56)"/><rect x="-31" y="3" width="62" height="17" rx="8" fill="#153d35"/><text y="15" class="unitcount">{} · {}</text></g>"##, a.to, a.from, a.to, x+(u-x)*t, y+(v-y)*t, 1./self.scale, a.amount, super::duration(a.end-self.g.now)).unwrap()
+    }
+    /// The sign of something that heads west looks to the left on the flat map.
+    pub fn facing(&self, angle: f32) -> &'static str {
+        if !self.solid && flat::westward(angle) {
+            "-"
+        } else {
+            ""
+        }
     }
     /// Whose march it is: a threat, an attack, the player's own or somebody else's.
     pub fn march_hue(&self, o: &Order) -> &'static str {
@@ -1130,7 +1154,7 @@ impl App {
                 .enumerate()
             {
                 let dx = if idx == 0 { -28 } else { 28 };
-                write!(formation, r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model aide" data-hue="{hue}" data-azimuth="{angle}"/>"##, MODELS[branch]).unwrap()
+                write!(formation, r##"<use href="#m{}" transform="translate({dx} 0) scale(.5)" class="model aide" data-hue="{hue}" style="--hue:{hue}" data-azimuth="{angle}"/>"##, MODELS[branch]).unwrap()
             }
             MODELS[u]
         } else {
@@ -1144,6 +1168,7 @@ impl App {
         };
         let width = (label.chars().count() as i32 * 7 + 14).max(56);
         let key = format!("mission-{}", o.id);
+        let turn = self.facing(angle);
         let running = self.g.speed > 0;
         let (class, ring) = if chosen {
             (" chosen", r#"<ellipse class="ring" rx="30" ry="11"/>"#)
@@ -1156,7 +1181,7 @@ impl App {
         } else {
             String::new()
         };
-        write!(s, r##"<g class="town column{side}{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale(.72)" class="model" data-hue="{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, o.id, o.id, REGIONS[o.region], self.order_route(o), -width/2).unwrap()
+        write!(s, r##"<g class="town column{side}{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-24" y="-44" width="48" height="48"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale({turn}.72 .72)" class="model" data-hue="{hue}" style="--hue:{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, o.id, o.id, REGIONS[o.region], self.order_route(o), -width/2).unwrap()
     }
     /// What a siege is doing, and who fights whom.
     pub fn siege_text(&self, siege: &crate::siege::Siege) -> (String, String) {
@@ -1216,7 +1241,13 @@ impl App {
         } else {
             ""
         };
-        write!(s, r##"<g class="town siege{side}{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" {force}/><rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##, siege.fighting, PALETTE[siege.defender], -width/2, -width/2+2, width-4, -width/2+2).unwrap()
+        // The scene shows the fight itself, the flat map a sign for it.
+        let clash = if siege.fighting && !self.solid {
+            r##"<g class="clash" transform="translate(32 -38)"><circle r="12" fill="#c8402f" stroke="#fff" stroke-width="1.7"/><use class="good" href="#i-swords" x="-7.5" y="-7.5" width="15" height="15"/></g>"##
+        } else {
+            ""
+        };
+        write!(s, r##"<g class="town siege{side}{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" style="--hue:{color}" {force}/>{clash}<rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##, siege.fighting, PALETTE[siege.defender], -width/2, -width/2+2, width-4, -width/2+2).unwrap()
     }
 }
 
@@ -1229,7 +1260,9 @@ impl App {
         let (u, v) = self.at(i);
         let (dx, dy) = (x - u, y - v);
         let length = dx.hypot(dy).max(0.01);
-        let out = (46. / self.scale / length - 1.).max(0.);
+        // The flat sign would cover the name of the town.
+        let clear = if self.solid { 46. } else { 66. };
+        let out = (clear / self.scale / length - 1.).max(0.);
         Some((x + dx * out, y + dy * out))
     }
     /// Whether siege ships fire at a port or troops tear it down.
@@ -1334,6 +1367,7 @@ impl App {
             write!(s, r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="2.4" stroke-dasharray=".1 7"/>"##).unwrap()
         }
         let azimuth = (dy / self.pitch()).atan2(dx);
+        let turn = self.facing(azimuth);
         let side = ours(own);
         let label = format!(
             "{} · {}",
@@ -1351,7 +1385,7 @@ impl App {
             .into_iter()
             .take(raid.ships as usize)
         {
-            write!(s, r##"<use href="#msiegeship" class="model" transform="translate({dx} {dy}) scale(.5)" data-azimuth="{azimuth}"/>"##).unwrap()
+            write!(s, r##"<use href="#msiegeship" class="model" transform="translate({dx} {dy}) scale({turn}.5 .5)" data-azimuth="{azimuth}"/>"##).unwrap()
         }
         write!(s, r##"<rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, -width/2).unwrap()
     }
@@ -1506,7 +1540,8 @@ impl App {
                     String::new()
                 };
                 let army = n.map_or(crate::camp::Army::default(), |n| n.army);
-                write!(s, r##"<use href="#m{}" data-hue="{}" {} class="model" transform="translate(4 -4) scale(.42)"/>"##, MODELS[main_unit(army)], PALETTE[self.g.military_owner(&self.w, a)], squad(army)).unwrap();
+                let hue = PALETTE[self.g.military_owner(&self.w, a)];
+                write!(s, r##"<use href="#m{}" data-hue="{hue}" style="--hue:{hue}" {} class="model" transform="translate(4 -4) scale(.42)"/>"##, MODELS[main_unit(army)], squad(army)).unwrap();
                 write!(s, r##"<g data-action="{cmd}:{a}" {drag} transform="translate(0 -19)"><rect x="-15" y="-10" width="30" height="18" rx="6" fill="#163952" stroke="{hue}"/><text y="3" class="unitcount">{troops}</text></g>"##).unwrap()
             }
             *s += "</g>"
@@ -1534,6 +1569,12 @@ impl App {
                     _ => 2,
                 }
             };
+            let azimuth = ((v - y) / self.pitch()).atan2(u - x);
+            let heading = if self.facing(azimuth).is_empty() {
+                1
+            } else {
+                5
+            };
             let id = load.id;
             let a = if load.sender == self.g.region {
                 load.from
@@ -1541,7 +1582,7 @@ impl App {
                 load.terms.to
             };
             write!(lines, r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-1" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, ((v-y)/self.pitch()).atan2(u-x)).unwrap()
+            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-{heading}" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, azimuth).unwrap()
         }
     }
 }

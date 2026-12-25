@@ -281,17 +281,14 @@ impl App {
             "data-placement",
             self.placing.as_deref().unwrap_or(""),
         );
+        // The flat signs of troops wear the color of the player wherever nothing else is said.
+        let hue = super::map::PALETTE[self.g.region];
+        attr("game", "style", &format!("--hue:{hue}"));
         html("launch", &self.launch_bar());
         html("ribbon", &self.ribbon());
         html("lens", &self.lens_panel());
         html("zoom", &{
             format!(
-                "<button data-action='tilt' title='{}' aria-label='{}' aria-pressed='{}'>{}</button>",
-                t!("hud.flat_or_tilted_map"),
-                t!("hud.tilted_map"),
-                self.inclined,
-                if self.inclined { "3D" } else { "2D" }
-            ) + &format!(
                 "<button data-action='effects' title='{0}' aria-label='{0}' aria-pressed='{1}'>{2}</button>",
                 t!("hud.all_effects_animation"),
                 self.effects,

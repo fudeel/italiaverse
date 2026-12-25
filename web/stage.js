@@ -1,5 +1,5 @@
 // Puts the flight over Italy behind a page. The picture underneath stays until the first frame
-// is ready, and for good on a device without WebGL 2 or with data saving on.
+// is ready, and for good on a device without WebGL 2, with data saving on or with the game in 2D.
 import {calm} from "./kit.js";
 
 export function raise(box,start,tell=()=>{}) {
@@ -48,6 +48,7 @@ export function raise(box,start,tell=()=>{}) {
   calm.addEventListener("change",()=>send({calm:calm.matches}));
   const begin=(threads=!!self.Worker)=>{
     if(navigator.connection?.saveData)return answer({fail:"Data saving",still:true});
+    try{if(localStorage.getItem("Garibaldi-view")==="2d")return answer({fail:"2D",still:true})}catch{}
     if(threads&&HTMLCanvasElement.prototype.transferControlToOffscreen)there();
     else here().catch(error=>answer({fail:String(error)}));
   };

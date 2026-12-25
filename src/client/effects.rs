@@ -30,19 +30,22 @@ fn noise(seed: u64) -> f32 {
     ((h ^ (h >> 31)) >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// The countries around Italy.
+pub fn abroad() -> Vec<Vec<Point>> {
+    serde_json::from_str::<Vec<Vec<[f32; 2]>>>(include_str!("../../data/land.json"))
+        .unwrap()
+        .into_iter()
+        .map(|r| {
+            r.iter()
+                .map(|[a, b]| project(a / 1000., b / 1000.))
+                .collect()
+        })
+        .collect()
+}
 /// Sea spots near each province seat where yachts can anchor, nearest first. A spot lies
 /// just off a coast and outside Italy and the surrounding countries.
 pub fn marinas(w: &World) -> Vec<Vec<Point>> {
-    let foreign: Vec<Vec<Point>> =
-        serde_json::from_str::<Vec<Vec<[f32; 2]>>>(include_str!("../../data/land.json"))
-            .unwrap()
-            .into_iter()
-            .map(|r| {
-                r.iter()
-                    .map(|[a, b]| project(a / 1000., b / 1000.))
-                    .collect()
-            })
-            .collect();
+    let foreign = abroad();
     let rings: Vec<Vec<Vec<Point>>> = w
         .places
         .iter()
@@ -163,12 +166,17 @@ impl App {
         html("occupied", &occupied)
     }
     /// Rebuild the occupied areas, scenery and weather. Unchanged markup is left in place.
+    /// The flat map says the same with signs that stand still, without fire and smoke.
     pub fn atmosphere(&self) {
         attr("map", "data-fx", if self.effects { "on" } else { "off" });
         self.weather_clock();
         self.occupation();
         let (mut scenery, mut fog, mut fumes, mut sparks) =
             (String::new(), String::new(), String::new(), String::new());
+        // Things beside a town keep their distance from its label in screen pixels.
+        let beside = |out: &mut String, (x, y): Point, (dx, dy): Point, body: &str| {
+            write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
+        };
         // The game's weather. The scene draws clouds, rain and snow over every local area of
         // a province, the flat map one sprite at its seat.
         let mut showers = String::new();
@@ -182,6 +190,18 @@ impl App {
                 continue;
             }
             let kind = super::sky::ICONS[sky as usize];
+            if !self.solid {
+                let sign = format!(
+                    r##"<g class="sign" data-sky="{kind}"><circle r="11"/><use class="ico" href="#i-{kind}" x="-7.5" y="-7.5" width="15" height="15"/></g>"##
+                );
+                // It stands beside the picture of a capital, or beside what a view shows above
+                // the other towns.
+                let picture =
+                    self.layer == 3 && (self.w.places[i].capital() || self.g.is_capital(i));
+                let aside = if picture { -58. } else { -36. };
+                beside(&mut showers, (x, y), (aside, -20.), &sign);
+                continue;
+            }
             for &a in &self.w.places[i].areas {
                 let ((x, y), size) = (self.spot(a), self.w.areas[a].radius().clamp(4., 14.));
                 write!(showers,r#"<g data-sky="{kind}" data-size="{size:.1}" transform="translate({x:.1} {y:.1})"/>"#).unwrap()
@@ -199,10 +219,6 @@ impl App {
             let s = 0.34 + noise(seed) * 0.26;
             write!(fog,r##"<g transform="translate({:.1} {:.1})"><g class="drift" style="animation-duration:{:.0}s;animation-delay:-{:.1}s"><use href="#wfog" transform="scale({s:.2} {:.2})"/></g></g>"##,x+(noise(seed+1)-0.5)*18.,y+(noise(seed+2)-0.5)*12.,38.+noise(seed+3)*30.,noise(seed+4)*40.,s*0.8).unwrap();
         }
-        // Things beside a town keep their distance from its label in screen pixels.
-        let beside = |out: &mut String, (x, y): Point, (dx, dy): Point, body: &str| {
-            write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
-        };
         for (i, p) in self.g.provinces.iter().enumerate() {
             if !self.shows(self.w.depot(i)) {
                 continue;
@@ -211,15 +227,18 @@ impl App {
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;
             if p.happiness >= FESTIVE {
-                beside(
-                    &mut scenery,
-                    seat,
-                    (-50., -44.),
-                    &format!(
-                        r##"<g class="float" style="animation-delay:-{:.1}s"><use href="#mballoons" transform="scale(.36)"/></g>"##,
-                        delay(1)
-                    ),
-                );
+                // One sign tells it on the flat map.
+                if self.solid || p.happiness < JUBILANT {
+                    beside(
+                        &mut scenery,
+                        seat,
+                        (-50., -44.),
+                        &format!(
+                            r##"<g class="float" style="animation-delay:-{:.1}s"><use href="#mballoons" transform="scale(.36)"/></g>"##,
+                            delay(1)
+                        ),
+                    );
+                }
                 if p.happiness >= JUBILANT {
                     beside(
                         &mut scenery,
@@ -232,7 +251,7 @@ impl App {
                     );
                 }
                 let mut shells = String::new();
-                for k in 0..3u64 {
+                for k in 0..if self.solid { 3u64 } else { 0 } {
                     let (dx, dy) = (
                         (noise(seed + 10 + k) - 0.5) * 90.,
                         -62. - noise(seed + 20 + k) * 30.,
@@ -248,7 +267,11 @@ impl App {
                     write!(shells,r##"<g transform="translate({dx:.1} {dy:.1})"><g class="burst" style="animation-delay:-{:.2}s"><path d="{rays}" stroke="{hue}"/><circle r="4.5" fill="#fff6d8"/></g></g>"##,k as f32 * 0.93 + delay(40) * 0.3).unwrap();
                 }
                 beside(&mut sparks, seat, (0., 0.), &shells);
-                for (k, &(u, v)) in self.marinas[i].iter().take(2).enumerate() {
+                for (k, &(u, v)) in self.marinas[i]
+                    .iter()
+                    .take(if self.solid { 2 } else { 0 })
+                    .enumerate()
+                {
                     let model = if k == 0 { "yacht" } else { "cruiser" };
                     let (u, v) = self.project((u, v));
                     write!(scenery,r##"<g transform="translate({u:.1} {v:.1})"><g class="fx"><g class="bob" style="animation-delay:-{:.1}s"><ellipse rx="22" ry="5" fill="#e9fbff" opacity=".3"/><use href="#m{model}" transform="scale(.4)"/></g></g></g>"##,delay(50 + k as u64)).unwrap();
@@ -263,6 +286,9 @@ impl App {
                     (-86., 4.),
                     r##"<use class="model" href="#mworks" transform="scale(.42)"/>"##,
                 );
+                if !self.solid {
+                    continue;
+                }
                 let haze = if heavy { 0.5 } else { 0.36 };
                 write!(fumes,r##"<g transform="translate({:.1} {:.1})"><g class="haze" style="animation-delay:-{:.1}s"><use href="#wsmog" transform="scale({haze} {:.2})"/></g></g>"##,seat.0,seat.1-6.,delay(60),haze*0.7).unwrap();
                 let mut stacks = String::new();
@@ -279,7 +305,8 @@ impl App {
             }
         }
         // Smoke rises where armies fight and where they passed.
-        for (n, s) in self.g.sieges.iter().enumerate() {
+        let fires = if self.solid { &self.g.sieges[..] } else { &[] };
+        for (n, s) in fires.iter().enumerate() {
             for &a in &s.path[..s.taken] {
                 let (x, y) = self.spot(a);
                 write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();

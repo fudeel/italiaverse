@@ -37,7 +37,7 @@ let spot=null;
 const marks=[], scene={ locate:()=>spot, extent:()=>null, mark:(found,pin)=>marks.push([found?.key,!!pin]) };
 const code=readFileSync(new URL("../web/bridge.js",import.meta.url),"utf8");
 runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexOf('} catch(e) {el("load")')),{
-  el, body, window, document, wheel, scene, portal:false, menu:{}, narrow:{matches:false}, t:key=>key,
+  el, body, window, document, wheel, scene, view:"3d", raise(){}, portal:false, menu:{}, narrow:{matches:false}, t:key=>key,
   innerWidth:400, innerHeight:400, drag:null, moved:false, drawer(){},
   setTimeout(fn,delay){ timers.set(fn,delay); return fn },
   clearTimeout(fn){ timers.delete(fn) },

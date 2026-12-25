@@ -38,10 +38,15 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
 </button>
 </div>
-<button id="sky-toggle" role="switch" aria-checked="true" title="{{play.rain_snow_fog_clouds}}">
+<div id="looks">
+<div id="view-switch" role="group" aria-label="{{play.map_3d_or_2d}}">
+<button data-view="3d" aria-pressed="true" title="{{play.3d_map}}">3D</button><button data-view="2d" aria-pressed="false" title="{{play.2d_map}}">2D</button>
+</div>
+<button id="sky-toggle" role="switch" aria-checked="true">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15H17.5A4 4 0 0 0 17 7A6 6 0 0 0 5.6 8.5A3.3 3.3 0 0 0 7 15Z"/><path class="rain" d="M8 18l-1 3M13 18l-1 3M18 18l-1 3"/><path class="slash" d="M3 3 21 21"/></svg>
-  <span>{{play.3d_weather_2}}</span><i aria-hidden="true"></i>
+  <span></span><i aria-hidden="true"></i>
 </button>
+</div>
 <section id="lens" aria-label="{{play.map_lens}}"></section>
 </div>
 <section id="hint"></section>

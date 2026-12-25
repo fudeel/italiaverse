@@ -80,15 +80,34 @@ for (const mode of [0,1,2,3,4]) {
     assert.doesNotMatch(markup.get("labels"),/NaN|Infinity/);
     assert.ok(markup.get("map").includes(roads));
   }
-  send("tilt");
+  send("view:2d");
   assert.equal(attributes.get("stage.data-pitch"),"1");
   samePoint(center(),focus);
-  send("tilt");
+  // Nothing turns the flat map.
+  send("orbit",40,20);
+  assert.equal(attributes.get("stage.data-bearing"),"0");
+  assert.equal(attributes.get("stage.data-pitch"),"1");
+  send("view:3d");
   send("north");
   assert.equal(attributes.get("stage.data-bearing"),"0");
   samePoint(center(),focus);
 }
 send("pinch",600,400,1.3);
+samePoint(center(),focus);
+// The 2D view swaps every picture for a flat sign under the same id, and brings no images along.
+const ids=key=>[...markup.get(key).matchAll(/id="((?:m|rig)[^"]+)"/g)].map(m=>m[1]).sort();
+const rendered=ids("figures");
+assert.ok(rendered.length>40);
+assert.match(markup.get("figures"),/<image/);
+assert.match(markup.get("base"),/relief\.png/);
+send("view:2d");
+assert.equal(attributes.get("game.data-view"),"2d");
+const flat=new Set(ids("figures"));
+for(const id of rendered)assert.ok(flat.has(id),id+" has no flat sign");
+for(const key of ["figures","base","puffs"])assert.doesNotMatch(markup.get(key),/<image|\.png|data:/);
+send("view:3d");
+assert.equal(attributes.get("game.data-view"),"3d");
+assert.deepEqual(ids("figures"),rendered);
 samePoint(center(),focus);
 // Comuni arrive after the map. Every local area is redrawn from them and every province finds
 // where it works, but only the provinces can be chosen.

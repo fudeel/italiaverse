@@ -421,7 +421,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 #hint{background:#09192cef;border:1px solid #7295b56e;box-shadow:0 5px 16px #0003;border-radius:12px}
 .scene small{letter-spacing:1.15px;color:#a4c2dd}
 body:is([data-mode="0"],[data-mode="1"]) #hint{right:210px;color:#c5d6e5;max-width:calc(100% - 565px);font-size:12px}
-#stage[data-tilt=false] .shelf{display:none}
 body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:normal}
 #selection{filter:drop-shadow(0 0 3px #68fdff)}
 #stage[data-follow=true] #selection{display:none}
@@ -621,7 +620,7 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;visibility:hidden}
 #stage[data-scene] #world{visibility:visible}
 #stage[data-scene] #map{background:transparent}
-#stage[data-scene] :is(#relief,.shelf,#plane>rect,#roads path,#veil,#sparks){display:none}
+#stage[data-scene] :is(#base,#roads path,#veil,#sparks){display:none}
 #stage[data-scene] :is(#fog,#fumes,#showers){opacity:0}
 #occupied .gain{fill-opacity:.85}
 #stage[data-scene] #occupied :is(.gain,use:not(.contested)){display:none}
@@ -658,6 +657,26 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #orientation{display:none;pointer-events:none;bottom:calc(var(--edge) + 110px);padding:5px 10px;border-radius:8px;font-size:12px;letter-spacing:.2px}
 #stage[data-orbit] #orientation{display:block}
 @media(max-width:520px){#stage[data-orbit] #orientation{bottom:50px;right:43px}}
+
+/* The 2D view: plain land, flat signs and nothing that moves by itself. It also leaves out what a
+   small device draws slowly: images under the map, blending, shadows and blur. */
+[data-view="2d"]{--glass:#081627f7}
+[data-view="2d"] #map{background:#17415f}
+[data-view="2d"] #map:after{display:none}
+.abroad{fill:#33505f;stroke:#4d6d7c;stroke-width:1px;vector-effect:non-scaling-stroke}
+[data-view="2d"] #provinces{opacity:1;mix-blend-mode:normal}
+[data-view="2d"] #veil{fill:#0d2436;stroke:none;opacity:.62}
+[data-view="2d"] #roads{opacity:.6}
+[data-view="2d"] #roads path:last-child{stroke-opacity:.4}
+[data-view="2d"] .sea{opacity:.42}
+[data-view="2d"] :is(.model,.mini,.rig,.ico,.crest,.town,#selection,.vehicle){filter:none}
+[data-view="2d"] #overlay:not(:empty),[data-view="2d"] #campaign-menu::backdrop{backdrop-filter:none}
+[data-view="2d"] :is(#atlas,#weather) *{animation:none}
+[data-view="2d"] :is(#labels,#movement,#scenery) ellipse:not(.ring),[data-view="2d"] .flag{display:none}
+.sign circle{fill:#0d2438;stroke:#d9ecfa;stroke-width:1.5}
+#showers .sign .ico{width:15px;height:15px;color:#7fc0ff}#showers .sign[data-sky=storm] .ico{color:#c9b6ff}#showers .sign:is([data-sky=fog],[data-sky=snow]) .ico{color:#fff}
+/* The Weather view has a sign over every town already. Far out they would cover the land. */
+body[data-mode="4"] .sign,#stage:not([data-detail="1"],[data-detail="2"]) .sign{display:none}
 
 /* The top bar. What floats over the map is styled in hud.css. */
 :root{--head:56px;--ring:#d4b06c;--steel:#5f82a3;--glass:#081627ee}

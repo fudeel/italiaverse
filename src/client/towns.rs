@@ -83,7 +83,7 @@ impl App {
             for &j in sites.iter().filter(|&&j| self.shows(self.w.comuni[j].area)) {
                 let (x, y): Point = self.project(self.w.comuni[j].label);
                 // In 3D the sign floats over the buildings of the site.
-                let lift = if self.inclined { -9. - 2.6 * z } else { 0. };
+                let lift = if self.solid { -9. - 2.6 * z } else { 0. };
                 let action = if self.layer == 1 {
                     format!("building:worksite:{j}")
                 } else {

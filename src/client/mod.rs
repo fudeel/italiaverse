@@ -15,6 +15,7 @@ use crate::camp::*;
 mod dialogs;
 mod effects;
 mod field;
+mod flat;
 use crate::catalog::{good, some_good};
 use crate::field::*;
 use field::PEOPLE;
@@ -34,7 +35,7 @@ mod victory;
 mod warehouse;
 mod works;
 use crate::{game::*, geo::*, language};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 #[link(wasm_import_module = "host")]
 unsafe extern "C" {
@@ -68,7 +69,11 @@ fn send(cmd: Command) {
     let s = serde_json::to_string(&cmd).unwrap();
     unsafe { post(s.as_ptr(), s.len()) }
 }
-thread_local! {static APP:RefCell<Option<App>>=const{RefCell::new(None)};}
+thread_local! {
+    static APP:RefCell<Option<App>>=const{RefCell::new(None)};
+    /// The player wants the flat map. The page says so before the map is there.
+    static PLAIN:Cell<bool>=const{Cell::new(false)};
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn allocate(n: usize) -> *mut u8 {
     Box::into_raw(vec![0u8; n].into_boxed_slice()) as *mut u8
@@ -90,6 +95,12 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             {
                 crate::catalog::configure(prices, tree, conquest)
             }
+        } else if let Some(view) = s.strip_prefix("view:") {
+            let plain = view == "2d";
+            match app.as_mut() {
+                Some(a) => a.show_in(plain),
+                None => PLAIN.set(plain),
+            }
         } else if let Some(data) = s.strip_prefix("comuni:")
             && let Some(a) = app.as_mut()
         {
@@ -104,6 +115,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             let marinas = effects::marinas(&w);
             html("art", &art::definitions());
             map::init(&w);
+            let plain = PLAIN.get();
+            map::dress(&w, plain);
             *app = Some(App {
                 portal: false,
                 selected: g.home(&w),
@@ -133,7 +146,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 bid: Default::default(),
                 tracking: None,
                 economy_tab: 0,
-                inclined: true,
+                solid: !plain,
                 bearing: 0.,
                 elevation: 41.,
                 qty: 0,
@@ -208,7 +221,8 @@ struct App {
     bid: trade::Bid,
     tracking: Option<(u32, bool)>,
     economy_tab: usize,
-    inclined: bool,
+    /// The map is the 3D world. Otherwise it is flat, with a sign for every model.
+    solid: bool,
     bearing: f32,
     elevation: f32,
     qty: u32,
@@ -616,6 +630,22 @@ impl App {
         self.tools();
         self.panel()
     }
+    /// Change between the 3D world and the flat map, over the same place.
+    fn show_in(&mut self, plain: bool) {
+        if self.solid != plain {
+            return;
+        }
+        let focus = self.unproject(self.center);
+        self.solid = !plain;
+        self.center = self.project(focus);
+        map::dress(&self.w, plain);
+        self.scale = self.scale.max(self.min_scale());
+        self.frame_shipment();
+        self.view();
+        if self.initialized {
+            self.redraw()
+        }
+    }
     fn toggle(&mut self) {
         if self.g.victory.finished() {
             return self.open("result");
@@ -687,7 +717,6 @@ impl App {
                     | "north"
                     | "in"
                     | "out"
-                    | "tilt"
                     | "mode"
             )
         {
@@ -948,14 +977,6 @@ impl App {
                 } else {
                     t!("app.effects_off")
                 })
-            }
-            "tilt" => {
-                let focus = self.unproject(self.center);
-                self.inclined = !self.inclined;
-                self.center = self.project(focus);
-                self.frame_shipment();
-                self.view();
-                self.redraw()
             }
             "economy_tab" => {
                 self.economy_tab = id;

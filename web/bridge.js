@@ -154,7 +154,7 @@ const host = {
     const camera=node.id==="movement" && el("atlas").getAttribute("viewBox")+el("plane").getAttribute("transform");
     const moving="[data-vehicle],[data-travel]";
     const identity=e=>e.dataset.vehicle||e.dataset.travel;
-    const rigs=camera && camera===node._camera && !matchMedia("(prefers-reduced-motion: reduce)").matches
+    const rigs=camera && camera===node._camera && document.body.dataset.view!=="2d" && !matchMedia("(prefers-reduced-motion: reduce)").matches
       ? new Map(Array.from(node.querySelectorAll(moving),e=>[identity(e),e.getAttribute("transform")])) : null;
     if(camera)node._camera=camera;
     node.innerHTML=markup;
@@ -217,17 +217,29 @@ try {
   const comuni=fetch("/api/comuni").then(r=>r.ok?r.text():"").catch(()=>"");
   const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
   wasm=module.instance.exports;
+  // The player's choice of 3D or 2D. The client asks for neither models nor images of the 3D
+  // world while the map is flat, so it has to know first.
+  const VIEW="Garibaldi-view";
+  let view=null;
+  try{view=localStorage.getItem(VIEW)}catch{}
+  if(view!=="2d")view="3d";
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
   // First of all, so that no text is read in another language.
   send("language:"+language+":"+el("words").textContent);
-  send("catalog:"+catalog);send("geo:"+geo);
+  send("view:"+view);send("catalog:"+catalog);send("geo:"+geo);
   // Before the scene starts, so it reads the local areas in their final shape.
   const towns=await comuni;
   if(towns)send("comuni:"+towns);
   if(portal)send("portal"); resize();
   await request();
-  let scene;
-  startScene(meshes).then(live=>{scene=live});
+  let scene,raised=false;
+  // The 3D world starts when it is first wanted.
+  const raise=()=>{
+    if(raised||view==="2d")return;
+    raised=true;
+    startScene(meshes).then(live=>{scene=live});
+  };
+  raise();
   el("load").remove();
   // Avoid replacing a pressed button before its click event is delivered.
   setInterval(()=>{if(!document.hidden && !drag && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
@@ -301,7 +313,7 @@ try {
     el("terrain").setAttribute("aria-pressed",natural);
   });
   // Rain, snow, fog and clouds cost a small device the most, so they have a switch of their own
-  // and the browser remembers it.
+  // and the browser remembers it. On the flat map it shows and hides the signs of the weather.
   const SKY="Garibaldi-weather",sky=el("sky-toggle");
   const showSky=on=>{
     stage.dataset.sky=on?"on":"off";
@@ -313,8 +325,24 @@ try {
   sky.addEventListener("click",()=>{
     const on=stage.dataset.sky==="off";
     showSky(on);
-    notify(on?t("play.3d_weather"):t("play.3d_weather_off_still"));
+    notify(view==="2d"?on?t("play.weather_signs_on"):t("play.weather_signs_off"):on?t("play.3d_weather"):t("play.3d_weather_off_still"));
     try{localStorage.setItem(SKY,on?"on":"off")}catch{}
+  });
+  const showView=()=>{
+    for(const b of el("view-switch").querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.view===view);
+    sky.querySelector("span").textContent=view==="2d"?t("play.weather"):t("play.3d_weather_2");
+    sky.title=view==="2d"?t("play.weather_signs"):t("play.rain_snow_fog_clouds");
+  };
+  showView();
+  el("view-switch").addEventListener("click",e=>{
+    const next=e.target.closest("button")?.dataset.view;
+    if(!next||next===view)return;
+    view=next;
+    showView();
+    send("view:"+view);
+    raise();
+    notify(view==="2d"?t("play.2d_on"):t("play.3d_on"));
+    try{localStorage.setItem(VIEW,view)}catch{}
   });
   const orient=()=>{
     const pitch=Math.asin(Number(stage.dataset.pitch))*180/Math.PI;
