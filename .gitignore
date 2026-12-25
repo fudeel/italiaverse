@@ -1,4 +1,6 @@
 /target/
+/deploy/target/
+/Garibaldi-deploy.exe
 /saves/
 /Garibaldi.exe
 /Garibaldi

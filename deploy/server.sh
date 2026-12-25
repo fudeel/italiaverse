@@ -1,0 +1,249 @@
+#!/bin/bash
+# Installs or updates the game on an Ubuntu or Debian server. Garibaldi-deploy.exe sends this
+# file and runs it as root. The two halves of the server never mix:
+#   /opt/garibaldi       the software, replaced every time
+#   /var/lib/garibaldi   the database, its copies, the test simulation and .env, never deleted
+# A version that does not start is taken back, with the database as it was.
+#
+#   server.sh FOLDER [KEY]   FOLDER is for temporary files. A game.run in it is installed
+#                            instead of the newest one from GitHub. KEY may sign in from now on.
+set -euo pipefail
+export LC_ALL=C
+# A lost connection must not stop the work half way.
+trap '' HUP PIPE
+
+WORK=$1
+KEY=${2:-}
+APP=/opt/garibaldi
+GAME=$APP/Garibaldi-linux.run
+DATA=/var/lib/garibaldi
+UNIT=/etc/systemd/system/garibaldi.service
+FROM=https://github.com/fudeel/italiaverse/releases/latest/download/Garibaldi-linux.run
+NOW=$(date -u +%Y-%m-%d-%H%M%S)
+COPY=$DATA/before-deploy/$NOW
+
+say() { printf '%s\n' "$@" || :; }
+fail() {
+    say "" "STOPPED: $*"
+    exit 1
+}
+fetch() {
+    if command -v curl >/dev/null; then
+        curl -fsSL --retry 3 --connect-timeout 15 -o "$2" "$1"
+    else
+        wget -q -O "$2" "$1"
+    fi
+}
+# The first line of what the game answers on this computer.
+answer() {
+    local line=
+    { exec 3<>"/dev/tcp/127.0.0.1/$PORT"; } 2>/dev/null || return 1
+    printf 'GET /admin HTTP/1.0\r\nHost: 127.0.0.1:%s\r\n\r\n' "$PORT" >&3
+    read -r -t 5 line <&3 || :
+    exec 3>&-
+    [[ $line == HTTP/* ]]
+}
+used() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
+
+[ "$(id -u)" = 0 ] || fail "sign in as root."
+[ "$(uname -m)" = x86_64 ] || fail "the game needs a 64-bit Intel or AMD server, and this one is $(uname -m)."
+command -v systemctl >/dev/null || fail "this server has no systemd. Use Ubuntu or Debian."
+[ "$(df -Pm /opt | awk 'NR==2 {print $4}')" -ge 300 ] || fail "less than 300 MB of disk space is free."
+exec 9>/run/garibaldi-deploy.lock
+flock -n 9 || fail "another deployment is running."
+
+if [[ $KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ garibaldi-deploy$ ]]; then
+    install -d -m 700 /root/.ssh
+    touch /root/.ssh/authorized_keys
+    chmod 600 /root/.ssh/authorized_keys
+    if ! grep -qF "$KEY" /root/.ssh/authorized_keys; then
+        printf '\n%s\n' "$KEY" >>/root/.ssh/authorized_keys
+        say "This PC can deploy without the password from now on."
+    fi
+fi
+
+# Everything that can go wrong with the new version comes before the game stops.
+if [ ! -s "$WORK/game.run" ]; then
+    say "Getting the newest version from GitHub"
+    for try in 1 2 3; do
+        # A version published this very moment can give two files that do not match.
+        [ "$try" = 1 ] || sleep 15
+        fetch "$FROM.sha256" "$WORK/sum" && fetch "$FROM" "$WORK/game.run" &&
+            [ "$(cut -d' ' -f1 "$WORK/sum")" = "$(sha256sum "$WORK/game.run" | cut -d' ' -f1)" ] && break
+        [ "$try" != 3 ] || fail "the newest version could not be downloaded. Nothing was changed."
+    done
+fi
+if [ -d "$DATA/saves" ] && cmp -s "$WORK/game.run" "$GAME" && systemctl is-active --quiet garibaldi &&
+    grep -qF -- "--data \"$DATA\"" "$UNIT"; then
+    PORT=$(sed -n 's/^ExecStart=.*--port \([0-9]*\).*/\1/p' "$UNIT")
+    say "The server has the newest version already: $("$GAME" --version)"
+    say "@done ${PORT:-8080} $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null || :)"
+    exit 0
+fi
+id garibaldi >/dev/null 2>&1 ||
+    useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin garibaldi
+install -d -m 755 -o root -g root "$APP"
+install -d -m 700 -o garibaldi -g garibaldi "$DATA"
+install -d -m 700 -o root -g root "$DATA/before-deploy"
+install -m 755 "$WORK/game.run" "$APP/incoming.run"
+VERSION=$(runuser -u garibaldi -- "$APP/incoming.run" --version 2>/dev/null) || {
+    rm -f "$APP/incoming.run"
+    fail "the new version does not run on this server. Nothing was changed."
+}
+say "Installing $VERSION"
+
+# An earlier installation tells the port and the other options, and where its database is.
+OPTIONS=()
+HOMES=("$APP" /root)
+if [ -e "$UNIT" ]; then
+    grep -q '^ExecStart=.*Garibaldi' "$UNIT" || fail "$UNIT belongs to something else."
+    read -ra words <<<"$(sed -n 's/^ExecStart=//p' "$UNIT")"
+    for ((i = 1; i < ${#words[@]}; i++)); do
+        case ${words[i]} in
+            --no-open) ;;
+            --data) i=$((i + 1)) ;;
+            *) OPTIONS+=("${words[i]}") ;;
+        esac
+    done
+    HOMES=("$(sed -n 's/^WorkingDirectory=//p' "$UNIT")" "${HOMES[@]}")
+fi
+# Copies of the game that somebody started by hand.
+BY_HAND=()
+for process in /proc/[0-9]*; do
+    file=$(readlink "$process/exe" 2>/dev/null) || continue
+    [[ ${file##*/} == Garibaldi* ]] || continue
+    grep -q garibaldi.service "$process/cgroup" 2>/dev/null && continue
+    BY_HAND+=("${process#/proc/}")
+    HOMES+=("$(dirname "$file")")
+done
+
+# From here to the check, any failure brings the old version back.
+MOVED=
+RAN=
+SINCE=today
+OLD_UNIT=
+[ ! -e "$UNIT" ] || OLD_UNIT=$(cat "$UNIT")
+back() {
+    trap - EXIT
+    set +e
+    if [ -n "$RAN" ]; then
+        say "" "The new version did not start. These are its last words:"
+        journalctl -u garibaldi --since "$SINCE" -n 15 --no-pager -o cat
+    fi
+    systemctl stop garibaldi 2>/dev/null
+    rm -f "$APP/incoming.run"
+    if [ -e "$APP/previous.run" ]; then mv -f "$APP/previous.run" "$GAME"; fi
+    # The new version may have changed the database. The copy goes in whole or not at all.
+    if [ -n "$RAN" ] && [ -d "$COPY" ] && cp -a "$COPY" "$DATA/saves/back"; then
+        rm -f "$DATA"/saves/italia.sqlite3*
+        find "$DATA/saves/back" -type f -exec mv -f -t "$DATA/saves" {} +
+        rmdir "$DATA/saves/back"
+        chown -R garibaldi:garibaldi "$DATA/saves"
+    fi
+    if [ -n "$MOVED" ] && [ -d "$DATA/saves" ]; then mv "$DATA/saves" "$MOVED/saves"; fi
+    if [ -n "$OLD_UNIT" ]; then
+        printf '%s\n' "$OLD_UNIT" >"$UNIT"
+        systemctl daemon-reload
+        systemctl start garibaldi
+        say "" "STOPPED: the version from before is running again, with all its data."
+    else
+        systemctl disable garibaldi 2>/dev/null
+        rm -f "$UNIT"
+        systemctl daemon-reload
+        say "" "STOPPED: nothing was installed. All data is still there."
+    fi
+    exit 1
+}
+trap back EXIT
+if [ -n "$OLD_UNIT" ]; then systemctl stop garibaldi; fi
+for id in "${BY_HAND[@]}"; do
+    say "Stopping the game that was started by hand"
+    kill "$id" 2>/dev/null || :
+    for _ in {1..50}; do
+        [ -e "/proc/$id" ] || break
+        sleep .1
+    done
+done
+
+# The database of the service is the real one, and without a service the one used last. Any
+# others are kept as well.
+newest() { stat -c %Y "$1"/saves/italia.sqlite3* | sort -n | tail -n 1; }
+FROM_HOME=
+if [ -e "$DATA/saves/italia.sqlite3" ]; then
+    :
+elif [ -n "$OLD_UNIT" ] && [ -e "${HOMES[0]}/saves/italia.sqlite3" ]; then
+    FROM_HOME=${HOMES[0]}
+else
+    for home in "${HOMES[@]}"; do
+        [ -e "$home/saves/italia.sqlite3" ] || continue
+        if [ -z "$FROM_HOME" ] || [ "$(newest "$home")" -gt "$(newest "$FROM_HOME")" ]; then FROM_HOME=$home; fi
+    done
+fi
+SAVES=${FROM_HOME:-$DATA}/saves
+if [ -e "$SAVES/italia.sqlite3" ]; then
+    mkdir "$COPY"
+    find "$SAVES" -maxdepth 1 -type f ! -name 'local-host.*' -exec cp -a -t "$COPY" {} +
+    say "Saved a copy of the database in $COPY"
+fi
+if [ -n "$FROM_HOME" ]; then
+    # In two steps, so that a half-moved database never passes for a whole one.
+    if [ -e "$DATA/moving" ]; then
+        mkdir -p "$DATA/found"
+        mv "$DATA/moving" "$DATA/found/$NOW-moving"
+    fi
+    mv "$SAVES" "$DATA/moving"
+    mv "$DATA/moving" "$DATA/saves"
+    MOVED=$FROM_HOME
+    say "Moved the database from $SAVES to $DATA/saves"
+    if [ -e "$FROM_HOME/data/prices.json" ]; then cp -a "$FROM_HOME/data" "$DATA/"; fi
+    if grep -qE '^(IV|STRIPE)_' "$FROM_HOME/.env" 2>/dev/null; then cp -a "$FROM_HOME/.env" "$DATA/"; fi
+fi
+chown -R garibaldi:garibaldi "$DATA"
+chown -R root:root "$DATA/before-deploy"
+
+if [ -e "$GAME" ]; then mv -f "$GAME" "$APP/previous.run"; fi
+mv -f "$APP/incoming.run" "$GAME"
+chown root:root "$APP"
+if [ -z "$OLD_UNIT" ]; then
+    PORT=80
+    if used 80; then PORT=8080; fi
+    OPTIONS=(--online --port "$PORT")
+fi
+PORT=8080
+for ((i = 0; i < ${#OPTIONS[@]}; i++)); do
+    if [ "${OPTIONS[i]}" = --port ]; then PORT=${OPTIONS[i + 1]}; fi
+done
+runuser -u garibaldi -- "$GAME" --service --data "$DATA" "${OPTIONS[@]}" >"$UNIT"
+systemctl daemon-reload
+systemctl enable garibaldi 2>/dev/null
+RAN=1
+SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+systemctl restart garibaldi
+alive() { ! systemctl is-failed --quiet garibaldi && [ "$(systemctl show -p NRestarts --value garibaldi)" = 0 ]; }
+for _ in {1..60}; do
+    if answer || ! alive; then break; fi
+    sleep .5
+done
+sleep 2
+answer
+alive
+trap - EXIT
+
+# The new version runs. Now the old software can go.
+if command -v ufw >/dev/null && [[ $(ufw status) == *"Status: active"* ]]; then ufw allow "$PORT/tcp" >/dev/null; fi
+for home in "${HOMES[@]}"; do
+    [ "$home" != "$DATA" ] || continue
+    if [ -e "$home/saves/italia.sqlite3" ]; then
+        mkdir -p "$DATA/found/$NOW"
+        mv "$home/saves" "$DATA/found/$NOW/$(basename "$home")"
+        say "Kept another database from $home in $DATA/found/$NOW"
+    fi
+    [ "$home" = "$APP" ] || rm -f "$home/Garibaldi-linux.run"
+done
+rm -f "$APP/previous.run" /root/garibaldi-install.sh
+if [ -n "$MOVED" ] && [ -e "$DATA/.env" ] && [ "$MOVED" != "$DATA" ]; then rm -f "$MOVED/.env"; fi
+find "$DATA/before-deploy" -mindepth 1 -maxdepth 1 -type d | sort | head -n -10 | xargs -r -d '\n' rm -r
+say "Removed the old software"
+say "$VERSION is running and starts with the server"
+if journalctl -u garibaldi --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
+say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null || :)"

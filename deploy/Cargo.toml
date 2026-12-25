@@ -1,0 +1,11 @@
+[package]
+name = "Garibaldi-deploy"
+version = "0.1.0"
+edition = "2024"
+
+# A program of its own, with nothing to download, so it builds in seconds.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+strip = true
