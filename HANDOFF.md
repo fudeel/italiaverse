@@ -190,6 +190,16 @@ The host does not know who will read a text, because an event goes to several pl
 
 On 24 December 2026 all 198 Rust tests, formatting, native and WASM Clippy, `tests/portal.mjs`, `tests/victory_view.mjs`, `tests/launcher.mjs`, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/hold.mjs` and `tests/text.mjs` passed. In headless Chrome, a file of a made-up language with every text in brackets was laid beside the executable. A script opened the website, the pages of the players, the administration and the screens of the simulation and of an account game and listed every word outside the brackets, until only names and numbers were left. In Italian, looked at these pages and at most screens of the game at 1366 and 390 pixels wide. The Italian has not been read by a second person yet.
 
+### Deployment and the data folder
+
+`deploy/` is a crate of its own without dependencies. `Garibaldi-deploy.exe` asks for the address, keeps it in `%APPDATA%\Garibaldi\deploy.txt` and starts the `ssh` of Windows once. The script `deploy/server.sh`, and the game if one was dropped on the program, travel through its standard input, so a single password is enough. `ssh` reads the password from the console itself. Never put a password or the address of a real server into the repository: it is public.
+
+`server.sh` keeps the software in `/opt/garibaldi` and everything that has to last in `/var/lib/garibaldi`, the folder after `--data`. The option only changes the working directory, so every relative path of the host follows it. The script checks the new file before it stops the game, copies the database to `before-deploy`, moves the database of an earlier installation, keeps the options of the unit that was there, and waits until the game answers. Any failure in between runs `back`, which restores the program, the unit and the database. Lines that start with `@` are for the program on the PC, not for people.
+
+The Portable builds workflow publishes a release after both systems passed on main, unless main has moved on. The script downloads `releases/latest`, compares the SHA-256 sum and stops early if the server has that file already. `IV_BUILD` names the build for `--version` and for **Administration → Server**.
+
+On 25 December 2026, `tests/deploy.sh` passed on Ubuntu 24.04 with systemd: it moved the database of an old installation, updated it, took back a version that damages the database and stops, once before and once after the move, installed again after the software was deleted, and restarted. The account, its session and the game were there after each step. The program was run on Linux in a terminal against the same server through sshd, with a wrong and a right password, a key, an address that nobody answers at and a game that somebody had started by hand.
+
 ## Version 8
 
 Politics and economy now follow Civilization VI and Europa Universalis, and the campaign can be played online. Save version 8.

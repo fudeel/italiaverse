@@ -55,9 +55,36 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build off
 
 `Garibaldi-linux.run` is one file with everything in it: the website, the games, the administration and the database. The server needs no Rust, compiler, database service or other package. The file runs on any 64-bit Intel or AMD Linux.
 
-Get it from the newest run of [Portable builds](https://github.com/fudeel/italiaverse/actions/workflows/portable.yml), under **Artifacts → Garibaldi-linux-x86_64**, or build it on any computer with Rust and Python with `python scripts/package-linux.py`. Add `--arm` for an ARM server.
+### Put it on the server with a double-click
 
-### Start it
+`Garibaldi-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, and updates it later. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
+
+1. It shows the IP address from the last time. Press Enter to keep it, or type another one.
+2. The first time, it offers to remember this PC. With yes, only the first start asks for the root password.
+3. Type the root password of the server when it asks. It goes straight to the `ssh` of Windows, and nothing stores it.
+
+It then puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `Garibaldi-linux.run` on the program.
+
+The software and the data are in two folders on the server:
+
+| Folder | What is in it |
+| --- | --- |
+| `/opt/garibaldi` | The software. Every update replaces it, and you can delete it at any time |
+| `/var/lib/garibaldi` | The database in `saves`, its copies, the test simulation, `.env`, and in `before-deploy` the database as it was before each of the last 10 updates. No update deletes it |
+
+The first time, it moves the database of an earlier installation to its new folder and removes the old files. If a new version does not start, the version from before comes back with all its data.
+
+The key of a remembered PC is `.ssh\garibaldi_deploy` in your user folder. To forget the PC, delete the line that ends with `garibaldi-deploy` from `/root/.ssh/authorized_keys` on the server. The address is in `%APPDATA%\Garibaldi\deploy.txt`.
+
+The other commands of this page run on such a server like this, here for a new password:
+
+```sh
+sudo -u garibaldi /opt/garibaldi/Garibaldi-linux.run --data /var/lib/garibaldi --password admin
+```
+
+### Start it by hand
+
+On other systems, get `Garibaldi-linux.run` from the [newest release](https://github.com/fudeel/italiaverse/releases/latest), or build it on any computer with Rust and Python with `python scripts/package-linux.py`. Add `--arm` for an ARM server.
 
 Put the file in a folder of its own on the server and run it:
 
@@ -66,7 +93,7 @@ chmod +x Garibaldi-linux.run
 ./Garibaldi-linux.run --online
 ```
 
-Players open `http://ADDRESS-OF-YOUR-SERVER:8080/` and you open `/admin` on the same address. If the page does not load, allow port 8080 in the firewall of the server and of your hosting provider. The first start creates the folder `saves` beside the file, with the database in it.
+Players open `http://ADDRESS-OF-YOUR-SERVER:8080/` and you open `/admin` on the same address. If the page does not load, allow port 8080 in the firewall of the server and of your hosting provider. The first start creates the folder `saves` beside the file, with the database in it. Add `--data FOLDER` to this and to every other command to keep `saves` and `.env` in a folder of their own.
 
 ### Change the password of the administrator
 
@@ -99,7 +126,7 @@ play.example.org {
 }
 ```
 
-Create a file named `.env` beside `Garibaldi-linux.run` with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
+Create a file named `.env` beside `Garibaldi-linux.run`, or in the data folder if you use one, with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
 
 ### Back up and restore
 
@@ -117,7 +144,7 @@ The copies hold every account, token and game. The test simulation is in `saves/
 
 ### Update the server
 
-Replace the file and keep the folder `saves`. Accounts, passwords, tokens and games stay as they are:
+Double-click `Garibaldi-deploy.exe` again. If you started the game by hand, replace the file and keep the folder `saves`. Accounts, passwords, tokens and games stay as they are:
 
 ```sh
 mv Garibaldi-linux-new.run Garibaldi-linux.run

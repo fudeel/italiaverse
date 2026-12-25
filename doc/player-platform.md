@@ -105,13 +105,14 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 
 `Garibaldi-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe needs more: `/usr/bin/curl` and the CA certificates of the system.
 
-- **Prebuilt**. The Portable builds workflow on GitHub builds it for every push to main, runs the packaged tests on it and keeps it as an artifact.
+- **Prebuilt**. The Portable builds workflow on GitHub builds it for every push to main, runs the packaged tests on it and publishes it as a release once the Windows build passed as well.
+- **On an Ubuntu or Debian server**. `Garibaldi-deploy.exe` from the same release signs in with ssh and installs it. [`deploy/server.sh`](../deploy/server.sh) is what it runs there. The software is in `/opt/garibaldi` and the data in `/var/lib/garibaldi`.
 - **On a development computer**. `python scripts/package-linux.py` builds it on Linux, Windows or a Mac with Rust and Python. It installs Zig and cargo-zigbuild from PyPI in `target/linux-tools` as the C compiler and linker. `--arm` builds `Garibaldi-linux-arm.run` for ARM servers.
 - **For this computer only**. `sh update.sh` builds `./Garibaldi` with the compiler of the system, which is quicker while you work on the game.
 
 Earlier versions of `Garibaldi-linux.run` compiled the game on the server. Replace that file and keep the folder `saves`. The files `Garibaldi` and `.iv-linux-version` beside it are not needed any more.
 
-The Windows and Linux outputs are ignored by Git. Both use the folder of the executable for configuration and saves.
+The Windows and Linux outputs are ignored by Git. Both use the folder of the executable for configuration and saves, or the folder after `--data`.
 
 ## Moving to PostgreSQL or Supabase
 
