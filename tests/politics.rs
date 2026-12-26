@@ -5,7 +5,7 @@ use versalis::{
     geo::World,
     politics::{Card, Form},
     treasury::TRIBUTE_DAYS,
-    treaty::{Accord, Casus, Offer, Pledge, TRUCE_DAYS, Term},
+    treaty::{Accord, Casus, MAX_NOTE, Offer, Pledge, TRUCE_DAYS, Term},
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
@@ -245,6 +245,108 @@ fn players_answer_deals_themselves_and_see_only_their_own_proposals() {
     g.tick(&w, 1440);
     assert!(g.diplomacy.proposals.is_empty());
     assert!(g.log.iter().any(|e| e.message.contains("expired")));
+}
+
+#[test]
+fn a_deal_for_a_player_costs_gold_whatever_the_answer() {
+    let (w, mut g) = campaign();
+    g.seat(LAZIO, "Host", true).unwrap();
+    g.seat(TOSCANA, "Anna", false).unwrap();
+    let cost = item("deal").gold;
+    assert!(cost > 0);
+    let gold = |g: &Game, r: usize| g.regions[r].gold;
+    let (host, anna) = (gold(&g, LAZIO), gold(&g, TOSCANA));
+    let mut gift = offer(TOSCANA);
+    gift.give = vec![Term::Gold(10)];
+    g.apply(&w, Propose(gift.clone())).unwrap();
+    assert_eq!((gold(&g, LAZIO), gold(&g, TOSCANA)), (host - cost, anna));
+    // A second deal waits for the answer and costs nothing.
+    let before = g.clone();
+    assert!(g.apply(&w, Propose(gift.clone())).is_err());
+    assert_eq!(g, before);
+    // The price does not come back after a refusal, and answering is free.
+    let id = g.diplomacy.proposals[0].id;
+    g.region = TOSCANA;
+    g.apply(&w, Answer(id, false)).unwrap();
+    assert_eq!((gold(&g, LAZIO), gold(&g, TOSCANA)), (host - cost, anna));
+    // Nor when the sender withdraws it.
+    g.region = LAZIO;
+    g.apply(&w, Propose(gift.clone())).unwrap();
+    let id = g.diplomacy.proposals[0].id;
+    g.apply(&w, Retract(id)).unwrap();
+    assert_eq!(gold(&g, LAZIO), host - 2 * cost);
+    // The gold on offer has to be there besides the price.
+    g.regions[LAZIO].gold = cost + 9;
+    let before = g.clone();
+    let err = g.apply(&w, Propose(gift.clone())).unwrap_err();
+    assert!(err.contains(&format!("costs {cost} gold")), "{err}");
+    assert_eq!(g, before);
+    g.regions[LAZIO].gold = cost + 10;
+    g.apply(&w, Propose(gift)).unwrap();
+    let id = g.diplomacy.proposals[0].id;
+    g.region = TOSCANA;
+    g.apply(&w, Answer(id, true)).unwrap();
+    assert_eq!((gold(&g, LAZIO), gold(&g, TOSCANA)), (0, anna + 10));
+    // A request for passage has its own price in influence.
+    g.region = LAZIO;
+    let areas = w.places[w.id("FI")].areas[..2].to_vec();
+    g.apply(&w, Passage(TOSCANA, areas)).unwrap();
+    assert_eq!(g.diplomacy.proposals.len(), 1);
+    // Computer governments answer for free.
+    let mut gift = offer(UMBRIA);
+    gift.give = vec![Term::Gold(10)];
+    g.regions[LAZIO].gold = 10;
+    g.apply(&w, Propose(gift)).unwrap();
+    assert_eq!(gold(&g, LAZIO), 0);
+}
+
+#[test]
+fn a_deal_carries_a_few_words_that_only_the_two_players_read() {
+    let (w, mut g) = campaign();
+    g.seat(LAZIO, "Host", true).unwrap();
+    g.seat(TOSCANA, "Anna", false).unwrap();
+    let mut gift = offer(TOSCANA);
+    gift.give = vec![Term::Gold(10)];
+    let before = g.clone();
+    for note in ["è".repeat(MAX_NOTE + 1), "a\u{7}b".into()] {
+        let mut o = gift.clone();
+        o.note = note;
+        assert!(g.apply(&w, Propose(o)).is_err());
+        assert_eq!(g, before);
+    }
+    // The words are optional. An empty note leaves no trace in the save.
+    gift.note = " \n ".into();
+    g.apply(&w, Propose(gift.clone())).unwrap();
+    let save = serde_json::to_value(&g).unwrap();
+    assert!(save["diplomacy"]["proposals"][0]["offer"]["note"].is_null());
+    let id = g.diplomacy.proposals[0].id;
+    g.apply(&w, Retract(id)).unwrap();
+
+    let secret = "Insieme contro il <b>Piemonte</b>";
+    gift.note = "  Insieme\n contro il <b>Piemonte</b> ".into();
+    g.apply(&w, Propose(gift.clone())).unwrap();
+    assert_eq!(g.diplomacy.proposals[0].offer.note, secret);
+    for r in 0..20 {
+        let sent = serde_json::to_string(&g.look(&w, r)).unwrap();
+        assert_eq!(sent.contains(secret), [LAZIO, TOSCANA].contains(&r), "{r}");
+    }
+    assert!(g.log.iter().all(|e| !e.message.contains(secret)));
+    // They are saved with the game, and too many of them are not a valid save.
+    let text = serde_json::to_string(&g).unwrap();
+    let mut back: Game = serde_json::from_str(&text).unwrap();
+    back.migrate(&w).unwrap();
+    assert_eq!(back, g);
+    back.diplomacy.proposals[0].offer.note = "è".repeat(MAX_NOTE + 1);
+    assert!(back.migrate(&w).is_err());
+    // Whoever takes the region next does not read them.
+    g.unseat(TOSCANA);
+    assert!(g.diplomacy.proposals[0].offer.note.is_empty());
+
+    // A computer government gets the terms alone.
+    let mut gift = offer(UMBRIA);
+    gift.give = vec![Term::Gold(10)];
+    gift.note = "x".repeat(MAX_NOTE + 1);
+    g.apply(&w, Propose(gift)).unwrap();
 }
 
 #[test]

@@ -5,8 +5,10 @@
 //! other: the loser usually pays in gold, tribute or provinces, then a truce follows.
 //! Deals between two players wait for the other side to answer. An AI government answers at
 //! once from a list of reasons that the client shows before the deal is sent.
+//! A deal for a player costs gold and can carry a few words that only the two of them read.
 use crate::{
     camp::Army,
+    catalog::item,
     diplomacy::{CLOSED, Diplomacy, ENEMY, FRIEND, Policy},
     game::{Game, MAX_FUNDS, Mission, number},
     geo::{REGIONS, World},
@@ -21,6 +23,8 @@ pub const TRUCE_DAYS: i64 = 5;
 /// A player has a day to answer a proposal.
 pub const PROPOSAL_MINUTES: i64 = 1440;
 pub const MAX_TERMS: usize = 8;
+/// Characters of the words that go with a deal.
+pub const MAX_NOTE: usize = 300;
 /// War score for a won battle and for a captured province.
 pub const BATTLE_SCORE: i16 = 10;
 pub const CAPTURE_SCORE: i16 = 25;
@@ -179,6 +183,9 @@ pub struct Offer {
     /// Local areas of the receiver the proposer's troops and cargo may cross.
     #[serde(default)]
     pub passage: Vec<usize>,
+    /// A few words for the player who answers. They change nothing in the deal.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 impl Offer {
     pub fn is_empty(&self) -> bool {
@@ -806,16 +813,47 @@ impl Game {
         }
         self.review_ties();
     }
-    /// Send a deal. A player answers later. An AI government answers now.
-    pub(crate) fn propose(&mut self, w: &World, o: Offer) -> Result<(), String> {
+    /// Gold for sending a deal, whatever the answer. Computer governments listen for free.
+    pub fn proposal_cost(&self, to: usize) -> i64 {
+        if self.human(to) { item("deal").gold } else { 0 }
+    }
+    /// Whether the commanding region can send this deal now. The screen shows the reason.
+    pub fn proposal_check(&self, w: &World, o: &Offer) -> Result<(), String> {
         let from = self.region;
-        self.offer_check(w, from, &o)?;
+        self.offer_check(w, from, o)?;
+        if self.human(o.to) && self.diplomacy.pending(from, o.to).is_some() {
+            return Err(t!("passage.wait_their_answer_last").into());
+        }
+        // The gold in the deal has to be there after the price is paid.
+        let offered: i64 = o
+            .give
+            .iter()
+            .map(|t| if let Term::Gold(n) = t { *n } else { 0 })
+            .sum();
+        let cost = self.proposal_cost(o.to);
+        if self.regions[from].gold < offered + cost {
+            return Err(t!("treaty.keep_gold_send", number(cost)));
+        }
+        Ok(())
+    }
+    /// Pay for a deal and send it with its words.
+    pub(crate) fn propose(&mut self, w: &World, mut o: Offer) -> Result<(), String> {
+        o.note = if self.human(o.to) {
+            crate::messages::tidy(&o.note, MAX_NOTE)?
+        } else {
+            String::new()
+        };
+        self.proposal_check(w, &o)?;
+        self.pay((self.proposal_cost(o.to), 0))?;
+        self.submit(w, o)
+    }
+    /// Put a checked deal before the other side. A player answers later. An AI government
+    /// answers now.
+    pub(crate) fn submit(&mut self, w: &World, o: Offer) -> Result<(), String> {
+        let from = self.region;
         let to = o.to;
         let text = self.summary(w, from, &o);
         if self.human(to) {
-            if self.diplomacy.pending(from, to).is_some() {
-                return Err(t!("passage.wait_their_answer_last").into());
-            }
             let id = self.diplomacy.next_proposal;
             self.diplomacy.next_proposal = id
                 .checked_add(1)
@@ -905,6 +943,14 @@ impl Game {
         );
         Ok(())
     }
+    /// The words of open deals go with the player who wrote or received them.
+    pub(crate) fn forget_notes(&mut self, r: usize) {
+        for p in &mut self.diplomacy.proposals {
+            if p.from == r || p.offer.to == r {
+                p.offer.note.clear()
+            }
+        }
+    }
     /// Unanswered proposals lapse after a day.
     pub(crate) fn expire_proposals(&mut self) {
         let now = self.now;
@@ -989,6 +1035,7 @@ impl Game {
             || d.proposals.iter().any(|p| {
                 bad_pair(p.from, p.offer.to)
                     || p.id >= d.next_proposal
+                    || p.offer.note.chars().count() > MAX_NOTE
                     || p.offer
                         .passage
                         .iter()

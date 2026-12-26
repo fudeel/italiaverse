@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
 import {copyFileSync,existsSync,mkdtempSync,readdirSync,rmSync} from "node:fs";
-import {get} from "node:http";
+import {createServer as web,get} from "node:http";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -19,11 +19,28 @@ const port=socket.address().port;
 socket.close();
 await once(socket,"close");
 const url="http://127.0.0.1:"+port;
+// A weather service of our own: snow in Rome, clouds everywhere else.
+const asked=[];
+const service=web((req,res)=>{
+  const q=new URL(req.url,"http://sky").searchParams,place=[q.get("lat"),q.get("lon")].map(Number);
+  asked.push({place,agent:req.headers["user-agent"]});
+  const symbol_code=Math.hypot(place[0]-41.89,place[1]-12.48)<.02?"heavysnow":"cloudy",hour=Math.floor(Date.now()/36e5);
+  const timeseries=Array.from({length:50},(_,i)=>({time:new Date((hour+i)*36e5).toISOString().replace(".000",""),data:{next_1_hours:{summary:{symbol_code}}}}));
+  res.setHeader("Content-Type","application/json");
+  res.end(JSON.stringify({type:"Feature",properties:{timeseries}}));
+}).listen(0,"127.0.0.1").unref();
+await once(service,"listening");
+const sky="http://127.0.0.1:"+service.address().port+"/compact";
+// Minutes since the start of 2026 on the clocks of Italy.
+const rome=(time=Date.now())=>{
+  const at=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Rome",hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric"}).formatToParts(time).map(p=>[p.type,+p.value]));
+  return (Date.UTC(at.year,at.month-1,at.day,at.hour,at.minute)-Date.UTC(2026,0,1))/6e4;
+};
 let server,said="";
 async function start(extra={},...args){
   said="";
   server=spawn(file,["--no-open","--port",String(port),...args],{cwd:dir,windowsHide:true,env:{
-    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",...extra
+    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_WEATHER_URL:sky,...extra
   }});
   for(const s of [server.stdout,server.stderr])s.on("data",b=>said+=b);
   for(let i=0;i<120;i++){
@@ -175,16 +192,18 @@ try {
   assert.equal((await a("wallet")).balance,100);
   assert.equal((await b("wallet")).balance,0);
   const spend={id,boost:"gold",nonce:nonce(),region:2};
+  // Games start at any time of the day, so midnight and its taxes may have passed since then.
+  const gold=async(who,game,region)=>(await read(who,game)).regions[region].gold;
+  const rich=await Promise.all([gold(a,id,11),gold(b,id,2),gold(a,solo.id,11)]);
   await Promise.all([a("spend",spend),second("spend",spend)]);
   assert.equal((await a("wallet")).balance,50);
-  assert.equal((await read(a,id)).regions[11].gold,2950);
-  assert.equal((await read(b,id)).regions[2].gold,2450);
-  assert.equal((await read(a,solo.id)).regions[11].gold,2450);
+  assert.deepEqual(await Promise.all([gold(a,id,11),gold(b,id,2),gold(a,solo.id,11)]),[rich[0]+500,...rich.slice(1)]);
+  const {power}=(await read(a,id)).regions[11];
   await a("spend",{id,boost:"power",nonce:nonce()});
   await a("spend",{id,boost:"power",nonce:nonce()},422);
   assert.equal((await a("wallet")).balance,20);
   assert.equal((await a("wallet")).entries.length,3);
-  assert.equal((await read(a,id)).regions[11].power,145);
+  assert.equal((await read(a,id)).regions[11].power,power+25);
   // One message to a player, paid with gold. The next one waits for the answer.
   const letter=(to,text)=>({id,command:{Message:{to,text}}});
   const words="Peace on our border? <b>Giulia</b>";
@@ -195,6 +214,14 @@ try {
   assert.equal((await read(a,id)).regions[11].gold,before-50);
   assert.equal((await read(b,id)).messages[0].text,words);
   await b("order",{id,command:{ReadMessages:11}});
+  // A deal for a player costs gold too, and takes a few words along.
+  const deal=note=>({id,command:{Propose:{to:2,pledges:["Access"],note}}});
+  await a("order",deal("x".repeat(301)),422);
+  await a("order",deal(" Allies?\n<i>Giulia</i> "));
+  assert.equal((await read(a,id)).regions[11].gold,before-100);
+  const [proposal]=(await read(b,id)).diplomacy.proposals;
+  assert.equal(proposal.offer.note,"Allies? <i>Giulia</i>");
+  await b("order",{id,command:{Answer:[proposal.id,false]}});
   const atExit=(await read(a,id)).now;
   await stop();
   await delay(1150);
@@ -294,8 +321,9 @@ try {
   await admin("world",{...game,order:{Gift:[[3],{gold:223}]}});
   assert.equal((await read(c,game.id)).regions[3].gold,8000);
   await admin("world",{...game,order:{Notice:[[3],"Hello <b>"]}},422);
+  const ahead=(await read(c,game.id)).now+1440;
   await admin("skip",{...game,hours:24});
-  assert.ok((await read(c,game.id)).now>=1440+480);
+  assert.ok((await read(c,game.id)).now>=ahead);
   await c("order",{...game,command:{Steward:{Gift:[[3],{gold:5}]}}},403);
 
   // Tokens: gifts, corrections, refunds and the switches of the store.
@@ -379,6 +407,75 @@ try {
   assert.equal((await read(a,league.id)).now,rest);
   await admin("close",league);
   assert.deepEqual(await c("public"),[]);
+
+  // Games start on the date and the time in Italy. In real time they stay there, and only
+  // those can follow the real weather, which the server asks for once for everybody.
+  const near=(n,m,why)=>assert.ok(Math.abs(n-m)<=1,`${why}: ${n} instead of ${m}`);
+  const today=async(call,id)=>{const g=await read(call,id);return g.epoch+g.now};
+  const live=1/60;
+  await a("create",{title:"Too fast",region:5,weather:true},422);
+  assert.equal(asked.length,0,"nobody follows the real weather yet");
+  const quickly=await a("create",{title:"Fast",region:5});
+  assert.equal((await a("room",quickly)).weather,false);
+  assert.ok(await today(a,quickly.id)-rome()<=5);
+  const diary=await a("create",{title:"Diary",region:11,real:true,weather:true});
+  near(await today(a,diary.id),rome(),"Real time");
+  await admin("save-settings",{weather_contact:"not an address"},422);
+  await admin("save-settings",{weather_contact:"ops@test.invalid"});
+  const roma=JSON.parse((await a("state",diary)).state).provinces.length;
+  assert.equal(roma,110);
+  let report;
+  for(let i=0;i<300&&!report?.skies.length;i++){await delay(100);report=(await read(a,diary.id)).report}
+  assert.equal(asked.length,122);
+  assert.equal(new Set(asked.map(x=>String(x.place))).size,122);
+  assert.match(asked[0].agent,/^Garibaldi\/[\d.]+( ops@test\.invalid)?$/);
+  near(report.at,rome(),"Forecast");
+  const skies=report.skies.map(row=>row[Math.floor(rome()/60)-report.from]);
+  assert.equal(skies.filter(x=>x==="4").length,1,"snow in Rome alone");
+  assert.equal(skies.filter(x=>x==="5").length,121);
+  let mine=await a("room",diary);
+  assert.deepEqual([mine.weather,Math.round(mine.pace*60)],[true,1]);
+  near(mine.minute,rome(),"Room");
+  near(mine.events[0].at,rome(),"News");
+  // A break keeps the real weather, another speed ends it.
+  await a("manage",{...diary,op:"pace",pace:0});
+  assert.equal((await a("room",diary)).weather,true);
+  await a("manage",{...diary,op:"pace",pace:10});
+  await delay(1100);
+  mine=await a("room",diary);
+  assert.equal(mine.weather,false);
+  assert.ok(mine.minute>rome()+5);
+  assert.match((await a("manage",{...diary,op:"weather",weather:true},422)).error,/real time/);
+  await a("manage",{...diary,op:"pace",pace:live});
+  await a("manage",{...diary,op:"weather",weather:true});
+  near(await today(a,diary.id),rome(),"Back in real time");
+  assert.ok((await read(a,diary.id)).report.skies.length);
+  await a("manage",{...diary,op:"close"});
+  await a("manage",{...diary,op:"reopen"});
+  near(await today(a,diary.id),rome(),"Open again");
+  await a("manage",{...diary,op:"weather",weather:false});
+  assert.equal((await read(a,diary.id)).report,undefined);
+  // The same for a public game, which its administrators cannot send ahead of the calendar.
+  await admin("publish",{...open,title:"Italy now",weather:true},422);
+  const now=await admin("publish",{...open,title:"Italy now",pace:live,weather:true});
+  const [shown]=await c("public");
+  assert.deepEqual([shown.id,shown.weather],[now.id,true]);
+  near(shown.minute,rome(),"Public page");
+  assert.match((await admin("skip",{...now,hours:24},422)).error,/clocks of Italy/);
+  assert.equal((await c("invite",{game:now.id})).weather,true);
+  const info=await admin("game",now);
+  assert.equal(info.weather,true);
+  assert.equal(Math.floor(info.deadline/1440)-Math.floor(rome()/1440),30);
+  assert.equal(asked.length,122,"one forecast for everybody");
+  near((await admin("server")).weather,rome(),"Server page");
+  // A restart keeps the forecast.
+  await stop();
+  await start();
+  assert.ok((await read(c,(await c("join",{game:now.id,region:3})).id)).report.skies.length);
+  assert.equal(asked.length,122);
+  await admin("discard",now);
+  await a("manage",{...quickly,op:"delete"});
+  await a("manage",{...diary,op:"delete"});
 
   await admin("close",game);
   await c("state",game,404);

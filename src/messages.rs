@@ -26,14 +26,15 @@ impl Message {
         self.from == r || self.to == r
     }
 }
-/// One line of plain text. The client escapes it before it goes into a page.
-fn tidy(s: &str) -> Result<String> {
+/// What a player typed as one line of plain text, which can be empty. The client escapes it
+/// before it goes into a page.
+pub(crate) fn tidy(s: &str, max: usize) -> Result<String> {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.is_empty() || s.chars().any(char::is_control) {
-        return Err(t!("messages.write_message_first").into());
+    if s.chars().any(char::is_control) {
+        return Err(t!("messages.plain_text_only").into());
     }
-    if s.chars().count() > MAX_LENGTH {
-        return Err(t!("messages.use_up_characters", MAX_LENGTH));
+    if s.chars().count() > max {
+        return Err(t!("messages.use_up_characters", max));
     }
     Ok(s)
 }
@@ -85,7 +86,10 @@ impl Game {
     }
     pub(crate) fn write_message(&mut self, to: usize, words: &str) -> Result {
         self.message_check(to)?;
-        let text = tidy(words)?;
+        let text = tidy(words, MAX_LENGTH)?;
+        if text.is_empty() {
+            return Err(t!("messages.write_message_first").into());
+        }
         let from = self.region;
         self.pay((self.message_cost(), 0))?;
         self.messages.push(Message {
@@ -119,6 +123,7 @@ impl Game {
     /// The next player of a region starts without the letters of the last one.
     pub fn forget_messages(&mut self, r: usize) {
         self.messages.retain(|m| !m.involves(r));
+        self.forget_notes(r);
     }
     pub(crate) fn check_messages(&self) -> Result {
         if self.messages.iter().any(|m| {

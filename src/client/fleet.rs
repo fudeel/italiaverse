@@ -111,7 +111,7 @@ impl App {
             let progress = 100. * s.progress(g.now);
             let left = s.end - g.now;
             write!(out, "<div class='freight-card {}'><div class='vehicle-title'><div><small>{}</small><h2>{}</h2><b>{}</b></div>{}</div><div class='journey'><span><small>A · {}</small><b>{}</b></span>{}<span><small>B · {}</small><b>{}</b></span></div><div class='track'><i style='width:{progress:.2}%'></i></div><div class='line'><span>{} km · {progress:.0}%</span><strong>{}</strong></div></div>", if gold{"armored"}else{""}, if g.speed==0 {t!("word.paused")}else if at_sea {t!("fleet.at_sea")}else{t!("fleet.road")}, rig(kind), load(s,gold), vehicle(kind), t!("fleet.departure"), name(a), icon("right"), t!("fleet.arrival"), name(b), s.trip.km, t!("time.left", duration(left))).unwrap();
-            write!(out, "<div class='datum'><span>{} {}</span><b>{} {}</b></div><div class='datum'><span>{}</span><b>{} · {}</b></div>", if at_sea{t!("fleet.ferry")}else{t!("fleet.road_2")}, t!("fleet.to", area(stops[leg+usize::from(!gold)])), if gold{stops.len()-1-leg}else{leg+1}, t!("fleet.of", stops.len()-1), t!("fleet.arrival"), date(s.end), time(s.end)).unwrap();
+            write!(out, "<div class='datum'><span>{} {}</span><b>{} {}</b></div><div class='datum'><span>{}</span><b>{} · {}</b></div>", if at_sea{t!("fleet.ferry")}else{t!("fleet.road_2")}, t!("fleet.to", area(stops[leg+usize::from(!gold)])), if gold{stops.len()-1-leg}else{leg+1}, t!("fleet.of", stops.len()-1), t!("fleet.arrival"), date(g, s.end), time(g, s.end)).unwrap();
             if self.host() {
                 out += "<div class='duo'>";
                 out += &if g.speed == 0 {

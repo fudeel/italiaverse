@@ -1,6 +1,5 @@
 use super::{
-    App, art, attr, command::Source, effects, flat, good, html, hud::TROOPS, models,
-    works::Building,
+    App, art, attr, command::Source, flat, good, ground, html, hud::TROOPS, models, works::Building,
 };
 use crate::camp::{MODELS, SCHOOL, count, main_unit};
 use crate::{
@@ -166,22 +165,22 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s, r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s, r##"<g id="provinces"></g><g id="chart"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
     write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><g id="puffs"></g><path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##).unwrap();
     html("map", &s)
 }
 /// Put the pictures and the ground of one view into the map. In 3D these are the rendered models
 /// and the relief, which also stand in for the scene without WebGL. The page asks for the image
-/// of the relief only then, because it is large. The 2D map has flat signs
-/// and plain land, so that a small device neither renders models nor loads large images.
+/// of the relief only then, because it is large. The 2D map has flat signs and a drawn ground,
+/// so that a small device neither renders models nor loads large images.
 pub fn dress(w: &World, plain: bool) {
     if plain {
         html("figures", &flat::definitions());
         html("puffs", "");
-        let land: String = effects::abroad().iter().map(|r| path(r, true)).collect();
-        return html("base", &format!(r#"<path class="abroad" d="{land}"/>"#));
+        return ground::lay(true);
     }
+    ground::lay(false);
     html("figures", &models::definitions());
     html("puffs", &models::sprites());
     let mut shores = String::new();
@@ -403,7 +402,7 @@ impl App {
             for p in &self.g.diplomacy.passage {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
                     let i = self.w.areas[p.area].province;
-                    write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(p.until))).unwrap()
+                    write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(&self.g, p.until))).unwrap()
                 }
             }
         }

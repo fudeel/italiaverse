@@ -1,5 +1,5 @@
 // The administration: players, games and what is inside them, the token store and the website.
-import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameTime,ago,dayLength,pacing,switcher,icon,crest,logo,message,ask,api,submit,actions,copy,input,button} from "/kit.js";
+import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameTime,ago,dayLength,pacing,real,weatherSwitch,switcher,icon,crest,logo,message,ask,api,submit,actions,copy,input,button} from "/kit.js";
 import {HUES} from "/regions.js";
 import {draw} from "/atlas.js";
 
@@ -161,7 +161,8 @@ async function publish() {
   const s=choices.setup,num=(name,key,value,min,max)=>input(name,key,"number",`min="${min}" max="${max}" value="${value}"`);
   page(t("manage.new_public_game"),`<form id="publish"><div class="grid">
     <section class="card"><h2>${t("manage.game_2")}</h2><div class="stack">${input(t("word.name"),"title","text",`maxlength="48" placeholder="${t("manage.every_player_sees")}"`)}
-      <label>${t("manage.speed")}<select name="pace">${choices.paces.map(n=>`<option value="${n}" ${n===1?"selected":""}>${n===1?t("manage.pace_normal",dayName(n)):n*60===1?t("manage.pace_real",dayName(n)):n?dayName(n):t("manage.paused_until_you_start")}</option>`).join("")}</select></label>
+      <label>${t("manage.speed")}<select name="pace">${choices.paces.map(n=>`<option value="${n}" ${n===1?"selected":""}>${n===1?t("manage.pace_normal",dayName(n)):n?dayName(n):t("manage.paused_until_you_start")}</option>`).join("")}</select></label>
+      ${weatherSwitch(false,false)}
       ${listing({about:"",places:20,boosts:true,joining:true})}</div></section>
     <section class="card"><h2>${t("manage.every_region_starts")}</h2><div class="stack">
       <fieldset><legend>${t("manage.treasury")}</legend><div class="fields">${num(t("word.gold"),"gold",s.gold,0,1e9)}${num(t("word.influence"),"power",s.power,0,1e9)}${num(t("word.tokens"),"tokens",s.tokens,0,1e6)}</div></fieldset>
@@ -172,11 +173,12 @@ async function publish() {
       <fieldset><legend>${t("word.victory")}</legend><div class="fields wide"><label>${t("manage.how_win")}<select name="focus"><option value="">${t("manage.any_nine_ways")}</option>${choices.goals.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>
         ${num(t("manage.days_until_best_score"),"season",s.season,7,3650)}</div><small>${t("manage.uniting_italy_always_wins")}</small></fieldset></div></section></div>
     <div class="save"><small>${t("manage.players_find_their_page")}</small>${button(t("manage.open_game"))}</div></form>`,{back:["games",t("manage.games")]});
+  $("[name=pace]").onchange=e=>{const box=$("[name=weather]");box.disabled=!real(e.target.value);if(box.disabled)box.checked=false};
   submit("#publish",async d=>{
     const n=key=>Math.trunc(+d[key]),list=(key,size)=>Array.from({length:size},(_,i)=>n(key+"."+i));
     const setup={gold:n("gold"),power:n("power"),tokens:n("tokens"),goods:list("goods",8),army:list("army",3),workers:n("workers"),
       rules:Object.fromEntries(RULES.map(([key])=>[key,n("rules."+key)])),focus:d.focus||null,season:n("season")};
-    const {id}=await call("publish",{title:d.title,pace:+d.pace,...listed(d),setup});
+    const {id}=await call("publish",{title:d.title,pace:+d.pace,weather:!!d.weather,...listed(d),setup});
     location.hash="game/"+id;
     message(t("manage.game_open_every_player"));
   });
@@ -224,8 +226,8 @@ async function game(id,part="world") {
     actions("#code",()=>change("invite"));
     actions("#revoke",()=>change("revoke"));
   }else if(part==="rules") {
-    root.innerHTML=`<div class="grid"><section class="card"><h2>${t("pages.clock")}</h2><div class="stack"><small>${t("manage.day_game_takes")}</small>${tabs(choices.paces.map(n=>[String(n),n?dayLength(n,true):t("word.pause")]),String(g.pace),t("pages.clock")).replace('"tabs"','"tabs wrap"')}
-      <form id="skip"><label>${t("manage.skip_ahead")}<select name="hours">${[1,6,24,72,168,720].map(h=>`<option value="${h}" ${h===24?"selected":""}>${h<24?t("manage.hour",h):t("manage.day",h/24)}</option>`).join("")}</select></label>${button(t("manage.skip"),"ghost")}</form></div></section>
+    root.innerHTML=`<div class="grid"><section class="card"><h2>${t("pages.clock")}</h2><div class="stack"><small>${t("manage.day_game_takes")}</small>${tabs(choices.paces.map(n=>[String(n),real(n)?t("pages.real_time"):n?dayLength(n,true):t("word.pause")]),String(g.pace),t("pages.clock")).replace('"tabs"','"tabs wrap"')}
+      ${real(g.pace)?`<form id="weather">${weatherSwitch(g.weather)}</form>`:`<form id="skip"><label>${t("manage.skip_ahead")}<select name="hours">${[1,6,24,72,168,720].map(h=>`<option value="${h}" ${h===24?"selected":""}>${h<24?t("manage.hour",h):t("manage.day",h/24)}</option>`).join("")}</select></label>${button(t("manage.skip"),"ghost")}</form>`}</div></section>
       <section class="card"><h2>${t("word.rules")}</h2><form id="rules"><div class="fields wide">${ruleFields(g.rules)}</div>${button(t("manage.save_rules"))}</form><br><small>${g.focus?esc(t("manage.or_united",choices.goals.find(p=>p.id===g.focus).name)):t("manage.any_wins")} ${t("manage.season_until",gameDate(g.deadline))}</small></section>
       ${g.listing?`<section class="card"><h2>${t("manage.public_page")}</h2><form id="listing">${listing(g.listing)}${button(t("word.save"))}</form><br><button class="ghost small" id="link">${icon("link")}${t("manage.copy_link_join")}</button></section>`:""}
       ${g.finished?`<section class="card"><h2>${t("manage.play")}</h2><p>${t("manage.result_stays_news_everybody")}</p><br><button class="gold small" id="continue">${t("manage.continue_free_play")}</button></section>`:""}</div>`;
@@ -234,7 +236,8 @@ async function game(id,part="world") {
       submit("#listing",d=>change("listing",listed(d),t("manage.saved_2")));
       actions("#link",()=>copy(location.origin+"/game/join?game="+id,t("manage.link_copied")));
     }
-    submit("#skip",async d=>{if(await ask(t("manage.skip_ahead_2"),t("manage.everything_time_happens_at"),t("manage.skip")))await change("skip",{hours:+d.hours},t("manage.skipped"))});
+    if(real(g.pace))$("#weather input").onchange=e=>change("weather",{weather:e.target.checked},e.target.checked?t("pages.real_weather_on"):t("pages.real_weather_off")).catch(error=>{e.target.checked=!e.target.checked;message(error.message)});
+    else submit("#skip",async d=>{if(await ask(t("manage.skip_ahead_2"),t("manage.everything_time_happens_at"),t("manage.skip")))await change("skip",{hours:+d.hours},t("manage.skipped"))});
     submit("#rules",d=>change("rules",{rules:Object.fromEntries(Object.entries(d).map(([k,v])=>[k,Math.trunc(+v)]))},t("manage.rules_saved")));
     if(g.finished)actions("#continue",()=>change("continue",{},t("manage.game_goes")));
   }else if(part==="news") {
@@ -402,7 +405,9 @@ async function server() {
     <section class="card"><div class="head"><h2>${t("manage.database")}</h2><button class="gold small" id="backup">${icon("down")}${t("manage.save_copy_now")}</button></div>
       <p>${t("manage.size_in",size(s.bytes),`<code>${esc(s.database)}</code>`)}</p><br><p>${t("manage.holds_every_account_token")}</p><br>
       <div class="rows">${s.copies.slice(0,16).map(row).join("")||`<p>${t("manage.no_copies_yet")}</p>`}</div></section>
-    <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section></div>`,{lead:t("manage.version",esc(s.version))});
+    <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section>
+    <section class="card"><h2>${t("pages.real_weather")}</h2><p>${s.weather?t("manage.weather_from",gameTime(s.weather)):t("manage.weather_not_yet")}</p><br>
+      <form id="sky"><label>${t("manage.weather_contact")}<input name="weather_contact" maxlength="120" placeholder="https://" value="${esc(s.weather_contact)}"></label><small>${t("manage.weather_contact_why")}</small>${button(t("word.save"))}</form></section></div>`,{lead:t("manage.version",esc(s.version))});
   submit("#password",async d=>{
     if(d.password!==d.again)throw Error(t("manage.two_new_passwords_not"));
     await api("password",d);
@@ -410,6 +415,7 @@ async function server() {
     await server();
     message(t("manage.password_changed_other_devices"));
   });
+  submit("#sky",async d=>{await call("save-settings",d);await server();message(t("manage.weather_contact_saved"))});
   actions("#backup",async()=>{await call("backup");await server();message(t("manage.saved_copy_database"))});
 }
 

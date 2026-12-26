@@ -2,10 +2,7 @@
 //! same settlement transaction. An order can credit its original buyer once.
 use super::*;
 use auth::User;
-use std::{
-    io::Write,
-    process::{Command as Process, Stdio},
-};
+use std::{io::Write, process::Stdio};
 use versalis::{catalog::known, game::MAX_FUNDS};
 
 fn unavailable() -> Error {
@@ -233,33 +230,12 @@ fn stripe(cfg: &Config, path: &str, form: Option<(&str, String)>) -> Result<Valu
     if !cfg.stripe() {
         return Err(unavailable());
     }
-    #[cfg(windows)]
-    let curl = std::path::PathBuf::from(
-        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
-    )
-    .join("System32/curl.exe");
-    #[cfg(not(windows))]
-    let curl = "/usr/bin/curl";
-    let mut cmd = Process::new(curl);
-    cmd.args([
-        "-q",
-        "--silent",
-        "--fail",
-        "--proto",
-        "=https",
-        "--max-time",
-        "8",
-        "--connect-timeout",
-        "3",
-        "--config",
-        "-",
-    ])
-    .arg(format!("https://api.stripe.com/v1/{path}"))
-    .env_remove("STRIPE_SECRET_KEY")
-    .env_remove("STRIPE_WEBHOOK_SECRET")
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::null());
+    let mut cmd = curl("https");
+    cmd.args(["--config", "-"])
+        .arg(format!("https://api.stripe.com/v1/{path}"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     if let Some((id, data)) = form {
         cmd.arg("-H")
             .arg(format!("Idempotency-Key: {id}"))
@@ -500,6 +476,7 @@ mod tests {
             mode: "test",
             secret: String::new(),
             webhook: "whsec_sample".into(),
+            weather: String::new(),
         };
         let mut payment = json!({"id":"cs_test_checkout","mode":"payment","livemode":false,
             "currency":"eur","client_reference_id":"order","amount_total":199,
@@ -592,6 +569,7 @@ mod tests {
             mode: "live",
             secret: String::new(),
             webhook: String::new(),
+            weather: String::new(),
         };
         let open = json!({"store":true});
         assert!(!settings::store(&db, &cfg).unwrap());

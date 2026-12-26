@@ -12,7 +12,7 @@ use std::fmt::Write;
 const HOLD: u32 = 5000;
 
 /// Words that another player typed, safe inside the page.
-fn safe(s: &str) -> String {
+pub(super) fn safe(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -134,8 +134,8 @@ impl App {
                 "<p class='{}'><span dir='auto'>{}</span><small>{} · {}</small></p>",
                 if m.from == g.region { "mine" } else { "theirs" },
                 safe(&m.text),
-                date(m.at),
-                time(m.at)
+                date(g, m.at),
+                time(g, m.at)
             )
             .unwrap()
         }

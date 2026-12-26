@@ -137,13 +137,22 @@ try {
     assert.ok((await state()).now > running.now, "The clock runs at " + speed);
   }
   assert.equal((await state(action("play"))).speed, 0);
-  await state({Reset: 11});
+  // The simulation starts on the date and the time in Italy, and a season is 365 days.
+  const fresh = await state({Reset: 11});
+  const date = (g, at=g.now) => new Date(Date.UTC(2026, 0, 1) + (g.epoch + at)*6e4);
+  const shown = (g, at) => {
+    const [d, m, y] = date(g, at).toUTCString().split(" ").slice(1);
+    return `${+d} ${m} ${y}`;
+  };
+  const clock = new Intl.DateTimeFormat("sv", {timeZone:"Europe/Rome", dateStyle:"short", timeStyle:"short"});
+  assert.ok(Math.abs(date(fresh) - Date.parse(clock.format() + "Z")) <= 6e4);
   assert.match(html.get("launch"), /open:victory/);
   send("key:w");
   assert.match(overlay(), /open:victory/);
   send("key:v");
   assert.equal(overlay().match(/<article class='goal-card/g).length, 9);
-  assert.match(overlay(), /1 Jan 2027/);
+  assert.equal(fresh.victory.deadline, 365*1440);
+  assert.ok(overlay().includes(shown(fresh, fresh.victory.deadline)), shown(fresh, fresh.victory.deadline));
   send("open:objectives");
   assert.match(overlay(), /All nine paths/);
   await state(action('form:{"form":"objectives","path":"5"}'));
@@ -170,6 +179,7 @@ try {
   const waterState=await state(action(civicBuild));
   assert.equal(waterState.provinces[target].civic.sites[1], Number(civicSite));
   await state({Advance: 720});
+  let won;
   for (const [i, nights] of [2,3,4].entries()) {
     send("key:v");
     assert.match(overlay(), /data-action="fund-science"/);
@@ -180,10 +190,13 @@ try {
     assert.match(overlay(), /Funded · 1/);
     const g = await state({Advance: (nights-1) * 1440});
     assert.equal(g.victory.progress[11].research.completed, i+1);
+    won = g;
   }
+  // Half a day before the first of the nine nights passes midnight only from the afternoon on.
+  assert.equal(won.now, (fresh.now < 720 ? 9 : 10) * 1440);
   assert.match(overlay(), /Lazio wins/);
   assert.match(overlay(), /Scientific breakthrough/);
-  assert.match(overlay(), /10 Jan 2026/);
+  assert.ok(overlay().includes(shown(won)), shown(won));
   assert.match(html.get("action"), /open:result/);
   const guestState = await (await guest({Join: {region: 9, name: "Guest"}})).json();
   send("state:" + JSON.stringify(guestState));
@@ -204,12 +217,12 @@ try {
   assert.deepEqual([reserved.regions[9].free, reserved.regions[9].player], [true, "Guest"]);
   const saved = await state();
   assert.equal((await guest({Switch:11})).status, 409);
-  assert.equal(saved.now, 9*1440);
+  assert.equal(saved.now, won.now);
   assert.equal(saved.speed, 0);
   assert.equal(saved.victory.result.wins[0].path, "Science");
   await state(action("free-play"));
   const continued = await state({Advance: 1440});
-  assert.equal(continued.now, 10*1440);
+  assert.equal(continued.now, won.now+1440);
   assert.deepEqual(continued.victory.result, saved.victory.result);
   send("key:v");
   assert.match(overlay(), /Free play is active/);
@@ -247,7 +260,7 @@ try {
   assert.equal(bought.network.commerce.loads[0].terms.qty,7);
   assert.equal((await guest(purchase)).status,422);
   const paid = await state();
-  assert.equal(paid.regions[1].gold,reset.regions[1].gold+42);
+  assert.equal(paid.regions[1].gold,listed.regions[1].gold+42);
   // A request for one player waits behind a number on the Trade button of that player.
   const favour = {Trade:{Post:{province:buyer,wanted:true,good:4,qty:5,price:{good:3,amount:6},audience:{Player:1}}}};
   assert.equal((await guest(favour)).status,200);

@@ -32,7 +32,7 @@ The HUD and the map controls were rebuilt in December 2026 around one rule: clic
 
 `light` in `web/bridge.js` gives the class `near` to whatever a click would select. `.halo` in `web/style.css` frames it in the color of its kind and `kind` in `src/client/peek.rs` names it on the note: own troops, troops of others, a building, a city or an intersection. In 3D `GLOW.place` in `web/models.js` lights the building itself.
 
-Run `cargo test --locked --test chain` for the rules. `tests/map_gestures.mjs` covers the long press and the list, `tests/victory_view.mjs` both views, the orders and a chain through the packaged host. On 26 December 2026 all 215 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eight Node checks passed. In headless Chrome in Italian, as Lazio, a chain of a march, a second march and an attack was given with the long press in 2D and 3D, and in a phone-sized window in 2D. An attack on Terni Ovest followed by a march to Viterbo was watched to its end, with the troops still selected on arrival. Barricades, a radar post, a warehouse and a port were hovered and opened in Region.
+Run `cargo test --locked --test chain` for the rules. `tests/map_gestures.mjs` covers the long press and the list, `tests/victory_view.mjs` both views, the orders and a chain through the packaged host. On 26 December 2026, joined with the other work of that day, all 230 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eight Node checks passed. In headless Chrome in Italian, as Lazio, a chain of a march, a second march and an attack was given with the long press in 2D and 3D, and in a phone-sized window in 2D. An attack on Terni Ovest followed by a march to Viterbo was watched to its end, with the troops still selected on arrival. Barricades, a radar post, a warehouse and a port were hovered and opened in Region.
 
 ### The loading screen and the space above the views
 
@@ -63,6 +63,18 @@ The Map view is now called Region and Relations is called Political. `LENSES` in
 The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`. `ease` smooths the outline first. The dark casing of every line goes down before the bright cores, after woods and hills and before troops, so nothing covers a border. The other three views keep the borders they had.
 
 `cargo test --locked --test sight` covers the rules and what the host leaves out. On 24 December 2026 all 123 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign the Region view was read at three zoom levels, by day and night, on the flat map and in a phone-sized window. A column from Viterbo to Siena lit the land along its road and left it dark after its defeat. Siena was read at 30%, 92% and 100% support, in the panel, on the map and on the attack card. Political was compared with the previous build.
+
+### The ground of the 2D map and the height of the Apennines
+
+The 2D map used to be plain. `src/client/ground.rs` now draws it as an atlas, in shapes only: `#base` holds the shallows, the countries around Italy and a compass rose, and `#chart`, over the colors of the provinces and under the roads and the veil, holds the high land, the rivers and the signs for mountains, woods, fields and farms. `map::dress` calls `ground::lay`, which leaves `#chart` empty in 3D.
+
+`src/bin/terrain.rs -- --chart` bakes `data/chart.json` from the same heights as the 3D map, and `src/chart.rs` reads it. Signs keep clear of roads, rivers, towns and each other, so nothing has to be sorted out while the game runs. `far`, `near` and `close` are the signs for the three levels of `data-detail`, and `close` comes on top of `near`. A new kind of sign needs a number in `src/chart.rs`, a rule in `chart` of `terrain.rs` and a shape in `Pen::draw`. The colors of the inks are in "The 2D view" of `web/style.css`. All views but Region compare the colors of provinces, so the ground is fainter there and has no fields.
+
+The chains in `terrain.rs` have a height beside the Alps. `APENNINES` is 0.27 for the peninsula, Sicily and Sardinia. All chains used to reach the highest step of 16 map units. Now only the Alps do, and the Apennines end at 9, with one hundredth of their land above 5.5. `web/relief.png`, the picture for browsers without WebGL, is the same as before.
+
+The 2D view draws the sea lanes as thin lines. As one dashed line over the whole map they took as much time as everything else together. On 26 December 2026, with the processor slowed down four times and no graphics card, a step of a drag took 80 milliseconds near Rome and 39 close up, after 120 and 73 without the new ground.
+
+Run `cargo test --locked --test terrain` for the heights and the places of the signs. `tests/map_view.mjs` checks that the ground comes and goes with the view.
 
 ### The 3D and 2D views
 
@@ -101,6 +113,20 @@ Run `cargo test --locked --test frontier` for the borders. `tests/map_view.mjs` 
 The Weather view is `src/client/sky.rs`. `atmosphere` in `src/client/effects.rs` writes one marker per local area into `#showers`, and `shower` in `web/life.js` draws fog, clouds, rain, snow and lightning there. The flat map shows one sprite per province.
 
 Run `cargo test --locked --test weather` for these rules. On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign a force of vehicles from Rieti beat the garrison of L'Aquila and waited, infantry and rangers joined it, and the city fell twelve hours later. A ranger was queued in Roma, an attack on Teramo in the rain showed its delay, and the Weather view was read in 3D, on the flat map and in a phone-sized window. Over a year of twelve climates the sky is clear 57 to 67% of the time.
+
+### Italian time and the real weather
+
+`Game::now` still counts the minutes of a campaign from its first midnight. `Game::epoch` in `src/calendar.rs` turns it into a date, in minutes since 1 January 2026 on the clocks of Italy: `g.date(at)`. Rules use `now`. Whatever shows a time, or depends on the season or the hour, uses the date, so `time` and `date` in `src/client` take the game first. `Game::begin` puts the start of a campaign on the current minute in Italy and keeps the midnights together. Older saves have the epoch 0 and keep the dates they had. The API sends dates in `minute`, `deadline` and `at`.
+
+`games::REAL` is the rate 1 in `speeds`, one game minute per minute. `advance` in `src/platform/games.rs` takes such a game to `calendar::italian`, not to its elapsed time, so it cannot drift. It skips an hour in spring and waits for one in autumn. `Room::resume` moves the epoch after a pause, a closed game or a change from another speed, and what already happened keeps its date.
+
+`Game::report` holds the real weather: one digit per hour for each of the 122 places of `weather::stations`, and `-` where nothing is known. `Game::weather` looks there first and then at the simulated sky, so marches, attacks and sight needed no change. `Weather::Cloudy` comes only from there and counts as clear. `Game::slot` is an hour with a report and three without. `src/platform/weather.rs` asks MET Norway with one curl per place, keeps ten days in the setting `real_weather` and gives each game the next 72 hours in `follow`. Only a game in real time can have a report, and any other speed drops it. `IV_WEATHER_URL` points the tests to a service of their own.
+
+The terms of MET Norway allow a commercial site, want the source named, less than 20 requests in a second and a contact in the User-Agent. The contact is the setting `weather_contact`, and nothing is sent in its place while it is empty. Open-Meteo was left out because its free service is for non-commercial use only.
+
+Tests must not count on a start at 08:00 any more. Compare with a value read just before, because midnight and its taxes can come at any moment.
+
+Run `cargo test --locked --test calendar --test weather` for these rules. `tests/portal.mjs` runs a weather service of its own and checks real time, the switch, the public page, a restart and that one forecast serves everybody. On 26 December 2026, joined with the loading screen, all 221 Rust tests, formatting and the eight Node checks passed. Clippy passed on native and WASM apart from lints in older code. `tests/portal.mjs` and `tests/victory_view.mjs` also passed with the clock set to just before midnight, to New Year's Eve and to the start of summer time. In headless Chrome with the browser in New York, a private game in real time showed the hour of Italy and its weather in 3D and 2D, an administrator opened a public one, and the forms were read at 390 pixels wide. With the live service, a new game had the forecast of all 122 places for the next 72 hours after 65 seconds, and the simulated weather until then.
 
 ### Reputation, capital and happiness
 
@@ -209,6 +235,14 @@ All texts of the feature are in the `text` module at the top of `src/messages.rs
 `web/hold.js` measures the five seconds for the button and for Enter. This is a rule of the interface: the host checks the gold and the turn, and cannot check a finger. Updates pause during a press.
 
 Run `cargo test --locked --test messages` and `node tests/hold.mjs`. `tests/portal.mjs` checks the same rules over HTTP between three accounts and across a restart. On 24 December 2026, in headless Chrome with two players, one of them on a phone-sized touch screen, a press that was too short kept the gold and the text, Enter sent after five seconds, the answer by a long touch opened the turn again, and HTML in a message stayed text.
+
+### Deals between players
+
+`Game::propose` in `src/treaty.rs` takes the gold of `deal` in `data/prices.json` when the receiver is a player. `proposal_check` holds every reason a deal cannot be sent, and the deal screen shows the same one. Nothing comes back after a refusal, a withdrawal or a day without an answer. `offer_check` leaves the price out, because it runs again when the deal is accepted. A request for passage goes through `submit`, which charges nothing, because it was paid in influence.
+
+`Offer::note` holds the words, up to `MAX_NOTE` characters on one line. Only `Game::view` of the two parties contains them, the history never does, and `forget_messages` clears them when a player leaves. They are stored as typed, so show them through `safe`. A deal for a computer government loses its words and is free. `SAVE_VERSION` is unchanged.
+
+`cargo test --locked --test politics` covers the rules and `tests/portal.mjs` the same over HTTP. On 26 December 2026 all Rust tests, formatting, native and WASM Clippy apart from older warnings, and the seven Node checks passed. In headless Chrome, in Italian, a player at a desk sent a deal with HTML in its words to one on a phone-sized touch screen, who opened it from the notification, countered with words of their own and had that accepted.
 
 ### Website, accounts and administration
 

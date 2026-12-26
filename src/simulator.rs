@@ -11,6 +11,7 @@ use std::{
 };
 use tiny_http::{Method, Request};
 use versalis::{
+    calendar::italian,
     game::{Command, Game, SAVE_VERSION, Scale},
     geo::World,
     language::{self, Language},
@@ -145,6 +146,15 @@ fn moment() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |t| t.as_nanos() as u64)
 }
+/// The date and the time that Italy has now.
+fn today() -> i64 {
+    italian((moment() / 1_000_000) as i64)
+}
+fn new(w: &World, r: usize) -> Game {
+    let mut g = Game::new(w, r);
+    g.begin(today());
+    g
+}
 fn load(w: &World) -> Game {
     let saved = Path::new(SAVE).exists().then(|| open(w));
     let mut g = match saved {
@@ -154,9 +164,9 @@ fn load(w: &World) -> Game {
             let e = language::current().read(&e);
             eprintln!("The simulation cannot open its save ({e}). It starts again.");
             let _ = fs::rename(SAVE, "saves/admin-damaged.json");
-            Game::new(w, 11)
+            new(w, 11)
         }
-        None => Game::new(w, 11),
+        None => new(w, 11),
     };
     g.settle_climate(moment());
     g.speed = 0;
@@ -229,6 +239,7 @@ fn command(
         }
         Command::Reset(n) => {
             next.apply(w, Command::Reset(n)).map_err(|e| (422, e))?;
+            next.begin(today());
             next.seat(n, g.player(r).map_or("Host", |p| &p.name), true)
                 .map_err(|e| (422, e))?;
             seats.tokens.clear();

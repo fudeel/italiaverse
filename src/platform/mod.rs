@@ -9,6 +9,7 @@ mod crypto;
 mod games;
 mod rooms;
 mod settings;
+mod weather;
 
 use crate::{header, reader, respond};
 pub use config::Config;
@@ -21,6 +22,7 @@ use std::{
 };
 use tiny_http::{Method, Request};
 use versalis::{
+    calendar::italian,
     game::{Command, Game},
     geo::{REGIONS, World},
     language::{self, Language},
@@ -74,6 +76,23 @@ fn now() -> i64 {
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()
         .ok_or_else(|| Error::invalid(t!("word.missing", k)))
+}
+/// The curl of the system, which knows whom to trust, for a request to another server.
+fn curl(protocol: &str) -> std::process::Command {
+    #[cfg(windows)]
+    let curl = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    )
+    .join("System32/curl.exe");
+    #[cfg(not(windows))]
+    let curl = "/usr/bin/curl";
+    let mut cmd = std::process::Command::new(curl);
+    cmd.args(["-q", "--silent", "--fail", "--max-time", "8"])
+        .args(["--connect-timeout", "3", "--proto"])
+        .arg(format!("={protocol}"))
+        .env_remove("STRIPE_SECRET_KEY")
+        .env_remove("STRIPE_WEBHOOK_SECRET");
+    cmd
 }
 fn open(cfg: &Config) -> rusqlite::Result<Connection> {
     let db = Connection::open(&cfg.db)?;
@@ -213,6 +232,7 @@ impl Portal {
         }
         let config = Arc::new(config);
         backup::watch(config.clone());
+        weather::watch(config.clone());
         let (queue, rx) = mpsc::sync_channel::<Request>(64);
         let rx = Arc::new(Mutex::new(rx));
         let limits = Arc::new(Mutex::new(Limits::default()));

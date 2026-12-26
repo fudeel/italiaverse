@@ -308,7 +308,7 @@ body[data-mode]{--accent:#f0c987}
 .sky-now .ico{width:44px;height:44px}
 .sky-now b{display:block;font:750 20px DM;color:#f3f9ff}
 .sky-now small{color:#a9bdcf;font-size:13px}
-[data-sky=sun] .ico{color:#ffd35c}[data-sky=rain] .ico{color:#7fc0ff}[data-sky=storm] .ico{color:#bda7ff}[data-sky=fog] .ico{color:#c3cfd8}[data-sky=snow] .ico{color:#fff}
+[data-sky=sun] .ico{color:#ffd35c}[data-sky=rain] .ico{color:#7fc0ff}[data-sky=storm] .ico{color:#bda7ff}[data-sky=fog] .ico{color:#c3cfd8}[data-sky=snow] .ico{color:#fff}[data-sky=cloud] .ico{color:#b4c3cf}
 .forecast{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;margin:10px 0 4px}
 .forecast span{display:grid;justify-items:center;gap:5px;padding:7px 0;border-radius:9px}
 .forecast span:first-child{background:#ffffff14}

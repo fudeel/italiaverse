@@ -2,7 +2,7 @@
 
 A browser strategy game about leading one of 20 Italian regions. Win peacefully through diplomacy, trade, culture, prosperity or science, share a coalition victory, claim territory, unite Italy or lead the rankings at the deadline. Play alone against the other governments or open the campaign to friends on your network.
 
-Choose any unclaimed region. New campaigns start on 1 January 2026 at 08:00. All 110 provinces can change hands. The populations, economies and armies are fictional.
+Choose any unclaimed region. New campaigns start on the date and the time in Italy, wherever the players and the server are. All 110 provinces can change hands. The populations, economies and armies are fictional.
 
 Every region starts with **15 level 1 troops** (5 infantry, 5 armor and 5 artillery) and **12 separate workers**. They are spread as evenly as possible across the region. Lazio has 3 troops in each of 5 provinces. Valle d'Aosta has all 15 in one. Each training order adds one unit, and population is shown on a 1–10 scale.
 
@@ -34,9 +34,9 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 If port 8080 is busy, the default local launcher selects a free port. Use the address printed in the console for all pages, including `/admin`. Double-click the launcher again to reopen the running game.
 
-**Private games** belong to the player who creates them, alone or with invited friends. They start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. The host of a game can pause it for everyone, run it up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
+**Private games** belong to the player who creates them, alone or with invited friends. They start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. A game can also run in **real time**: its clock is the clock on the wall in Italy, with summer time, and it can follow the [real weather](#weather-and-life-on-the-map). The host of a game can pause it for everyone, run it in real time or up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
-**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game under **My games** and joins by choosing a free region.
+**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game under **My games** and joins by choosing a free region.
 
 **Linux** — Run `./Garibaldi-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
 
@@ -174,7 +174,7 @@ powershell -ExecutionPolicy Bypass -File update.ps1
 
 Press **V** or select the gold trophy for the nine victory paths. Each shows your progress and the actions you can take. The [victory matrix](doc/victory-matrix.md) gives exact targets and two peaceful openings. You can win without expanding beyond your starting borders. All paths are active by default. In the simulation, before starting the clock, an administrator can use **Victory rules** to choose a single objective, and a public game can be opened with one. Unification always counts.
 
-The first victory stops the clock. An administrator in the simulation can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
+The first victory stops the clock. An administrator in the simulation can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins within 365 days. Older saves get 365 midnights from the upgrade.
 
 ### The six map views
 
@@ -274,6 +274,8 @@ The cards change taxes, upkeep, freight, happiness, reputation from missions, at
 
 Open **Diplomacy** (D) to see every government and the active coalitions. Create a coalition there, review applications and invite up to four other players. Select a government for relations and **Make a deal** to negotiate tribute, transfers or treaties.
 
+A deal for another player costs 50 gold to send, whatever the answer, and can carry a message of up to 300 characters. Only the two players read it, beside the proposal. Computer governments answer at once and for free.
+
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
 ### Messages to other players
@@ -323,11 +325,13 @@ While the game opens, a loading screen names the step it is at and a bar shows h
 
 ### 3D or 2D
 
-The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is plain and still: every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
+The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is a drawn atlas that stands still: the sea grows deeper away from the coast, snow lies on the Alps, and hills, woods, fields, farms and rivers cover the land. The closer you come, the more there is to see. Every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
 
 ### Weather and life on the map
 
 Every province has its own weather: clear, rain, storm, fog or snow. It changes every three hours, moves from west to east and is the same for every player. Snow falls in the mountains and the north in winter, and fog likes the Po valley around dawn. Bad weather makes marches longer, weakens most attackers and shortens what troops see. Garrisons fight from shelter and keep their defense. The Weather view shows the forecast for the next 24 hours, and the attack card already counts the weather on arrival.
+
+Games in **real time** can have the **real weather** instead: the sky of each province is the one over its capital city in Italy at this hour, and the forecast is the real one. Whoever creates a private game switches it on, and administrators do it for a public game, at the start or later. The server asks MET Norway for the forecast every three hours, once for all games, so it has to reach the internet. It is the forecast of a weather model hour by hour, not a measurement, so a passing shower can be missing. Without a forecast the simulated weather goes on and the Weather view says so.
 
 The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The **3D weather** switch above the map views hides clouds, rain, snow and fog, which makes the map lighter for phones and tablets. In 2D the same switch is called **Weather** and hides the weather signs. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off.
 
@@ -354,7 +358,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
-| 3D / 2D switch | Draw the game as a 3D world or as a plain map with simple signs. |
+| 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
 | 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
 | Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically in 3D. Middle-button drag works too. |
@@ -429,5 +433,6 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - Italian administrative boundaries © ISTAT, 1 January 2026 edition via [geojson-italy](https://github.com/guglielmo/geojson-italy), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Province TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_provinces.topo.json) stored locally in `data/italy.topo.json`, upstream blob `c77852f99245c03a5dbf15a83e51ecc7bc733fce`. The client reprojects, colors and labels boundaries. Shared arcs determine adjacency.
 - Comune boundaries from the same ISTAT edition via geojson-italy, CC BY 4.0. [Municipality TopoJSON](https://github.com/guglielmo/geojson-italy/blob/main/topojson/limits_IT_municipalities.topo.json), upstream blob `1e03a92de76ae8d4f13cce1e9b060ddd5e3dd41f`, stored in `data/comuni.topo.json` with only the name, province abbreviation and ISTAT code kept on each comune.
 - Surrounding land from [Natural Earth 1:50m](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_land.geojson), public domain. The local extract clips and rounds the geometry, replacing the Italian coast with the ISTAT shapes. Seat coordinates and sea crossings are approximate game anchors. Relief is procedural and illustrative.
+- Real weather based on data from [MET Norway](https://www.met.no/en), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), through its [Locationforecast service](https://api.met.no/weatherapi/locationforecast/2.0/documentation). The game reduces each forecast to one of its six skies.
 - Cinzel and DM Sans from [Google Fonts](https://github.com/google/fonts), licensed under the SIL Open Font License. See [Cinzel-OFL.txt](web/Cinzel-OFL.txt) and [DM-Sans-OFL.txt](web/DM-Sans-OFL.txt).
 - The game generates its meshes locally. Vehicles face their current road or sea lane in 3D and use twelve cached headings on the fallback map. Distances are illustrative and roads follow the game's local areas.

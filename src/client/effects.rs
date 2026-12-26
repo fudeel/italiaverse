@@ -122,10 +122,11 @@ impl App {
     }
     /// Hour-driven weather only changes attributes, so nothing is rebuilt.
     pub fn weather_clock(&self) {
-        let hour = self.g.now % 1440 / 60;
-        attr("weather", "data-clock", &(self.g.now % 1440).to_string());
-        // Snow lies from November to March. A campaign starts on 1 January.
-        let day = (self.g.now / 1440).rem_euclid(365) as f32;
+        let date = self.g.date(self.g.now);
+        let hour = date % 1440 / 60;
+        attr("weather", "data-clock", &(date % 1440).to_string());
+        // Snow lies from November to March.
+        let day = (date / 1440).rem_euclid(365) as f32;
         let winter = (1. - (day.min(365. - day) - 45.) / 50.).clamp(0., 1.);
         attr("weather", "data-winter", &format!("{winter:.2}"));
         attr(
@@ -186,7 +187,8 @@ impl App {
             if !self.shows(self.w.depot(i)) {
                 continue;
             }
-            if sky == Weather::Clear {
+            // Gray clouds are for the scene. The flat map only warns of bad weather.
+            if sky == Weather::Clear || sky == Weather::Cloudy && !self.solid {
                 continue;
             }
             let kind = super::sky::ICONS[sky as usize];
@@ -209,6 +211,9 @@ impl App {
             for &a in &self.w.places[i].areas {
                 let ((x, y), size) = (self.spot(a), self.w.areas[a].radius().clamp(4., 14.));
                 write!(showers,r#"<g data-sky="{kind}" data-size="{size:.1}" transform="translate({x:.1} {y:.1})"/>"#).unwrap()
+            }
+            if sky == Weather::Cloudy {
+                continue;
             }
             if sky != Weather::Fog {
                 let sprite = if sky == Weather::Snow {

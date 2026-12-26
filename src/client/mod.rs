@@ -6,6 +6,7 @@ mod cabinet;
 mod command;
 mod council;
 mod fleet;
+mod ground;
 mod market;
 mod menu;
 mod messages;
@@ -287,11 +288,13 @@ fn duration(m: i64) -> String {
         t!("time.minutes", m)
     }
 }
-fn time(m: i64) -> String {
-    format!("{:02}:{:02}", m % 1440 / 60, m % 60)
+/// The time of a minute of the campaign on the clocks of Italy, and its date.
+fn time(g: &Game, at: i64) -> String {
+    let m = g.date(at).rem_euclid(1440);
+    format!("{:02}:{:02}", m / 60, m % 60)
 }
-fn date(m: i64) -> String {
-    let mut days = m / 1440;
+fn date(g: &Game, at: i64) -> String {
+    let mut days = g.date(at) / 1440;
     let mut year = 2026;
     loop {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
@@ -351,6 +354,10 @@ impl App {
         if negotiated {
             self.reform = None;
         }
+        // The words went out with the deal. The next one starts without them.
+        if ok && self.dialog == "deal" && g.diplomacy.pending(g.region, self.draft.to).is_some() {
+            self.draft.note.clear()
+        }
         let mut own = g.network.commerce.listings.iter();
         if let Some(l) = own.rfind(|l| l.owner == g.region) {
             self.bid.last = self.bid.last.max(l.id)
@@ -370,9 +377,9 @@ impl App {
             || g.provinces != self.g.provinces
             || g.levels != self.g.levels
             || g.rules != self.g.rules;
-        // The sky changes every few hours, on the hour.
-        let slot = |t: i64| t.div_euclid(crate::weather::SLOT);
-        let sky = self.layer == 4 && slot(g.now) != slot(self.g.now);
+        // The sky changes on the hour, and the real one also with a new forecast.
+        let slot = |g: &Game| g.date(g.now).div_euclid(g.slot());
+        let sky = self.layer == 4 && (slot(&g) != slot(&self.g) || g.report != self.g.report);
         let redraw = changes
             || g.victory != self.g.victory
             || ok
@@ -571,8 +578,8 @@ impl App {
             self.header();
             self.tools()
         } else {
-            html("date", &date(self.g.now));
-            html("time", &time(self.g.now))
+            html("date", &date(&self.g, self.g.now));
+            html("time", &time(&self.g, self.g.now))
         }
         if changes
             || orders
@@ -1026,7 +1033,9 @@ impl App {
                 self.open("relations")
             }
             "deal" | "peace" => self.start_deal(id, cmd == "peace"),
-            "give" | "take" | "cede" | "pledge" | "clear-deal" => self.edit_deal(cmd, data),
+            "give" | "take" | "cede" | "pledge" | "deal-note" | "clear-deal" => {
+                self.edit_deal(cmd, data)
+            }
             "propose" => send(Command::Propose(self.draft.clone())),
             "answer" => {
                 if let Some((n, yes)) = data.split_once(':')
