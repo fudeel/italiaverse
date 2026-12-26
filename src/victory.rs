@@ -241,7 +241,7 @@ pub struct Board {
 
 impl Game {
     pub fn can_choose_victory(&self) -> bool {
-        self.now == crate::game::START && self.speed == 0 && self.victory.result.is_none()
+        self.now == self.began && self.speed == 0 && self.victory.result.is_none()
     }
 
     pub fn victory_board(&self, w: &World) -> Board {

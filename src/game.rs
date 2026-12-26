@@ -41,6 +41,9 @@ impl Rules {
     }
 }
 pub const START: i64 = 480;
+fn start() -> i64 {
+    START
+}
 pub const SAVE_VERSION: u32 = 12;
 /// Specialists join only after their research.
 pub const START_ARMY: Army = [5, 5, 5, 0, 0];
@@ -273,6 +276,9 @@ pub struct Game {
     /// Seed of the weather. Zero is a campaign without weather, always clear.
     #[serde(default)]
     pub climate: u32,
+    /// The real weather, for a campaign in real time that follows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<crate::weather::Report>,
     #[serde(default)]
     pub parties: Vec<crate::field::Party>,
     #[serde(default = "crate::politics::governments")]
@@ -291,6 +297,12 @@ pub struct Game {
     pub version: u32,
     pub region: usize,
     pub now: i64,
+    /// The date at minute zero. Older campaigns begin on 1 January 2026.
+    #[serde(default)]
+    pub epoch: i64,
+    /// The minute the campaign began, on its first day.
+    #[serde(default = "start")]
+    pub began: i64,
     pub speed: u32,
     pub provinces: Vec<Province>,
     pub regions: Vec<Region>,
@@ -528,6 +540,7 @@ impl Game {
             },
             rules: setup.rules,
             climate: 0,
+            report: None,
             version: SAVE_VERSION,
             diplomacy: Default::default(),
             trade: Default::default(),
@@ -541,6 +554,8 @@ impl Game {
             levels: initial_levels(),
             region: r,
             now: START,
+            epoch: 0,
+            began: START,
             speed: 0,
             provinces,
             regions: vec![

@@ -6,12 +6,14 @@ use auth::User;
 use versalis::{
     lobby::FORMER,
     victory::{PATHS, TRACKS},
+    weather::Report,
 };
 
-/// Clock speeds a host can choose, in campaign minutes per real minute. Zero stops the clock.
-pub(super) const RATES: [i64; 5] = [0, 60, 120, 300, 600];
-/// Administrators can also run games for weeks. At the slowest a day takes a real day.
-pub(super) const SLOW: [i64; 4] = [1, 4, 12, 24];
+/// Clock speeds a host can choose, in campaign minutes per real minute. Zero stops the clock,
+/// and in real time a day takes a real day.
+pub(super) const RATES: [i64; 6] = [0, games::REAL, 60, 120, 300, 600];
+/// Administrators can also run games for weeks.
+pub(super) const SLOW: [i64; 3] = [4, 12, 24];
 /// The same speeds as the pages know them: campaign minutes per real second.
 pub(super) fn pace(rate: i64) -> f64 {
     rate as f64 / 60.
@@ -28,6 +30,17 @@ pub(super) fn rate(v: &Value, slow: bool) -> Result<i64> {
         .map(|p| (p * 60.).round() as i64)
         .filter(|r| RATES.contains(r) || slow && SLOW.contains(r))
         .ok_or_else(|| Error::invalid(t!("rooms.choose_clock_speed")))
+}
+/// The real weather for a new campaign, if the request wants it. Only a campaign in real time
+/// can follow it.
+pub(super) fn real_weather(v: &Value, rate: i64) -> Result<Option<Report>> {
+    if v["weather"] != true {
+        return Ok(None);
+    }
+    if rate != games::REAL {
+        return Err(Error::invalid(t!("rooms.real_weather_needs_real_time")));
+    }
+    Ok(Some(Report::default()))
 }
 
 /// What a public game shows to everybody, and who may join it.
@@ -87,7 +100,7 @@ pub(super) fn code() -> String {
 fn pace_name(rate: i64) -> String {
     match rate {
         0 => t!("rooms.clock_paused").into(),
-        1 => t!("rooms.day_takes_real_day").into(),
+        games::REAL => t!("rooms.day_takes_real_day").into(),
         24 => t!("rooms.day_takes_hour").into(),
         2..60 => t!("rooms.day_takes_hours", 24 / rate),
         60 => t!("rooms.clock_at_normal_speed").into(),
@@ -256,10 +269,40 @@ impl Room {
         if rate != self.rate {
             let text = format!("{} · {who}", pace_name(rate));
             self.game.record("settings", text, None);
+            // The real weather belongs to the real time. A break does not end it.
+            if ![0, games::REAL].contains(&rate) {
+                self.game.report = None
+            }
         }
+        // A clock in real time only counts whole minutes, so the next one starts afresh.
+        let real = [self.rate, rate].contains(&games::REAL);
         self.rate = rate;
+        if real {
+            self.resume()
+        }
         self.game.speed = games::speed(rate);
         Ok(pace_name(rate))
+    }
+    /// Go on after a break. In real time the campaign takes the date of today.
+    pub fn resume(&mut self) {
+        self.clock = now_ms();
+        if self.rate == games::REAL {
+            self.game.resume(italian(self.clock))
+        }
+        weather::follow(&mut self.game)
+    }
+    /// Let a campaign in real time follow the real weather, or go back to the simulated one.
+    pub fn set_weather(&mut self, v: &Value) -> Result<String> {
+        self.running()?;
+        self.game.report = real_weather(v, self.rate)?;
+        weather::follow(&mut self.game);
+        let text = if self.game.report.is_some() {
+            t!("rooms.real_weather_on")
+        } else {
+            t!("rooms.real_weather_off")
+        };
+        self.game.record("settings", text.into(), None);
+        Ok(text.into())
     }
     /// Change what a public game shows and who may join it.
     pub fn relist(&mut self, db: &Connection, v: &Value) -> Result<String> {
@@ -282,7 +325,7 @@ impl Room {
         )?;
         self.closed = close;
         if !close {
-            self.clock = now_ms();
+            self.resume()
         }
         Ok(if close {
             t!("rooms.closed")
@@ -460,7 +503,7 @@ pub(super) fn view(db: &mut Connection, w: &World, u: &User, v: &Value) -> Resul
         .log
         .iter()
         .take(14)
-        .map(|e| json!({"at":e.at,"icon":e.icon,"text":e.message,"mine":e.notifies(r)}))
+        .map(|e| json!({"at":g.date(e.at),"icon":e.icon,"text":e.message,"mine":e.notifies(r)}))
         .collect();
     let owners: Vec<_> = g.provinces.iter().map(|p| p.owner).collect();
     let average =
@@ -470,7 +513,7 @@ pub(super) fn view(db: &mut Connection, w: &World, u: &User, v: &Value) -> Resul
         "about":room.listing.as_ref().map(|l|&l.about),"host":host,"invite":if host {room.invite}else{None},
         "closed":room.closed,"finished":g.victory.finished(),
         "result":g.victory.result.as_ref().map(|c|json!({"text":c.summary(),"won":c.won(r)})),
-        "minute":g.now,"pace":pace(room.rate),"paces":RATES.map(pace),"region":r,"players":players,"free":free,
+        "minute":g.date(g.now),"weather":g.report.is_some(),"pace":pace(room.rate),"paces":RATES.map(pace),"region":r,"players":players,"free":free,
         "you":{"gold":g.regions[r].gold,"income":g.income(r),"power":g.regions[r].power,
             "tokens":g.network.regions[r].tokens,"troops":g.garrisons(r),"land":land,"spent":boosts,
             "happiness":average(|p|p.happiness),"jobs":average(|p|p.jobs),
@@ -524,6 +567,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         "invite" => room.invite(&tx, true)?,
         "revoke" => room.invite(&tx, false)?,
         "pace" => room.set_pace(&tx, rate(v, false)?, &t!("rooms.set_by", u.name))?,
+        "weather" => room.set_weather(v)?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,
         "remove" => {

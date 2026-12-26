@@ -16,7 +16,7 @@
 | **Coalition** | A coalition of 3 to 5 players holds at least **126 of 210** territorial points together | 5 consecutive midnights with the same members, all at peace | In **Political**, form a coalition or join one. Every member of the qualifying group wins. |
 | **Territorial dominance** | Your government alone holds at least **106 of 210** territorial points | 3 consecutive midnights, even during war | Seek regional capitals through peaceful missions, negotiated transfers or occupation. |
 | **Italian unification** | You own all **110 provinces** | Immediately after the last transfer resolves | In **Political**, use diplomacy or aid to bring provinces over peacefully. Military captures count too. |
-| **World score** | Lead **World rankings** when the deadline arrives, with no other winning path | 1 January 2027 at 00:00 in a fresh campaign | Press **W**. Grow your population base, treasury, territory and garrisons. |
+| **World score** | Lead **World rankings** when the deadline arrives, with no other winning path | 365 days after the start, at 00:00, in a fresh campaign | Press **W**. Grow your population base, treasury, territory and garrisons. |
 
 ## How the checks work
 

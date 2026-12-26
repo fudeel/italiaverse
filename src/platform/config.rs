@@ -7,6 +7,8 @@ pub struct Config {
     pub mode: &'static str,
     pub secret: String,
     pub webhook: String,
+    /// Where the real weather comes from.
+    pub weather: String,
 }
 
 impl Config {
@@ -68,7 +70,13 @@ impl Config {
         } else {
             "disabled"
         };
+        let weather = setting("IV_WEATHER_URL");
         Self {
+            weather: if weather.is_empty() {
+                "https://api.met.no/weatherapi/locationforecast/2.0/compact".into()
+            } else {
+                weather
+            },
             db: if db.is_empty() {
                 "saves/italia.sqlite3".into()
             } else {

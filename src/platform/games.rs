@@ -55,20 +55,23 @@ pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> 
     )?;
     Ok(())
 }
-/// Players start private games only: alone, or with friends who have the invite.
+/// Players start private games only: alone, or with friends who have the invite. The clock runs
+/// at the normal pace or in real time.
 pub(super) fn create(db: &mut Connection, w: &World, u: &User, v: &Value) -> Result<Value> {
     let r = region(v)?;
     let title = rooms::title(v)?;
     let invite = (v["shared"] == true).then(rooms::code);
+    let rate = if v["real"] == true { REAL } else { 60 };
     let mut g = Game::new(w, r);
+    g.report = rooms::real_weather(v, rate)?;
     g.seat(r, &u.name, true).map_err(Error::invalid)?;
     let tx = transaction(db)?;
-    let id = found(&tx, &u.id, title, invite, g, 60)?;
+    let id = found(&tx, &u.id, title, invite, g, rate)?;
     seat(&tx, &id, u, r)?;
     tx.commit()?;
     Ok(json!({"id":id}))
 }
-/// Save a new campaign and start its clock.
+/// Save a new campaign and start its clock, on the date and the time that Italy has now.
 pub(super) fn found(
     db: &Connection,
     owner: &str,
@@ -78,10 +81,13 @@ pub(super) fn found(
     rate: i64,
 ) -> Result<String> {
     let id = crypto::random();
-    g.settle_climate(now_ms() as u64);
+    let time = now_ms();
+    g.settle_climate(time as u64);
+    g.begin(italian(time));
     g.speed = speed(rate);
+    weather::follow(&mut g);
     db.execute("INSERT INTO campaigns(id,owner_id,title,invite,state,game_minute,updated,tick_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-        params![id,owner,title,invite,state(&g)?,g.now,now(),now_ms()])?;
+        params![id,owner,title,invite,state(&g)?,g.date(g.now),now(),time])?;
     if rate != 60 {
         db.execute(
             "INSERT INTO speeds(campaign_id,rate) VALUES (?1,?2)",
@@ -100,7 +106,7 @@ pub(super) fn public(db: &Connection, u: &User) -> Result<Value> {
     let mut query = db.prepare(
         "SELECT c.id,c.title,g.about,g.places,g.boosts,g.joining,c.game_minute,c.tick_ms,COALESCE(p.rate,60),
             (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),
-            EXISTS(SELECT 1 FROM seats WHERE campaign_id=c.id AND account_id=?1)
+            EXISTS(SELECT 1 FROM seats WHERE campaign_id=c.id AND account_id=?1),json_type(c.state,'$.report') IS NOT NULL
         FROM public_games g JOIN campaigns c ON c.id=g.campaign_id LEFT JOIN speeds p ON p.campaign_id=c.id
         WHERE c.archived=0 AND c.finished=0 ORDER BY c.updated DESC,c.id LIMIT 60",
     )?;
@@ -112,7 +118,8 @@ pub(super) fn public(db: &Connection, u: &User) -> Result<Value> {
             Ok(json!({
                 "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"about":r.get::<_,String>(2)?,
                 "places":places,"boosts":r.get::<_,bool>(4)?,"minute":today(minute,clock,rate,time),"pace":rooms::pace(rate),
-                "players":players,"open":r.get::<_,bool>(5)? && players<places,"joined":r.get::<_,bool>(10)?
+                "players":players,"open":r.get::<_,bool>(5)? && players<places,"joined":r.get::<_,bool>(10)?,
+                "weather":r.get::<_,bool>(11)?
             }))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -162,7 +169,7 @@ pub(super) fn join(
         tx.commit()?;
         return Ok(json!({"title":room.title,"free":free,"players":players,
             "about":room.listing.as_ref().map(|l|&l.about),"pace":rooms::pace(room.rate),
-            "minute":room.game.now,"owners":room.game.provinces.iter().map(|p|p.owner).collect::<Vec<_>>()}));
+            "minute":room.game.date(room.game.now),"weather":room.game.report.is_some(),"owners":room.game.provinces.iter().map(|p|p.owner).collect::<Vec<_>>()}));
     }
     let r = region(v)?;
     if !free.contains(&r) {
@@ -202,6 +209,8 @@ pub(super) fn archive(db: &Connection, u: &User, v: &Value) -> Result<Value> {
     Ok(json!({}))
 }
 
+/// The pace of a campaign in real time: a minute of the campaign takes a minute.
+pub(super) const REAL: i64 = 1;
 /// The speed that the page of a game shows. It knows no speed below the normal one.
 pub(super) fn speed(rate: i64) -> u32 {
     if rate == 0 {
@@ -212,12 +221,22 @@ pub(super) fn speed(rate: i64) -> u32 {
 }
 // `rate` is in simulated minutes per real minute, sixty at the normal pace. Retain the
 // fraction across polls, server restarts and offline periods. Each simulation processes
-// all events. A paused campaign does not catch up afterwards.
+// all events. A paused campaign does not catch up afterwards. A campaign in real time shows
+// what the clocks of Italy show, so it skips an hour in spring and waits for one in autumn.
 pub(super) fn advance(g: &mut Game, w: &World, clock: &mut i64, time: i64, rate: i64) {
     if *clock == 0 || rate == 0 {
         *clock = time;
     }
-    if rate > 0 && !g.victory.finished() {
+    weather::follow(g);
+    let start = g.now;
+    if rate == REAL && !g.victory.finished() {
+        // Campaigns from before the Italian calendar take it over where they are.
+        if g.epoch == 0 {
+            g.resume(italian(*clock))
+        }
+        g.tick(w, italian(time) - g.date(g.now));
+        *clock = time - time.rem_euclid(60_000);
+    } else if rate > 0 && !g.victory.finished() {
         // Every rate a campaign can have divides a minute into whole milliseconds.
         let step = 60_000 / rate;
         let dt = time.saturating_sub(*clock).max(0) / step;
@@ -226,11 +245,14 @@ pub(super) fn advance(g: &mut Game, w: &World, clock: &mut i64, time: i64, rate:
             *clock += dt * step;
         }
     }
+    if g.now != start {
+        weather::follow(g)
+    }
     g.speed = if g.victory.finished() { 0 } else { speed(rate) };
 }
 pub(super) fn save(db: &Connection, id: &str, g: &Game, clock: i64) -> Result<()> {
     db.execute("UPDATE campaigns SET state=?1,game_minute=?2,tick_ms=?3,updated=?4,finished=?5 WHERE id=?6",
-        params![state(g)?,g.now,clock,now(),g.victory.finished(),id])?;
+        params![state(g)?,g.date(g.now),clock,now(),g.victory.finished(),id])?;
     Ok(())
 }
 pub(super) fn refresh(db: &mut Connection, w: &World, user: Option<&str>) -> Result<()> {

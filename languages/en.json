@@ -987,7 +987,8 @@
     "rain": "Rain",
     "storm": "Storm",
     "fog": "Fog",
-    "snow": "Snow"
+    "snow": "Snow",
+    "cloudy": "Cloudy"
   },
   "setup": {
     "gold_influence_go_up": "Gold and influence go up to 1 billion",
@@ -1454,7 +1455,6 @@
     "they_would_accept": "They would accept",
     "they_would_refuse": "They would refuse",
     "send_proposal": "Send proposal",
-    "start_over": "Clear",
     "message_optional": "Message (optional)",
     "price_not_returned": "Sending costs {0} gold, whatever the answer.",
     "casus_belli": "Casus belli",
@@ -1468,7 +1468,8 @@
     "provinces_2": {
       "one": "{0} province",
       "other": "{0} provinces"
-    }
+    },
+    "clear": "Clear"
   },
   "sky": {
     "and": "{0} and {1}",
@@ -1477,6 +1478,8 @@
     "all_day": "All day",
     "forecast": "Forecast",
     "now": "Now",
+    "real": "Real weather, updated at {0} with data from {1}.",
+    "not_real_now": "The real weather is not available right now, so this one is simulated.",
     "what_does_troops": "What it does to troops",
     "nothing_everyone_marches_fights": "Nothing. Everyone marches and fights as usual.",
     "sight": "Sight",
@@ -1903,7 +1906,8 @@
     "fill_every_boost": "Fill in every boost.",
     "each_boost_needs_its": "Each boost needs its own code, a price and exactly one reward.",
     "nothing_save": "Nothing to save.",
-    "support": "support address"
+    "support": "support address",
+    "weather_contact": "contact for the weather service"
   },
   "admin": {
     "everyone": "everyone",
@@ -1930,6 +1934,7 @@
       "one": "Skipped {0} hour",
       "other": "Skipped {0} hours"
     },
+    "real_time_cannot_skip": "A game in real time follows the clocks of Italy. Choose another speed before you skip ahead.",
     "fill_every_rule": "Fill in every rule.",
     "changed_rules": "Changed the rules",
     "continued_free_play": "Continued in free play",
@@ -2009,6 +2014,9 @@
     },
     "clock_at_normal_speed": "Clock at normal speed",
     "clock_at": "Clock at {0}×",
+    "real_weather_needs_real_time": "Only a game in real time can follow the real weather.",
+    "real_weather_on": "The weather is now the real one",
+    "real_weather_off": "The weather is simulated again",
     "player_already_left": "That player already left.",
     "reopen_campaign_first": "Reopen this campaign first.",
     "campaign_over": "This campaign is over.",
@@ -2136,6 +2144,12 @@
   "pages": {
     "language": "Language",
     "day_takes": "A day takes {0}",
+    "real_time": "Real time",
+    "real_time_italy": "Real time, on the clocks of Italy",
+    "real_weather": "Real weather",
+    "real_weather_why": "Rain, snow and fog as they are in Italy right now. Only in real time.",
+    "real_weather_on": "This game now follows the real weather.",
+    "real_weather_off": "This game now has simulated weather.",
     "hours": {
       "one": "{0} hour",
       "other": "{0} hours"
@@ -2167,7 +2181,7 @@
     "terms": "Terms",
     "privacy": "Privacy",
     "support": "Support",
-    "map_data": "Map data © ISTAT 2026 · CC BY 4.0",
+    "map_data": "Map © ISTAT 2026, real weather by MET Norway · CC BY 4.0",
     "try_again": "Please try again.",
     "copy_this": "Copy this",
     "done": "Done",
@@ -2236,6 +2250,7 @@
     "added": "Added: {0}",
     "host": "host",
     "clock_set": "Clock set to {0}×.",
+    "clock_real": "The game now runs in real time.",
     "clock_paused": "The game is paused for everyone.",
     "computer_takes": "The computer takes over {0}.",
     "computer_takes_stay": "The computer takes over {0}. Its land and army stay.",
@@ -2316,10 +2331,13 @@
     "against_computer": "Against the computer",
     "friends": "Friends",
     "invite_link": "With an invite link",
+    "how_time_passes": "How does time pass?",
+    "fast": "Fast",
+    "with_italian_clock": "On the clocks of Italy",
     "take_region": "Take this region",
     "start": "Start",
     "game_takes_no_more": "This game takes no more players.",
-    "clock_starts_at_once": "The clock starts at once and keeps running while you are away. You can pause it any time.",
+    "clock_starts_at_once": "The game starts now, on the date and the time in Italy, and keeps running while you are away. You can pause it any time.",
     "from_host": "From the host",
     "back_my_games": "Back to my games",
     "saved": "Saved",
@@ -2383,7 +2401,6 @@
     "resume_ask": "Let {0} sign in again?",
     "code_private": "{0} · Send it to them privately. It is shown only once.",
     "pace_normal": "{0} (normal)",
-    "pace_real": "{0} (real time)",
     "region_of": "Region of {0}",
     "make_host": "Make {0} the host",
     "remove": "Remove {0}",
@@ -2622,6 +2639,11 @@
     "no_copies_yet": "No copies yet.",
     "visitors_connect_over_https": "Visitors connect over HTTPS.",
     "visitors_connect_without_https": "Visitors connect without HTTPS, so others on the way can read passwords. Before you open the server to the internet, follow the Linux chapter of the guide.",
+    "weather_from": "Latest forecast: {0}. The data comes from MET Norway.",
+    "weather_not_yet": "The first game with the real weather loads it. The data comes from MET Norway.",
+    "weather_contact": "Your email or website, for the weather service",
+    "weather_contact_why": "MET Norway is free and asks who uses it. Without a contact it may block this server.",
+    "weather_contact_saved": "Saved.",
     "password": "Your password",
     "database": "Database",
     "save_copy_now": "Save a copy now",

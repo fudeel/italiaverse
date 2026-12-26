@@ -22,13 +22,13 @@ The browser remembers its region in the simulation under the address you used, s
 
 1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
 2. Select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
-3. The clock starts on creation at 08:00. One simulated minute takes one real second. A full day takes 24 minutes. The host of the game can pause the clock for everyone or run it at 2×, 5× or 10×. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
+3. The clock starts on creation, on the date and the time in Italy. With **Fast**, one simulated minute takes one real second and a full day 24 minutes. With **Real time** the game stays on the Italian clock, and a switch gives it the real weather. The host of the game can pause the clock for everyone, change to real time or run it at 2×, 5× or 10×. After a break a game in real time goes on at the current time. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
 4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
 5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
 
 ### Hosting a game
 
-The player who creates a game is its host. **My games → the name of the game** opens its page. There the host sets the clock, renews or turns off the invite, removes a player, hands the game to another player, and renames, closes, reopens or deletes it. A closed game stops for everyone. Other players can leave, and the computer takes over their region.
+The player who creates a game is its host. **My games → the name of the game** opens its page. There the host sets the clock and the real weather, renews or turns off the invite, removes a player, hands the game to another player, and renames, closes, reopens or deletes it. A closed game stops for everyone. Other players can leave, and the computer takes over their region.
 
 ## Administration
 
@@ -47,14 +47,14 @@ A new password needs at least 12 characters and signs the account out everywhere
 | --- | --- |
 | Overview | Players online, running games, sales and new players of the last 30 days, and the latest changes. |
 | Players | Search, create accounts, edit the name and email, give or take tokens with a reason the player sees, refund a purchase, issue a one-use recovery code, sign out every device, suspend, delete, and give the administrator role. |
-| Games → New public game | Choose the name, speed, description and number of players, whether tokens can be spent, what every region starts with, the rules, the way to win and the length of the season. |
+| Games → New public game | Choose the name, speed, real weather for a game in real time, description and number of players, whether tokens can be spent, what every region starts with, the rules, the way to win and the length of the season. |
 | Games → World | Click a province on the map to change its owner, population, happiness, taxes, troops, workers, stores and buildings. Change the gold, influence, tokens, reserves, troop levels and research of any region. Send a gift or a message to one player or to everyone. |
 | Games → Players | Add a player, move one to a free region, remove one, hand over the game and manage the invite. Resources stay with the region. |
-| Games → Clock and rules | Pause, change the speed from real time to 10×, skip ahead, edit the campaign rules, and continue a finished game in free play. For a public game, also change its description, its number of players and whether anyone can still join. |
+| Games → Clock and rules | Pause, change the speed from real time to 10×, switch the real weather of a game in real time on or off, skip ahead in the others, edit the campaign rules, and continue a finished game in free play. For a public game, also change its description, its number of players and whether anyone can still join. |
 | Token store | Open or close the store, set the packs and their prices, and choose what tokens buy in a game. |
 | Website | Write an announcement for every page, open or close new accounts, and set the links to the terms, the privacy policy and the support address. |
 | Activity | Every change by an administrator, a host or Stripe, with its time and author. |
-| Server | Change your password, see where the database is, save a copy of it and check whether visitors connect with HTTPS. |
+| Server | Change your password, see where the database is, save a copy of it, check whether visitors connect with HTTPS, see when the real weather arrived and save the contact that goes with its requests. |
 
 Nobody hosts a public game: the administrators set its clock and rules, and players can only play, archive or leave. Players read what an administrator changed in the news of their game. Suspending an account signs it out and leaves its regions reserved.
 
@@ -78,9 +78,14 @@ Copy `.env.example` to `.env` next to the executable if configuration is needed.
 | `IV_PUBLIC_URL` | Blank locally. Use an HTTPS origin such as `https://play.example.org` behind a reverse proxy. |
 | `STRIPE_SECRET_KEY` | Stripe secret API key for hosted Checkout. |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for this specific Stripe endpoint. |
+| `IV_WEATHER_URL` | The [compact Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) of MET Norway. Set another address only for a mirror or a proxy with the same answers. |
 | `IV_ALLOW_DEMO_ONLINE` | False. Set to true only for simulated purchases in a trusted, unkeyed LAN test. |
 
 Use `--port 8123` to change the listening port. `--no-open` suppresses the browser. `--open` also works on a Linux desktop with xdg-open. `--online` lets other computers connect on all IPv4 interfaces, under any name or address of the host. That traffic uses HTTP, so on the internet keep the default loopback binding, set `IV_PUBLIC_URL` and terminate HTTPS in a local reverse proxy. Preserve the public Host header and request body, and forward the Stripe-Signature header. Configure rate limiting at the proxy, especially for sign-in and checkout. Run under an unprivileged user with a writable data directory.
+
+## Real weather
+
+While a game with the real weather was open in the last day, the host asks `api.met.no` every three hours for 122 places: the 110 provincial capitals and 12 points at sea. One forecast serves all games and is kept in the database, so a restart does not ask again. The service needs no account and is free, also for a site that sells tokens. Its [terms](https://docs.api.met.no/doc/TermsOfService) ask every site to say who it is. Requests carry the name and the version of the game, and an administrator adds an email or a web address under **Administration → Server**. The host never sends the address of the site or anything about the players. If the service does not answer, games go on with the simulated weather and the host tries again after 15 minutes.
 
 ## Stripe and tokens
 
@@ -103,7 +108,7 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 
 [Host it on a Linux server](../README.md#host-it-on-a-linux-server) in the README goes through the start, the password, the service, HTTPS, copies and updates.
 
-`Garibaldi-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe needs more: `/usr/bin/curl` and the CA certificates of the system.
+`Garibaldi-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe and the real weather need more: `/usr/bin/curl` and the CA certificates of the system.
 
 - **Prebuilt**. The Portable builds workflow on GitHub builds it for every push to main, runs the packaged tests on it and publishes it as a release once the Windows build passed as well.
 - **On an Ubuntu or Debian server**. `Garibaldi-deploy.exe` from the same release signs in with ssh and installs it. [`deploy/server.sh`](../deploy/server.sh) is what it runs there. The software is in `/opt/garibaldi` and the data in `/var/lib/garibaldi`.

@@ -7,9 +7,11 @@ use crate::{
 };
 use std::fmt::Write;
 
-pub const ICONS: [&str; 5] = ["sun", "rain", "storm", "fog", "snow"];
+pub const ICONS: [&str; 6] = ["sun", "rain", "storm", "fog", "snow", "cloud"];
 /// Land colors of the lens. Each also differs in brightness.
-pub const TONES: [&str; 5] = ["#dfe08f", "#3f8edb", "#5b3fa8", "#8fa0ad", "#f2f8ff"];
+pub const TONES: [&str; 6] = [
+    "#dfe08f", "#3f8edb", "#5b3fa8", "#8fa0ad", "#f2f8ff", "#b9c2a0",
+];
 /// Slots of the forecast on the panel: one day.
 const AHEAD: i64 = 8;
 
@@ -17,10 +19,13 @@ const AHEAD: i64 = 8;
 pub fn shift(pct: i64) -> String {
     format!("{}{}%", if pct < 0 { "−" } else { "+" }, pct.abs())
 }
-/// The colors of the lens.
-pub fn legend() -> String {
+/// The colors of the lens. Only the real weather has gray skies.
+pub fn legend(real: bool) -> String {
     let mut s = String::from("<span class='key ties skies'>");
-    for sky in WEATHERS {
+    for sky in WEATHERS
+        .into_iter()
+        .filter(|&sky| real || sky != Weather::Cloudy)
+    {
         write!(
             s,
             "<span><i style='background:{}'></i>{}</span>",
@@ -57,9 +62,10 @@ impl App {
         let g = &self.g;
         let sky = g.weather(i, g.now);
         // The minute this weather ends, if the forecast reaches that far.
-        let first = g.now - g.now.rem_euclid(SLOT);
-        let change = (1..=AHEAD)
-            .map(|k| first + k * SLOT)
+        let slot = g.slot();
+        let first = g.now - g.date(g.now).rem_euclid(slot);
+        let change = (1..=AHEAD * SLOT / slot)
+            .map(|k| first + k * slot)
             .find(|&t| g.weather(i, t) != sky);
         let mut s = format!(
             "<div class='sky-now' data-sky='{}'>{}<div><b>{}</b><small>{}</small></div></div>",
@@ -69,7 +75,7 @@ impl App {
             match change {
                 Some(t) => format!(
                     "{} · {}",
-                    t!("sky.until", time(t)),
+                    t!("sky.until", time(g, t)),
                     t!("sky.then", g.weather(i, t).name())
                 ),
                 None => t!("sky.all_day").into(),
@@ -82,20 +88,34 @@ impl App {
             write!(
                 s,
                 "<span title='{} · {}' data-sky='{}'><small>{}</small>{}</span>",
-                time(t),
+                time(g, t),
                 w.name(),
                 ICONS[w as usize],
                 if k == 0 {
                     t!("sky.now").into()
                 } else {
-                    time(t)
+                    time(g, t)
                 },
                 icon(ICONS[w as usize])
             )
             .unwrap()
         }
-        s += &format!("</div><h3>{}</h3>", t!("sky.what_does_troops"));
-        if sky == Weather::Clear {
+        s += "</div>";
+        if let Some(report) = &g.report {
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                match g.reported(i, g.date(g.now)) {
+                    Some(_) => t!(
+                        "sky.real",
+                        time(g, report.at - g.epoch),
+                        "<a href='https://www.met.no/en' target='_blank' rel='noopener'>MET Norway</a>"
+                    ),
+                    None => t!("sky.not_real_now").into(),
+                }
+            )
+        }
+        s += &format!("<h3>{}</h3>", t!("sky.what_does_troops"));
+        if sky.fair() {
             s += &format!(
                 "<p class='tip'>{}</p>",
                 t!("sky.nothing_everyone_marches_fights")

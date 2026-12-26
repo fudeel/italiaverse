@@ -134,8 +134,8 @@ impl App {
                 "<p class='{}'><span dir='auto'>{}</span><small>{} · {}</small></p>",
                 if m.from == g.region { "mine" } else { "theirs" },
                 safe(&m.text),
-                date(m.at),
-                time(m.at)
+                date(g, m.at),
+                time(g, m.at)
             )
             .unwrap()
         }

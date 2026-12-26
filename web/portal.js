@@ -1,5 +1,5 @@
 // The players' own pages: games, one game, a new game, the token store and the account.
-import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,nonce,play,icon,crest,logo,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
+import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,real,weatherSwitch,nonce,play,icon,crest,logo,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
 import {HUES,SEATS} from "./regions.js";
 import {draw,regions as shapes} from "./atlas.js";
 import {raise} from "./stage.js";
@@ -38,7 +38,7 @@ function page(title,html,{lead="",controls="",back=""}={}) {
 const dot=r=>`<i class="dot" style="background:${HUES[r]}"></i>`;
 const region=r=>`<span class="seat">${dot(r)}${esc(session.regions[r])}</span>`;
 const face=(name,r,online)=>`<span class="face ${online?"on":""}" style="--hue:${HUES[r]}">${esc([...name][0]?.toUpperCase()||"?")}</span>`;
-const speed=n=>n===0?t("word.paused"):n===1?t("pages.speed_normal"):t("pages.faster",n);
+const speed=n=>n===0?t("word.paused"):real(n)?t("pages.real_time_italy"):n===1?t("pages.speed_normal"):t("pages.faster",n);
 function state(g) {
   if(g.finished)return `<span class="pill ${g.won?"warm":""}">${icon("trophy")}${g.won?t("portal.you_won"):t("pages.finished")}</span>`;
   if(g.closed)return `<span class="pill hot">${icon("lock")}${t("pages.closed")}</span>`;
@@ -90,7 +90,7 @@ async function dashboard() {
     <div class="line">${g.closed?"":`<a class="gold small" href="${play(g.id)}">${g.finished?icon("trophy")+t("portal.see_result"):icon("play")+t("word.play")}</a>`}
       <a class="ghost small" href="/game/manage?id=${g.id}">${icon("gear")}${t("portal.manage")}</a></div></div></article>`;
   const others=open.filter(g=>!g.joined);
-  const offer=g=>`<div class="row public"><div class="grow"><b>${esc(g.title)}</b>${g.about?`<span>${esc(g.about)}</span>`:""}<small>${g.pace?pacing(g.pace):t("word.paused")} · ${gameDate(g.minute)}${g.boosts?"":" · "+t("portal.no_tokens")}</small></div><span class="pill">${icon("people")}${t("word.of",g.players,g.places)}</span>${g.open?`<a class="gold small" href="/game/join?game=${g.id}">${t("portal.join")}</a>`:`<small>${g.players>=g.places?t("portal.full"):t("pages.closed")}</small>`}</div>`;
+  const offer=g=>`<div class="row public"><div class="grow"><b>${esc(g.title)}</b>${g.about?`<span>${esc(g.about)}</span>`:""}<small>${g.pace?pacing(g.pace):t("word.paused")}${g.weather?" · "+t("pages.real_weather"):""} · ${gameDate(g.minute)}${g.boosts?"":" · "+t("portal.no_tokens")}</small></div><span class="pill">${icon("people")}${t("word.of",g.players,g.places)}</span>${g.open?`<a class="gold small" href="/game/join?game=${g.id}">${t("portal.join")}</a>`:`<small>${g.players>=g.places?t("portal.full"):t("pages.closed")}</small>`}</div>`;
   page(t("pages.my_games"),`<div class="games">${active.map(card).join("")}<a class="card new-game" href="/game/new"><i>${icon("add")}</i>${t("portal.new_private_game")}<small>${t("portal.alone_or_friends_you")}</small></a></div>
     <h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>${others.length?`<div class="rows card">${others.map(offer).join("")}</div>`:`<p class="empty">${open.length?t("portal.you_every_public_game"):t("portal.no_public_games_right")}</p>`}
     ${old.length?`<details><summary class="section-title">${icon("arrow")}${t("portal.archived",old.length)}</summary><div class="rows card">${old.map(g=>`<div class="row">${dot(g.region)}<div class="grow"><b>${esc(g.title)}</b><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)}</small></div><button class="ghost small" data-restore="${g.id}">${t("portal.restore")}</button></div>`).join("")}</div></details>`:""}`,
@@ -118,11 +118,11 @@ async function manage() {
     <section class="card"><h2>${t("portal.latest_news")}</h2><ul class="feed">${g.events.map(e=>`<li class="${e.mine?"mine":""}"><small>${gameTime(e.at)}</small><span>${esc(e.text)}</span></li>`).join("")}</ul></section>
   </div><div class="stack">
     ${g.host&&!over?`<section class="card"><div class="head"><h2>${t("pages.clock")}</h2><small>${g.pace?pacing(g.pace):t("portal.day_break")}</small></div>
-      <div class="tabs" role="group" aria-label="${t("pages.clock")}">${g.paces.map(n=>`<button class="${n===g.pace?"on":""}" aria-pressed="${n===g.pace}" data-pace="${n}" title="${speed(n)}">${n?n+"×":icon("pause")+t("word.pause")}</button>`).join("")}</div></section>`:""}
+      <div class="tabs" role="group" aria-label="${t("pages.clock")}">${g.paces.map(n=>`<button class="${n===g.pace?"on":""}" aria-pressed="${n===g.pace}" data-pace="${n}" title="${speed(n)}">${real(n)?t("pages.real_time"):n?n+"×":icon("pause")+t("word.pause")}</button>`).join("")}</div>${real(g.pace)?`<br><form id="weather">${weatherSwitch(g.weather)}</form>`:""}</section>`:""}
     ${g.host&&!over?`<section class="card"><h2>${t("portal.invite_friends")}</h2>${g.invite?`<div class="stack"><div class="code"><code>${esc(g.invite)}</code><button class="plain" data-copy="${esc(g.invite)}" aria-label="${t("portal.copy_code")}">${icon("copy")}</button></div>
       <div class="line"><button class="gold small" data-copy="${esc(link)}">${icon("link")}${t("portal.copy_link")}</button><button class="ghost small" data-op="invite">${t("pages.new_code")}</button><button class="plain" data-op="revoke">${t("pages.turn_off")}</button></div></div>`:
       `<p>${t("portal.anyone_code_can_take")}</p><br><button class="gold small" data-op="invite">${icon("add")}${t("portal.create_invite")}</button>`}</section>`:""}
-    ${g.public&&!over?`<section class="card"><h2>${t("portal.public_game")}</h2><p>${g.about?esc(g.about)+"<br>":""}${g.pace?pacing(g.pace):t("portal.day_break")}. ${t("portal.everybody_can_join")}</p><br><button class="ghost small" data-copy="${esc(location.origin+"/game/join?game="+id)}">${icon("link")}${t("portal.copy_link")}</button></section>`:""}
+    ${g.public&&!over?`<section class="card"><h2>${t("portal.public_game")}</h2><p>${g.about?esc(g.about)+"<br>":""}${g.pace?pacing(g.pace):t("portal.day_break")}${g.weather?" · "+t("pages.real_weather"):""}. ${t("portal.everybody_can_join")}</p><br><button class="ghost small" data-copy="${esc(location.origin+"/game/join?game="+id)}">${icon("link")}${t("portal.copy_link")}</button></section>`:""}
     <section class="card"><div class="head"><h2>${t("word.players")}</h2><small>${g.free.length?count("free_regions",g.free.length):""}</small></div><div class="rows">${g.players.map(p=>`<div class="row">${face(p.name,p.region,p.online)}<div class="grow"><b>${esc(p.you?t("portal.you",p.name):p.name)}</b><small>${esc(session.regions[p.region])} · ${p.host?t("portal.host"):p.online?t("pages.online"):ago(p.seen/1000)}</small></div>
       ${g.host&&!p.you&&!g.closed?`<div class="line">${over?"":`<button class="plain" data-transfer="${p.region}" title="${t("pages.make_host")}" aria-label="${esc(t("portal.make_host",p.name))}">${icon("crown")}</button><button class="plain" data-remove="${p.region}" title="${t("word.remove")}" aria-label="${esc(t("portal.remove",p.name))}">${icon("close")}</button>`}</div>`:""}</div>`).join("")}</div></section>
     <section class="card"><h2>${t("portal.standings")}</h2><div class="rows">${top.map(s=>`<div class="row"><b>${s.n}</b><div class="grow"><b class="${s.region===g.region?"gain":""}">${region(s.region)}</b></div><small>${count("provinces",s.land)}</small><b>${number(s.score)}</b></div>`).join("")}</div></section>
@@ -131,7 +131,8 @@ async function manage() {
   </div></div>`,{back:"/game",controls:g.closed?"":`<a class="gold" href="${play(id)}">${icon(g.finished?"trophy":"play")}${g.finished?t("portal.see_result"):t("word.play")}</a>`});
   draw($("#board"),g.owners,{mine:g.region,whole:true}).catch(()=>{});
   const change=async(op,more={},done)=>{await api("manage",{id,op,...more});await manage();if(done)message(done)};
-  actions("[data-pace]",({pace})=>change("pace",{pace:+pace},pace==="0"?t("portal.clock_paused"):t("portal.clock_set",pace)));
+  actions("[data-pace]",({pace})=>change("pace",{pace:+pace},pace==="0"?t("portal.clock_paused"):real(+pace)?t("portal.clock_real"):t("portal.clock_set",pace)));
+  if($("#weather"))$("#weather input").onchange=e=>change("weather",{weather:e.target.checked},e.target.checked?t("pages.real_weather_on"):t("pages.real_weather_off")).catch(error=>{e.target.checked=!e.target.checked;message(error.message)});
   actions("[data-copy]",({copy:text})=>copy(text,t("portal.copied_send_friends")));
   actions("[data-op]",async({op})=>{
     if(g.invite&&!await ask(op==="revoke"?t("portal.turn_off_invites"):t("portal.make_new_code"),t("portal.old_code_link_stop"),op==="revoke"?t("pages.turn_off"):t("pages.new_code")))return;
@@ -180,10 +181,14 @@ function choose(code={},seat=null) {
     <div><a class="crumb" href="/game">${icon("back")}${t("pages.my_games")}</a><h1>${seat?esc(seat.title):t("portal.new_private_game")}</h1>${seat?.about?`<p>${esc(seat.about)}</p>`:""}</div>
     <div class="chosen"><span class="face" id="face"></span><div><h3 id="name"></h3><small id="about"></small></div></div>
     <form id="create"><label>${t("word.region")}<select name="region" id="region">${session.regions.map((name,i)=>`<option value="${i}" ${free.includes(i)?"":"disabled"}>${esc(free.includes(i)?name:t("portal.taken",name))}</option>`).join("")}</select></label>
-      ${seat?`<small>${count("players",seat.players)} · ${gameDate(seat.minute)} · ${seat.pace?pacing(seat.pace):t("word.paused")}</small>`:`${input(t("word.name"),"title","text",`maxlength="48" value="${t("pages.italian_republic")}"`)}
+      ${seat?`<small>${count("players",seat.players)} · ${gameDate(seat.minute)} · ${seat.pace?pacing(seat.pace):t("word.paused")}${seat.weather?" · "+t("pages.real_weather"):""}</small>`:`${input(t("word.name"),"title","text",`maxlength="48" value="${t("pages.italian_republic")}"`)}
       <fieldset class="choice"><legend>${t("portal.who_plays")}</legend>
         <label><input type="radio" name="access" value="solo" checked>${icon("user")}<span>${t("portal.just_me")}</span><small>${t("portal.against_computer")}</small></label>
-        <label><input type="radio" name="access" value="invite">${icon("people")}<span>${t("portal.friends")}</span><small>${t("portal.invite_link")}</small></label></fieldset>`}
+        <label><input type="radio" name="access" value="invite">${icon("people")}<span>${t("portal.friends")}</span><small>${t("portal.invite_link")}</small></label></fieldset>
+      <fieldset class="choice"><legend>${t("portal.how_time_passes")}</legend>
+        <label><input type="radio" name="time" value="fast" checked>${icon("bolt")}<span>${t("portal.fast")}</span><small>${pacing(1)}</small></label>
+        <label><input type="radio" name="time" value="real">${icon("clock")}<span>${t("pages.real_time")}</span><small>${t("portal.with_italian_clock")}</small></label></fieldset>
+      <div id="real-sky" hidden>${weatherSwitch(false)}</div>`}
       ${free.length?button(icon("play")+(seat?t("portal.take_region"):t("portal.start"))):`<p>${t("portal.game_takes_no_more")}</p>`}
       ${seat?"":`<small>${t("portal.clock_starts_at_once")}</small>`}</form></div></div>`;
   const show=r=>{
@@ -215,8 +220,9 @@ function choose(code={},seat=null) {
   box.onclick=e=>{if(box.classList.contains("live"))world.send({point:point(e),click:true})};
   $("#region").onchange=e=>show(+e.target.value);
   if(free.length)show(chosen);
+  $$("[name=time]").forEach(x=>x.onchange=()=>$("#real-sky").hidden=x.value!=="real");
   submit("#create",async data=>{
-    const {id}=await api(seat?"join":"create",{...code,region:chosen,title:data.title,shared:data.access==="invite"});
+    const {id}=await api(seat?"join":"create",{...code,region:chosen,title:data.title,shared:data.access==="invite",...(data.time==="real"&&{real:true,weather:!!data.weather})});
     location.href=data.access==="invite"?"/game/manage?id="+id:play(id);
   });
 }

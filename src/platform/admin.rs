@@ -205,11 +205,11 @@ fn world(db: &Connection, w: &World, room: &Room) -> Result<Value> {
     Ok(json!({
         "id":room.id,"title":room.title,"owner":room.owner,"invite":room.invite,"closed":room.closed,
         "finished":g.victory.finished(),"result":g.victory.result.as_ref().map(|c|c.summary()),
-        "minute":g.now,"pace":rooms::pace(room.rate),"rules":g.rules,
-        "focus":g.victory.focus,"deadline":g.victory.deadline,
+        "minute":g.date(g.now),"weather":g.report.is_some(),"pace":rooms::pace(room.rate),"rules":g.rules,
+        "focus":g.victory.focus,"deadline":g.date(g.victory.deadline),
         "listing":room.listing.as_ref().map(|l|json!({"about":l.about,"places":l.places,"boosts":l.boosts,"joining":l.joining})),
         "players":room.players(db)?,"free":room.free(db)?,"regions":regions,"provinces":provinces,
-        "events":g.log.iter().take(20).map(|e|json!({"at":e.at,"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),
+        "events":g.log.iter().take(20).map(|e|json!({"at":g.date(e.at),"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),
         "log":audit::recent(db,about,i64::MAX,12)?
     }))
 }
@@ -242,7 +242,8 @@ fn publish(db: &mut Connection, w: &World, actor: &User, v: &Value) -> Result<Va
     let rate = rooms::rate(v, true)?;
     let setup: Setup = serde_json::from_value(v["setup"].clone())
         .map_err(|_| Error::invalid(t!("admin.fill_every_field_valid")))?;
-    let g = Game::with(w, 0, &setup).map_err(Error::invalid)?;
+    let mut g = Game::with(w, 0, &setup).map_err(Error::invalid)?;
+    g.report = rooms::real_weather(v, rate)?;
     let tx = transaction(db)?;
     let id = games::found(&tx, &actor.id, title, None, g, rate)?;
     listing.save(&tx, &id)?;
@@ -261,16 +262,17 @@ fn publish(db: &mut Connection, w: &World, actor: &User, v: &Value) -> Result<Va
     Ok(json!({"id":id}))
 }
 /// The state of the server itself, for the page that looks after it.
-fn server(cfg: &Config) -> Value {
+fn server(db: &Connection, cfg: &Config) -> Result<Value> {
     let copies: Vec<_> = backup::list(cfg)
         .into_iter()
         .map(|(name, bytes, at)| json!({"name":name,"bytes":bytes,"at":at}))
         .collect();
     let path = std::path::absolute(&cfg.db).unwrap_or_else(|_| cfg.db.clone());
-    json!({
+    Ok(json!({
+        "weather":weather::newest(),"weather_contact":settings::contact(db)?,
         "database":path.display().to_string(),"copies":copies,"address":cfg.base,"version":crate::VERSION,
         "bytes":std::fs::metadata(&cfg.db).map_or(0,|f|f.len()),"secure":cfg.public.is_some()
-    })
+    }))
 }
 fn user(db: &Connection, id: &str) -> Result<User> {
     db.query_row(
@@ -306,7 +308,7 @@ pub(super) fn manage(
         "games" => return games(db, v),
         "choices" => return Ok(choices()),
         "publish" => return publish(db, w, actor, v),
-        "server" => return Ok(server(cfg)),
+        "server" => return server(db, cfg),
         "backup" => {
             backup::now(db, cfg, "")?;
             audit::note(
@@ -316,7 +318,7 @@ pub(super) fn manage(
                 op,
                 t!("admin.saved_copy_database"),
             )?;
-            return Ok(server(cfg));
+            return server(db, cfg);
         }
         "log" => {
             let before = v["before"].as_i64().unwrap_or(i64::MAX);
@@ -419,6 +421,7 @@ fn campaign(
             | "continue"
             | "world"
             | "listing"
+            | "weather"
             | "discard"
     ) {
         return Ok(None);
@@ -434,11 +437,15 @@ fn campaign(
         "revoke" => room.invite(&tx, false)?,
         "pace" => room.set_pace(&tx, rooms::rate(v, true)?, t!("admin.set_by_administrator"))?,
         "listing" => room.relist(&tx, v)?,
+        "weather" => room.set_weather(v)?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,
         "assign" => room.assign(&tx, &user(&tx, who()?)?, games::region(v)?)?,
         "remove" => room.remove(&tx, who()?)?,
         "transfer" => room.transfer(&tx, who()?)?,
+        "skip" if room.rate == games::REAL => {
+            return Err(Error::invalid(t!("admin.real_time_cannot_skip")));
+        }
         "skip" => {
             let hours = v["hours"]
                 .as_i64()
@@ -456,7 +463,7 @@ fn campaign(
         "continue" => {
             command(&mut room, Command::FreePlay)?;
             // The time since the result does not count.
-            room.clock = now_ms();
+            room.resume();
             t!("admin.continued_free_play").into()
         }
         "world" => {

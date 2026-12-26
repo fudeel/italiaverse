@@ -4,14 +4,17 @@
 use super::*;
 use versalis::catalog::{Boost, PRICES, Pack};
 
-fn read<T: serde::de::DeserializeOwned>(db: &Connection, name: &str) -> Result<Option<T>> {
+pub(super) fn read<T: serde::de::DeserializeOwned>(
+    db: &Connection,
+    name: &str,
+) -> Result<Option<T>> {
     let text: Option<String> = db
         .prepare_cached("SELECT value FROM settings WHERE name=?1")?
         .query_row([name], |r| r.get(0))
         .optional()?;
     Ok(text.and_then(|s| serde_json::from_str(&s).ok()))
 }
-fn write(db: &Connection, name: &str, value: &Value) -> Result<()> {
+pub(super) fn write(db: &Connection, name: &str, value: &Value) -> Result<()> {
     db.execute(
         "INSERT INTO settings(name,value) VALUES (?1,?2) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
         params![name, value.to_string()],
@@ -33,6 +36,10 @@ pub(super) fn signups(db: &Connection) -> Result<bool> {
 }
 fn text(db: &Connection, name: &str) -> Result<String> {
     Ok(read(db, name)?.unwrap_or_default())
+}
+/// Where the weather service can write to whoever runs this server. Only that service sees it.
+pub(super) fn contact(db: &Connection) -> Result<String> {
+    text(db, "weather_contact")
 }
 /// The part every visitor may read.
 pub(super) fn public(db: &Connection, cfg: &Config) -> Result<Value> {
@@ -110,6 +117,17 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
         };
         write(db, "support", &json!(s))?;
         changed.push(t!("settings.support").into());
+    }
+    if !v["weather_contact"].is_null() {
+        let s = field(v, "weather_contact")?.trim();
+        let site = s.starts_with("https://") && s.len() <= 120;
+        let s = if s.is_empty() || site && s.bytes().all(|b| b.is_ascii_graphic()) {
+            s.to_owned()
+        } else {
+            auth::email(&json!({"email":s}))?
+        };
+        write(db, "weather_contact", &json!(s))?;
+        changed.push(t!("settings.weather_contact").into());
     }
     if !v["packs"].is_null() {
         let mut list: Vec<Pack> = serde_json::from_value(v["packs"].clone())

@@ -439,3 +439,109 @@ fn bad_weather_shortens_the_view_of_troops() {
     assert_eq!(g.sight_range(LAZIO, eye, Weather::Fog), 1);
     assert_eq!(g.sight_range(LAZIO, eye, Weather::Clear), 2);
 }
+
+#[test]
+fn the_real_weather_goes_before_the_simulated_one() {
+    let (w, mut g) = campaign();
+    let (rm, tr) = (w.id("RM"), w.id("TR"));
+    g.settle_climate(4);
+    g.begin(515_598);
+    let simulated = g.clone();
+    let hour = g.date(g.now) / 60;
+    let mut report = Report {
+        from: hour - 1,
+        ..Default::default()
+    };
+    let list = [
+        Weather::Snow,
+        Weather::Cloudy,
+        Weather::Rain,
+        Weather::Storm,
+    ];
+    let hours: Vec<_> = (hour - 1..).zip(list).collect();
+    report.learn(rm, &hours);
+    g.report = Some(report);
+    // Every hour has its own sky, and the minutes of the campaign find the one of their date.
+    for (k, sky) in (-1..).zip(list) {
+        let when = g.now - g.now % 60 + k * 60;
+        assert_eq!(g.weather(rm, when), sky);
+        assert_eq!(g.weather(rm, when + 59), sky);
+        assert_eq!(g.weather_on(&w, w.depot(rm), when), sky);
+    }
+    assert_eq!((g.slot(), simulated.slot()), (60, SLOT));
+    // Whatever the report does not know is simulated, on the same date.
+    for when in [g.now - 200, g.now + 300, g.now + 5000] {
+        assert_eq!(g.weather(rm, when), simulated.weather(rm, when));
+        assert_eq!(g.weather(tr, when), simulated.weather(tr, when));
+    }
+    let copy = reload(&g, &w);
+    assert_eq!(
+        copy.view(LAZIO).report,
+        g.report,
+        "players forecast with it"
+    );
+}
+
+#[test]
+fn columns_march_through_the_real_weather() {
+    let (w, mut g) = campaign();
+    g.settle_climate(4);
+    g.begin(515_598);
+    let trip = {
+        g.apply(&w, march(w.id("RI"), w.id("TR"), [1, 0, 0, 0, 0]))
+            .unwrap();
+        g.orders[0].trip.clone().unwrap()
+    };
+    let hour = g.date(g.now) / 60;
+    let under = |sky: fn(i64) -> Weather| {
+        let mut g = g.clone();
+        let mut report = Report {
+            from: hour,
+            ..Default::default()
+        };
+        let hours: Vec<_> = (0..200).map(|k| (hour + k, sky(k))).collect();
+        for k in 0..stations().len() {
+            report.learn(k, &hours)
+        }
+        g.report = Some(report);
+        g.journey(&w, LAZIO, &trip, [1, 0, 0, 0, 0], 0.)
+    };
+    let fair = g.march_time(LAZIO, g.rules.marching(&trip), [1, 0, 0, 0, 0]);
+    assert_eq!(under(|_| Weather::Clear), fair);
+    assert_eq!(
+        under(|_| Weather::Cloudy),
+        fair,
+        "gray skies change nothing"
+    );
+    let snow = under(|_| Weather::Snow);
+    assert!((snow - fair * 130 / 100).abs() <= 2, "{snow} {fair}");
+    // Snow for one hour only costs a part of it.
+    let shower = under(|k| {
+        if k == 1 {
+            Weather::Snow
+        } else {
+            Weather::Clear
+        }
+    });
+    assert!(shower > fair && shower < fair + 20, "{shower} {fair}");
+}
+
+#[test]
+fn stations_cover_land_and_sea() {
+    let (w, mut g) = campaign();
+    g.settle_climate(4);
+    let places = stations();
+    let near = |(lon, lat): (f32, f32), x: f32, y: f32| (lon - x).hypot(lat - y) < 0.01;
+    assert!(near(places[w.id("TO")], 7.68, 45.07) && places.len() > w.places.len());
+    // Each point at sea answers for the lanes around it.
+    let mut report = Report::default();
+    for k in w.places.len()..places.len() {
+        report.learn(k, &[(8, WEATHERS[k % 5])]);
+    }
+    g.report = Some(report);
+    let mut seen = [false; 5];
+    for a in (0..w.areas.len()).filter(|&a| w.areas[a].ground == versalis::areas::Ground::Sea) {
+        seen[g.weather_on(&w, a, 480) as usize] = true
+    }
+    assert_eq!(seen, [true; 5]);
+}
