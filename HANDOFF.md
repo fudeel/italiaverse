@@ -20,6 +20,16 @@ The HUD and the map controls were rebuilt in December 2026 around one rule: clic
 
 `src/client/hud.rs` draws six main screens, and the rest under **More**. Crests appear only for governments that matter now. `web/bridge.js` sends right clicks and drags as `command:` and keeps `<details>` open across redraws. `tests/orders.rs` covers the commands. `tests/map_gestures.mjs` and `tests/victory_view.mjs` cover the gestures and the card.
 
+### The loading screen and the space above the views
+
+`web/loading.js` runs `#load` from `web/index.html`. `step` names what goes on and moves the bar towards the end of that step, `files` counts the bytes of the large downloads, `open` brings the screen back when 3D is first wanted in a running game, and `fail` offers **Try again**. The page stands still for seconds while Rust draws Italy and `renderer` in `web/scene.js` builds the world. So only `transform` and `opacity` move on this screen, in CSS, because the browser goes on with these meanwhile. Call `await loading.step(…)` before anything that takes long, or the text of the step before stays on the screen. `shown` of the scene settles with its first frame, or without one where it cannot be drawn, and only then the screen goes. The host sends the size of a file before packing as `X-Size`, since a packed answer has no other size the page could use.
+
+`/relief.png` has 11 MB and stands in for the scene without WebGL. `map::dress` writes it as `data-src`, and `paint` in `web/bridge.js` asks for it only when there is no scene.
+
+`#corner` holds the notes, with the free workers, and the balance. On phones and tablets it stands above `#minimap`, whatever the height of the views and the switches: `web/bridge.js` measures it as `--views` on the root element, because Rust writes the `style` of the body, and `--over-views` in `web/hud.css` adds the margins. Use it for anything else that has to stay clear of the views. `--clock` is the space for the clock on a wide window and is 0 in a game without one. Before, that rule also won on phones, and the notes and the balance covered the views in the games of the players.
+
+Run `node tests/loading.mjs` for the bar and the failed start. On 26 December 2026 all 210 Rust tests, formatting and the eight Node checks passed. In headless Chrome every button around the map was tested for something on top of it, in the five views and nine window sizes from 360 to 1440 pixels, in a game of a player. With the processor slowed down four times and a slow line, the loading screen drew a new picture at least every 0.4 seconds until the 3D world was there. A blocked download, reduced motion, a browser without WebGL, the simulation and the change from 2D to 3D were checked too. It has not been tried on a real phone yet.
+
 ### Routes and buildings under the pointer
 
 `data-peek` on a marker names what the pointer rests on: `column:id`, `siege:province`, `crew:from:to`, `army:area` or a building. `web/bridge.js` sends the key once when it changes and keeps the note beside the pointer, off the road it talks about. `App::peek_note` in `src/client/peek.rs` writes the note and `peek_route` in `src/client/roads.rs` draws the road into `#route`, where the preview of an order goes first.

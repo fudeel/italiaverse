@@ -340,9 +340,11 @@ body[data-mode]{--accent:#f0c987}
 .act.finish .ring{background:linear-gradient(#e0ab4c,#8e5a1a)}
 .act:hover .ring{filter:brightness(1.12)}
 
-#corner{right:var(--edge);bottom:calc(var(--edge) + 82px);width:min(360px,calc(100% - 2 * var(--edge)));display:grid;gap:8px;justify-items:end;pointer-events:none}
-#corner>*{pointer-events:auto}
-.live-game #stage:has(#action:empty) #corner{bottom:var(--edge)}
+/* The notes and the balance stand above the clock, or in its place in a game without one. The
+   space beside a short note belongs to the map. */
+#corner{--clock:82px;right:var(--edge);bottom:calc(var(--edge) + var(--clock));width:min(360px,calc(100% - 2 * var(--edge)));display:grid;gap:8px;justify-items:end;pointer-events:none}
+#notes>*,#balance{pointer-events:auto}
+.live-game #stage:has(#action:empty) #corner{--clock:0px}
 #notes{display:grid;gap:6px;width:min(300px,100%);justify-items:end}
 #notes:empty,#balance:empty{display:none}
 .note{display:flex;align-items:stretch;width:100%;background:var(--glass);border:1px solid #ffffff1c;border-radius:13px;box-shadow:var(--plate);overflow:hidden;animation:slidein .3s ease-out}
@@ -609,16 +611,34 @@ body[data-mode]{--accent:#f0c987}
  #lens .options{justify-content:center;padding:4px}
  #lens .options .good{padding:0 5px}
  .lenses button{flex:1;min-width:0;height:44px;padding:0}
- #stage #corner{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));left:var(--edge);right:var(--edge);width:auto;justify-items:start}
- #stage:has(#lens .options) #corner{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
+ /* Above the views and the switches, whatever their height. web/bridge.js measures it. */
+ #game{--over-views:calc(var(--edge) + var(--views,101px) + 8px + env(safe-area-inset-bottom))}
+ #stage #corner{bottom:var(--over-views);left:var(--edge);right:var(--edge);width:auto;justify-items:start}
  #notes{justify-items:start;width:270px;max-width:calc(100% - 70px)}
  #balance{justify-self:center;width:min(100%,430px)}
  .note~.note,#notes .more,#game[data-inspector=units] #corner{display:none}
- #game[data-inspector=open] #region-toggle{display:flex;left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom))}
- #game[data-inspector=open]:has(#lens .options) #region-toggle{bottom:calc(var(--edge) + 100px + env(safe-area-inset-bottom))}
+ #game[data-inspector=open] #region-toggle{display:flex;left:50%;transform:translateX(-50%);bottom:var(--over-views)}
  #game[data-inspector=open] #corner{display:none}
- #game[data-inspector=units] #panel{bottom:calc(var(--edge) + 62px + env(safe-area-inset-bottom));max-height:calc(100dvh - var(--head) - 90px)}
+ #game[data-inspector=units] #panel{bottom:var(--over-views);max-height:calc(100dvh - var(--head) - var(--over-views) - 18px)}
  .province-open #panel-close{display:flex}
+}
+/* On a short phone the balance and the notes stay clear of the main screens too. */
+@media(max-width:950px) and (max-height:700px) and (orientation:portrait){
+ .launch{height:38px}
+ #stage #corner{justify-items:end}
+ #notes{justify-items:end}
+}
+@media(max-width:950px) and (max-height:639px) and (orientation:portrait){
+ #balance{justify-self:end;width:calc(100% - 68px)}
+ .tiles{display:flex;overflow-x:auto;scrollbar-width:none}
+ .tiles button{flex:none}
+}
+@media(max-width:370px){
+ #lens .options{gap:1px;padding:4px 2px}
+ #lens .options button{padding:0 9px}
+ #lens .options .good{padding:0 4px}
+ .tiles button{grid-template-columns:16px 1fr;gap:3px;padding:6px 4px}
+ .tiles b{font-size:11.5px}
 }
 /* Six main screens above the map views on a low window. */
 @media(max-height:620px) and (min-height:541px){.launch{height:46px}}

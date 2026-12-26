@@ -316,6 +316,8 @@ The 3D view is a low-poly world: faceted hills and snowy peaks, a rolling sea wi
 
 It uses WebGL 2 and works offline. The picture lowers its own detail when a computer cannot keep up. On devices without WebGL the interactive atlas stays available.
 
+While the game opens, a loading screen names the step it is at and a bar shows how far it is. It stays until the map can be played, also when you change from 2D to 3D for the first time. If the game cannot load, the screen says so and offers **Try again**.
+
 ### 3D or 2D
 
 The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is plain and still: every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
