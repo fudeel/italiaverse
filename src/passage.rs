@@ -261,13 +261,14 @@ impl Game {
         let place = Some(w.areas[areas[0]].province);
         let what = t!("count.local_areas", n);
         if self.human(owner) {
-            // A player answers the request like any other proposal.
+            // A player answers the request like any other proposal. Its price is the influence.
             let offer = crate::treaty::Offer {
                 to: owner,
                 passage: areas,
                 ..Default::default()
             };
-            return self.propose(w, offer);
+            self.offer_check(w, guest, &offer)?;
+            return self.submit(w, offer);
         }
         if self.passage_score(owner, guest, n) >= WELCOME {
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;

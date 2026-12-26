@@ -116,6 +116,7 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **N
 | Action | Consequence |
 | --- | --- |
 | State visit | Send 100 gold and spend 8 influence to improve a computer government's opinion by 20. Available once per day per recipient. |
+| Propose a deal to a player | Costs 50 gold when it is sent, whatever the answer, with an optional message of up to 300 characters. Requests for passage cost influence instead. |
 | Sign a trade pact | Make a deal with another player before exchanging goods. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts remove duties and pay both sides 12 gold daily. Negative opinion ends a pact. |
 | Embargo | Spend 5 influence and close bilateral trade and pacts. Both governments must lift their own restrictions. |
 | Attack | An attack declares war unless already at war. Computer governments can react to an attack on a friend or rival. Players retain control of their stance. |
@@ -215,7 +216,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 
 ### Deals, wars and peace
 
-1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. A human recipient can accept, decline or counter.
+1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. Sending to a human recipient costs 50 gold and has room for a message of up to 300 characters. They can accept, decline or counter.
 2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
 3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a government's capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
@@ -336,7 +337,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
 | `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |
-| `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals, ceded provinces, loans and bankruptcy, and migration |
+| `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals with their price and message, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
 | `src/logistics.rs`, `src/client/trade.rs`, `tests/market.rs` | Requests and offers between players, who sees them, payments set aside, deliveries on their own, and the Trade tab |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |

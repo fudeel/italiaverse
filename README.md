@@ -269,6 +269,8 @@ The cards change taxes, upkeep, freight, happiness, reputation from missions, at
 
 Open **Diplomacy** (D) to see every government and the active coalitions. Create a coalition there, review applications and invite up to four other players. Select a government for relations and **Make a deal** to negotiate tribute, transfers or treaties.
 
+A deal for another player costs 50 gold to send, whatever the answer, and can carry a message of up to 300 characters. Only the two players read it, beside the proposal. Computer governments answer at once and for free.
+
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
 ### Messages to other players

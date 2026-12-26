@@ -186,6 +186,14 @@ All texts of the feature are in the `text` module at the top of `src/messages.rs
 
 Run `cargo test --locked --test messages` and `node tests/hold.mjs`. `tests/portal.mjs` checks the same rules over HTTP between three accounts and across a restart. On 24 December 2026, in headless Chrome with two players, one of them on a phone-sized touch screen, a press that was too short kept the gold and the text, Enter sent after five seconds, the answer by a long touch opened the turn again, and HTML in a message stayed text.
 
+### Deals between players
+
+`Game::propose` in `src/treaty.rs` takes the gold of `deal` in `data/prices.json` when the receiver is a player. `proposal_check` holds every reason a deal cannot be sent, and the deal screen shows the same one. Nothing comes back after a refusal, a withdrawal or a day without an answer. `offer_check` leaves the price out, because it runs again when the deal is accepted. A request for passage goes through `submit`, which charges nothing, because it was paid in influence.
+
+`Offer::note` holds the words, up to `MAX_NOTE` characters on one line. Only `Game::view` of the two parties contains them, the history never does, and `forget_messages` clears them when a player leaves. They are stored as typed, so show them through `safe`. A deal for a computer government loses its words and is free. `SAVE_VERSION` is unchanged.
+
+`cargo test --locked --test politics` covers the rules and `tests/portal.mjs` the same over HTTP. On 26 December 2026 all Rust tests, formatting, native and WASM Clippy apart from older warnings, and the seven Node checks passed. In headless Chrome, in Italian, a player at a desk sent a deal with HTML in its words to one on a phone-sized touch screen, who opened it from the notification, countered with words of their own and had that accepted.
+
 ### Website, accounts and administration
 
 Three applications share one theme and one toolkit, `web/portal.css` and `web/kit.js`: the landing page at `/` (`web/home.*`), the players' pages under `/game` (`web/portal.*`) and the administration at `/admin` (`web/manage.*`). The players' pages and the game call the currency tokens. The database, the packs and the API still say `coins`.

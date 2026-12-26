@@ -348,6 +348,10 @@ impl App {
         if negotiated {
             self.reform = None;
         }
+        // The words went out with the deal. The next one starts without them.
+        if ok && self.dialog == "deal" && g.diplomacy.pending(g.region, self.draft.to).is_some() {
+            self.draft.note.clear()
+        }
         let mut own = g.network.commerce.listings.iter();
         if let Some(l) = own.rfind(|l| l.owner == g.region) {
             self.bid.last = self.bid.last.max(l.id)
@@ -1008,7 +1012,9 @@ impl App {
                 self.open("relations")
             }
             "deal" | "peace" => self.start_deal(id, cmd == "peace"),
-            "give" | "take" | "cede" | "pledge" | "clear-deal" => self.edit_deal(cmd, data),
+            "give" | "take" | "cede" | "pledge" | "deal-note" | "clear-deal" => {
+                self.edit_deal(cmd, data)
+            }
             "propose" => send(Command::Propose(self.draft.clone())),
             "answer" => {
                 if let Some((n, yes)) = data.split_once(':')

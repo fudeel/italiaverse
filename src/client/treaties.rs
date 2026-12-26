@@ -4,6 +4,7 @@
 use super::{
     art::{crest, icon},
     council::{score, tone},
+    messages::safe,
     ui::button,
     *,
 };
@@ -11,7 +12,7 @@ use crate::{
     diplomacy::stance,
     lobby::Seat,
     treasury::MAX_TRIBUTE,
-    treaty::{Offer, PLEDGES, Pledge, Proposal, Term},
+    treaty::{MAX_NOTE, Offer, PLEDGES, Pledge, Proposal, Term},
 };
 use std::fmt::Write;
 
@@ -111,7 +112,7 @@ impl App {
         let mine = p.from == a;
         let other = if mine { p.offer.to } else { p.from };
         let mut s = format!(
-            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p></div></div><div class='duo'>",
+            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p>{}</div></div><div class='duo'>",
             crest(other),
             if mine {
                 t!("warehouse.to", self.leader(other))
@@ -127,7 +128,15 @@ impl App {
             } else {
                 t!("treaties.expires_2", duration(p.until - g.now))
             },
-            g.summary(&self.w, p.from, &p.offer)
+            g.summary(&self.w, p.from, &p.offer),
+            if p.offer.note.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<blockquote dir='auto'>{}</blockquote>",
+                    safe(&p.offer.note)
+                )
+            }
         );
         if mine {
             s += &button(
@@ -298,27 +307,46 @@ impl App {
             )
             .unwrap()
         }
-        write!(s, "</div><div id='verdict'>{}</div>", self.verdict()).unwrap();
+        s += "</div>";
+        // Only a player reads words. A computer government weighs the terms alone.
+        if g.human(b) {
+            write!(
+                s,
+                "<label class='enclosed'><span>{}<output id='note-count'>{}</output></span><textarea data-live='deal-note' rows='2' maxlength='{MAX_NOTE}' placeholder='{}'>{}</textarea></label>",
+                t!("treaties.message_optional"),
+                self.note_count(),
+                t!("messages.placeholder"),
+                safe(&self.draft.note)
+            )
+            .unwrap()
+        }
+        write!(s, "<div id='verdict'>{}</div>", self.verdict()).unwrap();
         s
     }
-    /// Whether the deal can be sent and, for an AI government, its answer in advance.
+    fn note_count(&self) -> String {
+        format!("{} / {MAX_NOTE}", self.draft.note.chars().count())
+    }
+    /// Whether the deal can be sent, its price for a player and, for an AI government, its
+    /// answer in advance.
     pub fn verdict(&self) -> String {
         let g = &self.g;
         let a = g.region;
         let o = &self.draft;
         let mut s = String::new();
-        let check = g.offer_check(&self.w, a, o);
+        let cost = g.proposal_cost(o.to);
+        let check = g.proposal_check(&self.w, o);
         if let Err(why) = &check {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         } else if let Some(p) = g.player(o.to) {
             write!(
                 s,
-                "<p class='tip'><b>{}</b> {}</p>",
+                "<p class='tip'><b>{}</b> {} {}</p>",
                 p.name,
                 t!(
                     "treaties.decides_offer_waits_hours",
                     crate::treaty::PROPOSAL_MINUTES / 60
-                )
+                ),
+                t!("treaties.price_not_returned", number(cost))
             )
             .unwrap()
         } else if o.gift() {
@@ -353,10 +381,18 @@ impl App {
         write!(
             s,
             "<div class='duo'>{}<button type='button' class='primary' data-action='propose' {}>{}<span>{}</span></button></div>",
-            button("clear-deal", "close", t!("weather.clear"), "secondary"),
+            button("clear-deal", "close", t!("treaties.start_over"), "secondary"),
             if check.is_err() { "disabled" } else { "" },
             icon("deal"),
-            t!("treaties.send_proposal")
+            if cost > 0 {
+                format!(
+                    "{} · {}",
+                    t!("treaties.send_proposal"),
+                    t!("treaty.gold", number(cost))
+                )
+            } else {
+                t!("treaties.send_proposal").into()
+            }
         )
         .unwrap();
         s
@@ -380,6 +416,11 @@ impl App {
     pub fn edit_deal(&mut self, cmd: &str, data: &str) {
         let o = &mut self.draft;
         match cmd {
+            "deal-note" => {
+                o.note = data.chars().take(MAX_NOTE).collect();
+                html("note-count", &self.note_count());
+                return;
+            }
             "give" | "take" => {
                 let Some((key, v)) = data.split_once(':') else {
                     return;
@@ -465,7 +506,7 @@ impl App {
             give: p.offer.take.clone(),
             take: p.offer.give.clone(),
             pledges: p.offer.pledges.clone(),
-            passage: vec![],
+            ..Default::default()
         };
         self.open("deal");
         self.negotiating = true;

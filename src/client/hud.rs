@@ -673,7 +673,9 @@ impl App {
             self.open("victory")
         } else if e.icon == "mail" {
             self.open_messages(None)
-        } else if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r) && e.icon == "branch" {
+        } else if self.g.diplomacy.proposals.iter().any(|p| p.offer.to == r)
+            && matches!(e.icon.as_str(), "branch" | "scroll")
+        {
             self.open("proposals")
         } else if e.icon == "coins" && self.invitations(None) > 0 {
             self.handle("marketplace", 0., 0., 0.)

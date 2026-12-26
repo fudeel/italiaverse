@@ -12,7 +12,7 @@ use std::fmt::Write;
 const HOLD: u32 = 5000;
 
 /// Words that another player typed, safe inside the page.
-fn safe(s: &str) -> String {
+pub(super) fn safe(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {

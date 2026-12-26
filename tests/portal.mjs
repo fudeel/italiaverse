@@ -195,6 +195,14 @@ try {
   assert.equal((await read(a,id)).regions[11].gold,before-50);
   assert.equal((await read(b,id)).messages[0].text,words);
   await b("order",{id,command:{ReadMessages:11}});
+  // A deal for a player costs gold too, and takes a few words along.
+  const deal=note=>({id,command:{Propose:{to:2,pledges:["Access"],note}}});
+  await a("order",deal("x".repeat(301)),422);
+  await a("order",deal(" Allies?\n<i>Giulia</i> "));
+  assert.equal((await read(a,id)).regions[11].gold,before-100);
+  const [asked]=(await read(b,id)).diplomacy.proposals;
+  assert.equal(asked.offer.note,"Allies? <i>Giulia</i>");
+  await b("order",{id,command:{Answer:[asked.id,false]}});
   const atExit=(await read(a,id)).now;
   await stop();
   await delay(1150);

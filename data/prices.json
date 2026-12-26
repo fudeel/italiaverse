@@ -61,6 +61,7 @@
     "policy_card": {"power":10},
     "visit": {"gold":100,"power":8},
     "message": {"gold":50},
+    "deal": {"gold":50},
     "pact": {"power":15},
     "embargo": {"power":5},
     "ballistics": {"gold":250,"power":10},
