@@ -72,7 +72,7 @@ The Map view is now called Region and Relations is called Political. `LENSES` in
 
 `Game::look` is what the host sends to a player. It calls `view` and then removes the columns, sieges, crews, garrisons, buildings and battle reports that player cannot see. `Game::unseen` keeps the number of hidden troops per region, so rankings through `Game::garrisons` stay right. The client computes the same `Sight` after each update in `App::sight`. Use `App::shows(area)` before drawing anything new in any view, and `sight.troops(area)` before showing a forecast.
 
-`App::veil` in `src/client/map.rs` writes the dark land into `#veil` and the lit land into `#seen`. The flat map shows `#veil` directly. `web/terrain.js` paints it into a texture on unit 6, and the shaders read it through `dark` and `gloomy` in `web/camera.js`. The scene hides its own houses, fields, lamps, cars and smoke there. All six views use the same veil. Outside Region the labels of dark towns stay, with the class `unseen`, because those views compare whole provinces. The uniform `dusk` dims the land abroad.
+`App::veil` in `src/client/map.rs` writes the dark land into `#veil` and the lit land into `#seen`. On the flat map `web/brush.js` paints both. `web/terrain.js` paints the dark land into a texture on unit 6, and the shaders read it through `dark` and `gloomy` in `web/camera.js`. The scene hides its own houses, fields, lamps, cars and smoke there. All six views use the same veil. Outside Region the labels of dark towns stay, with the class `unseen`, because those views compare whole provinces. The uniform `dusk` dims the land abroad.
 
 The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`. `ease` smooths the outline first. The dark casing of every line goes down before the bright cores, after woods and hills and before troops, so nothing covers a border. The other three views keep the borders they had.
 
@@ -80,15 +80,39 @@ The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`
 
 ### The ground of the 2D map and the height of the Apennines
 
-The 2D map used to be plain. `src/client/ground.rs` now draws it as an atlas, in shapes only: `#base` holds the shallows, the countries around Italy and a compass rose, and `#chart`, over the colors of the provinces and under the roads and the veil, holds the high land, the rivers and the signs for mountains, woods, fields and farms. `map::dress` calls `ground::lay`, which leaves `#chart` empty in 3D.
+The 2D map used to be plain. `src/client/ground.rs` now describes it as an atlas, in shapes only: the shallows, the countries around Italy and a compass rose, then, over the colors of the provinces and under the roads and the veil, the high land, the rivers and the signs for mountains, woods, fields and farms. They go as JSON into the script `#chart`, and `web/brush.js` paints them. `map::dress` calls `ground::lay`, which leaves `#chart` empty in 3D.
 
-`src/bin/terrain.rs -- --chart` bakes `data/chart.json` from the same heights as the 3D map, and `src/chart.rs` reads it. Signs keep clear of roads, rivers, towns and each other, so nothing has to be sorted out while the game runs. `far`, `near` and `close` are the signs for the three levels of `data-detail`, and `close` comes on top of `near`. A new kind of sign needs a number in `src/chart.rs`, a rule in `chart` of `terrain.rs` and a shape in `Pen::draw`. The colors of the inks are in "The 2D view" of `web/style.css`. All views but Region compare the colors of provinces, so the ground is fainter there and has no fields.
+`src/bin/terrain.rs -- --chart` bakes `data/chart.json` from the same heights as the 3D map, and `src/chart.rs` reads it. Signs keep clear of roads, rivers, towns and each other, so nothing has to be sorted out while the game runs. `far`, `near` and `close` are the signs for the three levels of `data-detail`, and `close` comes on top of `near`. A new kind of sign needs a number in `src/chart.rs`, a rule in `chart` of `terrain.rs` and a shape in `Pen::draw`. The colors of the inks are `INKS` in `web/brush.js`, and `tests/map_view.mjs` fails for an ink without one. All views but Region compare the colors of provinces, so the ground is fainter there and has no fields.
 
 The chains in `terrain.rs` have a height beside the Alps. `APENNINES` is 0.27 for the peninsula, Sicily and Sardinia. All chains used to reach the highest step of 16 map units. Now only the Alps do, and the Apennines end at 9, with one hundredth of their land above 5.5. `web/relief.png`, the picture for browsers without WebGL, is the same as before.
 
-The 2D view draws the sea lanes as thin lines. As one dashed line over the whole map they took as much time as everything else together. On 26 December 2026, with the processor slowed down four times and no graphics card, a step of a drag took 80 milliseconds near Rome and 39 close up, after 120 and 73 without the new ground.
+The 2D view draws the sea lanes as thin lines. As one dashed line over the whole map they took as much time as everything else together.
 
 Run `cargo test --locked --test terrain` for the heights and the places of the signs. `tests/map_view.mjs` checks that the ground comes and goes with the view.
+
+### Moving the 2D map on a phone
+
+The 2D map used to stutter on phones, because every step of a finger changed the `viewBox` and the browser drew all of Italy again. A pinch also wrote every name and marker again. Now nothing is drawn while the map moves.
+
+`#map` holds `#board`, and that holds `#paper` with the painted ground and `#ink` with the two SVG layers for names, signs and troops. `App::glide` in `src/client/map.rs` only sets a `transform` on `#board`, which the browser applies to finished pictures. 140 milliseconds after the last movement `web/bridge.js` sends `rest`, and `App::rest` draws names and markers in their own size again. `#ink` is larger than the stage by `RIM` on every side, here and in `web/style.css`, so a drag comes far before `lay` has to draw it in between. The 3D view still works out every step as before.
+
+`web/ground.js` keeps the ground in square pieces of 512 pixels and `web/brush.js` paints them in a worker. The pieces of a new zoom replace the old ones together when all are ready. Below them lies a coarse picture of the whole country, so no gap ever shows. `web/ground.js` reads what Rust writes into `#provinces`, `#veil`, `#seen`, `#occupied`, `#passage`, `#outlines` and `#borders`, and paints again only the pieces that changed. Those layers stay in the page, unseen, because `#provinces` answers the pointer and 3D uses them. So a new color or line of the 2D ground belongs in `web/brush.js`, not in the stylesheet. A browser whose workers cannot draw paints the same pieces on the page.
+
+`web/bridge.js` joins the steps of a finger into one per frame. On touch the map glides on after a swipe and slows down, unless the device asks for less motion, and a touch that stops it is no click. While `adrift` the page does not ask the host for news.
+
+On 26 December 2026 this was measured in headless Chrome as a phone of 390 by 844 points at three pixels each, with the processor slowed down four times, no graphics card and a finger event every 16 milliseconds. `DrawFrame` in the trace counts the pictures that reach the screen:
+
+| | Before, pictures per second | After |
+| --- | --- | --- |
+| Drag near Rome | 17 | 46 |
+| Pinch in | 2, with gaps up to 700 ms | 45, gaps up to 50 ms |
+| Drag close up | 10 | 42 |
+| Pinch out | 2, with gaps up to 470 ms | 36, gaps up to 50 ms |
+| Drag far out | 13 | 43 |
+
+The ground is sharp again about 0.3 seconds after a pinch and takes 20 to 30 MB. The pictures of both versions were compared on a phone, a tablet and a computer, in Region, Troops and Politics, with occupied and contested land. Safari and a real phone were not tried.
+
+`tests/map_view.mjs` checks that a drag and a pinch leave the names alone until `rest`, and `tests/map_gestures.mjs` one step per frame, the glide and the touch that stops it. All 230 Rust tests, formatting and the eight Node checks passed, and native and WASM Clippy apart from older warnings.
 
 ### The 3D and 2D views
 

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-const nodes = new Map(), timers = new Map(), sent = [];
+const nodes = new Map(), timers = new Map(), sent = [], moves = [];
+let frames = [], clock = 0;
+const frame = () => { const now=frames; frames=[]; clock+=16; now.forEach(fn=>fn(clock)) };
 function el(id) {
   if (!nodes.has(id)) nodes.set(id, {
     dataset: {}, style: {}, hidden: true, listeners: {}, observers: {},
@@ -42,7 +44,10 @@ runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexO
   innerWidth:400, innerHeight:400, drag:null, moved:false, drawer(){},
   setTimeout(fn,delay){ timers.set(fn,delay); return fn },
   clearTimeout(fn){ timers.delete(fn) },
-  send(key){ sent.push(key); if(key.startsWith("orders:"))sheet.firstChild=true },
+  requestAnimationFrame(fn){ frames.push(fn); return fn },
+  cancelAnimationFrame(fn){ frames=frames.filter(f=>f!==fn) },
+  matchMedia:()=>({matches:false}), performance:{now:()=>clock}, adrift:false,
+  send(key,...at){ moves.push([key,...at]); sent.push(key); if(key.startsWith("orders:"))sheet.firstChild=true },
   DOMPoint:class {
     constructor(x,y){this.x=x;this.y=y}
     matrixTransform(m){return {x:this.x+m.dx,y:this.y+m.dy}}
@@ -226,4 +231,50 @@ assert.equal(press(320),"pick:7");
 pointer("pointermove",320);
 assert.equal(lit.has("near"),false);
 body.dataset.armed="";
+// The map moves once per frame, however often the pointer reports.
+const steps=()=>moves.filter(([key])=>["pan","pinch","rest"].includes(key));
+const swipe=(from,to,wait=10)=>{
+  moves.length=0;
+  pointer("pointerdown",from,"touch");
+  for(let k=1;k<=6;k++){clock+=wait;pointer("pointermove",from+(to-from)*k/6,"touch")}
+};
+el("stage").dataset.tilt="true";
+swipe(200,260);
+assert.deepEqual(steps(),[]);
+frame();
+assert.deepEqual(steps(),[["pan",60,0]]);
+pointer("pointerup",260,"touch");
+assert.deepEqual([frames.length,timers.size],[0,0]);
+// The flat map runs on after a swipe, slower and slower, and is drawn again once it stands.
+el("stage").dataset.tilt="false";
+swipe(200,260);
+pointer("pointerup",260,"touch");
+for(let k=0;frames.length;k++){assert.ok(k<200,"The map never stops");frame()}
+const way=steps().slice(1).map(([,x])=>x);
+assert.ok(way.length>20&&way.every((x,k)=>x>=0&&(k<2||x<=way[k-1])),"A smooth end");
+assert.deepEqual([...timers.values()],[140]);
+const draw=()=>{const [fn]=timers.keys();timers.delete(fn);fn()};
+draw();
+assert.deepEqual(steps().at(-1),["rest"]);
+assert.equal(timers.size,0);
+pointer("click",260,"touch");
+// A touch catches it and does nothing else.
+swipe(200,260);
+pointer("pointerup",260,"touch");
+frame();frame();
+pointer("click",260,"touch");
+sent.length=0;
+pointer("pointerdown",150,"touch");
+assert.equal(frames.length,0);
+pointer("pointerup",150,"touch");
+pointer("click",150,"touch");
+assert.ok(!sent.some(key=>/^(pick|deselect)/.test(key)),"The touch that stops the map is not a click");
+draw();
+// A finger that rests before it leaves lets the map stay where it is.
+swipe(200,260);
+clock+=200;
+pointer("pointerup",260,"touch");
+assert.equal(frames.length,0);
+draw();
+pointer("click",260,"touch");
 console.log("Hold, orders of a place, pan cancellation, placement, troop snapping, right click, column drag, buildings and nearby troops passed.");

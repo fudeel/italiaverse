@@ -1,15 +1,17 @@
 //! The ground of the 2D map: shallows along the coast, high land in layers, rivers, and small
-//! signs for mountains, woods, fields and farms. The browser draws all of it as plain shapes, so
-//! it stays sharp at any zoom and needs no image. Signs of one ink in one part of the map share
-//! a path, which keeps the page short and lets the browser skip what is off the screen.
+//! signs for mountains, woods, fields and farms. All of it goes to the page as plain shapes, and
+//! `web/brush.js` paints them, so the ground stays sharp at any zoom and needs no image. Signs of
+//! one ink in one part of the map share a path, so that the brush can skip what a piece of the
+//! map does not show.
 use super::{effects, html, map::path};
 use crate::{chart::*, geo::*};
+use serde_json::{Value, json};
 use std::{collections::BTreeMap, fmt::Write};
 
 /// The side of one part of the map, in tenths of a map unit.
 const TILE: i32 = 1100;
 /// What the signs are drawn with, from the first to the last. `INKS` has the names that
-/// `style.css` colors.
+/// `web/brush.js` colors.
 #[derive(Clone, Copy)]
 enum Ink {
     Wheat,
@@ -222,29 +224,47 @@ impl Pen<'_> {
     }
 }
 
-/// All signs that show at one zoom.
-fn signs(list: &[Sign]) -> String {
-    let mut parts = BTreeMap::<_, [String; INKS.len()]>::new();
+/// All signs that show at one zoom, by the part of the map they are in, with its frame.
+fn signs(list: &[Sign]) -> Vec<Value> {
+    #[derive(Default)]
+    struct Part {
+        inks: [String; INKS.len()],
+        frame: Option<[f32; 4]>,
+    }
+    let mut parts = BTreeMap::<_, Part>::new();
     for &[kind, x, y, size, look] in list {
-        let out = parts
+        let part = parts
             .entry((y.div_euclid(TILE), x.div_euclid(TILE)))
             .or_default();
         let tenth = |v: i32| v as f32 / 10.;
+        let (x, y, size) = (tenth(x), tenth(y), tenth(size));
+        let [l, t, r, b] = part.frame.unwrap_or([x, y, x, y]);
+        // No sign is higher than wide or reaches far below its foot.
+        part.frame = Some([
+            l.min(x - size),
+            t.min(y - size),
+            r.max(x + size),
+            b.max(y + size * 0.3),
+        ]);
         let mut pen = Pen {
-            out,
-            x: tenth(x),
-            y: tenth(y),
-            size: tenth(size),
+            out: &mut part.inks,
+            x,
+            y,
+            size,
         };
         pen.draw(kind, look)
     }
-    let mut out = String::new();
-    for part in parts.values() {
-        for (ink, d) in INKS.iter().zip(part).filter(|(_, d)| !d.is_empty()) {
-            write!(out, r#"<path class="{ink}" d="{d}"/>"#).unwrap()
-        }
-    }
-    out
+    parts
+        .values()
+        .map(|part| {
+            let inks: Vec<_> = INKS
+                .iter()
+                .zip(&part.inks)
+                .filter(|(_, d)| !d.is_empty())
+                .collect();
+            json!({"frame": part.frame, "inks": inks})
+        })
+        .collect()
 }
 
 /// A closed line through the middles of its sides, bent at its corners.
@@ -263,18 +283,16 @@ fn smooth(ring: &[i32]) -> String {
     }
     d + "Z"
 }
-fn layers(class: &str, bands: &[Vec<Vec<i32>>]) -> String {
-    let mut out = String::new();
-    for (k, rings) in bands.iter().enumerate() {
-        let d: String = rings.iter().map(|r| smooth(r)).collect();
-        write!(out, r#"<path class="{class} {class}{k}" d="{d}"/>"#).unwrap()
-    }
-    out
+/// The outlines of every band, one by one.
+fn layers(bands: &[Vec<Vec<i32>>]) -> Vec<Vec<String>> {
+    bands
+        .iter()
+        .map(|rings| rings.iter().map(|r| smooth(r)).collect())
+        .collect()
 }
 /// The water as wide as it is, and never thinner than a line.
-fn streams() -> String {
-    let mut d = String::new();
-    for river in rivers() {
+fn streams() -> Vec<String> {
+    let bed = |river: &River| {
         let last = river.points.len() - 1;
         // A lake narrows to nothing at both ends. Rivers would be too broad beside the signs.
         let slim = if river.width[0] == 0. { 1. } else { 0.55 };
@@ -289,12 +307,13 @@ fn streams() -> String {
         };
         let there = (0..=last).map(|k| bank(k, 1.));
         let back = (0..=last).rev().map(|k| bank(k, -1.));
-        d += &path(&there.chain(back).collect::<Vec<_>>(), true)
-    }
-    format!(r#"<path class="river" d="{d}"/>"#)
+        path(&there.chain(back).collect::<Vec<_>>(), true)
+    };
+    rivers().iter().map(bed).collect()
 }
-/// The lines of the globe and a compass rose, in open water west of Sardinia.
-fn compass() -> String {
+/// The lines of the globe and a compass rose, in open water west of Sardinia: its bright half,
+/// its dark half and its rings.
+fn compass() -> (String, [String; 3]) {
     let mut lines = String::new();
     for k in -8..=9 {
         write!(lines, "M{} -1200V1200", k * 150).unwrap()
@@ -302,41 +321,64 @@ fn compass() -> String {
     for k in -5..=5 {
         write!(lines, "M-1500 {}H1500", k * 200).unwrap()
     }
-    let mut rose = String::new();
+    let (x, y) = (-505., 210.);
+    let mut rose = [String::new(), String::new(), String::new()];
     for (count, long, wide, turn) in [(4, 44., 9., 45.), (4, 66., 12., 0.)] {
         for k in 0..count {
-            let turn = turn + 90. * k as f32;
-            write!(rose, r##"<g transform="rotate({turn})"><path d="M0 0L-{wide} -{wide}L0 -{long}Z"/><path class="dim" d="M0 0L{wide} -{wide}L0 -{long}Z"/></g>"##).unwrap()
+            let (s, c) = (turn + 90. * k as f32).to_radians().sin_cos();
+            for (half, side) in [-1., 1.].into_iter().enumerate() {
+                let wing = [(0., 0.), (wide * side, -wide), (0., -long)]
+                    .map(|(u, v): Point| (x + u * c - v * s, y + u * s + v * c));
+                rose[half] += &path(&wing, true)
+            }
         }
     }
-    format!(
-        r##"<path class="globe" d="{lines}"/><g class="rose" transform="translate(-505 210)"><circle r="52"/><circle r="47"/>{rose}<text y="-72">N</text></g>"##
-    )
+    let north = [
+        (-7., 0.),
+        (-7., -16.),
+        (-3.6, -16.),
+        (3.4, -5.6),
+        (3.4, -16.),
+        (7., -16.),
+        (7., 0.),
+        (3.6, 0.),
+        (-3.4, -10.4),
+        (-3.4, 0.),
+    ];
+    rose[0] += &path(&north.map(|(u, v)| (x + u, y - 72. + v)), true);
+    for r in [52., 47.] {
+        let d = r * 2.;
+        write!(
+            rose[2],
+            "M{} {y}a{r} {r} 0 1 0 {d} 0a{r} {r} 0 1 0 -{d} 0",
+            x - r
+        )
+        .unwrap()
+    }
+    (lines, rose)
 }
-/// Put the ground under and over the land of the provinces, or take it away for the 3D world.
+/// Give the page the ground of the flat map to paint, or take it away for the 3D world.
 pub fn lay(plain: bool) {
     if !plain {
         return html("chart", "");
     }
     let chart = chart();
-    let land: String = effects::abroad().iter().map(|r| path(r, true)).collect();
-    html(
-        "base",
-        &format!(
-            r##"<linearGradient id="soils" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="380" y2="640"><stop offset="0" stop-color="#637d72"/><stop offset="1" stop-color="#9a8f6c"/></linearGradient>{}{}<path class="abroad" d="{land}" fill="url(#soils)"/>"##,
-            layers("shallow", &chart.shallows),
-            compass()
-        ),
-    );
+    let (globe, rose) = compass();
+    let abroad: Vec<_> = effects::abroad().iter().map(|r| path(r, true)).collect();
+    html("base", "");
     html(
         "chart",
-        &format!(
-            r#"{}{}<g id="far">{}</g><g id="near">{}</g><g id="close">{}</g>"#,
-            layers("height", &chart.heights),
-            streams(),
-            signs(&chart.far),
-            signs(&chart.near),
-            signs(&chart.close)
-        ),
+        &json!({
+            "shallows": layers(&chart.shallows),
+            "globe": globe,
+            "rose": rose,
+            "abroad": abroad,
+            "heights": layers(&chart.heights),
+            "rivers": streams(),
+            "far": signs(&chart.far),
+            "near": signs(&chart.near),
+            "close": signs(&chart.close),
+        })
+        .to_string(),
     )
 }

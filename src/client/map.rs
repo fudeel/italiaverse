@@ -17,6 +17,9 @@ pub const PALETTE: [&str; 20] = [
 /// Closest the camera comes, in pixels per map unit (about one kilometre). Close enough to
 /// read the names of the smallest comuni.
 pub const CLOSEST: f32 = 24.;
+/// How far the flat map is drawn beyond every edge of the stage, in pixels. `#ink` in
+/// `style.css` is larger by the same.
+const RIM: f32 = 256.;
 pub(super) fn path(points: &[Point], close: bool) -> String {
     let mut d = String::new();
     for (i, (x, y)) in points.iter().enumerate() {
@@ -109,7 +112,10 @@ fn backdrop(w: &World) {
 }
 pub fn init(w: &World) {
     backdrop(w);
-    let mut s = String::from(r##"<svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##);
+    // The board carries all layers of the flat map, so that they move as one picture.
+    let mut s = String::from(
+        r##"<div id="board"><div id="paper"></div><div id="ink"><svg id="atlas" xmlns="http://www.w3.org/2000/svg"><defs>"##,
+    );
     s += r#"<g id="figures"></g>"#;
     for (i, p) in w.places.iter().enumerate() {
         let mut d = String::new();
@@ -165,9 +171,9 @@ pub fn init(w: &World) {
             write!(buoys, "M{:.2} {:.2}h.01", a.center.0, a.center.1).unwrap()
         }
     }
-    write!(s, r##"<g id="provinces"></g><g id="chart"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
+    write!(s, r##"<g id="provinces"></g><g id="passage"></g><g id="occupied"></g><g id="outlines"></g><g id="roads"><path id="roadbed" clip-path="url(#seen)" d="{roads}" stroke="#0b2233" stroke-width="2.6"/><path id="roadway" clip-path="url(#seen)" d="{roads}" stroke="#f3dfae" stroke-width="1.1"/><path d="{buoys}" stroke="#ffd98a" stroke-width="5"/><path d="{lanes}" stroke="#9fdcff" stroke-width="1.3" stroke-dasharray="5 4"/></g><g id="veil"></g><g id="closures"></g><g id="borders"></g><g id="selection"></g></g><g id="areanames"></g><g id="scenery"></g><g id="labels"></g><g id="route"></g><g id="commerce"></g><g id="movement"></g></svg>"##).unwrap();
     // Weather floats above the map in a layer of its own, so its animations repaint only it.
-    write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><g id="puffs"></g><path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg>"##).unwrap();
+    write!(s, r##"<svg id="weather" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><g id="puffs"></g><path id="wdrops" d="M-15 -14l-2 6M-5 -9l-2 6M6 -15l-2 6M15 -8l-2 6M-11 1l-2 6M1 3l-2 6M11 4l-2 6" stroke="#cfe6ff" stroke-width="1.1" stroke-linecap="round"/><path id="wflakes" d="M-15 -13h.1M-5 -8h.1M6 -14h.1M15 -7h.1M-11 1h.1M1 4h.1M11 5h.1" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><radialGradient id="wflash"><stop offset="0" stop-color="#fff7c2"/><stop offset=".35" stop-color="#ffb43d" stop-opacity=".9"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient></defs><g id="fog"></g><g id="showers"></g><g id="fumes"></g><g id="sparks"></g></svg></div></div><script type="application/json" id="chart"></script>"##).unwrap();
     html("map", &s)
 }
 /// Put the pictures and the ground of one view into the map. In 3D these are the rendered models
@@ -261,6 +267,105 @@ impl App {
     pub fn spot(&self, a: usize) -> Point {
         self.project(self.w.areas[a].center)
     }
+    /// The left and the top edge of the stage on the map. Keeps the camera over the map.
+    fn corner(&mut self) -> Point {
+        let (x, y) = self.center;
+        let (fw, fh) = (self.width / self.scale, self.height / self.scale);
+        let bound = |start: f32, size: f32, limit: f32| {
+            if size > 2. * limit {
+                -size * 0.5
+            } else {
+                start.clamp(-limit, limit - size)
+            }
+        };
+        let (s, c) = self.yaw().to_radians().sin_cos();
+        let left = bound(x - fw * self.anchor(), fw, 1000. * c.abs() + 850. * s.abs());
+        let top = bound(
+            y - fh * self.mid(),
+            fh,
+            (850. * c.abs() + 1000. * s.abs()) * self.pitch(),
+        );
+        self.center = (left + fw * self.anchor(), top + fh * self.mid());
+        (left, top)
+    }
+    fn detail(&self) -> u8 {
+        match self.scale {
+            3.2.. => 2,
+            1.25.. => 1,
+            _ => 0,
+        }
+    }
+    /// Draw the frame of the map where the camera stands.
+    fn lay(&mut self) {
+        let (left, top) = self.corner();
+        let z = self.scale;
+        let rim = if self.solid { 0. } else { RIM / z };
+        let frame = format!(
+            "{} {} {} {}",
+            left - rim,
+            top - rim,
+            self.width / z + 2. * rim,
+            self.height / z + 2. * rim
+        );
+        attr("atlas", "viewBox", &frame);
+        attr("weather", "viewBox", &frame);
+        self.laid = (left, top, z);
+        attr("board", "style", "");
+        // Where the drawn frame lies and what the camera sees, for `web/ground.js`.
+        let place = format!("{left} {top} {z}");
+        attr("board", "data-laid", &place);
+        attr(
+            "board",
+            "data-camera",
+            &format!("{place} {}", self.detail()),
+        )
+    }
+    /// Follow a movement of the player. The browser only moves the finished picture of the flat
+    /// map, which a phone does at every frame. `rest` draws what depends on the scale again.
+    fn glide(&mut self) {
+        if self.solid {
+            return self.view();
+        }
+        let (left, top) = self.corner();
+        let (l, t, z) = self.laid;
+        let k = self.scale / z;
+        let (dx, dy) = ((l - left) * self.scale, (t - top) * self.scale);
+        // Drawing the frame again takes a phone some frames. Names may be missing at the edges
+        // while two fingers bring the land closer together, but not under one finger.
+        let bare = |shift: f32, size: f32| {
+            let spare = if k == 1. { 0. } else { size * 0.35 };
+            shift - RIM * k > spare || shift + (size + RIM) * k < size - spare
+        };
+        if bare(dx, self.width) || bare(dy, self.height) {
+            return self.lay();
+        }
+        attr(
+            "board",
+            "style",
+            &format!("transform:translate({dx}px,{dy}px) scale({k})"),
+        );
+        attr(
+            "board",
+            "data-camera",
+            &format!("{left} {top} {} {}", self.scale, self.detail()),
+        )
+    }
+    pub fn pan(&mut self, x: f32, y: f32) {
+        self.center.0 -= x / self.scale;
+        self.center.1 -= y / self.scale;
+        self.glide()
+    }
+    /// The flat map stands still again: names and markers return to their own size.
+    pub fn rest(&mut self) {
+        if self.solid {
+            return;
+        }
+        self.view();
+        if self.lettered.get() != self.scale {
+            self.labels();
+            self.movement()
+        }
+    }
     pub fn view(&mut self) {
         let yaw = self.yaw();
         let pitch = self.pitch();
@@ -278,36 +383,9 @@ impl App {
             if self.solid { "true" } else { "false" },
         );
         attr("game", "data-view", if self.solid { "3d" } else { "2d" });
-        let (x, y) = self.center;
-        let z = self.scale;
-        let (fw, fh) = (self.width / z, self.height / z);
-        let bound = |start: f32, size: f32, limit: f32| {
-            if size > 2. * limit {
-                -size * 0.5
-            } else {
-                start.clamp(-limit, limit - size)
-            }
-        };
-        let (s, c) = yaw.to_radians().sin_cos();
-        let left = bound(x - fw * self.anchor(), fw, 1000. * c.abs() + 850. * s.abs());
-        let top = bound(
-            y - fh * self.mid(),
-            fh,
-            (850. * c.abs() + 1000. * s.abs()) * pitch,
-        );
-        self.center = (left + fw * self.anchor(), top + fh * self.mid());
-        let frame = format!("{left} {top} {fw} {fh}");
-        attr("atlas", "viewBox", &frame);
-        attr("weather", "viewBox", &frame);
+        self.lay();
         self.fx_scale();
-        let detail = if z >= 3.2 {
-            "2"
-        } else if z >= 1.25 {
-            "1"
-        } else {
-            "0"
-        };
-        attr("stage", "data-detail", detail)
+        attr("stage", "data-detail", &self.detail().to_string())
     }
     pub fn anchor(&self) -> f32 {
         0.5
@@ -341,6 +419,9 @@ impl App {
         self.center.0 += (x - self.width * self.anchor()) * q;
         self.center.1 += (y - self.height * self.mid()) * q;
         self.scale = z;
+        if !self.solid {
+            return self.glide();
+        }
         self.view();
         self.labels();
         self.movement();
@@ -867,6 +948,7 @@ impl App {
         write!(s, r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-orders="true" data-peek="army:{depot}" transform="translate({x} {y}) scale({})"><rect class="hit" x="-27" y="-62" width="54" height="64"/><rect class="halo" x="-33" y="-67" width="66" height="72" rx="13"/>{ring}<ellipse cy="-8" rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag" transform="translate(0 -8)"><path d="M-12 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-12 -53Q-3 -57 11 -51L10 -36Q-1 -42 -12 -38Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" data-hue="{color}" style="--hue:{color}" {force} transform="translate(3 -9) scale(.5)" class="model"/><rect x="{}" y="-15" width="{width}" height="17" rx="5" fill="#192528" stroke="#bad6eb"/><text y="-2.5" class="unitcount">{badge}</text><g transform="translate({corner})"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##, 1. / self.scale, -width/2).unwrap()
     }
     pub fn labels(&self) {
+        self.lettered.set(self.scale);
         attr(
             "stage",
             "data-follow",

@@ -359,7 +359,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
-| Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
+| Drag, wheel, + or − | Move and zoom the map. On a touch screen the 2D map runs on for a moment after a swipe, and a touch stops it. Home or H returns to your capital. F fits Italy. |
 | 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
 | Full screen button | Turn full screen on or off. The browser remembers it. See [Full screen](#full-screen). |
 | Red X, on phones and tablets | Close the screen, always at the top left. |

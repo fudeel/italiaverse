@@ -1,5 +1,6 @@
 // Browser ABI. Rust builds the interface, interprets inputs and owns the camera.
 import { startScene } from "./scene.js";
+import { startGround } from "./ground.js";
 import { holdButton } from "./hold.js";
 import * as loading from "./loading.js";
 import { fullScreen } from "./full.js";
@@ -8,6 +9,8 @@ const meshes = new Map();
 const el = id => document.getElementById(id);
 const utf8 = new TextDecoder(), encoder = new TextEncoder();
 let drag=null,moved=false;
+// The flat map glides under the fingers, and Rust has not drawn it again since.
+let adrift=false;
 // A long press on a button that sends something. The page stays as it is meanwhile.
 let holding=()=>false;
 let wasm, busy = false, pending, previous = "", timer;
@@ -75,7 +78,7 @@ async function request(body, boost) {
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && !boost && (drag || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
+    if (!body && !boost && (drag || adrift || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
     if (body || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
     if (portal && el("coin-count")) el("coin-count").textContent=balance;
@@ -250,7 +253,7 @@ try {
     if(relief&&view==="3d"&&!el("stage").dataset.scene)relief.setAttribute("href",relief.dataset.src);
   };
   new MutationObserver(paint).observe(el("stage"),{attributes:true,attributeFilter:["data-scene"]});
-  let scene,raised=false;
+  let scene,floor,raised=false;
   // Draws the map in the chosen view. The 3D world starts when it is first wanted, and the
   // loading screen stays until it is there.
   const raise=async first=>{
@@ -260,6 +263,7 @@ try {
       await (first?loading.step(words,.97,9000,"4 / 4"):loading.open(words,9000));
     }
     if(!first)send("view:"+view);
+    if(view==="2d")await (floor??=startGround());
     if(fresh){
       scene=await startScene(meshes);
       await scene?.shown;
@@ -269,7 +273,7 @@ try {
   };
   raise(true);
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !drag && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
+  setInterval(()=>{if(!document.hidden && !drag && !adrift && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
   // On a small screen the notes and the balance stand on top of the views, never over them.
   const views=el("minimap");
@@ -336,7 +340,7 @@ try {
   let growing=0;
   new MutationObserver(()=>{
     clearInterval(growing);
-    if(stage.dataset.growing==="true")growing=setInterval(()=>{if(!drag)send("grow")},150);
+    if(stage.dataset.growing==="true")growing=setInterval(()=>{if(!drag&&!adrift)send("grow")},150);
   }).observe(stage,{attributes:true,attributeFilter:["data-growing"]});
   el("terrain").addEventListener("click",()=>{
     const natural=stage.dataset.natural!=="true";
@@ -441,7 +445,7 @@ try {
     if(placing()&&lastPointer)showSite(lastPointer);
   };
   new MutationObserver(refreshNodes).observe(el("labels"),{childList:true});
-  new MutationObserver(refreshNodes).observe(el("atlas"),{attributes:true,attributeFilter:["viewBox"]});
+  for(const [id,...marks] of [["atlas","viewBox"],["board","style"]])new MutationObserver(refreshNodes).observe(el(id),{attributes:true,attributeFilter:marks});
   window.addEventListener("resize",refreshNodes);
   function landing(e){
     const hit=document.elementFromPoint(e.clientX,e.clientY);
@@ -489,15 +493,56 @@ try {
     return {x:(a.x+b.x)*.5-rect.left,y:(a.y+b.y)*.5-rect.top,
       distance:Math.max(8,Math.hypot(b.x-a.x,b.y-a.y))};
   }
-  // Orbit can regenerate all city labels. Coalesce high-rate pointer input.
-  let turn=0,tilt=0,scheduled=0;
-  function orbitFrame(){
+  // The camera moves once per frame, however often the fingers report.
+  let turn=0,tilt=0,right=0,down=0,scheduled=0;
+  const follow=()=>{if(!scheduled)scheduled=requestAnimationFrame(cameraFrame)};
+  function cameraFrame(){
     scheduled=0;
     if(turn||tilt)send("orbit",turn,tilt);
-    turn=tilt=0;
+    if(right||down)slide(right,down);
+    turn=tilt=right=down=0;
+    if(drag?.type==="pinch"&&touches.size>1){
+      const next=pinch();
+      slide(next.x-drag.x,next.y-drag.y);
+      send("pinch",next.x,next.y,next.distance/drag.distance);
+      Object.assign(drag,next);
+    }
+  }
+  // While the flat map moves, the browser only moves the picture of it. A moment after the last
+  // movement Rust draws the names in their own size again. A click that ends a touch comes first,
+  // so its target is still there.
+  const flat=()=>stage.dataset.tilt==="false";
+  let resting=0,gliding=0,trail=[];
+  function drift(){
+    if(!flat())return;
+    adrift=true;
+    clearTimeout(resting);
+    resting=setTimeout(()=>{
+      if(drag||gliding)return drift();
+      adrift=false;
+      send("rest");
+    },140);
+  }
+  function slide(x,y){send("pan",x,y);drift()}
+  // The flat map runs on for a moment after a quick swipe.
+  const still=matchMedia("(prefers-reduced-motion: reduce)");
+  function glide(){
+    const last=trail.at(-1),from=trail.find(a=>last.time-a.time<90);
+    const time=last?last.time-from.time:0;
+    if(!flat()||still.matches||time<12||performance.now()-last.time>60)return;
+    let x=(last.x-from.x)/time,y=(last.y-from.y)/time,then=performance.now();
+    if(Math.hypot(x,y)<.25)return;
+    const run=now=>{
+      const dt=Math.min(50,Math.max(0,now-then)),slower=Math.exp(-dt/300);
+      then=now;
+      slide(x*dt,y*dt);
+      x*=slower;y*=slower;
+      gliding=Math.hypot(x,y)>.03?requestAnimationFrame(run):0;
+    };
+    gliding=requestAnimationFrame(run);
   }
   function release(){
-    if(scheduled){cancelAnimationFrame(scheduled);orbitFrame()}
+    if(scheduled){cancelAnimationFrame(scheduled);cameraFrame()}
     if(drag?.aim)send("aim:");
     drag=null;
     delete stage.dataset.orbit;
@@ -505,6 +550,11 @@ try {
     document.querySelectorAll(".landing").forEach(n=>n.classList.remove("landing"));
   }
   document.addEventListener("pointerdown",e=>{
+    // A touch stops a map that still runs on, and does nothing else.
+    const caught=gliding;
+    cancelAnimationFrame(gliding);
+    gliding=0;
+    trail=[];
     cancelHold();
     peek();
     // A press on the map beside the orders only closes them.
@@ -528,7 +578,7 @@ try {
     const orbit=stage.dataset.tilt==="true" && (e.target.closest("#compass") ||
       (map.contains(e.target) && (e.shiftKey || e.button===1)));
     if(e.button!==0&&!(orbit&&e.button===1))return;
-    moved=false;
+    moved=!!caught&&map.contains(e.target);
     // Inside a group of figures a drag starts with the troops, not with the land behind them.
     const camp=e.pointerType==="mouse"?troopsAt(e,0):null;
     const token=e.target.closest("[data-drag]")||(camp?.matches("[data-drag]")?camp:camp?.querySelector("[data-drag]"));
@@ -591,7 +641,7 @@ try {
     light(map.querySelector(`[data-peek="${key}"]`));
   };
   for(const layer of ["labels","movement"])new MutationObserver(relight).observe(el(layer),{childList:true});
-  new MutationObserver(()=>{camps=null}).observe(el("atlas"),{attributes:true,attributeFilter:["viewBox"]});
+  for(const [id,...marks] of [["atlas","viewBox"],["board","style"]])new MutationObserver(()=>{camps=null}).observe(el(id),{attributes:true,attributeFilter:marks});
   new MutationObserver(()=>{camps=null}).observe(stage,{attributes:true,attributeFilter:["data-bearing","data-pitch","data-scene"]});
   // The note beside the pointer says where troops are going and what a building makes.
   const note=el("peek");
@@ -645,13 +695,7 @@ try {
   new MutationObserver(()=>{aimed=""}).observe(body,{attributes:true,attributeFilter:["data-armed"]});
   window.addEventListener("pointermove",e=>{
     if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(drag?.type==="pinch"){
-      const next=pinch();
-      send("pan",next.x-drag.x,next.y-drag.y);
-      send("pinch",next.x,next.y,next.distance/drag.distance);
-      Object.assign(drag,next);
-      return;
-    }
+    if(drag?.type==="pinch")return follow();
     if(!drag)return hover(e);
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -659,14 +703,17 @@ try {
     cancelHold();moved=true;drag.x=e.clientX;drag.y=e.clientY;
     if(drag.type==="orbit"){
       turn+=dx*.48;tilt+=dy*.28;
-      if(!scheduled)scheduled=requestAnimationFrame(orbitFrame);
-      return;
+      return follow();
     }
     if(drag.type==="site"){
-      if(!drag.startedOnSite)send("pan",dx,dy);
+      if(!drag.startedOnSite)slide(dx,dy);
       return showSite(e);
     }
-    if(drag.type==="pan")return send("pan",dx,dy);
+    if(drag.type==="pan"){
+      right+=dx;down+=dy;
+      if(e.pointerType==="touch")trail.push({x:e.clientX,y:e.clientY,time:performance.now()});
+      return follow();
+    }
     const workers=/^(group|hands)/.test(drag.type);
     ghost.textContent=workers?t("play.send_workers"):t("play.send_troops");
     ghost.style.cssText="display:block;left:"+(e.clientX+12)+"px;top:"+(e.clientY+12)+"px";
@@ -683,7 +730,7 @@ try {
     cancelHold();touches.delete(e.pointerId);
     if(drag?.type==="pinch"){
       if(touches.size<2)release();
-      else Object.assign(drag,pinch());
+      else{if(scheduled){cancelAnimationFrame(scheduled);scheduled=0}Object.assign(drag,pinch())}
       return;
     }
     if(!drag||e.pointerId!==drag.id)return;
@@ -700,12 +747,15 @@ try {
       if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
       else notify(t("play.drop_province_or_work"));
     }
+    const swiped=drag.type==="pan"&&moved;
     release();
+    if(swiped)glide();
   });
   for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{cancelHold();touches.clear();release();moved=false;sheet.hidden=true});
   map.addEventListener("wheel",e=>{
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
+    drift();
   },{passive:false});
   // A right click sends the selected troops, or opens the orders of the place. The native
   // long-press menu stays closed, because holding a finger opens these orders.

@@ -243,6 +243,8 @@ fn handle(
         }
         "/bridge.js" => ("text/javascript", include_bytes!("../web/bridge.js")),
         "/scene.js" => ("text/javascript", include_bytes!("../web/scene.js")),
+        "/ground.js" => ("text/javascript", include_bytes!("../web/ground.js")),
+        "/brush.js" => ("text/javascript", include_bytes!("../web/brush.js")),
         "/terrain.js" => ("text/javascript", include_bytes!("../web/terrain.js")),
         "/camera.js" => ("text/javascript", include_bytes!("../web/camera.js")),
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
