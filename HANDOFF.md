@@ -114,6 +114,8 @@ The ground is sharp again about 0.3 seconds after a pinch and takes 20 to 30 MB.
 
 `tests/map_view.mjs` checks that a drag and a pinch leave the names alone until `rest`, and `tests/map_gestures.mjs` one step per frame, the glide and the touch that stops it. All 230 Rust tests, formatting and the eight Node checks passed, and native and WASM Clippy apart from older warnings.
 
+The same day this was joined with the live public game, the closing buttons, full screen and the change to the HTTP server. On the joined build all 231 Rust tests, formatting and the nine Node checks passed. The map was measured again there: 48 to 50 pictures per second for a drag, 42 far out, 43 to 48 for a pinch and 28 for the one that ends with the whole country. The ground also filled the stage after the bars of the browser went away and after the phone was turned.
+
 ### The 3D and 2D views
 
 `#view-switch` in `web/index.html` chooses how the game is drawn. `web/bridge.js` keeps the choice as `Garibaldi-view` in the browser's storage, 3D without one, and sends `view:3d` or `view:2d` before `geo:`, so a game that opens in 2D never asks for the terrain, its images or a WebGL context. `raise` starts the scene when 3D is first wanted. After a change to 2D the scene stays loaded but draws nothing, because its loop stops while `data-tilt` on the stage is `false`. The film and the website send no `view:` and get 3D.
