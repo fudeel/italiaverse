@@ -661,13 +661,37 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 /* The 2D view: plain land, flat signs and nothing that moves by itself. It also leaves out what a
    small device draws slowly: images under the map, blending, shadows and blur. */
 [data-view="2d"]{--glass:#081627f7}
-[data-view="2d"] #map{background:#17415f}
+[data-view="2d"] #map{background:#195579}
 [data-view="2d"] #map:after{display:none}
-.abroad{fill:#33505f;stroke:#4d6d7c;stroke-width:1px;vector-effect:non-scaling-stroke}
+.abroad{stroke:#a9c8b9;stroke-width:1px;vector-effect:non-scaling-stroke}
+.shallow0{fill:#1f6690}.shallow1{fill:#2a7ba3}.shallow2{fill:#3b95b6}.shallow3{fill:#63b7c9}
+#chart{pointer-events:none}
+.height{fill:#1b2a20;fill-opacity:.09}
+.river{fill:#6cc0de;stroke:#6cc0de;stroke-width:1px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.wheat{fill:#f0d479;fill-opacity:.62}.grass{fill:#b4d670;fill-opacity:.55}.soil{fill:#c2925f;fill-opacity:.55}
+.furrow{stroke:#4a3a1c;stroke-opacity:.28;stroke-width:.16}.vine{stroke:#3f7a3c;stroke-width:.34;stroke-dasharray:.34 .2;stroke-linecap:round}
+.slope{fill:#fff6d8;fill-opacity:.3}.shade{fill:#13242c;fill-opacity:.42}
+.rock{fill:#a3adb0}.cliff{fill:#5d6b76}.snow{fill:#fbfdff}
+.wood{fill:#2a5f43}.leaf{fill:#4c8c57}
+.wall{fill:#f7ead0}.roof{fill:#cc5f3d}.smoke{fill:#e9eef0;fill-opacity:.8}
+.globe{fill:none;stroke:#d5f0f7;stroke-opacity:.09;vector-effect:non-scaling-stroke}
+.rose{fill:#8fb9cc}.rose .dim{fill:#164a6c}.rose circle{fill:none;stroke:#5f93ad}.rose text{font:700 22px DM}
+.wave{fill:none;stroke:#a9dcec;stroke-opacity:.42;stroke-width:1.2px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+/* The other views compare the colors of the provinces, so the ground steps back there. */
+#game:not([data-mode="3"]) :is(.height,.slope){fill-opacity:.06}
+#game:not([data-mode="3"]) :is(.shade,.cliff){fill-opacity:.2}
+#game:not([data-mode="3"]) :is(.rock,.snow,.wood,.leaf,.wall,.roof){fill-opacity:.45}
+#game:not([data-mode="3"]) :is(.wheat,.grass,.soil,.furrow,.vine){display:none}
+/* From afar the borders would hide the regions they part. */
+[data-view="2d"][data-mode="3"] #stage:not([data-detail="1"],[data-detail="2"]) #borders path:is(:nth-child(3),:nth-child(5)){stroke-width:4px}
+[data-view="2d"][data-mode="3"] #stage:not([data-detail="1"],[data-detail="2"]) #borders path:is(:nth-child(4),:nth-child(6)){stroke-width:1.9px}
+#stage:is([data-detail="1"],[data-detail="2"]) #far,#stage:not([data-detail="1"],[data-detail="2"]) #near,#stage:not([data-detail="2"]) #close{display:none}
 [data-view="2d"] #provinces{opacity:1;mix-blend-mode:normal}
-[data-view="2d"] #veil{fill:#0d2436;stroke:none;opacity:.62}
-[data-view="2d"] #roads{opacity:.6}
-[data-view="2d"] #roads path:last-child{stroke-opacity:.4}
+[data-view="2d"] #veil{fill:#12293a;stroke:none;opacity:.46}
+/* Dashes on all sea lanes at once took as much time as the rest of the map together. */
+[data-view="2d"] #roads{opacity:1}
+[data-view="2d"] #roads path{stroke-opacity:.6}
+[data-view="2d"] #roads path:last-child{stroke-dasharray:none;stroke-width:1px;stroke-opacity:.2}
 [data-view="2d"] .sea{opacity:.42}
 [data-view="2d"] :is(.model,.mini,.rig,.ico,.crest,.town,#selection,.vehicle){filter:none}
 [data-view="2d"] #overlay:not(:empty),[data-view="2d"] #campaign-menu::backdrop{backdrop-filter:none}

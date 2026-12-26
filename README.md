@@ -316,7 +316,7 @@ It uses WebGL 2 and works offline. The picture lowers its own detail when a comp
 
 ### 3D or 2D
 
-The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is plain and still: every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
+The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is a drawn atlas that stands still: the sea grows deeper away from the coast, snow lies on the Alps, and hills, woods, fields, farms and rivers cover the land. The closer you come, the more there is to see. Every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
 
 ### Weather and life on the map
 
@@ -347,7 +347,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
-| 3D / 2D switch | Draw the game as a 3D world or as a plain map with simple signs. |
+| 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
 | 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
 | Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically in 3D. Middle-button drag works too. |

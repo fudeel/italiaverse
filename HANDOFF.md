@@ -40,6 +40,18 @@ The borders of regions in the Region view use `STYLE.region` in `web/ribbons.js`
 
 `cargo test --locked --test sight` covers the rules and what the host leaves out. On 24 December 2026 all 123 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign the Region view was read at three zoom levels, by day and night, on the flat map and in a phone-sized window. A column from Viterbo to Siena lit the land along its road and left it dark after its defeat. Siena was read at 30%, 92% and 100% support, in the panel, on the map and on the attack card. Political was compared with the previous build.
 
+### The ground of the 2D map and the height of the Apennines
+
+The 2D map used to be plain. `src/client/ground.rs` now draws it as an atlas, in shapes only: `#base` holds the shallows, the countries around Italy and a compass rose, and `#chart`, over the colors of the provinces and under the roads and the veil, holds the high land, the rivers and the signs for mountains, woods, fields and farms. `map::dress` calls `ground::lay`, which leaves `#chart` empty in 3D.
+
+`src/bin/terrain.rs -- --chart` bakes `data/chart.json` from the same heights as the 3D map, and `src/chart.rs` reads it. Signs keep clear of roads, rivers, towns and each other, so nothing has to be sorted out while the game runs. `far`, `near` and `close` are the signs for the three levels of `data-detail`, and `close` comes on top of `near`. A new kind of sign needs a number in `src/chart.rs`, a rule in `chart` of `terrain.rs` and a shape in `Pen::draw`. The colors of the inks are in "The 2D view" of `web/style.css`. All views but Region compare the colors of provinces, so the ground is fainter there and has no fields.
+
+The chains in `terrain.rs` have a height beside the Alps. `APENNINES` is 0.27 for the peninsula, Sicily and Sardinia. All chains used to reach the highest step of 16 map units. Now only the Alps do, and the Apennines end at 9, with one hundredth of their land above 5.5. `web/relief.png`, the picture for browsers without WebGL, is the same as before.
+
+The 2D view draws the sea lanes as thin lines. As one dashed line over the whole map they took as much time as everything else together. On 26 December 2026, with the processor slowed down four times and no graphics card, a step of a drag took 80 milliseconds near Rome and 39 close up, after 120 and 73 without the new ground.
+
+Run `cargo test --locked --test terrain` for the heights and the places of the signs. `tests/map_view.mjs` checks that the ground comes and goes with the view.
+
 ### The 3D and 2D views
 
 `#view-switch` in `web/index.html` chooses how the game is drawn. `web/bridge.js` keeps the choice as `Garibaldi-view` in the browser's storage, 3D without one, and sends `view:3d` or `view:2d` before `geo:`, so a game that opens in 2D never asks for the terrain, its images or a WebGL context. `raise` starts the scene when 3D is first wanted. After a change to 2D the scene stays loaded but draws nothing, because its loop stops while `data-tilt` on the stage is `false`. The film and the website send no `view:` and get 3D.
