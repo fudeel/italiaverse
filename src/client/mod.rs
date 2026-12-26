@@ -7,6 +7,7 @@ mod command;
 mod council;
 mod fleet;
 mod market;
+mod menu;
 mod messages;
 mod region;
 mod research;
@@ -19,6 +20,7 @@ mod flat;
 use crate::catalog::{good, some_good};
 use crate::field::*;
 use field::PEOPLE;
+use hud::TROOPS;
 mod happiness;
 mod hud;
 mod map;
@@ -241,7 +243,8 @@ struct App {
     frontier: std::cell::RefCell<crate::frontier::Frontier>,
     /// What every province makes, and the comuni where it does.
     worksites: Vec<(usize, Vec<usize>)>,
-    /// The selected column goes to the next place clicked.
+    /// The selected column leaves its road for the next place clicked. Otherwise it goes there
+    /// once it has done everything it was told to.
     steering: bool,
     /// An order was given. The column it creates becomes the selection.
     launched: bool,
@@ -426,6 +429,11 @@ impl App {
         } else {
             None
         };
+        // A column that arrives goes on as a siege, and besiegers go on as a column.
+        let (bound, camp) = (self.marching().cloned(), {
+            let siege = self.siege.and_then(|i| self.g.siege(i, self.g.region));
+            siege.map(|s| s.id)
+        });
         self.g = g;
         self.sight = sight;
         self.settle_worksites();
@@ -473,6 +481,7 @@ impl App {
             self.deselect();
             self.column = Some(id)
         }
+        self.keep_command(bound, camp);
         // Whatever the card showed may have arrived, fallen or changed hands.
         if self.column.is_some_and(|id| self.g.order(id).is_none())
             || self
@@ -568,7 +577,7 @@ impl App {
         if changes
             || orders
             || ok
-            || redraw && self.layer == 3
+            || redraw && matches!(self.layer, 3 | TROOPS)
             || self.layer == 1 && self.goods.is_some() && fresh
             || sky
         {
@@ -616,7 +625,7 @@ impl App {
         }
         self.reset_selection();
 
-        self.tab = 1;
+        self.tab = self.front();
         self.node = None;
         self.selected = id;
         self.show = true;
@@ -782,7 +791,7 @@ impl App {
                 "Enter" => self.confirm(true),
                 "s" => self.halt(),
                 // The views in the order of their buttons.
-                "1" | "2" | "3" | "4" | "5" => {
+                "1" | "2" | "3" | "4" | "5" | "6" => {
                     if let Some(lens) = hud::lenses().get(data.parse::<usize>().unwrap() - 1) {
                         self.mode(lens.0)
                     }
@@ -805,7 +814,11 @@ impl App {
                 "b" => self.open("research"),
                 "w" => self.open("rankings"),
                 "v" => self.open("victory"),
-                "a" if self.layer == 3 && self.dialog.is_empty() && self.g.owns(self.selected) => {
+                "a" if matches!(self.layer, 3 | TROOPS)
+                    && self.dialog.is_empty()
+                    && self.g.owns(self.selected) =>
+                {
+                    self.layer = TROOPS;
                     self.choose_force(self.available_units());
                     self.redraw()
                 }
@@ -820,10 +833,11 @@ impl App {
             "halt" => self.halt(),
             "column" => self.select_column(id as u32),
             "steer" => {
-                self.steering = true;
+                self.steering = !self.steering;
+                self.target = None;
                 self.redraw()
             }
-            // A right click sends whatever is selected, also a column that just set out.
+            // A right click sends whatever is selected at once, also a column with other orders.
             "command" => {
                 self.steering = true;
                 let (key, n) = data.split_once(':').unwrap_or_default();
@@ -885,7 +899,7 @@ impl App {
                 self.movement();
                 self.atmosphere()
             }
-            "radial" => html("radial", &self.radial_menu(data)),
+            "orders" => html("orders", &self.order_menu(data)),
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
                     send(order)
@@ -893,6 +907,8 @@ impl App {
             }
             "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
             | "marketplace" => self.select_action(cmd, data, id),
+            "half-now" | "enough-now" | "divert" | "sortie" => self.menu_order(cmd, data),
+            "unstep" => self.unstep(id),
             "site-details" => {
                 if let Some((Ok(a), Ok(slot))) = data
                     .split_once(':')
@@ -902,14 +918,14 @@ impl App {
                 {
                     let i = self.w.areas[a].province;
                     if self.g.camps[i].sites[slot] == Some(a) {
-                        self.layer = 3;
+                        self.settle_layer();
                         self.pick(i, false);
                         self.camp_action("plot", slot);
                     }
                 }
             }
             "manage-site" if id < PLOTS => {
-                self.layer = 3;
+                self.settle_layer();
                 self.camp_action("plot", id);
             }
             "place" => self.begin_placement(data),
@@ -927,9 +943,11 @@ impl App {
                             _ => None,
                         }
                     };
-                    let source = match origin.strip_prefix("column:") {
-                        Some(id) => command::Source::Column(id.parse().ok()?),
-                        None => command::Source::Place(area(origin)?),
+                    let source = match origin.split_once(':')? {
+                        ("column", id) => command::Source::Column(id.parse().ok()?),
+                        ("next", id) => command::Source::Next(id.parse().ok()?),
+                        ("siege", i) => command::Source::Siege(i.parse().ok()?),
+                        _ => command::Source::Place(area(origin)?),
                     };
                     Some((source, area(target)?))
                 });

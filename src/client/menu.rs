@@ -1,0 +1,430 @@
+//! The orders of a place. A long press on the map opens them once its ring is full: what the
+//! selected troops can do there, now or after what they are at, or what can be done with the
+//! troops and the buildings that stand there.
+use super::{
+    art::icon,
+    command::{Plan, Source},
+    *,
+};
+use crate::network::{RoadOrder, Site, SiteAction};
+use std::fmt::Write;
+
+/// One order in the list: its icon, what it does and what to know before.
+fn row(k: &str, cmd: &str, label: &str, detail: &str, class: &str, enabled: bool) -> String {
+    format!(
+        "<button class='{class}' data-action='{cmd}' {}>{}<span><b>{label}</b><small>{detail}</small></span></button>",
+        if enabled { "" } else { "disabled" },
+        icon(k)
+    )
+}
+
+impl App {
+    /// The orders of `pick:7`, a town, or `node:42`, an intersection, with one of its buildings
+    /// behind another colon. `confirm:` asks before that building goes.
+    pub fn order_menu(&self, data: &str) -> String {
+        let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
+        let (id, extra) = key.split_once(':').unwrap_or((key, ""));
+        let Ok(id) = id.parse::<usize>() else {
+            return String::new();
+        };
+        let node = matches!(kind, "node" | "confirm");
+        let a = if node && self.w.junction(id) {
+            id
+        } else if kind == "pick" && id < self.w.places.len() {
+            self.w.depot(id)
+        } else {
+            return String::new();
+        };
+        if kind == "confirm" {
+            return self.confirm_demolition(a, extra);
+        }
+        let owner = self.g.military_owner(&self.w, a);
+        let place = if node {
+            t!("region.intersection")
+        } else {
+            t!("selection.city")
+        };
+        let mut title = self.place(a).to_owned();
+        let mut detail = format!("{place} · {}", REGIONS[owner]);
+        let rows = if let Some(source) = self.source() {
+            self.troop_orders(source, a)
+        } else {
+            let mut rows = String::new();
+            if self.layer == TROOPS {
+                rows += &self.muster_orders(a)
+            }
+            if node && self.g.controls_site(&self.w, a) {
+                let (site, more) = self.site_orders(a, extra);
+                if let Some(name) = site {
+                    detail = format!("{title} · {}", t!("selection.junction", a));
+                    title = name
+                }
+                rows += &more
+            }
+            if !rows.is_empty() && self.layer == TROOPS {
+                rows += &self.look_at(a)
+            }
+            rows
+        };
+        if rows.is_empty() {
+            return rows;
+        }
+        let symbol = if node { "map" } else { "bank" };
+        sheet(symbol, &title, &detail, &rows)
+    }
+    /// A row that opens the panel of a place.
+    fn look_at(&self, a: usize) -> String {
+        let i = self.w.areas[a].province;
+        let (cmd, label) = if self.w.junction(a) {
+            (format!("inspect-node:{a}"), t!("menu.look_crossing"))
+        } else {
+            (format!("quick:inspect:{i}"), t!("menu.look_city"))
+        };
+        row("search", &cmd, label, t!("menu.look_note"), "", true)
+    }
+    /// Why an order cannot be given, or what it takes and how it ends.
+    fn forecast(&self, p: &Plan) -> String {
+        if let Some(why) = self.refusal(p) {
+            return why;
+        }
+        let time = duration(p.start + p.minutes - self.g.now);
+        let mut s = if p.source.waits() {
+            t!("command.about", time)
+        } else {
+            t!("command.there", time)
+        };
+        if !p.closed.is_empty() {
+            write!(s, " · {}", t!("roads.no_passage")).unwrap()
+        } else if let Some(b) = self.battle(p) {
+            let odds = if b.won() {
+                t!("roads.win", count(b.survivors))
+            } else {
+                t!("roads.defeat").into()
+            };
+            write!(s, " · {odds}").unwrap()
+        }
+        match self.price(p) {
+            0 => s,
+            n => format!("{s} · {}", t!("treaty.gold", n)),
+        }
+    }
+    /// The nearest place of the player's own beside a target.
+    fn beside(&self, to: usize) -> Option<usize> {
+        let (g, w) = (&self.g, &self.w);
+        let mut near: Vec<usize> = (0..w.areas.len())
+            .filter(|&a| a != to && w.land(a) && w.stop(a) && g.military_owner(w, a) == g.region)
+            .collect();
+        near.sort_by_cached_key(|&a| (distance(self.spot(a), self.spot(to)) * 100.) as i64);
+        near.first().copied()
+    }
+    /// What the selected troops can do with a place.
+    fn troop_orders(&self, source: Source, a: usize) -> String {
+        let mut s = String::new();
+        let steps = self.steps(source);
+        let plan = self.plan_from(source, a);
+        if let Some(p) = &plan {
+            let label = match (source.waits(), p.attack) {
+                (false, true) => t!("menu.attack"),
+                (false, false) => t!("menu.move"),
+                (true, true) => t!("menu.then_attack"),
+                (true, false) => t!("menu.then_move"),
+            };
+            let (k, class) = if p.attack {
+                ("swords", "attack")
+            } else {
+                ("flag", "move")
+            };
+            // The card of an attack explains a port in the way and leads to it.
+            let ready = p.barred.is_some() || self.refusal(p).is_none();
+            let cmd = format!("march-now:{a}");
+            s += &row(k, &cmd, label, &self.forecast(p), class, ready);
+            if let Source::Place(_) = source {
+                let men = count(p.army);
+                if p.attack
+                    && let Some(army) = self.just_enough(p).filter(|_| self.sight.troops(a))
+                    && count(army) < men
+                {
+                    let men = t!("barracks.troops", count(army));
+                    let cmd = format!("enough-now:{a}");
+                    s += &row("shield", &cmd, t!("menu.just_enough"), &men, "", true)
+                }
+                if !p.attack && men > 1 {
+                    let note = t!("barracks.troops", men.div_ceil(2));
+                    let cmd = format!("half-now:{a}");
+                    s += &row("people", &cmd, t!("menu.move_half"), &note, "", ready)
+                }
+            }
+        }
+        // A column can also leave its road for this place at once.
+        if let Source::Next(id) = source
+            && let Some(p) = self.plan_from(Source::Column(id), a)
+        {
+            let label = if p.attack {
+                t!("menu.attack_now")
+            } else {
+                t!("menu.move_now")
+            };
+            let mut note = self.forecast(&p);
+            if !steps.is_empty() {
+                write!(note, " · {}", t!("menu.ends_chain")).unwrap()
+            }
+            let ready = p.barred.is_some() || self.refusal(&p).is_none();
+            s += &row("right", &format!("divert:{a}"), label, &note, "", ready)
+        }
+        if plan.as_ref().is_some_and(|p| p.attack)
+            && let Some(b) = self.beside(a)
+            && let Some(p) = self.plan_from(source, b)
+            && self.refusal(&p).is_none()
+        {
+            let note = format!("{} · {}", self.place(b), self.forecast(&p));
+            s += &row(
+                "focus",
+                &format!("march-now:{b}"),
+                t!("menu.move_near"),
+                &note,
+                "",
+                true,
+            )
+        }
+        if let (Source::Place(_), true) =
+            (source, self.g.military_owner(&self.w, a) == self.g.region)
+        {
+            s += &self.gather_here(a)
+        }
+        if let Some(last) = steps.last() {
+            let cmd = format!("unstep:{}", steps.len() - 1);
+            let note = self.place(last.to);
+            s += &row("close", &cmd, t!("menu.drop_last_step"), note, "", true)
+        }
+        match source {
+            Source::Column(_) | Source::Next(_) => {
+                let note = t!("menu.stop_note");
+                s += &row("stop", "halt", t!("menu.stop"), note, "", true)
+            }
+            Source::Siege(_) => {
+                let note = t!("menu.withdraw_note");
+                s += &row("stop", "halt", t!("command.withdraw"), note, "", true)
+            }
+            Source::Place(_) => (),
+        }
+        s += &self.look_at(a);
+        s + &row(
+            "close",
+            "deselect",
+            t!("menu.let_go"),
+            t!("menu.let_go_note"),
+            "",
+            true,
+        )
+    }
+    fn gather_here(&self, a: usize) -> String {
+        let label = t!("barracks.call_all_here");
+        let cmd = format!("muster:{a}");
+        row("flag", &cmd, label, t!("menu.gather_note"), "", true)
+    }
+    /// What the player can do with the troops of a place while none are selected.
+    fn muster_orders(&self, a: usize) -> String {
+        let g = &self.g;
+        let i = self.w.areas[a].province;
+        let city = !self.w.junction(a);
+        let mut s = String::new();
+        if g.military_owner(&self.w, a) == g.region {
+            let men = count(g.at_node(&self.w, a));
+            if men > 0 {
+                let cmd = if city {
+                    format!("soldiers:{i}")
+                } else {
+                    format!("station:{a}")
+                };
+                let note = t!("barracks.troops", men);
+                s += &row("swords", &cmd, t!("menu.select"), &note, "move", true)
+            }
+            s += &self.gather_here(a);
+            if city {
+                let cmd = format!("quick:train:{i}");
+                let note = t!("menu.train_note");
+                s += &row("shield", &cmd, t!("menu.train"), note, "", true)
+            }
+            return s;
+        }
+        let victim = g.military_owner(&self.w, a);
+        if let Err(why) = g.hostility_check(g.region, victim) {
+            s += &row("swords", "", t!("menu.attack"), &why, "attack", false)
+        } else if let Some(j) = self.nearest_garrison(a) {
+            let label = t!("ui.attack_from", self.w.places[j].city());
+            let note = t!("barracks.troops", count(g.camps[j].army));
+            let cmd = format!("sortie:{j}:{a}");
+            s += &row("swords", &cmd, &label, &note, "attack", true)
+        }
+        if city {
+            let cmd = format!("quick:relations:{i}");
+            s += &row(
+                "deal",
+                &cmd,
+                t!("word.diplomacy"),
+                REGIONS[victim],
+                "",
+                true,
+            )
+        }
+        s
+    }
+    fn nearest_garrison(&self, a: usize) -> Option<usize> {
+        let spot = self.spot(a);
+        (0..self.w.places.len())
+            .filter(|&j| self.g.owns(j) && self.g.provinces[j].troops > 0)
+            .min_by_key(|&j| (distance(self.at(j), spot) * 100.) as i64)
+    }
+    /// The buildings of an intersection that the view of now is about.
+    fn sites_here(&self, a: usize) -> Vec<Site> {
+        let mut sites = self.g.sites_at(&self.w, a);
+        sites.retain(|s| self.layer != TROOPS || s.military());
+        sites
+    }
+    fn manage(&self, area: usize, site: Site, action: SiteAction) -> String {
+        let order = Command::Junction(RoadOrder::Manage { area, site, action });
+        format!("act:{}", serde_json::to_string(&order).unwrap())
+    }
+    /// The name of a building of the player and what can be done with it.
+    fn site_orders(&self, a: usize, extra: &str) -> (Option<String>, String) {
+        let sites = self.sites_here(a);
+        let index = if extra.is_empty() {
+            0
+        } else {
+            let site = serde_json::from_str::<Site>(extra).ok();
+            match sites.iter().position(|v| Some(*v) == site) {
+                Some(k) => k,
+                None => return (None, String::new()),
+            }
+        };
+        let Some(&site) = sites.get(index) else {
+            return (None, String::new());
+        };
+        let i = self.w.areas[a].province;
+        let mut name = site.name().to_owned();
+        let mut s = String::new();
+        let mut removable = true;
+        match site {
+            Site::Plot(slot, b) => {
+                name = format!("{name} · {}", t!("camp.grade", b.level));
+                let mut offer = |k: &str, action, task, label: &str| {
+                    let err = self.g.plan(i, task).err();
+                    let ready = err.is_none();
+                    let note = err.unwrap_or_else(|| self.quote_label(i, task));
+                    s += &row(k, &self.manage(a, site, action), label, &note, "", ready)
+                };
+                if self.layer == TROOPS {
+                    if let Some(u) = b.kind.unit() {
+                        let label = t!("camp.train", unit(u));
+                        offer("swords", SiteAction::Train, Task::Train(slot), &label)
+                    }
+                    if let Some(u) = b.kind.specialist()
+                        && self.trains(self.g.region, u)
+                    {
+                        let label = t!("camp.train", unit(u));
+                        offer("swords", SiteAction::Special, Task::Special(slot), &label)
+                    }
+                }
+                let label = t!("barracks.upgrade");
+                offer("star", SiteAction::Upgrade, Task::Improve(slot), label);
+                let cmd = format!("site-details:{a}:{slot}");
+                let note = barracks::purpose(b.kind, self.g.scale);
+                s += &row("search", &cmd, t!("selection.details"), &note, "", true);
+                removable = !self.g.camps[i]
+                    .queue
+                    .iter()
+                    .any(|j| j.task.site() == Some(slot));
+            }
+            Site::Market => {
+                let cmd = format!("quick:market:{i}");
+                s += &row("coins", &cmd, t!("selection.market"), "", "", true)
+            }
+            Site::Fountains => {
+                let cmd = format!("quick:happiness:{i}");
+                s += &row("happy", &cmd, t!("selection.services"), "", "", true)
+            }
+            _ => {
+                let cmd = format!("inspect-node:{a}");
+                s += &row("shield", &cmd, t!("selection.defenses"), "", "", true)
+            }
+        }
+        let key = serde_json::to_string(&site).unwrap();
+        s += &row(
+            "close",
+            &format!("orders:confirm:{a}:{key}"),
+            t!("barracks.demolish"),
+            t!("selection.no_refund"),
+            "attack",
+            removable,
+        );
+        if sites.len() > 1 {
+            let next = sites[(index + 1) % sites.len()];
+            let cmd = format!("orders:node:{a}:{}", serde_json::to_string(&next).unwrap());
+            let count = t!("word.of", index + 1, sites.len());
+            let label = format!("{} · {}", t!("selection.next"), next.name());
+            s += &row("right", &cmd, &label, &count, "", true)
+        }
+        (Some(name), s)
+    }
+    fn confirm_demolition(&self, a: usize, extra: &str) -> String {
+        let site = serde_json::from_str::<Site>(extra).ok();
+        let Some(site) = site.filter(|s| self.g.sites_at(&self.w, a).contains(s)) else {
+            return String::new();
+        };
+        let keep = format!("orders:node:{a}:{extra}");
+        let rows = row(
+            "close",
+            &self.manage(a, site, SiteAction::Demolish),
+            t!("barracks.demolish"),
+            t!("selection.no_refund"),
+            "attack",
+            true,
+        ) + &row("shield", &keep, t!("barracks.keep"), "", "", true);
+        let title = t!("selection.demolish", site.name());
+        sheet("alert", &title, &t!("selection.junction", a), &rows)
+    }
+    /// The orders of the list that no click on the map gives.
+    pub fn menu_order(&mut self, cmd: &str, data: &str) {
+        let mut ids = data.split(':').map(|n| n.parse::<usize>());
+        let Some(Ok(to)) = ids.next() else { return };
+        match cmd {
+            "sortie" => {
+                if let Some(Ok(a)) = ids.next()
+                    && self.w.stop(a)
+                    && self.g.owns(to)
+                {
+                    self.sortie(to, a)
+                }
+            }
+            "divert" => {
+                self.steering = true;
+                self.command(to)
+            }
+            "half-now" => {
+                let men = count(self.force).div_ceil(2);
+                self.force = resize(self.force, men);
+                self.command(to)
+            }
+            "enough-now" => {
+                let plan = self.source().and_then(|s| self.plan_from(s, to));
+                if let Some(army) = plan.and_then(|p| self.just_enough(&p)) {
+                    self.force = army
+                }
+                self.command(to)
+            }
+            _ => (),
+        }
+    }
+}
+/// The dialog around a list of orders.
+fn sheet(k: &str, title: &str, detail: &str, rows: &str) -> String {
+    let cancel = t!("word.cancel");
+    let close = format!(
+        "<button class='only' data-close-orders title='{cancel}' aria-label='{cancel}'>{}</button>",
+        icon("close")
+    );
+    super::command::caption(k, title, detail, &close)
+        + &format!(
+            "<div class='orders'>{rows}</div><button class='secondary' data-close-orders>{cancel}</button>"
+        )
+}

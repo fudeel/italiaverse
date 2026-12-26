@@ -32,9 +32,19 @@ impl App {
             self.focus(self.selected);
         }
         self.view();
-        self.tab = 1;
+        self.tab = self.front();
         self.node = None;
         self.redraw()
+    }
+    /// The tab that a province opens with.
+    pub fn front(&self) -> usize {
+        if self.layer == TROOPS { 3 } else { 1 }
+    }
+    /// Buildings are managed in the Region view, those of the army also among the troops.
+    pub fn settle_layer(&mut self) {
+        if self.layer != TROOPS {
+            self.layer = 3
+        }
     }
     /// Choose troops at the current place. An order in review keeps its destination.
     pub fn choose_force(&mut self, a: Army) {
@@ -82,21 +92,25 @@ impl App {
     }
     /// Attack or reach the town on the panel with the army of another town.
     pub fn send_from(&mut self, from: usize) {
-        let to = self.w.depot(self.selected);
-        self.layer = 3;
+        self.sortie(from, self.w.depot(self.selected))
+    }
+    /// Send the garrison of a town to a place.
+    pub fn sortie(&mut self, from: usize, to: usize) {
+        self.layer = TROOPS;
         self.pick(from, false);
         self.choose_force(self.g.camps[from].army);
         self.command(to);
         self.redraw()
     }
     pub fn interact(&mut self, key: &str, i: usize, _x: f32, _y: f32) {
-        if self.layer != 3 {
+        if !matches!(self.layer, 3 | TROOPS) {
             return;
         }
         if key == "soldiers" || key == "hands" {
             if !self.g.owns(i) {
                 return;
             }
+            self.layer = if key == "hands" { 3 } else { TROOPS };
             if key == "soldiers" {
                 // A click on another army while reviewing an order sends that army instead.
                 let target = self.target;
@@ -158,7 +172,7 @@ impl App {
     /// Troops or workers dragged onto the map take the order at the drop.
     pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
         self.aim = None;
-        if self.layer != 3 {
+        if !matches!(self.layer, 3 | TROOPS) {
             return;
         }
         let Some((origin, target)) = data.split_once('|') else {
@@ -182,6 +196,8 @@ impl App {
                 if self.column != Some(n as u32) {
                     self.select_column(n as u32)
                 }
+                // Whoever drags a column wants it there now.
+                self.steering = true
             }
             key => self.interact(key, n, x, y),
         }

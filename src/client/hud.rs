@@ -11,11 +11,14 @@ use crate::{catalog::GOODS, diplomacy::ENEMY, treaty::Accord};
 use serde::Deserialize;
 use std::fmt::Write;
 
-/// The map with armies and buildings, then the lenses that color it by one subject. The
-/// number is the layer.
-pub fn lenses() -> [(usize, &'static str, &'static str); 5] {
+/// The view of the troops and of everything that attacks or defends.
+pub const TROOPS: usize = 5;
+/// The map with cities and buildings, the one with the troops, then the lenses that color it
+/// by one subject. The number is the layer.
+pub fn lenses() -> [(usize, &'static str, &'static str); 6] {
     [
         (3, "map", t!("word.region")),
+        (TROOPS, "swords", t!("word.troops")),
         (0, "globe", t!("hud.political")),
         (1, "chart", t!("word.economy")),
         (2, "happy", t!("word.happiness")),
@@ -34,6 +37,16 @@ pub fn all_ties() -> [(&'static str, &'static str, &'static str); 8] {
         ("embargo", t!("council.embargo"), "#a9638a"),
         ("neutral", t!("hud.no_treaty"), "#a8b6c4"),
     ]
+}
+/// The legend of those colors, without the plain land of everybody else.
+fn ties_key(shown: impl Fn(usize) -> bool) -> String {
+    let mut s = String::from("<span class='key ties'>");
+    for (k, (key, label, _)) in all_ties().into_iter().enumerate().take(7) {
+        if shown(k) {
+            write!(s, "<span><i class='{key}'></i>{label}</span>").unwrap()
+        }
+    }
+    s + "</span>"
 }
 /// Regions on the join screen, as the host lists them.
 #[derive(Deserialize)]
@@ -311,6 +324,8 @@ impl App {
         // Selected troops preview their road to the place under the pointer.
         let armed = match self.source() {
             Some(Source::Column(id)) => format!("column:{id}"),
+            Some(Source::Next(id)) => format!("next:{id}"),
+            Some(Source::Siege(i)) => format!("siege:{i}"),
             Some(Source::Place(a)) => self.node.map_or_else(
                 || format!("soldiers:{}", self.selected),
                 |_| format!("station:{a}"),
@@ -480,12 +495,13 @@ impl App {
                         t!("stance.friendly")
                     )
                 } else {
-                    choices += "<span class='key ties'>";
-                    for &(key, label, _) in &all_ties()[..7] {
-                        write!(choices, "<span><i class='{key}'></i>{label}</span>").unwrap()
-                    }
-                    choices += "</span>"
+                    choices += &ties_key(|_| true)
                 }
+            }
+            // Only the ties that some land on the map has.
+            TROOPS => {
+                let held: Vec<usize> = self.g.provinces.iter().map(|p| self.tie(p.owner)).collect();
+                choices += &ties_key(|k| held.contains(&k))
             }
             1 => {
                 write!(
@@ -678,6 +694,10 @@ impl App {
         } else if e.icon == "coins" && self.invitations(None) > 0 {
             self.handle("marketplace", 0., 0., 0.)
         } else if let Some(i) = e.place {
+            // News of a battle lead to the troops.
+            if self.layer == 3 && matches!(e.icon.as_str(), "swords" | "shield") {
+                self.mode(TROOPS)
+            }
             self.pick(i, true)
         } else {
             self.open("diplomacy")

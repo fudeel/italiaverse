@@ -233,18 +233,27 @@ button:disabled{opacity:.52;cursor:default}
 #provinces use.landing{fill:#fff2b0;stroke-width:3}
 .town.unseen{opacity:.74}
 .town.unseen:hover{opacity:1}
+/* The followers of the chosen column let a click through to the place beneath them. */
+.chosen .aide{pointer-events:none}
 .town.landing{filter:drop-shadow(0 1px 5px white)}
-/* Troops under the pointer: gold for the player's own, coral for everybody else's. */
-#map.on-troops{cursor:pointer}
-.town.near{--lit:#ff8570;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px var(--lit))}
-.town.near.ours{--lit:#ffe66b}
-#stage[data-scene] .town.near{filter:none}
-#stage .town.near rect:not(.hit){stroke:var(--lit)!important;stroke-width:3!important;fill:#0a2a3c}
-#stage .town.near .unitcount{fill:#fff}
-#stage:not([data-scene]) .town.near>ellipse:not(.ring){rx:27px;ry:10px;fill:var(--lit);opacity:.6}
+/* What a click would select stands in a frame. Its color says what it is: gold for the player's
+   own troops, coral for everybody else's, blue for a building, white for a city and mint for an
+   intersection. */
+#map.on-marker{cursor:pointer}
+.halo{display:none;pointer-events:none}
+:is(.near,.landing){--lit:#5fdcff}
+.near:is([data-peek^="army:"],[data-peek^="column:"],[data-peek^="siege:"],[data-peek^="raid:"]){--lit:#ff7a63}
+.near.ours{--lit:#ffe23d}
+.near[data-peek^="city:"]{--lit:#fff}
+.near:is([data-peek^="node:"],[data-peek^="crew:"]){--lit:#86ffc6}
+:is(.near,.landing)>.halo{display:block;fill:#04202f;fill-opacity:.5;stroke:var(--lit);stroke-width:4;animation:halo .16s ease-out}
+@keyframes halo{from{opacity:0}}
+#stage .near>rect:not(.hit,.halo){stroke:var(--lit)!important;stroke-width:3!important;fill:#06283a}
+#stage .near .unitcount{fill:#fff}
+#stage .near>.spot{stroke:var(--lit);stroke-width:4;fill:#0d4a4a;r:12px}
 .town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
 .town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
-.town.chosen rect{fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}
+.town.chosen rect:not(.hit,.halo){fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}
 @keyframes ring{50%{stroke-opacity:.3}}
 #box,#dragghost{display:none;pointer-events:none;position:fixed;z-index:5}
 #box{background:#b3d5fc44;border:1px solid #fefcf0}
@@ -321,10 +330,10 @@ button:disabled{opacity:.52;cursor:default}
 @media(max-width:600px){.node.posted b{font-size:9px}}
 
 /* Diplomatic and commercial views */
-body[data-mode="0"] #provinces{mix-blend-mode:normal;opacity:.73}
+body:is([data-mode="0"],[data-mode="5"]) #provinces{mix-blend-mode:normal;opacity:.73}
 .political-key i,.spectrum{background:linear-gradient(90deg,#af343e,#ea9174,#e9cf92,#a9ce83,#239774)}
 .political-key small{font-size:12px}
-body:is([data-mode="0"],[data-mode="1"]) #hint{left:auto;right:155px;transform:none;max-width:calc(100% - 500px)}
+body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{left:auto;right:155px;transform:none;max-width:calc(100% - 500px)}
 .opinion,.balance,.fallout,.shipment{background:#0d1a26a8;border:1px solid #91adbd3b;border-radius:8px;padding:12px 14px}
 .opinion small,.diplomat small,.policy small,.footnote,.commodities small,.shipment small,.network,.comparison small,.fallout small{display:block;color:#bbcbd6;font:450 12.5px/1.45 DM}
 .opinion .line div b{font:650 20px var(--face);color:var(--bright)}
@@ -383,7 +392,7 @@ body:is([data-mode="0"],[data-mode="1"]) #hint{left:auto;right:155px;transform:n
 .content .row{gap:8px}
 .dialog{min-width:0}
 #overlay:not(:empty){grid-template-columns:minmax(0,1fr)}
-@media(max-width:1280px){body:is([data-mode="0"],[data-mode="1"]) #hint{display:none}}
+@media(max-width:1280px){body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{display:none}}
 @media(max-width:760px){
  .political-key{gap:5px}
  .political-key small{font-size:11px}
@@ -420,8 +429,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 .calendar small{color:var(--accent)}
 #hint{background:#09192cef;border:1px solid #7295b56e;box-shadow:0 5px 16px #0003;border-radius:12px}
 .scene small{letter-spacing:1.15px;color:#a4c2dd}
-body:is([data-mode="0"],[data-mode="1"]) #hint{right:210px;color:#c5d6e5;max-width:calc(100% - 565px);font-size:12px}
-body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:normal}
+body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{right:210px;color:#c5d6e5;max-width:calc(100% - 565px);font-size:12px}
+body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;mix-blend-mode:normal}
 #selection{filter:drop-shadow(0 0 3px #68fdff)}
 #stage[data-follow=true] #selection{display:none}
 #stage[data-follow=true] #labels{opacity:.44}
@@ -431,7 +440,7 @@ body:is([data-mode="0"],[data-mode="1"]) #provinces{opacity:.68;mix-blend-mode:n
 .vehicle text{font-size:11px}
 .vehicle:hover{filter:brightness(1.2)}
 .town .model{filter:drop-shadow(2px 6px 2px #06112965)}
-.town:hover rect{stroke:white}
+.town:hover rect:not(.halo){stroke:white}
 .sea{font:600 10px DM;letter-spacing:2.4px;text-transform:uppercase;opacity:.5;fill:#bfeaff}
 .city,.city.big{font-family:DM;stroke:#0a2335;fill:#f4faff}
 .key i,.spectrum{background:linear-gradient(90deg,#d03e57,#fa8972,#a9bfd5,#64dbab,#059578)}
@@ -638,10 +647,10 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #outlines{display:none}
 #stage[data-scene] .sea{font-size:8px;opacity:.5}
 #stage[data-scene] #borders{opacity:.79}
-#stage[data-scene] #labels .town rect:not(.hit){rx:6;fill:#0c2437ee;stroke:#b0d7e58c}
-#stage[data-scene] #labels .town rect:not(.hit)[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
-#stage[data-scene] #labels .town:hover rect:not(.hit){stroke:white}
-#stage[data-scene] #labels .town.chosen rect:not(.hit){stroke:#a8ffdf;fill:#004b55}
+#stage[data-scene] #labels .town rect:not(.hit,.halo){rx:6;fill:#0c2437ee;stroke:#b0d7e58c}
+#stage[data-scene] #labels .town rect:not(.hit,.halo)[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
+#stage[data-scene] #labels .town:hover rect:not(.hit,.halo){stroke:white}
+#stage[data-scene] #labels .town.chosen rect:not(.hit,.halo){stroke:#a8ffdf;fill:#004b55}
 #stage[data-scene] .node b{border-radius:8px;color:#edfffc;background:#0a2436f5;border:1px solid #acdbcd9c}
 #stage[data-scene] .node:is([aria-pressed=true],.landing) b{color:#002b33;background:#8bf9dc}
 #stage #hint{bottom:calc(var(--edge) + 50px);left:50%;right:auto;transform:translateX(-50%);max-width:70%}

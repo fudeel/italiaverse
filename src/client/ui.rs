@@ -137,7 +137,7 @@ impl App {
         }
         // Everything on its way here that the player can look at or stop.
         for o in g.orders.iter().filter(|o| {
-            matches!(self.layer, 0 | 3)
+            matches!(self.layer, 0 | TROOPS)
                 && (o.to == i || o.from == i && o.region == r)
                 && (o.region == r || own)
         }) {
@@ -160,7 +160,7 @@ impl App {
         for siege in g
             .sieges
             .iter()
-            .filter(|s| s.province == i && matches!(self.layer, 0 | 3))
+            .filter(|s| s.province == i && matches!(self.layer, 0 | 3 | TROOPS))
         {
             let (title, detail) = self.siege_text(siege);
             body += &link(
@@ -209,13 +209,14 @@ impl App {
                 s += &self.army_tabs();
                 body += &self.army_ui()
             }
-            _ => body += &self.rival_panel(),
+            TROOPS => body += &self.rival_panel(),
+            _ => body += &self.foreign_town(),
         }
         write!(
             s,
             "<section class='details' data-scroll id='detail-{}-{i}-{}-{}'>{body}</section>",
             self.layer,
-            if self.layer == 3 {
+            if matches!(self.layer, 3 | TROOPS) {
                 self.tab
             } else {
                 self.economy_tab
@@ -225,7 +226,24 @@ impl App {
         .unwrap();
         html("panel", &s);
     }
-    /// A foreign town: what defends it, who can take it and how to win it over.
+    /// A foreign town in the Region view: what stands there and how to win it over.
+    fn foreign_town(&self) -> String {
+        let i = self.selected;
+        let mut s = self.outlook_note(i);
+        s += &link(
+            "mode:5",
+            "swords",
+            t!("ui.defenders_and_attack"),
+            t!("ui.in_troops_view"),
+            "",
+        );
+        if self.sight.lit(self.w.depot(i)) {
+            s += &format!("<h3>{}</h3>", t!("barracks.buildings"));
+            s += &self.estate(i)
+        }
+        s + &format!("<h3>{}</h3>", t!("ui.win_over")) + &self.politics_panel()
+    }
+    /// A foreign town among the troops: what defends it and who can take it.
     fn rival_panel(&self) -> String {
         let g = &self.g;
         let i = self.selected;
@@ -254,7 +272,7 @@ impl App {
                 t!("ui.unknown_defenders")
             )
         }
-        s += &self.outlook(i);
+        s += &self.outlook_note(i);
         if let Err(why) = g.hostility_check(r, p.owner) {
             s += &format!("<p class='tip'>{why}</p>")
         } else {
@@ -291,10 +309,10 @@ impl App {
             s += &format!("<h3>{}</h3>", t!("barracks.buildings"));
             s += &self.estate(i)
         }
-        s + &format!("<h3>{}</h3>", t!("ui.win_over")) + &self.politics_panel()
+        s
     }
     /// Who lets the player look into a foreign province, or how to see more of it.
-    fn outlook(&self, i: usize) -> String {
+    fn outlook_note(&self, i: usize) -> String {
         use crate::sight::{SHOWS_BUILDINGS, SHOWS_TROOPS, View};
         let g = &self.g;
         let sight = self.sight.view(self.w.depot(i));
@@ -317,6 +335,7 @@ impl App {
         let g = &self.g;
         let c = &g.camps[i];
         let civic = &g.provinces[i].civic;
+        let peaceful = self.layer != TROOPS;
         let mut s: String = c
             .plots
             .iter()
@@ -342,7 +361,7 @@ impl App {
                 t!("ui.stores_goods_runs_trucks").into(),
             ),
         ] {
-            if built {
+            if built && peaceful {
                 s += &pair(site.name(), &effect)
             }
         }

@@ -195,11 +195,15 @@ impl App {
                     r##"<g class="sign" data-sky="{kind}"><circle r="11"/><use class="ico" href="#i-{kind}" x="-7.5" y="-7.5" width="15" height="15"/></g>"##
                 );
                 // It stands beside the picture of a capital, or beside what a view shows above
-                // the other towns.
+                // the other towns. An army carries it on the corner of its own sign.
                 let picture =
                     self.layer == 3 && (self.w.places[i].capital() || self.g.is_capital(i));
-                let aside = if picture { -58. } else { -36. };
-                beside(&mut showers, (x, y), (aside, -20.), &sign);
+                let aside = match self.layer {
+                    super::TROOPS if self.g.provinces[i].troops > 0 => (25., -44.),
+                    _ if picture => (-58., -20.),
+                    _ => (-36., -20.),
+                };
+                beside(&mut showers, (x, y), aside, &sign);
                 continue;
             }
             for &a in &self.w.places[i].areas {

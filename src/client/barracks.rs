@@ -141,11 +141,16 @@ impl App {
     pub fn army_tabs(&self) -> String {
         let c = &self.g.camps[self.selected];
         let mut s = self.balances() + "<div class='camptabs'>";
-        for (i, k) in [
-            (1, t!("barracks.build")),
-            (3, t!("research.branch_army")),
-            (2, t!("word.workers")),
-        ] {
+        // Troops and workers have a view each. Both build.
+        let desks = if self.layer == TROOPS {
+            [
+                (3, t!("research.branch_army")),
+                (1, t!("barracks.war_buildings")),
+            ]
+        } else {
+            [(1, t!("barracks.build")), (2, t!("word.workers"))]
+        };
+        for (i, k) in desks {
             let busy = c.queue.iter().any(|j| desk(j.task) == i);
             let idle = i == 2 && c.idle() > 0;
             s += &action(
@@ -615,7 +620,9 @@ impl App {
                 )
             }
         }
-        s += &self.depot_row();
+        if self.layer != TROOPS {
+            s += &self.depot_row()
+        }
         s += &format!("<h3>{}</h3>", t!("barracks.road"));
         for (id, name, detail) in [
             (
@@ -641,6 +648,9 @@ impl App {
         if self.w.places[self.selected].harbor.is_some() {
             s += &format!("<h3>{}</h3>", t!("barracks.coast"));
             s += &self.harbor_row(self.selected)
+        }
+        if self.layer == TROOPS {
+            return s;
         }
         s + &self.road_list()
     }
@@ -671,7 +681,15 @@ impl App {
             s += &button("remove", "close", t!("barracks.demolish"), "danger");
             return s + "</div>";
         }
-        if let Some(u) = b.kind.unit() {
+        if b.kind.unit().is_some() && self.layer != TROOPS {
+            s += &button(
+                &format!("quick:train:{}", self.selected),
+                "swords",
+                t!("menu.train"),
+                "primary",
+            )
+        }
+        if let Some(u) = b.kind.unit().filter(|_| self.layer == TROOPS) {
             s += &self.offer(
                 MODELS[u],
                 unit(u),
@@ -681,7 +699,7 @@ impl App {
                 &t!("barracks.train", self.g.scale.batch()[u]),
             )
         }
-        if let Some(u) = b.kind.specialist() {
+        if let Some(u) = b.kind.specialist().filter(|_| self.layer == TROOPS) {
             s += &self.specialists(u, Some(i))
         }
         if b.level < LIMIT {

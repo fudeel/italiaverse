@@ -127,8 +127,8 @@ void main() {
     color = vec4(gloomy(rgb,gloom),1.);
 }`;
 
-// The light around troops under the pointer: the player's own, and everybody else's.
-export const GLOW={ours:[1,.90,.42],theirs:[1,.52,.44]};
+// The light around what lies under the pointer: the player's troops, those of others, a building.
+export const GLOW={ours:[1,.90,.42],theirs:[1,.52,.44],place:[.42,.85,1]};
 export function color(hex) {
   const v=parseInt((hex||"#d9e4ea").slice(1),16);
   return [(v>>16)/255,(v>>8&255)/255,(v&255)/255];

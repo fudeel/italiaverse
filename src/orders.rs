@@ -164,6 +164,8 @@ impl Game {
         o.start = c.start;
         o.end = c.end;
         o.trip = Some(c.trip);
+        // A new order starts a new chain.
+        o.then.clear();
         self.orders.sort_by_key(|o| o.end);
     }
     /// Stop a column where it can stand, or call envoys back.

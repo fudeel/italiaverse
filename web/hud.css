@@ -59,18 +59,27 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 .details h3{margin:16px 0 8px}
 #panel .details{overscroll-behavior:contain}
 .content .tradeoff{color:#efb99c}
-#radial:not([hidden]){display:grid;position:fixed;z-index:12;transform:translate(-50%,-50%);width:216px;height:216px;border-radius:50%;border:1px solid #7396ac;background:radial-gradient(circle,#0c283ddd 35%,#0a1c30f7 36%);box-shadow:0 8px 36px #00111fc9;animation:openWheel .18s ease-out}
-@keyframes openWheel{from{opacity:0;transform:translate(-50%,-50%) scale(.78)}}
-#radial button{width:72px;height:58px;position:absolute;transform:translate(-50%,-50%);border-radius:24px;border:1px solid #517893;background:#23445c;color:#ecf6ff;font-size:13px;font-weight:700;touch-action:manipulation}
-#radial .move{left:50%;top:16%;background:#116457}
-#radial .attack{left:85%;top:50%;background:#8c353e}
-#radial .inspect{left:15%;top:50%}
-#radial .special{left:89%;top:13%;background:#116457}
-#radial .clear{left:50%;top:84%}
-#radial .cancel{left:50%;top:50%;width:48px;height:48px;font-size:24px}
-#radial button:disabled{opacity:.52;background:#283744}
-#radial span{position:absolute;top:104%;left:50%;transform:translateX(-50%);color:white;background:#091b2cf7;border:1px solid #395d77;text-align:center;width:232px;padding:7px 8px;border-radius:12px;font-size:13px}
 #map{touch-action:none;-webkit-touch-callout:none}
+/* The orders of a place, once the ring of a long press is full */
+#orders:not([hidden]){display:grid;position:fixed;z-index:12;gap:10px;width:min(330px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:12px;border:1px solid #ffffff2b;border-radius:18px;background:#0c1c2cfd;box-shadow:0 14px 44px #00111fd9;animation:orders .16s ease-out}
+@keyframes orders{from{opacity:0;transform:translateY(8px)}}
+#orders .orders{display:grid;gap:5px}
+#orders .orders button{display:grid;grid-template-columns:24px minmax(0,1fr);justify-content:start;align-items:center;gap:12px;min-height:48px;padding:7px 12px;border-radius:12px;background:#ffffff12;text-align:left;touch-action:manipulation}
+#orders .orders button:hover:not(:disabled){background:#ffffff26}
+#orders .orders span{display:grid;gap:1px;min-width:0}
+#orders .orders b{font:700 14.5px DM;color:#f3f9ff}
+#orders .orders small{font:550 12.5px/1.35 DM;color:#a9c0d2}
+#orders .orders small:empty{display:none}
+#orders .orders .ico{width:20px;height:20px;color:var(--ring)}
+#orders .orders .price{display:flex;flex-wrap:wrap;gap:2px 8px}
+#orders .orders .price .ico{width:13px;height:13px}
+#orders .orders .move{background:#116457}
+#orders .orders .move:hover:not(:disabled){background:#167d6c}
+#orders .orders .attack{background:#96323f}
+#orders .orders .attack:hover:not(:disabled){background:#b63e4d}
+#orders .orders :is(.move,.attack) :is(.ico,small){color:#fff}
+#orders .orders button:disabled{opacity:.6;background:#ffffff0a}
+#orders>.secondary{height:42px;border-radius:12px;background:#ffffff1a;border:0;font:700 14px DM}
 @media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
  :root{--head:50px;--edge:9px}
  #stage{inset:0;height:auto;width:100%;padding:0}
@@ -132,8 +141,6 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 #hold-progress{position:fixed;pointer-events:none;width:46px;height:46px;transform:translate(-50%,-50%) rotate(-90deg);z-index:16;filter:drop-shadow(0 1px 3px #031623)}
 #hold-progress[hidden]{display:none}
 #hold-progress circle{stroke:#74ffe4;stroke-width:4;stroke-dasharray:100;fill:#09223644}
-#radial button{font-size:12px;width:78px}
-#radial .attack:not([data-action^="march-now"]){background:#205070}
 #labels .junction text{font-weight:800;text-anchor:middle;pointer-events:none}
 #labels .junction{pointer-events:all;cursor:pointer}
 .oprow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 0}
@@ -205,13 +212,6 @@ body[data-placement]:not([data-placement=""]) :is(#action,#corner,#hint){display
 @media(max-width:700px),(max-height:540px){body[data-placement]:not([data-placement=""]) #site-controls{top:auto;bottom:calc(85px + env(safe-area-inset-bottom));font-size:14px;padding:8px}}
 
 
-#radial .demolish{background:#843c40;border-color:#c46b68}
-#radial .site-summary{width:min(310px,95vw);padding:9px 10px;display:grid;gap:4px;line-height:1.3}
-#radial .site-summary small{font-size:12px;color:#c1d9e7;white-space:normal}
-#radial .next-site{position:static;width:100%;height:auto;min-height:34px;transform:none;color:#b1f5e1;border-radius:8px}
-@media(max-height:400px) and (min-width:560px){
- #radial .site-summary{top:50%;left:106%;width:210px;transform:translateY(-50%)}
-}
 
 /* One accent in every view */
 body[data-mode]{--accent:#f0c987}
@@ -373,13 +373,13 @@ body[data-mode]{--accent:#f0c987}
  width:min(400px,calc(100vw - 2 * var(--edge)));height:auto;max-height:calc(100dvh - var(--head) - 2 * var(--edge));overflow:auto;
  padding:12px 14px;border:1px solid #ffffff26;border-radius:18px;background:var(--glass);box-shadow:0 12px 36px #020b19a6
 }
-:is(#panel,#peek)>header{display:flex;align-items:center;gap:11px}
-:is(#panel,#peek)>header .ico{width:22px;height:22px;color:var(--ring);flex:none}
-:is(#panel,#peek)>header div{flex:1;min-width:0;display:grid;gap:2px}
-:is(#panel,#peek)>header b{font:700 16px DM;color:#f3f9ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-:is(#panel,#peek)>header small{display:flex;align-items:center;gap:4px;font-size:12.5px;color:#a9c0d2}
-:is(#panel,#peek)>header small .ico{width:13px;height:13px;color:inherit}
-#panel>header .only .ico{width:14px;height:14px;color:#a9c0d2}
+:is(#panel,#peek,#orders)>header{display:flex;align-items:center;gap:11px}
+:is(#panel,#peek,#orders)>header .ico{width:22px;height:22px;color:var(--ring);flex:none}
+:is(#panel,#peek,#orders)>header div{flex:1;min-width:0;display:grid;gap:2px}
+:is(#panel,#peek,#orders)>header b{font:700 16px DM;color:#f3f9ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#panel,#peek,#orders)>header small{display:flex;align-items:center;gap:4px;font-size:12.5px;color:#a9c0d2}
+:is(#panel,#peek,#orders)>header small .ico{width:13px;height:13px;color:inherit}
+#panel>header .only .ico,#orders>header .only .ico{width:14px;height:14px;color:#a9c0d2}
 #game[data-inspector=units] #panel :is(.track,.versus,.unit-steps,.roll,.chips){margin:9px 0 0}
 #game[data-inspector=units] #panel :is(.tip,.missing,.shortage){margin:9px 0 0;font-size:13px;line-height:1.4}
 #panel .missing{color:#ffb0a6}
@@ -411,6 +411,19 @@ body[data-mode]{--accent:#f0c987}
 .roll .mini{width:30px;height:30px}
 #panel .chips .crest{width:18px;filter:none}
 
+/* The steps of a chain of orders */
+.chain{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
+.chain li{display:grid;grid-template-columns:24px minmax(0,1fr) auto 30px;align-items:center;gap:2px 8px;min-height:34px;padding:2px 2px 2px 7px;border-radius:11px;background:#ffffff0f}
+.chain li:first-child{grid-template-columns:24px minmax(0,1fr)}
+.chain i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2px solid #9ff6fc;font:750 12px DM;color:#f3f9ff}
+.chain .attack i{border-color:#ff9b78}
+.chain b{font:650 13.5px DM;color:#e9f3fb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chain small{font-size:12px;color:#a9c0d2}
+.chain button{grid-column:4;width:30px;height:30px;min-height:0;padding:0;border-radius:9px}
+.chain .ico{width:12px;height:12px;color:#a9c0d2}
+.step{pointer-events:none}
+.step text{fill:#fff}
+
 /* What a building makes in a day */
 .output{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;margin:0 0 12px}
 .output>div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 6px;padding:7px 9px;border-radius:11px;background:#ffffff0f}
@@ -427,6 +440,8 @@ body[data-mode]{--accent:#f0c987}
 #peek :is(.roll,.output){margin:8px 0 0}
 #peek .roll span{padding:1px 8px 1px 4px}
 #peek .output{display:flex}
+#peek em{display:block;width:max-content;margin-bottom:7px;padding:3px 9px;border-radius:7px;background:#5fdcff;color:#04202f;font:800 11.5px DM}
+#peek em.ours{background:#ffe23d}#peek em.theirs{background:#ff8f7b}#peek em.city{background:#fff}#peek em.crossing{background:#86ffc6}
 
 #game[data-inspector=units] .stops summary{cursor:pointer;margin-top:9px;font-size:13px;color:#a9c0d2}
 #panel .passage{min-height:0;padding:8px 0;border:0}
@@ -583,6 +598,8 @@ body[data-mode]{--accent:#f0c987}
 @media(max-width:1040px) and (min-width:951px){#game[data-inspector=units] #panel{bottom:calc(var(--edge) + 78px)}}
 @media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
  :root{--edge:9px}
+ /* The orders come up from the bottom, in reach of the thumb. */
+ #orders:not([hidden]){left:8px!important;right:8px;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-width:460px;margin:0 auto;max-height:min(76dvh,calc(100dvh - 16px))}
  #stage :is(#rail,#ribbon,#action){top:calc(var(--head) + var(--edge) + env(safe-area-inset-top))}
  .launch{width:48px;height:44px;font-size:0}
  #stage .launch .ico{width:21px;height:21px}

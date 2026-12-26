@@ -573,7 +573,7 @@ impl App {
                     (t!("dialogs.enter"), t!("dialogs.confirm_attack")),
                     (t!("dialogs.esc"), t!("dialogs.cancel_or_deselect")),
                     ("A", t!("dialogs.select_all_troops_here")),
-                    ("1–4", t!("dialogs.region_political_economy_happiness")),
+                    ("1–6", t!("dialogs.six_views")),
                     ("H", t!("dialogs.capital")),
                     ("F", t!("dialogs.fit_italy")),
                     (t!("dialogs.scroll"), t!("dialogs.zoom")),

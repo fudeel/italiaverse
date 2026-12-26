@@ -11,6 +11,8 @@ pub enum Peek {
     Crew(usize, usize),
     /// Troops at rest in a local area.
     Army(usize),
+    City(usize),
+    Crossing(usize),
     Building(Building),
     /// Siege ships at sea.
     Raid(u32),
@@ -27,6 +29,8 @@ impl App {
             ("army", Ok(a)) if a < self.w.areas.len() && self.source().is_none() => {
                 Some(Peek::Army(a))
             }
+            ("city", Ok(i)) if i < self.w.places.len() => Some(Peek::City(i)),
+            ("node", Ok(a)) if self.w.junction(a) => Some(Peek::Crossing(a)),
             ("crew", _) => data
                 .split_once(':')
                 .and_then(|(a, b)| Some(Peek::Crew(a.parse().ok()?, b.parse().ok()?))),
@@ -39,8 +43,34 @@ impl App {
         }
     }
     pub fn peek_view(&self) {
-        let note = self.peek.and_then(|p| self.peek_note(p));
+        let note = self.peek.and_then(|p| Some((p, self.peek_note(p)?)));
+        // What a click would select comes first, in the color of its outline on the map.
+        let note = note.map(|(p, note)| {
+            let (class, name) = self.kind(p);
+            format!("<em class='{class}'>{name}</em>{note}")
+        });
         html("peek", &note.unwrap_or_default())
+    }
+    fn kind(&self, peek: Peek) -> (&'static str, &'static str) {
+        let g = &self.g;
+        let owner = match peek {
+            Peek::Column(id) => g.order(id).map(|o| o.region),
+            Peek::Siege(i) => g.sieges.iter().find(|s| s.province == i).map(|s| s.region),
+            Peek::Army(a) => Some(g.military_owner(&self.w, a)),
+            Peek::Raid(id) => {
+                let raid = g.harbors.raids.iter().find(|x| x.id == id);
+                raid.map(|x| x.region)
+            }
+            Peek::Crew(..) => return ("crossing", t!("word.workers")),
+            Peek::City(_) => return ("city", t!("selection.city")),
+            Peek::Crossing(_) => return ("crossing", t!("region.intersection")),
+            Peek::Building(_) => return ("building", t!("peek.building")),
+        };
+        if owner == Some(g.region) {
+            ("ours", t!("peek.your_troops"))
+        } else {
+            ("theirs", t!("peek.their_troops"))
+        }
     }
     pub fn crew(&self, from: usize, to: usize) -> Option<&Party> {
         self.g.parties.iter().find(|a| (a.from, a.to) == (from, to))
@@ -99,6 +129,20 @@ impl App {
                     s += &self.roll(army, owner)
                 }
                 s
+            }
+            Peek::City(i) => {
+                let owner = REGIONS[g.provinces[i].owner];
+                let detail = if self.sight.troops(self.w.depot(i)) {
+                    let men = number(g.provinces[i].troops as i64);
+                    format!("{owner} · {}", t!("barracks.troops", men))
+                } else {
+                    owner.into()
+                };
+                caption("bank", self.w.places[i].city(), &detail, "")
+            }
+            Peek::Crossing(a) => {
+                let owner = REGIONS[g.military_owner(&self.w, a)];
+                caption("map", &self.w.areas[a].name, owner, "")
             }
             Peek::Building(b) => return self.building_note(b),
             Peek::Raid(id) => {

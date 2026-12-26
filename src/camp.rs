@@ -663,6 +663,7 @@ impl Game {
         self.found_ports(w);
         self.check_harbors(w)?;
         self.check_sieges(w)?;
+        self.check_chains(w)?;
         self.check_diplomacy()?;
         self.check_treaties(w)?;
         self.check_politics(w)?;
@@ -1217,6 +1218,7 @@ impl Game {
             start: self.now,
             end,
             trip,
+            then: vec![],
         });
         self.orders.sort_by_key(|o| o.end);
     }

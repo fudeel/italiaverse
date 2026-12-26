@@ -270,7 +270,7 @@ try {
     if(e.target.matches("select"))e.target.blur();
   });
   const narrow=matchMedia("(max-width: 950px), (pointer:coarse) and (max-width: 1366px), (max-height: 540px)");
-  const wheel=el("radial"),body=document.body;
+  const sheet=el("orders"),body=document.body;
   const toggles={tools:"tools-toggle",view:"view-toggle",province:"region-toggle"};
   function drawer(next=""){
     for(const [key,control] of Object.entries(toggles)){
@@ -278,7 +278,7 @@ try {
       el(control).setAttribute("aria-expanded",String(open));
       body.classList.toggle(key+"-open",open);
     }
-    wheel.hidden=true;
+    sheet.hidden=true;
   }
   for(const [key,control] of Object.entries(toggles)){
     el(control).onclick=()=>drawer(body.classList.contains(key+"-open")?"":key);
@@ -286,7 +286,8 @@ try {
   el("panel-close").onclick=()=>{drawer();send("deselect")};
   narrow.addEventListener("change",()=>drawer());
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&(!wheel.hidden||body.matches(".tools-open,.view-open,.province-open")&&!el("overlay").firstChild)){
+    if(e.key==="Escape"&&!sheet.hidden){e.preventDefault();sheet.hidden=true;return}
+    if(e.key==="Escape"&&body.matches(".tools-open,.view-open,.province-open")&&!el("overlay").firstChild){
       e.preventDefault();if(body.classList.contains("province-open"))send("deselect");drawer();return;
     }
     if(menu.open)return;
@@ -298,7 +299,7 @@ try {
     const key=e.key.length===1?e.key.toLowerCase():e.key;
     if(e.repeat&&!["+","=","-","q","e"].includes(key))return;
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
-    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","a","b","c","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
+    if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","6","a","b","c","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
   const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
   // Borders move step by step while land changes hands. Rust says when they have arrived.
@@ -425,22 +426,21 @@ try {
   const ring=el("hold-progress");
   let hold;
   const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","")};
+  // The orders of a place, beside the pointer. On a small window they come up from the bottom.
   function orders(target,x,y){
     cancelHold();
     if(!target)return;
     drawer();
-    send("radial:"+target);
-    if(!wheel.firstChild)return;
-    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-    wheel.hidden=false;
-    const footer=wheel.querySelector("span");
-    const beside=innerHeight<=400&&innerWidth>=560&&footer?.classList?.contains("site-summary");
-    const half=beside?116:Math.max(110,(footer?.offsetWidth||0)/2)+6;
-    wheel.style.left=clamp(x,half,innerWidth-(beside?342:half))+"px";
-    wheel.style.top=clamp(y,116,innerHeight-(beside?116:126+(footer?.offsetHeight||46)))+"px";
+    send("orders:"+target);
+    if(!sheet.firstChild)return;
+    sheet.hidden=false;
+    const clamp=(v,room)=>Math.max(8,Math.min(v,room-8));
+    sheet.style.left=clamp(x+14,innerWidth-sheet.offsetWidth)+"px";
+    sheet.style.top=clamp(y-30,innerHeight-sheet.offsetHeight)+"px";
+    sheet.querySelector(".orders button:not(:disabled)")?.focus({preventScroll:true});
   }
   function startHold(e,target){
-    if(!target || !wheel.hidden || el("overlay").firstChild || menu.open)return;
+    if(!target || !sheet.hidden || el("overlay").firstChild || menu.open)return;
     const x=e.clientX,y=e.clientY;
     cancelHold();
     ring.style.left=x+"px";ring.style.top=y+"px";
@@ -478,7 +478,11 @@ try {
   document.addEventListener("pointerdown",e=>{
     cancelHold();
     peek();
-    if(!wheel.hidden&&!wheel.contains(e.target))wheel.hidden=true;
+    // A press on the map beside the orders only closes them.
+    if(!sheet.hidden&&!sheet.contains(e.target)){
+      sheet.hidden=true;
+      if(map.contains(e.target)){moved=true;return}
+    }
     pointer=e.pointerType;
     if(!e.target.closest("#rail,#dock,.map-toggle")&&body.matches(".tools-open,.view-open"))drawer();
 
@@ -506,13 +510,13 @@ try {
     if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
       if(placing()){showSite(e);drag.startedOnSite=!!snapped;return;}
       const target=landing(e);
-      if(body.dataset.armed || (!token && target?.dataset.infrastructure==="true"))startHold(e,target?.dataset.drop);
+      if(body.dataset.armed || target?.dataset.orders==="true")startHold(e,target?.dataset.drop);
     }
   });
   // Troops light up under the pointer and a little before it reaches them. A click then selects
   // them, so nobody has to hit the small figures themselves.
   const TROOPS=["army","column","siege","raid"].map(k=>`.town[data-peek^="${k}:"]`).join();
-  const REACH=18;
+  const REACH=22;
   let camps=null,near=null;
   function troops(){
     return camps??=Array.from(document.querySelectorAll(TROOPS),marker=>{
@@ -524,6 +528,8 @@ try {
   function troopsAt(e,reach=REACH){
     if(!map.contains(e.target)||placing())return null;
     const direct=e.target.closest(".town");
+    // A building at the feet of the troops is still a building.
+    if(e.target.closest('[data-peek^="site:"]'))return null;
     if(direct?.matches(TROOPS))return direct;
     // Figures that stand before a city win over the picture of the city, not over its name or a site.
     if(direct&&!e.target.matches("[data-action^=pick] .model"))return null;
@@ -538,12 +544,14 @@ try {
     }
     return best;
   }
+  // Whatever a click would select lights up: troops, a building, a city or an intersection,
+  // each in a color of its own.
   function light(marker){
     if(near===marker)return;
     near?.classList.remove("near");
     marker?.classList.add("near");
     near=marker;
-    map.classList.toggle("on-troops",!!marker);
+    map.classList.toggle("on-marker",!!marker);
   }
   // Every update draws the markers again. The one that was lit stays lit.
   const relight=()=>{
@@ -551,7 +559,7 @@ try {
     if(!near||near.isConnected)return;
     const key=near.dataset.peek;
     near=null;
-    light(document.querySelector(`.town[data-peek="${key}"]`));
+    light(map.querySelector(`[data-peek="${key}"]`));
   };
   for(const layer of ["labels","movement"])new MutationObserver(relight).observe(el(layer),{childList:true});
   new MutationObserver(()=>{camps=null}).observe(el("atlas"),{attributes:true,attributeFilter:["viewBox"]});
@@ -571,8 +579,8 @@ try {
   }
   function peek(e){
     const camp=e?troopsAt(e):null;
-    light(camp);
     const marker=camp||(e&&map.contains(e.target)&&!placing()?e.target.closest("[data-peek]"):null);
+    light(marker);
     const found=e&&!marker?building(e):null,key=found?.key||marker?.dataset.peek||"";
     if(key!==peeked){
       peeked=key;
@@ -595,7 +603,7 @@ try {
   // Moving an unpressed pointer can only preview a route or building.
   let aimed="";
   const hover=e=>{
-    if(!wheel.hidden)return peek();
+    if(!sheet.hidden)return peek();
     peek(e);
     if(placing()){
       if(map.contains(e.target))showSite(e);
@@ -665,19 +673,19 @@ try {
     }
     release();
   });
-  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{cancelHold();touches.clear();release();moved=false;wheel.hidden=true});
+  for (const name of ["pointercancel","blur"]) window.addEventListener(name,()=>{cancelHold();touches.clear();release();moved=false;sheet.hidden=true});
   map.addEventListener("wheel",e=>{
     e.preventDefault();const rect=map.getBoundingClientRect();
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
   },{passive:false});
   // A right click sends the selected troops, or opens the orders of the place. The native
-  // long-press menu stays closed, because holding a finger opens the wheel.
+  // long-press menu stays closed, because holding a finger opens these orders.
   map.addEventListener("contextmenu",e=>{
     e.preventDefault();
     if(pointer==="touch"||placing())return;
     const target=nearest(e)?.element||landing(e);
     if(!target)return;
-    if(body.dataset.inspector==="units")send("command:"+target.dataset.drop);
+    if(body.dataset.armed)send("command:"+target.dataset.drop);
     else orders(target.dataset.drop,e.clientX,e.clientY);
   });
   document.addEventListener("click",e=>{
@@ -704,11 +712,12 @@ try {
       if(camp)action=camp.querySelector('[data-action^="station:"]')||camp;
       if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
     }
-    if(e.target.closest("[data-close-wheel]")){wheel.hidden=true;return}
+    if(e.target.closest("[data-close-orders]")){sheet.hidden=true;return}
     if(action&&!action.disabled){
       const key=action.dataset.action;
-      if(key.startsWith("radial:")&&wheel.contains(action)){
-        orders(key.slice(7),parseFloat(wheel.style.left),parseFloat(wheel.style.top));
+      // One list of orders leads to another in the same place.
+      if(key.startsWith("orders:")){
+        orders(key.slice(7),parseFloat(sheet.style.left)-14,parseFloat(sheet.style.top)+30);
         return;
       }
       const fromPanel=el("panel").contains(action);
@@ -716,7 +725,7 @@ try {
       send(key,...point(e));
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
-        else if(el("overlay").firstChild||/^(whole|(soldiers|portion|column|siege|with):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
+        else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|march-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
         else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
       }
     }

@@ -290,8 +290,12 @@ impl App {
             Building::Site(a, _) if g.holds_town(&self.w, a) => {
                 Some((self.site_link(a), "layers", t!("works.open_warehouse")))
             }
-            Building::Site(a, _) if g.controls_site(&self.w, a) => {
-                Some((format!("node:{a}"), "map", t!("word.open")))
+            Building::Site(a, n) if g.controls_site(&self.w, a) => {
+                let cmd = match g.sites_at(&self.w, a).get(n) {
+                    Some(Site::Plot(slot, _)) => format!("site-details:{a}:{slot}"),
+                    _ => format!("inspect-node:{a}"),
+                };
+                Some((cmd, "map", t!("works.manage")))
             }
             _ => None,
         };

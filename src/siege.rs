@@ -50,6 +50,12 @@ pub struct Siege {
     pub duration_pct: i64,
     pub since: i64,
     pub until: i64,
+    /// The number of the order that opened it. The troops keep it when they go on.
+    #[serde(default)]
+    pub id: u32,
+    /// Where the troops go once the province is theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<crate::chain::Step>,
 }
 fn normal_duration() -> i64 {
     100
@@ -210,6 +216,9 @@ impl Game {
             if count(s.army) > MAX_MEN {
                 s.army = resize(s.army, MAX_MEN)
             }
+            if s.then.is_empty() {
+                s.then = o.then
+            }
             // The first soldiers on foot begin the occupation the vehicles were waiting for.
             if idle {
                 self.schedule(&mut s)
@@ -237,6 +246,8 @@ impl Game {
             duration_pct: self.conquest_pct(to, o.region),
             since: self.now,
             until: self.now,
+            id: o.id,
+            then: o.then,
         };
         self.schedule(&mut s);
         let defender = s.defender;
@@ -319,6 +330,7 @@ impl Game {
                 name
             );
             self.record("flag", msg, Some(to));
+            self.go_on(w, s.region, w.depot(to), s.army, s.id, s.then);
             return None;
         }
         if owner != s.defender {
@@ -386,6 +398,7 @@ impl Game {
             Some(to),
             &[owner, s.region],
         );
+        self.go_on(w, s.region, w.depot(to), s.army, s.id, s.then);
         None
     }
     pub(crate) fn check_sieges(&self, w: &World) -> Result<(), String> {

@@ -220,7 +220,17 @@ impl App {
         );
         let army = g.at_node(&self.w, a);
         let held = g.military_owner(&self.w, a) == r;
-        if held {
+        if self.layer != TROOPS {
+            // The troops here are one click away, in their own view.
+            if held && count(army) > 0 {
+                s += &button(
+                    &format!("station:{a}"),
+                    "swords",
+                    &t!("region.move_troops", count(army)),
+                    "secondary",
+                )
+            }
+        } else if held {
             s += "<div class='duo'>";
             if count(army) > 0 {
                 s += &button(

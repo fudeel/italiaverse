@@ -260,8 +260,8 @@ function renderer(gl,meshes,image,quality) {
         if(m){a.x=m.e-root.left;a.y=m.f-root.top}
       }
       // Troops under the pointer, or near it, grow a little and get a bright outline.
-      const list=a.marker?.classList;
-      a.hot=list?.contains("near")?list.contains("ours")?"ours":"theirs":null;
+      const near=a.element.closest(".near"),troops=/^(army|column|siege|raid):/.test(near?.dataset.peek);
+      a.hot=!near||a.troop&&!troops?null:!troops?"place":near.classList.contains("ours")?"ours":"theirs";
       muster(pieces,points,a,t,view,animated);
       if(a.hot){glowing=a.hot;muster(outlined,[],a,t,view,animated)}
     }

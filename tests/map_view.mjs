@@ -65,7 +65,7 @@ send("mode:3");
 const [veil, seen] = [markup.get("veil"), markup.get("seen")];
 assert.ok(veil.includes("<use") && seen.includes("<use"));
 assert.doesNotMatch(markup.get("labels"),/unseen/);
-for (const mode of [0,1,2,3,4]) {
+for (const mode of [0,1,2,3,4,5]) {
   send("mode:"+mode);
   assert.equal(markup.get("veil"),veil);
   assert.equal(markup.get("seen"),seen);

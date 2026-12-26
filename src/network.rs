@@ -84,6 +84,10 @@ impl Site {
             Self::Fountains => t!("site.public_fountains"),
         }
     }
+    /// What attacks or defends. The rest serves the people and the trade.
+    pub fn military(self) -> bool {
+        matches!(self, Self::Plot(..) | Self::Barricade | Self::Trap)
+    }
     pub fn model(self) -> &'static str {
         match self {
             Self::Plot(_, b) => b.kind.model(),
@@ -205,7 +209,7 @@ impl Game {
     }
     fn manage_site(&mut self, w: &World, a: usize, site: Site, action: SiteAction) -> Result {
         use crate::camp::Task;
-        // The player can leave a wheel open while another order finishes.
+        // The player can leave the orders of a place open while another order finishes.
         if !(self.controls_site(w, a) || self.holds_town(w, a))
             || !self.sites_at(w, a).contains(&site)
         {
@@ -609,6 +613,8 @@ impl Game {
                 Some(o.to),
                 &[o.region, owner],
             );
+            let then = std::mem::take(&mut o.then);
+            self.go_on(w, o.region, a, o.army, o.id, then);
             return true;
         }
         false

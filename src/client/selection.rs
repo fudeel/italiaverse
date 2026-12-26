@@ -1,6 +1,5 @@
 use super::*;
 use crate::{catalog::GOODS, network::RoadOrder};
-use std::fmt::Write;
 
 impl App {
     pub fn placement_order(&self, a: usize, id: &str) -> Result<RoadOrder, String> {
@@ -38,7 +37,7 @@ impl App {
         }
     }
     pub fn begin_placement(&mut self, id: &str) {
-        if !matches!(self.layer, 1..=3) || !self.g.owns(self.selected) {
+        if !matches!(self.layer, 1..=3 | TROOPS) || !self.g.owns(self.selected) {
             return;
         }
         let (model, name) = match id {
@@ -79,7 +78,7 @@ impl App {
                 if matches!(order, RoadOrder::Civic { .. }) {
                     self.layer = 2;
                 } else if let RoadOrder::Place { plot, .. } = &order {
-                    self.layer = 3;
+                    self.settle_layer();
                     self.tab = 1;
                     self.plot = *plot;
                 } else {
@@ -132,13 +131,13 @@ impl App {
                     return self.command(id);
                 }
                 let target = self.target;
-                if cmd == "inspect-node" && !matches!(self.layer, 1 | 3) {
+                if cmd == "inspect-node" && !matches!(self.layer, 1 | 3 | TROOPS) {
                     self.layer = 3;
                 }
                 self.pick(i, false);
                 self.node = Some(id);
                 if cmd == "station" && self.controls_source() {
-                    self.layer = 3;
+                    self.layer = TROOPS;
                     self.choose_force(self.available_units());
                     self.target = target
                 }
@@ -163,7 +162,7 @@ impl App {
             "choose" => {
                 if let Some((u, n)) = data.split_once(':')
                     && let (Ok(u), Ok(n)) = (u.parse::<usize>(), n.parse::<u32>())
-                    && u < 3
+                    && u < self.force.len()
                 {
                     self.force[u] = n.min(self.available_units()[u]);
                     if count(self.force) == 0 && self.target.is_none() {
@@ -198,15 +197,15 @@ impl App {
                         self.tab = 1
                     }
                     "train" => {
-                        self.layer = 3;
-                        self.tab = 0
+                        self.layer = TROOPS;
+                        self.tab = 3
                     }
                     "workers" => {
                         self.layer = 3;
                         self.tab = 2
                     }
                     "troops" => {
-                        self.layer = 3;
+                        self.layer = TROOPS;
                         self.tab = 3;
                         self.choose_force(self.g.camps[i].army)
                     }
@@ -234,189 +233,4 @@ impl App {
         }
         self.redraw()
     }
-    pub fn radial_menu(&self, data: &str) -> String {
-        let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
-        let (id, extra) = key.split_once(':').unwrap_or((key, ""));
-        let Ok(id) = id.parse::<usize>() else {
-            return String::new();
-        };
-        let node = matches!(kind, "node" | "confirm");
-        let a = if node && self.w.junction(id) {
-            id
-        } else if kind == "pick" && id < self.w.places.len() {
-            self.w.depot(id)
-        } else {
-            return String::new();
-        };
-        let mut s = String::new();
-        if let Some(source) = self.source() {
-            let plan = self.plan_from(source, a);
-            let attack = plan.as_ref().is_some_and(|p| p.attack);
-            let cmd = format!("march-now:{a}");
-            s += &wheel_action(
-                "move",
-                &cmd,
-                t!("selection.move"),
-                plan.is_some() && !attack,
-            );
-            s += &wheel_action("attack", &cmd, t!("word.attack"), attack);
-            if node {
-                s += &wheel_action(
-                    "inspect",
-                    &format!("inspect-node:{a}"),
-                    t!("selection.inspect"),
-                    true,
-                );
-            } else {
-                s += &wheel_action(
-                    "inspect",
-                    &format!("quick:inspect:{id}"),
-                    t!("selection.city"),
-                    true,
-                );
-            }
-            s += &wheel_action("clear", "deselect", t!("selection.deselect"), true);
-            write!(s, "<span><b>{}</b></span>", self.place(a)).unwrap();
-        } else if node && self.g.controls_site(&self.w, a) {
-            s = self.site_wheel(a, extra, kind == "confirm");
-        }
-        if !s.is_empty() {
-            s += &format!(
-                "<button class='cancel' data-close-wheel aria-label='{}'>x</button>",
-                t!("selection.close_orders")
-            );
-        }
-        s
-    }
-    fn site_wheel(&self, a: usize, extra: &str, confirm: bool) -> String {
-        use crate::network::{Site, SiteAction};
-        let sites = self.g.sites_at(&self.w, a);
-        let index = if extra.is_empty() && !confirm {
-            0
-        } else {
-            let Ok(which) = serde_json::from_str::<Site>(extra) else {
-                return String::new();
-            };
-            let Some(k) = sites.iter().position(|v| *v == which) else {
-                return String::new();
-            };
-            k
-        };
-        let Some(&site) = sites.get(index) else {
-            return String::new();
-        };
-        let i = self.w.areas[a].province;
-        let name = site.name();
-        let key = serde_json::to_string(&site).unwrap();
-        let order = |action| {
-            format!(
-                "act:{}",
-                serde_json::to_string(&Command::Junction(RoadOrder::Manage {
-                    area: a,
-                    site,
-                    action
-                }))
-                .unwrap()
-            )
-        };
-        if confirm {
-            return format!(
-                "{}{}<span><b>{}</b><small>{} · {}</small></span>",
-                wheel_action(
-                    "move",
-                    &format!("radial:node:{a}:{key}"),
-                    t!("barracks.keep"),
-                    true
-                ),
-                wheel_action(
-                    "clear demolish",
-                    &order(SiteAction::Demolish),
-                    t!("selection.confirm"),
-                    true
-                ),
-                t!("selection.demolish", name),
-                t!("selection.no_refund"),
-                t!("selection.junction", a)
-            );
-        }
-        let mut s = String::new();
-        let mut details = String::new();
-        let mut title = name.to_owned();
-        let mut removable = true;
-        match site {
-            Site::Plot(slot, b) => {
-                let cmd = format!("site-details:{a}:{slot}");
-                title = format!("{name} · {}", t!("camp.grade", b.level));
-                let mut offer = |class: &str, action, task, label: &str| {
-                    let err = self.g.plan(i, task).err();
-                    s += &wheel_action(class, &order(action), label, err.is_none());
-                    let quote = err.unwrap_or_else(|| self.quote_label(i, task));
-                    write!(details, "<small>{label} · {quote}</small>").unwrap()
-                };
-                if let Some(u) = b.kind.unit() {
-                    offer(
-                        "move",
-                        SiteAction::Train,
-                        Task::Train(slot),
-                        &t!("camp.train", unit(u)),
-                    );
-                }
-                if let Some(u) = b.kind.specialist()
-                    && self.trains(self.g.region, u)
-                {
-                    offer(
-                        "special",
-                        SiteAction::Special,
-                        Task::Special(slot),
-                        &t!("camp.train", unit(u)),
-                    );
-                }
-                offer(
-                    "attack",
-                    SiteAction::Upgrade,
-                    Task::Improve(slot),
-                    t!("barracks.upgrade"),
-                );
-                s += &wheel_action("inspect", &cmd, t!("selection.details"), true);
-                removable = !self.g.camps[i]
-                    .queue
-                    .iter()
-                    .any(|j| j.task.site() == Some(slot));
-            }
-            _ => {
-                let (cmd, label) = match site {
-                    Site::Market => (format!("quick:market:{i}"), t!("selection.market")),
-                    Site::Fountains => (format!("quick:happiness:{i}"), t!("selection.services")),
-                    _ => (format!("node:{a}"), t!("selection.defenses")),
-                };
-                s += &wheel_action("move", &cmd, label, true);
-                if count(self.g.at_node(&self.w, a)) > 0 {
-                    s += &wheel_action("inspect", &format!("station:{a}"), t!("word.troops"), true);
-                }
-            }
-        }
-        s += &wheel_action(
-            "clear demolish",
-            &format!("radial:confirm:{a}:{key}"),
-            t!("barracks.demolish"),
-            removable,
-        );
-        write!(
-            s,
-            "<span class='site-summary'><b>{title} · #{a}</b>{details}"
-        )
-        .unwrap();
-        if sites.len() > 1 {
-            let next = sites[(index + 1) % sites.len()];
-            write!(s, "<button class='next-site' data-action='radial:node:{a}:{}'>{} · {} ({}/{})</button>", serde_json::to_string(&next).unwrap(), t!("selection.next"), next.name(), index+1, sites.len()).unwrap();
-        }
-        s += "</span>";
-        s
-    }
-}
-fn wheel_action(class: &str, cmd: &str, label: &str, enabled: bool) -> String {
-    format!(
-        "<button class='{class}' data-action='{cmd}' {}>{label}</button>",
-        if enabled { "" } else { "disabled" }
-    )
 }

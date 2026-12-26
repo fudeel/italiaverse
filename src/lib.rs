@@ -6,6 +6,7 @@ pub mod areas;
 pub mod camp;
 pub mod capital;
 pub mod catalog;
+pub mod chain;
 pub mod coalitions;
 pub mod comuni;
 pub mod diplomacy;

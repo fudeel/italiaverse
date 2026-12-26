@@ -98,6 +98,13 @@ impl Game {
         let mut g = self.clone();
         g.region = r;
         g.log.retain(|e| e.visible(r));
+        // Where the troops of others go next is their secret.
+        for o in g.orders.iter_mut().filter(|o| o.region != r) {
+            o.then.clear()
+        }
+        for s in g.sieges.iter_mut().filter(|s| s.region != r) {
+            s.then.clear()
+        }
         g.messages.retain(|m| m.involves(r));
         g.network.spies.retain(|v| v.region == r);
         for (owner, d) in g.network.regions.iter_mut().enumerate() {

@@ -445,15 +445,21 @@ try {
     send("deselect");
     assert.equal(html.get("panel"),"");
     assert.equal(attrs.get("game.data-inspector"),"closed");
-    send("radial:pick:"+aosta);
-    assert.equal(html.get("radial"),"");
+    send("orders:pick:"+aosta);
+    assert.equal(html.get("orders"),"");
     send("pick:"+aosta);
     assert.match(html.get("panel"),/plots free/);
     const node=html.get("panel").match(/data-action='(node:\d+)'/)[1];
-    send("radial:"+node);
-    assert.equal(html.get("radial"),"");
+    send("orders:"+node);
+    assert.equal(html.get("orders"),"");
     const camera=attrs.get("atlas.viewBox");
     send("tab:2");assert.match(html.get("panel"),/Hire worker/);
+    // The army has a view of its own. Neither view shows what belongs to the other.
+    assert.doesNotMatch(html.get("panel"),/data-action='tab:[03]'/);
+    assert.doesNotMatch(html.get("labels"),/soldiers:/);
+    send("mode:5");
+    assert.doesNotMatch(html.get("panel"),/data-action='tab:[12]'/);
+    assert.ok(html.get("labels").includes('data-action="soldiers:'+aosta+'"'));
     send("tab:0");assert.match(html.get("panel"),/Train \+1/);
     send("tab:3");assert.match(html.get("panel"),/Infantry/);
     assert.equal(attrs.get("atlas.viewBox"),camera);
@@ -462,9 +468,10 @@ try {
     assert.match(html.get("panel"),/unit-step/);
     assert.doesNotMatch(html.get("panel"),/plots free/);
     send("choose:0:2");
-    send("radial:"+foreign);
-    assert.match(html.get("radial"),/class='move'[^>]*disabled/);
-    const attack=html.get("radial").match(/class='attack' data-action='(march-now:\d+)'/)[1];
+    send("orders:"+foreign);
+    const orders=html.get("orders");
+    for(const what of ["Attack","Move close without attacking","Look at the city","Deselect the troops"])assert.ok(orders.includes("<b>"+what),what);
+    const attack=orders.match(/class='attack' data-action='(march-now:\d+)'/)[1];
     // An attack waits for one confirmation on the card of the same army.
     submitted=null;
     send(attack);
@@ -478,8 +485,9 @@ try {
     send("aim:soldiers:"+aosta+"|"+node);
     assert.ok(html.get("route").includes("data-destination='"+node.slice(5)+"'"));
     assert.match(html.get("route"),/tracked-path/);
-    send("radial:"+node);
-    const move=html.get("radial").match(/class='move' data-action='(march-now:\d+)'/)[1];
+    send("orders:"+node);
+    assert.match(html.get("orders"),/data-action='half-now:\d+'/);
+    const move=html.get("orders").match(/class='move' data-action='(march-now:\d+)'/)[1];
     const march=action(move).Junction.March;
     assert.equal(march.to,Number(node.slice(5)));
     for(let k=0;k<8;k++)send("in");
@@ -489,12 +497,16 @@ try {
     assert.match(html.get("veil"),new RegExp('#p'+foreign+'"'));
     assert.doesNotMatch(html.get("veil"),new RegExp('#p'+aosta+'"'));
     const dark=html.get("veil");
-    for(const mode of [0,1,2,4]){
+    for(const mode of [0,1,2,3,4]){
       send("mode:"+mode);
       assert.doesNotMatch(html.get("labels"),junctions);
       assert.equal(html.get("veil"),dark);
     }
-    send("mode:3");
+    // Empty intersections only show once there are troops to send.
+    send("mode:5");send("deselect");
+    assert.doesNotMatch(html.get("labels"),/data-drop="node:/);
+    send("soldiers:"+aosta);
+    assert.match(html.get("labels"),/data-drop="node:/);
     // An order can still go to one. Its number is read from a world where it is in sight.
     const now=await state(),near=structuredClone(now);
     near.provinces[foreign].owner=near.provinces[aosta].owner;
@@ -512,7 +524,7 @@ try {
     const pointAttack=action("key:Enter").Junction.March;
     assert.equal(pointAttack.to,Number(foreignJunction.slice(5)));
     assert.equal(pointAttack.attack,true);
-    send("deselect");send("pick:"+aosta);
+    send("mode:3");send("deselect");send("pick:"+aosta);
     submitted=null;
     send("build:3");
     assert.equal(submitted,null);
@@ -530,7 +542,7 @@ try {
     // A column on the road can be selected, redirected and called back.
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;
-    send("mode:3");
+    send("mode:5");
     assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
     // The pointer shows where the column is going.
     assert.ok(html.get("movement").includes('data-peek="column:'+column+'"'));
@@ -544,6 +556,8 @@ try {
       parties:[{from:aosta,to:own.to,region:marching.region,amount:2,start:marching.now,end:marching.now+90}]}));
     assert.match(html.get("peek"),/<small>[^<]+ · .+ left/);
     assert.match(html.get("route"),/tracked-path.+endpoint/);
+    // Workers walk in the Region view.
+    send("mode:3");
     const crewKey=html.get("movement").match(/data-peek="(crew:[^"]+)"/)[1];
     send("peek:"+crewKey);
     assert.match(html.get("peek"),/Going to .+2 workers · 1h 30m left/);
@@ -579,9 +593,25 @@ try {
     }
     send("peek:nothing:1");
     assert.equal(html.get("peek"),"");
-    send("mode:3");
+    send("mode:5");
     send("column:"+column);
     assert.equal(attrs.get("game.data-inspector"),"units");
+    // Every place picked for a column is its next step. The steps it has go along.
+    assert.equal(attrs.get("game.data-armed"),"next:"+column);
+    const [id,steps]=action("pick:"+aosta).Then;
+    assert.equal(id,column);
+    assert.deepEqual(steps,[{to:depot,attack:false,trespass:false}]);
+    const chained=await state({Then:[id,steps]});
+    assert.deepEqual(chained.orders.at(-1).then,steps);
+    assert.match(html.get("panel"),/<ol class='chain'>.*Then march to Aosta/s);
+    assert.match(html.get("movement"),/class="step"/);
+    send("orders:"+node);
+    assert.match(html.get("orders"),/data-action='unstep:0'/);
+    assert.deepEqual(action("unstep:0").Then,[column,[]]);
+    await state({Then:[column,[]]});
+    assert.doesNotMatch(html.get("panel"),/class='chain'/);
+    // Or it leaves its road at once.
+    send("steer");
     assert.equal(attrs.get("game.data-armed"),"column:"+column);
     assert.equal(action("pick:"+aosta).Redirect.id,column);
     submitted=null;
@@ -606,24 +636,29 @@ try {
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:3");send("deselect");
-    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-infrastructure="true"'));
-    send("radial:"+site);
-    const wheel=html.get("radial");
-    assert.match(wheel,/Train Infantry/);
-    assert.match(wheel,/Upgrade/);
-    const train=wheel.match(/data-action='(act:[^']+Train[^']*)'/)[1];
-    const upgrade=wheel.match(/data-action='(act:[^']+Upgrade[^']*)'/)[1];
+    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-orders="true"'));
+    // The Region view improves a barracks, the Troops view trains in it as well.
+    send("orders:"+site);
+    assert.doesNotMatch(html.get("orders"),/Train Infantry/);
+    assert.match(html.get("orders"),/Upgrade/);
+    send("mode:5");
+    send("orders:"+site);
+    const sheet=html.get("orders");
+    assert.match(sheet,/Train Infantry/);
+    assert.match(sheet,/Upgrade/);
+    const train=sheet.match(/data-action='(act:[^']+Train[^']*)'/)[1];
+    const upgrade=sheet.match(/data-action='(act:[^']+Upgrade[^']*)'/)[1];
     assert.equal(action(train).Junction.Manage.area,area);
     assert.equal(action(upgrade).Junction.Manage.site.Plot[0],0);
-    const next=wheel.match(/data-action='(radial:node:[^']+)'/)[1];
+    const next=sheet.match(/data-action='(orders:node:[^']+)'/)[1];
     send(next);
-    assert.match(html.get("radial"),/Barricade/);
-    const confirm=wheel.match(/data-action='(radial:confirm:[^']+)'/)[1];
+    assert.match(html.get("orders"),/Barricade/);
+    const confirm=sheet.match(/data-action='(orders:confirm:[^']+)'/)[1];
     submitted=null;
     send(confirm);
     assert.equal(submitted,null);
-    assert.match(html.get("radial"),/No refund/);
-    assert.equal(action(html.get("radial").match(/data-action='(act:[^']+Demolish[^']*)'/)[1]).Junction.Manage.area,area);
+    assert.match(html.get("orders"),/No refund/);
+    assert.equal(action(html.get("orders").match(/data-action='(act:[^']+Demolish[^']*)'/)[1]).Junction.Manage.area,area);
     send("state:"+JSON.stringify({...reset,speed:1}));
     send("mode:3");
   }

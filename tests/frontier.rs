@@ -30,6 +30,8 @@ fn siege(w: &World, g: &Game, from: &str, to: &str, entry: usize) -> Siege {
         duration_pct: 100,
         since: g.now,
         until: g.now + 360,
+        id: 0,
+        then: vec![],
     }
 }
 fn show(f: &mut Frontier, w: &World, g: &Game) -> usize {

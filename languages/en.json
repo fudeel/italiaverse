@@ -687,7 +687,13 @@
     "siege_lifted": "Siege of {0} lifted",
     "these_workers_have_already": "These workers have already arrived",
     "no_room_them_at": "No room for them at home",
-    "workers_called_back": "Workers called back"
+    "workers_called_back": "Workers called back",
+    "somebody_else_holds": "Somebody else holds {0}",
+    "troops_go_on": "Troops leave {0} for {1}",
+    "troops_stay": "Troops stay at {0}",
+    "no_more_steps": "A chain has {0} steps at most",
+    "step_added": "Next step: {0}",
+    "step_removed": "Step removed"
   },
   "passage": {
     "passage_needed_from": "passage needed from {0} for {1}",
@@ -1213,7 +1219,8 @@
     "tear_down": "Tear it down",
     "no_troops_can_land": "No troops can land while it stands. {0}.",
     "siege_ships_can_shell": "Siege ships can shell it from the sea. Build them in a port of yours",
-    "shell_from": "Shell it with {0} from {1}"
+    "shell_from": "Shell it with {0} from {1}",
+    "manage": "Manage"
   },
   "production": {
     "common": "Common goods",
@@ -1350,7 +1357,16 @@
     "taking": "Taking {0}",
     "vehicles_cannot_take_city_2": "Vehicles cannot take a city. Send infantry or rangers here to occupy it.",
     "withdraw": "Withdraw",
-    "deselect_esc": "Deselect (Esc)"
+    "deselect_esc": "Deselect (Esc)",
+    "hold_for_more": "hold on a place for more orders",
+    "then_attack": "Then attack",
+    "then_march": "Then march to",
+    "add_step": "Add step",
+    "remove_step": "Remove this step",
+    "about": "in about {0}",
+    "choose_next_step": "Choose the next step on the map",
+    "choose_new_target": "Choose the new target on the map",
+    "undo_order": "Undo the order"
   },
   "hud": {
     "idle_workers": {
@@ -1482,7 +1498,6 @@
     "research_unlocks": "Research unlocks {0}"
   },
   "map": {
-    "hold": "Hold for orders",
     "toward": "toward {0} ({1})",
     "day": "{0} {1} a day",
     "passage_until": "passage until {0}",
@@ -1560,7 +1575,8 @@
     "demolish": "Demolish",
     "trains_as_fast": "Trains {0}× as fast",
     "level": "Level {0}",
-    "show_map": "Show on map"
+    "show_map": "Show on map",
+    "war_buildings": "Attack and defense"
   },
   "dialogs": {
     "back_campaigns": "Back to campaigns",
@@ -1668,18 +1684,18 @@
     "play_or_pause": "Play or pause",
     "skip_next_event_2": "Skip to the next event",
     "click": "Click",
-    "select_troops_then_where": "Select troops, then where they go",
+    "select_troops_then_where": "Select troops, then where they go. On the march, their next step",
     "right_click": "Right click",
     "send_selected_troops": "Send the selected troops",
     "key_hold": "Hold",
-    "more_orders_touch_screens": "More orders on touch screens",
+    "more_orders_touch_screens": "All orders for a place",
     "stop_selected_troops": "Stop the selected troops",
     "enter": "Enter",
     "confirm_attack": "Confirm an attack",
     "esc": "Esc",
     "cancel_or_deselect": "Cancel or deselect",
     "select_all_troops_here": "Select all troops here",
-    "region_political_economy_happiness": "Region, political, economy, happiness",
+    "six_views": "Region, troops, political, economy, happiness, weather",
     "capital": "Your capital",
     "fit_italy": "Fit Italy",
     "scroll": "Scroll",
@@ -1827,19 +1843,17 @@
     "left": "{0}{1} left",
     "going": "Going to {0}",
     "waiting": "Waiting in {0}",
-    "troops": "{0}{1} troops"
+    "troops": "{0}{1} troops",
+    "building": "Building",
+    "your_troops": "Your troops",
+    "their_troops": "Foreign troops"
   },
   "selection": {
     "choose_intersection_you_control": "Choose an intersection you control",
     "no_free_plots": "No free plots",
     "no_eligible_intersection_check": "No eligible intersection. Check materials, research and free plots.",
     "you_need_city_send": "You need a city to send a mission",
-    "move": "Move",
-    "inspect": "Inspect",
     "city": "City",
-    "deselect": "Deselect",
-    "close_orders": "Close orders",
-    "confirm": "Confirm",
     "demolish": "Demolish {0}?",
     "no_refund": "No refund",
     "junction": "Junction #{0}",
@@ -1875,7 +1889,9 @@
     "stores_goods_runs_trucks": "Stores goods and runs trucks",
     "tear_down": "Tear down",
     "holds_off_landings": "Holds off landings",
-    "no_army_or_public": "No army or public buildings"
+    "no_army_or_public": "No army or public buildings",
+    "defenders_and_attack": "Defenders and attack",
+    "in_troops_view": "In the Troops view"
   },
   "settings": {
     "opened": "{0} open",
@@ -2687,5 +2703,30 @@
     "map_orders": "Map orders",
     "tokens": "Your tokens",
     "game": "This game"
+  },
+  "menu": {
+    "look_crossing": "Look at the intersection",
+    "look_city": "Look at the city",
+    "look_note": "Opens its panel",
+    "attack": "Attack",
+    "move": "Move here",
+    "then_attack": "Then attack",
+    "then_move": "Then move here",
+    "just_enough": "Attack with just enough",
+    "move_half": "Move half here",
+    "attack_now": "Attack at once instead",
+    "move_now": "Move here at once instead",
+    "ends_chain": "ends the chain",
+    "move_near": "Move close without attacking",
+    "drop_last_step": "Remove the last step",
+    "stop": "Stop the troops",
+    "stop_note": "At the nearest place they can hold",
+    "withdraw_note": "Ends the siege",
+    "let_go": "Deselect the troops",
+    "let_go_note": "Their orders stay",
+    "gather_note": "Every army at rest comes here",
+    "select": "Select the troops",
+    "train": "Train troops",
+    "train_note": "In the Troops view"
   }
 }

@@ -848,7 +848,13 @@
     "siege_lifted": "Assedio {0|of} tolto",
     "these_workers_have_already": "Questi lavoratori sono già arrivati",
     "no_room_them_at": "A casa non c’è posto per loro",
-    "workers_called_back": "Lavoratori richiamati"
+    "workers_called_back": "Lavoratori richiamati",
+    "somebody_else_holds": "{0} è in mano ad altri",
+    "troops_go_on": "Truppe in partenza da {0} per {1}",
+    "troops_stay": "Le truppe restano a {0}",
+    "no_more_steps": "Una catena ha al massimo {0} tappe",
+    "step_added": "Prossima tappa: {0}",
+    "step_removed": "Tappa tolta"
   },
   "passage": {
     "passage_needed_from": "serve il passaggio {0|from} per {1}",
@@ -1383,7 +1389,8 @@
     "tear_down": "Demoliscilo",
     "no_troops_can_land": "Finché è in piedi nessuna truppa può sbarcare. {0}.",
     "siege_ships_can_shell": "Le navi d’assedio possono bombardarlo dal mare. Costruiscile in un tuo porto",
-    "shell_from": "Bombardalo con {0} da {1}"
+    "shell_from": "Bombardalo con {0} da {1}",
+    "manage": "Gestisci"
   },
   "production": {
     "common": "Beni comuni",
@@ -1517,7 +1524,16 @@
     "taking": "Presa {0|of}",
     "vehicles_cannot_take_city_2": "I mezzi non possono prendere una città. Invia qui fanteria o ranger per occuparla.",
     "withdraw": "Ritirata",
-    "deselect_esc": "Deseleziona (Esc)"
+    "deselect_esc": "Deseleziona (Esc)",
+    "hold_for_more": "tieni premuto un posto per altri ordini",
+    "then_attack": "Poi attacca",
+    "then_march": "Poi marcia verso",
+    "add_step": "Aggiungi tappa",
+    "remove_step": "Togli questa tappa",
+    "about": "tra circa {0}",
+    "choose_next_step": "Scegli la prossima tappa sulla mappa",
+    "choose_new_target": "Scegli la nuova destinazione sulla mappa",
+    "undo_order": "Annulla l’ordine"
   },
   "hud": {
     "idle_workers": {
@@ -1649,7 +1665,6 @@
     "research_unlocks": "La ricerca sblocca {0}"
   },
   "map": {
-    "hold": "Tieni premuto per gli ordini",
     "toward": "verso {0|the} ({1})",
     "day": "{0} {1} al giorno",
     "passage_until": "passaggio fino al {0}",
@@ -1733,7 +1748,8 @@
     "demolish": "Demolisci",
     "trains_as_fast": "Addestra {0}× più in fretta",
     "level": "Livello {0}",
-    "show_map": "Mostra sulla mappa"
+    "show_map": "Mostra sulla mappa",
+    "war_buildings": "Attacco e difesa"
   },
   "dialogs": {
     "back_campaigns": "Torna alle partite",
@@ -1844,18 +1860,18 @@
     "play_or_pause": "Avvia o metti in pausa",
     "skip_next_event_2": "Salta al prossimo evento",
     "click": "Clic",
-    "select_troops_then_where": "Seleziona le truppe, poi dove vanno",
+    "select_troops_then_where": "Seleziona le truppe, poi dove vanno. Se sono in marcia, la tappa successiva",
     "right_click": "Clic destro",
     "send_selected_troops": "Invia le truppe selezionate",
     "key_hold": "Tieni premuto",
-    "more_orders_touch_screens": "Altri ordini sugli schermi tattili",
+    "more_orders_touch_screens": "Tutti gli ordini per un luogo",
     "stop_selected_troops": "Ferma le truppe selezionate",
     "enter": "Invio",
     "confirm_attack": "Conferma un attacco",
     "esc": "Esc",
     "cancel_or_deselect": "Annulla o deseleziona",
     "select_all_troops_here": "Seleziona tutte le truppe qui",
-    "region_political_economy_happiness": "Regione, politica, economia, felicità",
+    "six_views": "Regione, truppe, politica, economia, felicità, meteo",
     "capital": "La tua capitale",
     "fit_italy": "Mostra tutta l’Italia",
     "scroll": "Rotellina",
@@ -2000,19 +2016,17 @@
     "left": "{0}ancora {1}",
     "going": "In viaggio per {0}",
     "waiting": "In attesa a {0}",
-    "troops": "{0}{1} unità"
+    "troops": "{0}{1} unità",
+    "building": "Edificio",
+    "your_troops": "Le tue truppe",
+    "their_troops": "Truppe straniere"
   },
   "selection": {
     "choose_intersection_you_control": "Scegli un incrocio che controlli",
     "no_free_plots": "Nessun terreno libero",
     "no_eligible_intersection_check": "Nessun incrocio adatto. Controlla materiali, ricerca e terreni liberi.",
     "you_need_city_send": "Per inviare una missione serve una città",
-    "move": "Sposta",
-    "inspect": "Ispeziona",
     "city": "Città",
-    "deselect": "Deseleziona",
-    "close_orders": "Chiudi gli ordini",
-    "confirm": "Conferma",
     "demolish": "Demolire {0}?",
     "no_refund": "Nessun rimborso",
     "junction": "Incrocio #{0}",
@@ -2048,7 +2062,9 @@
     "stores_goods_runs_trucks": "Conserva le merci e gestisce i camion",
     "tear_down": "Demolisci",
     "holds_off_landings": "Impedisce gli sbarchi",
-    "no_army_or_public": "Nessun esercito o edificio pubblico"
+    "no_army_or_public": "Nessun esercito o edificio pubblico",
+    "defenders_and_attack": "Difensori e attacco",
+    "in_troops_view": "Nella vista Truppe"
   },
   "settings": {
     "opened": "{0}: aperto",
@@ -2869,5 +2885,30 @@
     "map_orders": "Ordini sulla mappa",
     "tokens": "I tuoi gettoni",
     "game": "Questa partita"
+  },
+  "menu": {
+    "look_crossing": "Guarda l’incrocio",
+    "look_city": "Guarda la città",
+    "look_note": "Apre la sua scheda",
+    "attack": "Attacca",
+    "move": "Muovi qui",
+    "then_attack": "Poi attacca",
+    "then_move": "Poi muovi qui",
+    "just_enough": "Attacca con quanto basta",
+    "move_half": "Muovi metà qui",
+    "attack_now": "Attacca subito",
+    "move_now": "Muovi subito qui",
+    "ends_chain": "annulla la catena",
+    "move_near": "Avvicinati senza attaccare",
+    "drop_last_step": "Togli l’ultima tappa",
+    "stop": "Ferma le truppe",
+    "stop_note": "Nel posto più vicino dove possono stare",
+    "withdraw_note": "Toglie l’assedio",
+    "let_go": "Deseleziona le truppe",
+    "let_go_note": "I loro ordini restano",
+    "gather_note": "Tutte le truppe ferme vengono qui",
+    "select": "Seleziona le truppe",
+    "train": "Addestra truppe",
+    "train_note": "Nella vista Truppe"
   }
 }

@@ -221,6 +221,9 @@ pub struct Order {
     /// Road itinerary of an armed march. Envoys travel directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip: Option<crate::shipping::Trip>,
+    /// Where the troops go once they are done here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub then: Vec<crate::chain::Step>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Event {
@@ -400,6 +403,10 @@ pub enum Command {
     Gather(usize),
     /// Lift the siege of a province.
     LiftSiege(usize),
+    /// The whole list of what a column does after its order. Empty ends the chain.
+    Then(u32, Vec<crate::chain::Step>),
+    /// The same for the troops besieging a province.
+    ThenSiege(usize, Vec<crate::chain::Step>),
     /// Turn travelling workers around.
     Recall {
         from: usize,
@@ -824,6 +831,8 @@ impl Game {
             } => self.redirect(w, id, to, attack, trespass)?,
             Gather(a) => self.gather(w, a)?,
             LiftSiege(i) => self.withdraw(w, i)?,
+            Then(id, steps) => self.chain(w, id, steps)?,
+            ThenSiege(i, steps) => self.chain_siege(w, i, steps)?,
             Recall { from, to, end } => self.recall(from, to, end)?,
             Invest(id) | Tax(id, _) => {
                 check(self.owns(id), t!("game.select_province_you_control"))?;
@@ -1041,5 +1050,8 @@ impl Game {
             Some(o.to),
             &[r, owner],
         );
+        if o.kind.armed() && owner == r {
+            self.go_on(w, r, w.depot(o.to), o.army, o.id, o.then)
+        }
     }
 }

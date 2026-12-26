@@ -176,21 +176,22 @@ Press **V** or select the gold trophy for the nine victory paths. Each shows you
 
 The first victory stops the clock. An administrator in the simulation can keep the result and continue in free play, or start a new campaign. With **World score** active, the highest score wins if no other path wins by 1 January 2027. Older saves get 365 midnights from the upgrade.
 
-### The five map views
+### The six map views
 
-The game opens on **Region**, where you play. The other four views color the same map by one subject and change what a province offers. Press 1 to 5 to switch. Your selection stays.
+The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Press 1 to 6 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Region | Armies, buildings, workers, intersections and the borders of every region | Click a troop marker, then click a city or an intersection. |
-| 2 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
-| 3 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
-| 4 · Happiness | Taxes, services, welfare and your capital at home, your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
-| 5 · Weather | The sky over every province, the next 24 hours and what they do to each kind of troops | Click a province you want to attack and wait for a clear day. |
+| 1 · Region | Cities, buildings, warehouses, workers and the borders of every region | Click Roma and build a barracks. |
+| 2 · Troops | Armies, treaties, attack and defense, with the army buildings, barricades, traps and ports | Click a troop marker, then click a city or an intersection. |
+| 3 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
+| 4 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
+| 5 · Happiness | Taxes, services, welfare and your capital at home, your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
+| 6 · Weather | The sky over every province, the next 24 hours and what they do to each kind of troops | Click a province you want to attack and wait for a clear day. |
 
 ### Line of sight
 
-The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others. Political, Economy, Happiness and Weather darken the same land, but keep the names and numbers of its provinces, dimmed.
+The Region view shows your own land in full light, with every detail, even where you keep no troops. Beyond your border you see what your troops and buildings see. The rest is dark and hides its roads, intersections, towns, buildings and troops. Bold lines mark every region: yellow around yours, white around the others. The other views darken the same land, but keep the names and numbers of its provinces, dimmed.
 
 Borders move with the war. While troops occupy a province, the border of their region goes forward through it comune by comune and reaches the far side when its main town falls. If the siege is lost, the border goes back.
 
@@ -210,11 +211,15 @@ The people help a government they like. Above 90% reputation a province shows yo
 
 ### Armies and conquest
 
-Click a troop marker, then click where it should go. Your own land and open roads need no confirmation: the troops leave at once. An attack, or a road through closed land, opens a small card with the odds, the price and who will object. One button confirms it. A right click on the destination or dragging the marker there does the same.
+Open **Troops**, click a troop marker, then click where it should go. Your own land and open roads need no confirmation: the troops leave at once. An attack, or a road through closed land, opens a small card with the odds, the price and who will object. One button confirms it. A right click on the destination or dragging the marker there does the same.
+
+**Orders follow one another.** The troops you sent stay selected, so the next place you click is their next step, and they go there on their own when the one before is done. A chain holds up to six steps, moves and attacks alike: march to Rieti, then attack Terni, then come back to Viterbo. The steps have numbers on the map and on the card, where each one can be taken out. An attack that comes later is confirmed like any other. Its price and its odds count when the troops set out for it. If they cannot, they stay where they are and a note says why.
+
+**Hold a place** until the ring around the pointer is full, or right-click it with nothing selected, to see every order for it: move or attack, now or as the next step, send half or just enough, stop next to it, gather all troops there, drop the last step, stop, or look at the place.
 
 A marching column stays yours to command. Click it to **Change target**, **Stop** or **Call back**. Stop holds the troops at the next intersection on their road. During the first 30 game minutes the button reads **Undo** and brings back the troops and the gold. Click a siege to **Withdraw**. Envoys and workers on the road can be called back too. **More → Under way** lists everything that is moving.
 
-**Army** in a province has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
+**Army** in a province, in Troops, has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
 
 Conquest takes time. An attack stops at the border of its target and fights the garrison, for two hours or more depending on the size of the armies. Then it occupies the local areas on the road to the main town, six hours each and twice as long for the last one in a capital. The province changes hands when its main town falls. Defenders who come back stop the occupation and fight again. These are baseline times at 50% happiness. Lower happiness shortens conquest, and 100% happiness doubles the time. A good reputation in the province makes it quicker and weakens the defense, and a bad one does the opposite. The attack card estimates when the province will fall using [conquest.json](data/conquest.json).
 
@@ -331,8 +336,8 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Control | Effect |
 | --- | --- |
 | Click a troop marker, or close to it | Select the army. Click a place to send it, right-click a place or drag the marker there. |
-| Click a marching column | Change its target, stop it or call it back. Right-click a place to redirect it, or drag the column there. |
-| Hover troops, or come close to them | They light up, yellow for yours and red for others. Their road shows where they are going, with the time left. |
+| Click a marching column | Click a place to add the next step of its chain. Right-click a place to redirect it at once, or drag the column there. The card also changes its target, stops it or calls it back. |
+| Hover anything on the map | What a click would select gets a frame: yellow for your troops, red for others, light blue for a building, white for a city or an intersection. A note names it. The road of troops shows where they are going, with the time left. |
 | Click a siege | See how it goes, or withdraw. |
 | S | Stop or undo the selected column, or withdraw from the selected siege. |
 | Enter | Confirm the card, like its red button. |
@@ -340,8 +345,8 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | A | Select every troop in the selected province. |
 | Click a province | Show it in the current view. |
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
-| Hold a place or right-click it with nothing selected | Open the order wheel where there are orders to give. |
-| 1–5 | Region, Political, Economy, Happiness and Weather. |
+| Hold a place or right-click it with nothing selected | Open the orders of the place, for the selected troops or for what stands there. |
+| 1–6 | Region, Troops, Political, Economy, Happiness and Weather. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
@@ -392,7 +397,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 
 - [x] Rust simulation, HTTP host and WebAssembly client in one file, for Windows and for any Linux server.
 - [x] 20 playable regions, 110 provinces, regional capitals and connected land borders.
-- [x] Interactive map with five views, event log, province details and selectable regions.
+- [x] Interactive map with six views, event log, province details and selectable regions.
 - [x] Orbiting 3D camera, terrain, animated marches and envoys, route lines and arrival countdowns.
 - [x] Local areas joined by roads, live best-route previews and passage negotiated with each area's owner.
 - [x] Timed battles and occupation, battle smoke, smog over army industry and celebrations in the happiest towns.

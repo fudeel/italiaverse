@@ -12,13 +12,14 @@ function el(id) {
     contains(target) { return target===this || target?.onMap && (id==="map" || id==="stage") },
     setAttribute(key) { this[key]=true }, removeAttribute(key) { this[key]=false },
     matches: () => false, closest: () => null, getAnimations: () => [],
-    querySelector: () => ({animate(){},textContent:"Junction",getBoundingClientRect:()=>({x:0,y:0,width:20,height:20})}),
+    offsetWidth: 330, offsetHeight: 260,
+    querySelector: () => ({animate(){},focus(){},textContent:"Junction",getBoundingClientRect:()=>({x:0,y:0,width:20,height:20})}),
     querySelectorAll: () => [],
     getBoundingClientRect: () => ({left:0,top:0,width:400,height:400}),
   });
   return nodes.get(id);
 }
-const document=el("document"), window=el("window"), body=el("game"), wheel=el("radial");
+const document=el("document"), window=el("window"), body=el("game"), sheet=el("orders");
 const land=el("land"), ring=el("hold-progress"), labels=el("labels");
 land.onMap=true;
 land.dataset.drop=land.dataset.action="pick:7";
@@ -37,11 +38,11 @@ let spot=null;
 const marks=[], scene={ locate:()=>spot, extent:()=>null, mark:(found,pin)=>marks.push([found?.key,!!pin]) };
 const code=readFileSync(new URL("../web/bridge.js",import.meta.url),"utf8");
 runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexOf('} catch(e) {el("load")')),{
-  el, body, window, document, wheel, scene, view:"3d", raise(){}, portal:false, menu:{}, narrow:{matches:false}, t:key=>key,
+  el, body, window, document, sheet, scene, view:"3d", raise(){}, portal:false, menu:{}, narrow:{matches:false}, t:key=>key,
   innerWidth:400, innerHeight:400, drag:null, moved:false, drawer(){},
   setTimeout(fn,delay){ timers.set(fn,delay); return fn },
   clearTimeout(fn){ timers.delete(fn) },
-  send(key){ sent.push(key); if(key.startsWith("radial:"))wheel.firstChild=true },
+  send(key){ sent.push(key); if(key.startsWith("orders:"))sheet.firstChild=true },
   DOMPoint:class {
     constructor(x,y){this.x=x;this.y=y}
     matrixTransform(m){return {x:this.x+m.dx,y:this.y+m.dy}}
@@ -74,31 +75,31 @@ for (const device of ["touch","mouse"]) {
   pointer("pointermove",165,device);
   assert.equal(timers.size,0);
   pointer("pointerup",165,device);
-  assert.equal(sent.filter(s=>s.startsWith("radial:")).length,0);
+  assert.equal(sent.filter(s=>s.startsWith("orders:")).length,0);
   pointer("pointerdown",150,device);
   const [[fire,delay]] = timers;
   assert.equal(delay,480);
   fire();
   pointer("pointerup",150,device);
   pointer("click",150,device);
-  assert.equal(sent.pop(),"radial:pick:7");
-  assert.equal(wheel.hidden,false);
-  wheel.hidden=true;
+  assert.equal(sent.pop(),"orders:pick:7");
+  assert.equal(sheet.hidden,false);
+  sheet.hidden=true;
   body.dataset.armed="";
   land.dataset.drop="node:42";
-  land.dataset.infrastructure="false";
+  land.dataset.orders="false";
   pointer("pointerdown",150,device);
   assert.equal(timers.size,0);
   pointer("pointerup",150,device);
-  land.dataset.infrastructure="true";
+  land.dataset.orders="true";
   pointer("pointerdown",150,device);
   assert.equal(timers.size,1);
   [...timers.keys()][0]();
   pointer("pointerup",150,device);
-  assert.equal(sent.pop(),"radial:node:42");
-  wheel.hidden=true;
+  assert.equal(sent.pop(),"orders:node:42");
+  sheet.hidden=true;
   land.dataset.drop="pick:7";
-  delete land.dataset.infrastructure;
+  delete land.dataset.orders;
 }
 body.dataset.placement="warehouse";
 body.observers["data-placement"]();
@@ -149,14 +150,18 @@ pointer("pointerup",197);
 assert.ok(sent.includes("drop:column:9|node:2"));
 // Troops under the pointer say where they are going, once for each marker.
 body.dataset.armed="";
-const column={dataset:{peek:"column:9"}};
+const lit=new Set(), glow={add:c=>lit.add(c),remove:c=>lit.delete(c)};
+const column={dataset:{peek:"column:9"},classList:glow};
 land.closest=k=>k==="[data-peek]"?column:["[data-action]","[data-drop]"].includes(k)?land:null;
 sent.length=0;
 pointer("pointermove",150);
 pointer("pointermove",152);
 assert.deepEqual(sent,["peek:column:9"]);
+// Whatever a click would select is lit, not only troops.
+assert.ok(lit.has("near"));
 el("map").listeners.pointerleave();
 assert.equal(sent.pop(),"peek:");
+assert.ok(!lit.has("near"));
 // Buildings of the scene answer in the political and economic views only.
 land.closest=k=>["[data-action]","[data-drop]","#provinces [data-action]"].includes(k)?land:null;
 land.querySelector=()=>null;
@@ -176,10 +181,9 @@ for (const [mode,key,reply] of [["0","worksite:3","worksite:3"],["1","farms","fa
 // Troops light up a little before the pointer reaches them, and a click there selects them.
 body.dataset.mode="3";
 spot=null;
-const lit=new Set();
 const camp={
   dataset:{peek:"army:5",action:"soldiers:5",drag:"soldiers:5"}, isConnected:true,
-  classList:{add:c=>lit.add(c),remove:c=>lit.delete(c)},
+  classList:glow,
   matches:k=>k==="[data-drag]", querySelector:()=>null,
   getBoundingClientRect:()=>({left:300,top:150,right:350,bottom:210}),
 };
@@ -192,6 +196,21 @@ for (const [x,near] of [[270,false],[288,true],[320,true],[362,true],[380,false]
 const press=x=>{sent.length=0;pointer("pointerdown",x);pointer("pointerup",x);pointer("click",x);return sent.at(-1)};
 assert.equal(press(288),"soldiers:5");
 assert.equal(press(270),"pick:7");
+// The orders of a place stay until somebody presses beside them. That press does nothing else.
+body.dataset.armed="soldiers:9";
+pointer("pointerdown",150);
+[...timers.keys()][0]();
+pointer("pointerup",150);
+pointer("click",150);
+assert.equal(sheet.hidden,false);
+sent.length=0;
+pointer("pointerdown",150);
+assert.equal(sheet.hidden,true);
+assert.equal(timers.size,0);
+pointer("pointerup",150);
+pointer("click",150);
+assert.deepEqual(sent.filter(s=>!/^(aim|peek):/.test(s)),[]);
+body.dataset.armed="";
 // The picture of a city lets the troops before it through. Its name does not.
 const city={matches:()=>false};
 land.closest=k=>k===".town"?city:["[data-action]","[data-drop]"].includes(k)?land:null;
@@ -207,4 +226,4 @@ assert.equal(press(320),"pick:7");
 pointer("pointermove",320);
 assert.equal(lit.has("near"),false);
 body.dataset.armed="";
-console.log("Hold, pan cancellation, placement, troop snapping, right click, column drag, buildings and nearby troops passed.");
+console.log("Hold, orders of a place, pan cancellation, placement, troop snapping, right click, column drag, buildings and nearby troops passed.");
