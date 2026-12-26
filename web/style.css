@@ -30,10 +30,12 @@ strong,h1,h2,h3{font-family:var(--face);margin:0;font-weight:650}
 @keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 #load p{display:flex;justify-content:space-between;gap:16px;width:min(420px,100%);margin:0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 #load p span:last-child{color:#a9c0d2;white-space:nowrap}
+#full-hint:not([hidden]){display:flex;align-items:center;gap:10px;max-width:min(420px,100%);padding:11px 18px;border-radius:15px;border:1px solid #ffe3a180;background:#0b2033d9;color:#ffe9bd;font-size:16px;font-weight:650;line-height:1.35;text-align:left}
+#full-hint svg{width:22px;height:22px;flex:none}
 #load small{min-height:20px;font-size:14px;color:#c3d6e8;opacity:0;animation:appear .6s 5s both}
 @keyframes appear{to{opacity:1}}
 #load button{min-height:48px;padding:0 28px;font-size:16px}
-#load.failed :is(.bar,small){display:none}
+#load.failed :is(.bar,small,#full-hint){display:none}
 #load.failed p{justify-content:center}
 @media(orientation:portrait){#load{background-image:linear-gradient(#08182766,#08182724 30%,#081827e6 72%,#081827),url(/poster-tall.webp)}}
 @media(prefers-reduced-motion:reduce){
@@ -104,7 +106,7 @@ strong,h1,h2,h3{font-family:var(--face);margin:0;font-weight:650}
 .fields input:not([type=checkbox]),select{display:block;width:100%;height:40px;padding:4px 10px;background:#0c1622;border:1px solid #978562a8;border-radius:4px;margin-top:5px;color:#f9f4e3;font-size:15px}
 .fields .wide{grid-column:span 2;display:flex;align-items:center;gap:8px;padding:6px 0}
 input[type=checkbox]{accent-color:#248153;width:16px;height:16px}
-#toast:not(:empty){position:fixed;left:50%;top:calc(var(--head) + 10px);z-index:20;transform:translateX(-50%);max-width:80%;background:#102332;border:1px solid var(--line);border-radius:6px;box-shadow:var(--raise);padding:12px 20px;color:var(--bright);text-align:center;pointer-events:none}
+#toast:not(:empty){position:fixed;left:50%;top:calc(var(--head) + 10px + var(--top));z-index:20;transform:translateX(-50%);max-width:80%;background:#102332;border:1px solid var(--line);border-radius:6px;box-shadow:var(--raise);padding:12px 20px;color:var(--bright);text-align:center;pointer-events:none}
 .rally-point{width:100%;padding:7px 10px;justify-content:flex-start;background:#0d1924;border:1px solid var(--stroke);border-radius:5px;font-weight:600;font-size:13px}
 .rally-point b{margin-left:auto;color:var(--bright)}
 .rally-point .ico{width:16px;height:16px}
@@ -925,7 +927,7 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 #campaign-menu{width:min(420px,94vw);padding:26px;border:1px solid #638397;border-radius:16px;background:linear-gradient(145deg,#172e46,#091523);color:#eaf2fe;box-shadow:0 12px 70px #000b}
 #campaign-menu::backdrop{background:#010a16aa;backdrop-filter:blur(4px)}
 #campaign-menu h2{color:#ffdc95;font-size:30px;margin:6px 0}
-#leave-menu{position:absolute;top:15px;right:18px;font-size:26px;width:32px}
+#leave-menu{position:absolute;top:12px;right:14px;width:36px;height:36px}
 #campaign-menu small{text-transform:uppercase;letter-spacing:2px;color:#a9c5e1}
 #campaign-menu p{color:#c1d5e5;margin:6px 0 18px;line-height:1.55}
 #boost-list{display:grid;gap:8px}

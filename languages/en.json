@@ -2734,6 +2734,11 @@
     "building_placement": "Building placement",
     "place": "Place",
     "map_orders": "Map orders",
+    "full_screen": "Full screen",
+    "full_screen_leave": "Leave full screen",
+    "full_screen_tap": "Tap for full screen",
+    "full_screen_click": "Click for full screen",
+    "full_screen_iphone": "Full screen on iPhone: tap Share, then Add to Home Screen, and open the game from its icon.",
     "tokens": "Your tokens",
     "game": "This game"
   },

@@ -2,6 +2,7 @@
 import { startScene } from "./scene.js";
 import { holdButton } from "./hold.js";
 import * as loading from "./loading.js";
+import { fullScreen } from "./full.js";
 import { t, number, language, switcher } from "./text.js";
 const meshes = new Map();
 const el = id => document.getElementById(id);
@@ -33,11 +34,12 @@ function send(text, x=0, y=0, z=0) {
   new Uint8Array(wasm.memory.buffer,p,b.length).set(b);
   wasm.event(p,b.length,x,y,z);
 }
-function notify(text) {
+function notify(text,time=3800) {
   el("toast").textContent = text;
   clearTimeout(timer);
-  timer = setTimeout(()=>el("toast").textContent="",3800);
+  timer = setTimeout(()=>el("toast").textContent="",time);
 }
+fullScreen(el("full"),el("full-hint"),notify);
 async function request(body, boost) {
   if (busy) {
     if (boost) return false;

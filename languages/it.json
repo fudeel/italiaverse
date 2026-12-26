@@ -2916,6 +2916,11 @@
     "building_placement": "Posizionamento dell’edificio",
     "place": "Costruisci",
     "map_orders": "Ordini sulla mappa",
+    "full_screen": "Schermo intero",
+    "full_screen_leave": "Esci dallo schermo intero",
+    "full_screen_tap": "Tocca per lo schermo intero",
+    "full_screen_click": "Fai clic per lo schermo intero",
+    "full_screen_iphone": "Schermo intero su iPhone: tocca Condividi, poi Aggiungi alla schermata Home, e apri il gioco dalla sua icona.",
     "tokens": "I tuoi gettoni",
     "game": "Questa partita"
   },
