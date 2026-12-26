@@ -101,29 +101,67 @@ pub(super) fn today(minute: i64, clock: i64, rate: i64, time: i64) -> i64 {
     let since = if clock == 0 { 0 } else { time - clock };
     minute + since.max(0) * rate / 60_000
 }
-/// The public games that are running, for players who look for one to join.
+/// The public game that the administrators chose for the home page, while it is running.
+pub(super) fn featured(db: &Connection) -> Result<Option<String>> {
+    let Some(id) = settings::read::<String>(db, "live")? else {
+        return Ok(None);
+    };
+    let running = "SELECT 1 FROM public_games g JOIN campaigns c ON c.id=g.campaign_id WHERE c.id=?1 AND c.archived=0 AND c.finished=0";
+    Ok(exists(db, running, [&id])?.then_some(id))
+}
+/// The live game for everybody who opens the home page, with or without an account: the regions
+/// that are free, and the one this account has in it. Null when there is no live game.
+pub(super) fn live(db: &Connection, w: &World, u: Option<&User>) -> Result<Value> {
+    let account = u.map_or("", |u| &u.id);
+    let Some(id) = featured(db)? else {
+        return Ok(Value::Null);
+    };
+    let Some(mut card) = listed(db, account, Some(&id))?.pop() else {
+        return Ok(Value::Null);
+    };
+    // Visitors do not move the clock. Whoever takes a region does.
+    let room = rooms::Room::load(db, w, &id)?;
+    card["free"] = json!(room.vacant(db)?);
+    card["region"] = json!(room.region(db, account)?);
+    Ok(card)
+}
+/// The public games that are running, for players who look for one to join. The live one comes
+/// first and those without room last.
 pub(super) fn public(db: &Connection, u: &User) -> Result<Value> {
+    let live = featured(db)?;
+    let mut games = listed(db, &u.id, None)?;
+    for g in &mut games {
+        g["live"] = json!(live.as_deref() == g["id"].as_str());
+    }
+    games.sort_by_key(|g| (g["live"] != true, g["open"] != true));
+    Ok(json!(games))
+}
+/// What the pages show about running public games: all of them, or the one with this id.
+fn listed(db: &Connection, account: &str, only: Option<&str>) -> Result<Vec<Value>> {
     let mut query = db.prepare(
         "SELECT c.id,c.title,g.about,g.places,g.boosts,g.joining,c.game_minute,c.tick_ms,COALESCE(p.rate,60),
             (SELECT COUNT(*) FROM seats WHERE campaign_id=c.id),
-            EXISTS(SELECT 1 FROM seats WHERE campaign_id=c.id AND account_id=?1),json_type(c.state,'$.report') IS NOT NULL
+            EXISTS(SELECT 1 FROM seats WHERE campaign_id=c.id AND account_id=?1),json_type(c.state,'$.report') IS NOT NULL,
+            (SELECT json_group_array(json_extract(value,'$.owner')) FROM json_each(c.state,'$.provinces'))
         FROM public_games g JOIN campaigns c ON c.id=g.campaign_id LEFT JOIN speeds p ON p.campaign_id=c.id
-        WHERE c.archived=0 AND c.finished=0 ORDER BY c.updated DESC,c.id LIMIT 60",
+        WHERE c.archived=0 AND c.finished=0 AND (?2 IS NULL OR c.id=?2) ORDER BY c.updated DESC,c.id LIMIT 60",
     )?;
     let time = now_ms();
     let rows = query
-        .query_map([&u.id], |r| {
+        .query_map(params![account, only], |r| {
             let (minute, clock, rate): (i64, i64, i64) = (r.get(6)?, r.get(7)?, r.get(8)?);
             let (places, players): (usize, usize) = (r.get(3)?, r.get(9)?);
+            let owners: Vec<usize> =
+                serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_default();
             Ok(json!({
                 "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"about":r.get::<_,String>(2)?,
                 "places":places,"boosts":r.get::<_,bool>(4)?,"minute":today(minute,clock,rate,time),"pace":rooms::pace(rate),
                 "players":players,"open":r.get::<_,bool>(5)? && players<places,"joined":r.get::<_,bool>(10)?,
-                "weather":r.get::<_,bool>(11)?
+                "weather":r.get::<_,bool>(11)?,"owners":owners
             }))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(json!(rows))
+    Ok(rows)
 }
 pub(super) fn join(
     db: &mut Connection,

@@ -2229,7 +2229,9 @@
     "set_by": "impostato da {0}",
     "other_players_game_make": "In questa partita ci sono altri giocatori. Fai diventare host uno di loro ed esci, oppure chiudila.",
     "deleted": "Partita eliminata: {0}",
-    "unknown_change": "Modifica sconosciuta."
+    "unknown_change": "Modifica sconosciuta.",
+    "live_now": "L’ha resa la partita live della home page",
+    "not_live": "L’ha tolta dalla home page"
   },
   "games": {
     "choose_region": "Scegli una regione.",
@@ -2328,7 +2330,11 @@
     "open_store": "Apri il negozio",
     "chapters": "Capitoli",
     "description": "Un gioco di strategia sulla vera mappa d’Italia, in 3D e nel tuo browser. Guida una delle 20 regioni, commercia, combatti e trova alleati, da solo o con gli amici.",
-    "tagline": "Guida una regione, conquista l’Italia. Un gioco di strategia sulla vera mappa, nel tuo browser."
+    "tagline": "Guida una regione, conquista l’Italia. Un gioco di strategia sulla vera mappa, nel tuo browser.",
+    "your_region": "La tua regione",
+    "you_play_in": "Guidi {0|the} in {1}.",
+    "keep_playing": "Continua a giocare",
+    "other_games": "Vedi le altre partite"
   },
   "pages": {
     "language": "Lingua",
@@ -2418,7 +2424,10 @@
     "did_not_work": "Non ha funzionato",
     "at_least_12": "Almeno 12 caratteri",
     "copied": "Copiato.",
-    "map_label": "Mappa delle regioni"
+    "map_label": "Mappa delle regioni",
+    "live": "Live",
+    "taken": "{0} · occupata",
+    "game_takes_no_more": "Questa partita non accetta altri giocatori."
   },
   "portal": {
     "online_of": "{0} su {1} online",
@@ -2436,7 +2445,6 @@
     },
     "more_ways": "altre {0}",
     "you": "{0} (tu)",
-    "taken": "{0} · occupata",
     "save": "-{0}%",
     "for_money": "{0} per {1}",
     "added": "Aggiunti: {0}",
@@ -2484,9 +2492,7 @@
     "see_result": "Vedi il risultato",
     "italy": "in Italia",
     "manage": "Gestisci",
-    "join": "Entra",
     "full": "Al completo",
-    "you_every_public_game": "Partecipi a tutte le partite pubbliche.",
     "no_public_games_right": "Ora non ci sono partite pubbliche.",
     "restore": "Ripristina",
     "archived": "Archiviate · {0}",
@@ -2528,7 +2534,6 @@
     "with_italian_clock": "Con l’ora italiana",
     "take_region": "Prendi questa regione",
     "start": "Inizia",
-    "game_takes_no_more": "Questa partita non accetta altri giocatori.",
     "clock_starts_at_once": "La partita parte adesso, con la data e l’ora italiane, e continua anche quando non ci sei. Puoi metterla in pausa quando vuoi.",
     "from_host": "Te lo dà chi ospita la partita",
     "back_my_games": "Torna alle mie partite",
@@ -2571,7 +2576,10 @@
     "from_account_page": "Dalla pagina del tuo account",
     "find_game": "Trova la partita",
     "change_password": "Cambia la password",
-    "sign_out_other_devices": "Esci dagli altri dispositivi"
+    "sign_out_other_devices": "Esci dagli altri dispositivi",
+    "private_games": "Partite private",
+    "choose_game": "Scegli una partita",
+    "choose_region": "Scegli una regione"
   },
   "manage": {
     "title": "{0} · Amministrazione",
@@ -2855,7 +2863,16 @@
     "user_name_or_email": "Nome utente o email",
     "go_players_pages": "Vai alle pagine dei giocatori",
     "account_not_administrator": "Questo account non è un amministratore.",
-    "host_column": "Chi ospita"
+    "host_column": "Chi ospita",
+    "live_game": "Partita live",
+    "live_why": "I nuovi giocatori scelgono una regione di questa partita dalla home page.",
+    "make_live": "Rendi live",
+    "end_live": "Togli dalla home page",
+    "no_live_game": "Nessuna partita live",
+    "no_live_why": "Scegli una partita pubblica, così i nuovi giocatori ci entrano dalla home page.",
+    "choose": "Scegli",
+    "now_live": "Ora questa è la partita live.",
+    "off_home": "Ora la home page non ha una partita live."
   },
   "play": {
     "tokens_note": "La tua regione li riceve subito. Gli altri giocatori lo vedono nella cronologia.",

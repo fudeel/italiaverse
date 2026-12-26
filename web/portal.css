@@ -74,12 +74,13 @@ h3{font-size:1.08rem;font-weight:700;overflow-wrap:anywhere}
 .duo{display:grid;gap:18px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
 .stack{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
 .section-title{display:flex;align-items:center;gap:10px;margin:36px 0 14px;font-size:1.15rem}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:20px;background:#ffffff14;font-size:.8rem;font-weight:700;color:#d8f0f3;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:20px;background:#ffffff14;font-size:.8rem;font-weight:700;color:#d8f0f3;white-space:nowrap;vertical-align:middle}
 .pill .icon{width:14px;height:14px}
 .pill.live{background:#7be0a426;color:#a3f3c2}.pill.warm{background:#ffd57a26;color:#ffe3a3}.pill.hot{background:#ff8d7529;color:#ffb9aa}.pill.cool{background:#5fdce626;color:#a8f4fa}
 .pill.live:before{content:"";width:7px;height:7px;border-radius:50%;background:#7be0a4;animation:beat 2s infinite}
 .gain{color:var(--leaf)}.loss{color:var(--coral)}
 .empty{padding:34px 20px;text-align:center;border:1px dashed #a5e6ee47;border-radius:var(--round)}
+.private{margin:44px 0 14px}.private .section-title{margin:0}
 .loading{display:grid;place-items:center;min-height:60vh}
 .loading .crest{width:84px;height:84px;animation:beat 1.8s infinite}
 
@@ -138,11 +139,17 @@ dialog .line{justify-content:flex-end;margin-top:6px}
 .stats small{font-size:.78rem}
 .game .line{gap:8px}
 .game .gold{flex:1}
-.new-game{display:grid;place-items:center;align-content:center;gap:12px;min-height:250px;border:2px dashed #a5e6ee52;background:#0a3b5480;text-align:center;font-weight:700;font-size:1.05rem;cursor:pointer;transition:background-color .25s,border-color .25s,transform .3s}
-.new-game:hover{background:#125b7a99;border-color:var(--lagoon);transform:translateY(-5px)}
-.new-game i{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:linear-gradient(#ffe39c,#fbb93f);color:#33230a;box-shadow:inset 0 -3px #cf8a1d;transition:transform .35s cubic-bezier(.3,1.6,.6,1)}
-.new-game:hover i{transform:rotate(90deg)}
-.new-game small{font-weight:500}
+.game-body p{margin-top:5px;color:var(--foam)}
+.game-body h3+small{display:block;margin-top:5px}
+/* The live game takes the whole row, with the map beside its words where there is room. */
+.first{border-color:#ffd57a8c}
+@media (min-width:761px){
+  .first{grid-column:1/-1;flex-direction:row}
+  .first .sea{flex:1.5;height:auto;min-height:320px}
+  .first .game-body{padding:30px;align-content:center;gap:22px}
+  .first h3{font-size:1.9rem}
+  .first .gold{flex:none;min-height:52px;padding:0 28px;font-size:1.05rem}
+}
 details>summary{display:flex;align-items:center;gap:10px;list-style:none;padding:12px 0;font-weight:700}
 details>summary::-webkit-details-marker{display:none}
 details>summary .icon{transition:transform .3s}
@@ -156,7 +163,6 @@ details[open]>summary .icon{transform:rotate(90deg)}
 .row .grow{flex:1;min-width:0;display:grid}
 .row b{overflow-wrap:anywhere}
 .row .line{flex-wrap:nowrap;gap:4px}
-.public{flex-wrap:wrap}.public .grow{flex-basis:220px}.public .grow span{color:var(--mist)}
 .face{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;font-weight:800;color:#10303c;background:var(--hue,#a5c9d2);flex:none;box-shadow:inset 0 -3px #0003;position:relative}
 .face.on:after{content:"";position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:50%;background:#52dd8f;border:3px solid #0d4059}
 .seat{display:flex;align-items:center;gap:8px}
@@ -221,6 +227,7 @@ details[open]>summary .icon{transform:rotate(90deg)}
 .gate .card{width:min(440px,100%);padding:30px;animation:rise .6s both cubic-bezier(.2,.8,.2,1)}
 .gate h1{font-size:clamp(28px,3vw,38px);margin-bottom:20px}
 .gate form+p{margin-top:20px;text-align:center}
+.gate .chosen{margin-bottom:20px}
 .gate .gold{min-height:54px}
 .gate .link{justify-self:start;font-size:.92rem}
 
@@ -276,7 +283,7 @@ details[open]>summary .icon{transform:rotate(90deg)}
   .tools{gap:4px}
   .tools:has(.plain) .tongue span{display:none}
   .brand{font-size:16px;gap:7px}.crest{height:36px;width:36px}
-  .page-heading .line{width:100%}.page-heading .line>*{flex:1}
+  .page-heading .line,.private .line{width:100%}.page-heading .line>*,.private .line>*{flex:1}
   .card{padding:18px}
   .game,.board{padding:0}
   .board{min-height:280px}

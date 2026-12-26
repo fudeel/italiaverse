@@ -408,6 +408,46 @@ try {
   await admin("close",league);
   assert.deepEqual(await c("public"),[]);
 
+  // One public game is the live one. The home page shows its free regions to everybody, and new
+  // players join it instead of starting a game.
+  const visitor=client();
+  assert.equal(await visitor("live"),null);
+  await a("admin",{op:"live",...league,on:true},403);
+  await admin("live",{...league,on:true},422);
+  await admin("live",{id,on:true},422);
+  await admin("reopen",league);
+  await admin("live",{...league,on:true});
+  let front=await visitor("live");
+  assert.deepEqual([front.id,front.title,front.players,front.places,front.joined,front.region],[league.id,"Winter League",2,20,false,null]);
+  assert.deepEqual(front.free,[...Array(20).keys()].filter(r=>r>1));
+  assert.equal(front.owners.length,110);
+  assert.ok(!JSON.stringify(front).includes("Giulia"));
+  front=await a("live");
+  assert.deepEqual([front.joined,front.region],[true,0]);
+  assert.equal((await admin("game",league)).live,true);
+  assert.deepEqual((await admin("games",{filter:"public"})).games.map(g=>g.live),[true]);
+  // Another one takes its place, also the moment it opens, and comes first in the list.
+  const cup=await admin("publish",{...open,title:"Spring Cup",places:1,live:true});
+  assert.equal((await visitor("live")).id,cup.id);
+  await admin("rename",{...league,title:"Winter League"});
+  assert.deepEqual((await b("public")).map(g=>[g.id,g.live]),[[cup.id,true],[league.id,false]]);
+  await b("join",{game:cup.id,region:4});
+  front=await visitor("live");
+  assert.deepEqual([front.open,front.free],[false,[]]);
+  await admin("live",{...league,on:false});
+  assert.equal((await visitor("live")).id,cup.id,"only the live game can end that");
+  // A closed game leaves the home page until it opens again.
+  await admin("close",cup);
+  assert.equal(await visitor("live"),null);
+  await admin("reopen",cup);
+  assert.equal((await visitor("live")).id,cup.id);
+  await admin("live",{...cup,on:false});
+  assert.equal(await visitor("live"),null);
+  await admin("live",{...cup,on:true});
+  await admin("discard",cup);
+  assert.equal(await visitor("live"),null);
+  await admin("close",league);
+
   // Games start on the date and the time in Italy. In real time they stay there, and only
   // those can follow the real weather, which the server asks for once for everybody.
   const near=(n,m,why)=>assert.ok(Math.abs(n-m)<=1,`${why}: ${n} instead of ${m}`);

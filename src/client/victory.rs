@@ -75,7 +75,7 @@ impl App {
             );
             if self.portal {
                 s += &format!(
-                    "<a href='/game/new' class='secondary'>{}</a>",
+                    "<a href='/game' class='secondary'>{}</a>",
                     t!("victory.new_campaign")
                 );
             } else if self.host() {

@@ -8,8 +8,8 @@ The launcher prefers port 8080. If another program is using it, the local launch
 
 | Address | What you can do |
 | --- | --- |
-| [Home](http://127.0.0.1:8080/) | Fly over Italy in seven scenes, pick a region on the map and explore nine victory paths. |
-| [My games](http://127.0.0.1:8080/game) | Create an account, sign in, resume a game, join one with a code or join a public one. Each game has its own page with standings, news, players, the clock and invites. |
+| [Home](http://127.0.0.1:8080/) | Fly over Italy in seven scenes, pick a free region of the live game on the map to join it, and explore nine victory paths. |
+| [My games](http://127.0.0.1:8080/game) | Create an account, sign in, join a public game or resume one. The live game is on top, and private games are below the public ones. Each game has its own page with standings, news, players, the clock and invites. |
 | [New private game](http://127.0.0.1:8080/game/new) | Choose a region on the map, a name and solo or invitation access. |
 | [Account](http://127.0.0.1:8080/game/account) | Edit the name and email, change the password, set up recovery and revoke sessions. |
 | [Tokens](http://127.0.0.1:8080/game/credits) | Check the wallet, buy tokens and review the last 100 entries. |
@@ -21,7 +21,7 @@ The browser remembers its region in the simulation under the address you used, s
 ### First campaign
 
 1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
-2. Select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
+2. To play with everybody, pick a free region of the live game on the home page, or one of any public game under **My games**. For a game of your own, select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
 3. The clock starts on creation, on the date and the time in Italy. With **Fast**, one simulated minute takes one real second and a full day 24 minutes. With **Real time** the game stays on the Italian clock, and a switch gives it the real weather. The host of the game can pause the clock for everyone, change to real time or run it at 2×, 5× or 10×. After a break a game in real time goes on at the current time. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
 4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
 5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
@@ -45,9 +45,10 @@ A new password needs at least 12 characters and signs the account out everywhere
 
 | Page | What you can do |
 | --- | --- |
-| Overview | Players online, running games, sales and new players of the last 30 days, and the latest changes. |
+| Overview | The live game, players online, running games, sales and new players of the last 30 days, and the latest changes. |
 | Players | Search, create accounts, edit the name and email, give or take tokens with a reason the player sees, refund a purchase, issue a one-use recovery code, sign out every device, suspend, delete, and give the administrator role. |
-| Games → New public game | Choose the name, speed, real weather for a game in real time, description and number of players, whether tokens can be spent, what every region starts with, the rules, the way to win and the length of the season. |
+| Games → New public game | Choose the name, speed, real weather for a game in real time, description and number of players, whether tokens can be spent, what every region starts with, the rules, the way to win and the length of the season, and whether it is the live game. |
+| Games → a public game | **Make it live** puts the game on the home page, in place of the one before. **Take off the home page** ends that. A game that is closed, finished or deleted leaves the home page by itself. |
 | Games → World | Click a province on the map to change its owner, population, happiness, taxes, troops, workers, stores and buildings. Change the gold, influence, tokens, reserves, troop levels and research of any region. Send a gift or a message to one player or to everyone. |
 | Games → Players | Add a player, move one to a free region, remove one, hand over the game and manage the invite. Resources stay with the region. |
 | Games → Clock and rules | Pause, change the speed from real time to 10×, switch the real weather of a game in real time on or off, skip ahead in the others, edit the campaign rules, and continue a finished game in free play. For a public game, also change its description, its number of players and whether anyone can still join. |

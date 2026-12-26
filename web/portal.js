@@ -62,7 +62,7 @@ function auth(screen) {
   const title=register?t("portal.create_account"):recover?t("portal.reset_password"):t("portal.welcome_back");
   document.title=t("pages.title",title);
   const closed=register&&!session.signups;
-  main.innerHTML=`<div class="gate"><section class="card"><h1>${title}</h1>
+  main.innerHTML=`<div class="gate"><section class="card"><h1>${title}</h1><div class="chosen" id="seat" hidden></div>
     ${closed?`<p>${session.support?t("portal.write_support"):t("portal.come_back")}</p>`:`<form id="access">${register?profile():input(t("portal.email_or_user_name"),"email","text",'autocomplete="username" autocapitalize="none" spellcheck="false"')}
     ${recover?input(t("pages.recovery_code"),"code","text",`autocomplete="off" placeholder="${t("portal.from_account_page")}"`):""}
     ${secret(recover?t("pages.new_password"):t("pages.password"),register||recover)}
@@ -72,6 +72,13 @@ function auth(screen) {
     <p>${register||recover?`${t("portal.already_playing")} <a href="${authLink("login")}">${t("pages.sign_in")}</a>`:`${t("portal.new_here")} <a href="${authLink("register")}">${t("portal.create_account_2")}</a>`}</p>
   </section></div>`;
   if(closed)return;
+  // Whoever comes from the home page sees the region they picked.
+  const wish=new URLSearchParams(destination.split("?")[1]),r=Number(wish.get("region")??-1);
+  if(wish.has("game")&&HUES[r])api("live").then(live=>{
+    if(live?.id!==wish.get("game"))return;
+    $("#seat").innerHTML=`${face(session.regions[r],r)}<div><h3>${esc(session.regions[r])}</h3><small>${esc(live.title)} · ${t("word.of",number(live.players),count("players",live.places))}</small></div>`;
+    $("#seat").hidden=false;
+  }).catch(()=>{});
   $("#access input").focus();
   submit("#access",async data=>{
     // An administrator lands on the dashboard, unless they were on their way somewhere.
@@ -80,22 +87,32 @@ function auth(screen) {
   });
 }
 
-/* My games */
+/* My games: the public ones first, with the live one on top, then the private ones */
 async function dashboard() {
   const [games,open]=await Promise.all([api("games"),api("public")]),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
-  const card=g=>`<article class="card game">
-    <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?t("word.open"):t("word.play")}: ${esc(g.title)}"><span class="badges">${state(g)}${g.public?`<span class="pill warm">${icon("globe")}${t("pages.public")}</span>`:""}${g.players>1?`<span class="pill">${icon("people")}${g.online?t("portal.online_of",g.online,g.players):count("players",g.players)}</span>`:""}</span></a>
+  const live=open.find(g=>g.live)?.id,star=g=>g.id===live?`<span class="pill warm">${icon("star")}${t("pages.live")}</span>`:"";
+  const card=g=>`<article class="card game ${g.id===live?"first":""}">
+    <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?t("word.open"):t("word.play")}: ${esc(g.title)}"><span class="badges"><span class="line">${state(g)}${star(g)}</span>${g.players>1?`<span class="pill">${icon("people")}${g.online?t("portal.online_of",g.online,g.players):count("players",g.players)}</span>`:""}</span></a>
     <div class="game-body"><div><h3>${esc(g.title)}</h3><div class="where">${region(g.region)}</div></div>
     <div class="stats"><div><b>${place(g.rank)}</b><small>${t("portal.italy")}</small></div><div><b>${g.land}</b><small>${t("portal.provinces",g.land)}</small></div><div><b>${gameDay(g.minute)}</b><small>${gameYear(g.minute)}</small></div></div>
     <div class="line">${g.closed?"":`<a class="gold small" href="${play(g.id)}">${g.finished?icon("trophy")+t("portal.see_result"):icon("play")+t("word.play")}</a>`}
       <a class="ghost small" href="/game/manage?id=${g.id}">${icon("gear")}${t("portal.manage")}</a></div></div></article>`;
-  const others=open.filter(g=>!g.joined);
-  const offer=g=>`<div class="row public"><div class="grow"><b>${esc(g.title)}</b>${g.about?`<span>${esc(g.about)}</span>`:""}<small>${g.pace?pacing(g.pace):t("word.paused")}${g.weather?" · "+t("pages.real_weather"):""} · ${gameDate(g.minute)}${g.boosts?"":" · "+t("portal.no_tokens")}</small></div><span class="pill">${icon("people")}${t("word.of",g.players,g.places)}</span>${g.open?`<a class="gold small" href="/game/join?game=${g.id}">${t("portal.join")}</a>`:`<small>${g.players>=g.places?t("portal.full"):t("pages.closed")}</small>`}</div>`;
-  page(t("pages.my_games"),`<div class="games">${active.map(card).join("")}<a class="card new-game" href="/game/new"><i>${icon("add")}</i>${t("portal.new_private_game")}<small>${t("portal.alone_or_friends_you")}</small></a></div>
-    <h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>${others.length?`<div class="rows card">${others.map(offer).join("")}</div>`:`<p class="empty">${open.length?t("portal.you_every_public_game"):t("portal.no_public_games_right")}</p>`}
+  const offer=g=>{
+    const to=`/game/join?game=${g.id}`,about=[g.pace?pacing(g.pace):"",g.weather?t("pages.real_weather"):"",g.boosts?"":t("portal.no_tokens")].filter(Boolean).join(" · ");
+    return `<article class="card game ${g.live?"first":""}">
+    <${g.open?`a href="${to}"`:"div"} class="sea" data-map="${g.id}" aria-label="${esc(g.title)}"><span class="badges"><span class="line">${state(g)}${star(g)}</span></span></${g.open?"a":"div"}>
+    <div class="game-body"><div><h3>${esc(g.title)}</h3>${g.about?`<p>${esc(g.about)}</p>`:""}<small>${about}</small></div>
+    <div class="stats"><div><b>${t("word.of",g.players,g.places)}</b><small>${t("word.players")}</small></div><div><b>${gameDay(g.minute)}</b><small>${gameYear(g.minute)}</small></div></div>
+    <div class="line">${g.open?`<a class="gold small" href="${to}">${icon("flag")}${t("portal.choose_region")}</a>`:`<span class="pill">${icon("lock")}${g.players>=g.places?t("portal.full"):t("pages.closed")}</span>`}</div></div></article>`;
+  };
+  const common=[...active.filter(g=>g.public).map(g=>({...g,mine:true})),...open.filter(g=>!g.joined)].sort((a,b)=>(b.id===live)-(a.id===live)),own=active.filter(g=>!g.public);
+  page(active.length?t("pages.my_games"):t("portal.choose_game"),`<h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>
+    ${common.length?`<div class="games">${common.map(g=>g.mine?card(g):offer(g)).join("")}</div>`:`<p class="empty">${t("portal.no_public_games_right")}</p>`}
+    <div class="head private"><h2 class="section-title">${icon("lock")}${t("portal.private_games")}</h2><div class="line"><a class="ghost small" href="/game/join">${icon("people")}${t("portal.join_code")}</a><a class="${common.length?"ghost":"gold"} small" href="/game/new">${icon("add")}${t("portal.new_private_game")}</a></div></div>
+    ${own.length?`<div class="games">${own.map(card).join("")}</div>`:`<p>${t("portal.alone_or_friends_you")}</p>`}
     ${old.length?`<details><summary class="section-title">${icon("arrow")}${t("portal.archived",old.length)}</summary><div class="rows card">${old.map(g=>`<div class="row">${dot(g.region)}<div class="grow"><b>${esc(g.title)}</b><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)}</small></div><button class="ghost small" data-restore="${g.id}">${t("portal.restore")}</button></div>`).join("")}</div></details>`:""}`,
-    {lead:esc(t("portal.hello",user.name)),controls:`<a href="/game/join" class="ghost">${icon("people")}${t("portal.join_code")}</a>`});
-  for(const g of active)draw($(`[data-map="${g.id}"]`),g.owners,{mine:g.region}).catch(()=>{});
+    {lead:esc(t("portal.hello",user.name))});
+  for(const g of [...common,...own])draw($(`[data-map="${g.id}"]`),g.owners,g.region===undefined?{whole:true}:{mine:g.region}).catch(()=>{});
   actions("[data-restore]",async({restore:id})=>{await api("archive",{id,archived:false});await dashboard()});
 }
 
@@ -180,7 +197,7 @@ function choose(code={},seat=null) {
   main.innerHTML=`<div class="setup"><div class="picker" id="picker"></div><div class="panel">
     <div><a class="crumb" href="/game">${icon("back")}${t("pages.my_games")}</a><h1>${seat?esc(seat.title):t("portal.new_private_game")}</h1>${seat?.about?`<p>${esc(seat.about)}</p>`:""}</div>
     <div class="chosen"><span class="face" id="face"></span><div><h3 id="name"></h3><small id="about"></small></div></div>
-    <form id="create"><label>${t("word.region")}<select name="region" id="region">${session.regions.map((name,i)=>`<option value="${i}" ${free.includes(i)?"":"disabled"}>${esc(free.includes(i)?name:t("portal.taken",name))}</option>`).join("")}</select></label>
+    <form id="create"><label>${t("word.region")}<select name="region" id="region">${session.regions.map((name,i)=>`<option value="${i}" ${free.includes(i)?"":"disabled"}>${esc(free.includes(i)?name:t("pages.taken",name))}</option>`).join("")}</select></label>
       ${seat?`<small>${count("players",seat.players)} · ${gameDate(seat.minute)} · ${seat.pace?pacing(seat.pace):t("word.paused")}${seat.weather?" · "+t("pages.real_weather"):""}</small>`:`${input(t("word.name"),"title","text",`maxlength="48" value="${t("pages.italian_republic")}"`)}
       <fieldset class="choice"><legend>${t("portal.who_plays")}</legend>
         <label><input type="radio" name="access" value="solo" checked>${icon("user")}<span>${t("portal.just_me")}</span><small>${t("portal.against_computer")}</small></label>
@@ -189,10 +206,10 @@ function choose(code={},seat=null) {
         <label><input type="radio" name="time" value="fast" checked>${icon("bolt")}<span>${t("portal.fast")}</span><small>${pacing(1)}</small></label>
         <label><input type="radio" name="time" value="real">${icon("clock")}<span>${t("pages.real_time")}</span><small>${t("portal.with_italian_clock")}</small></label></fieldset>
       <div id="real-sky" hidden>${weatherSwitch(false)}</div>`}
-      ${free.length?button(icon("play")+(seat?t("portal.take_region"):t("portal.start"))):`<p>${t("portal.game_takes_no_more")}</p>`}
+      ${free.length?button(icon("play")+(seat?t("portal.take_region"):t("portal.start"))):`<p>${t("pages.game_takes_no_more")}</p>`}
       ${seat?"":`<small>${t("portal.clock_starts_at_once")}</small>`}</form></div></div>`;
   const show=r=>{
-    if(!free.includes(r))return message(t("portal.taken",session.regions[r]));
+    if(!free.includes(r))return message(t("pages.taken",session.regions[r]));
     chosen=r;
     $("#region").value=r;
     $("#face").style.setProperty("--hue",HUES[r]);
@@ -209,7 +226,7 @@ function choose(code={},seat=null) {
       const r=message.over;
       tip.classList.toggle("on",r>=0);
       box.style.cursor=r>=0&&free.includes(r)?"pointer":"";
-      if(r>=0)tip.textContent=free.includes(r)?session.regions[r]:t("portal.taken",session.regions[r]);
+      if(r>=0)tip.textContent=free.includes(r)?session.regions[r]:t("pages.taken",session.regions[r]);
       if(message.click&&r>=0)show(r);
     }
   });
@@ -230,8 +247,12 @@ async function join() {
   const find=async code=>choose(code,await api("invite",code));
   const code=(params.get("code")||"").trim(),game=params.get("game");
   let error="";
+  // Who picked a region on the home page is on the way into the game. A link from somebody else asks first.
+  const wish=params.get("region"),picked=sessionStorage.getItem("iv-seat")===game+":"+wish;
+  sessionStorage.removeItem("iv-seat");
   // The link of a public game keeps working for those who play in it.
-  if(game&&(await api("games")).some(g=>g.id===game))return location.replace("/game/manage?id="+game);
+  if(game&&(await api("games")).some(g=>g.id===game))return location.replace(picked?play(game):"/game/manage?id="+game);
+  if(game&&picked)try{await api("join",{game,region:+wish});return location.replace(play(game))}catch(e){message(e.message)}
   if(code||game)try{return await find(game?{game}:{invite:code})}catch(e){error=e.message}
   document.title=t("pages.title",t("portal.join_game"));
   main.innerHTML=`<div class="gate"><section class="card"><h1>${t("portal.join_game")}</h1><form id="join">${input(t("pages.invite_code"),"invite","text",`autocomplete="off" spellcheck="false" placeholder="${t("portal.from_host")}" value="${esc(code)}"`)}${button(t("portal.find_game"))}</form>

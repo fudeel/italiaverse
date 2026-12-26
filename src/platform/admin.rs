@@ -160,13 +160,15 @@ fn games(db: &Connection, v: &Value) -> Result<Value> {
         {from} ORDER BY 11 DESC,c.updated DESC,c.id LIMIT {PAGE} OFFSET ?2"
     ))?;
     let time = now_ms();
+    let live = games::featured(db)?;
     let rows = query
         .query_map(params![like, skip], |r| {
             let over = r.get::<_, bool>(5)? || r.get::<_, bool>(6)?;
             let rate = if over { 0 } else { r.get(7)? };
             let minute = games::today(r.get(4)?, r.get(13)?, rate, time);
+            let id: String = r.get(0)?;
             Ok(json!({
-                "id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"owner":r.get::<_,String>(2)?,
+                "live":live.as_ref()==Some(&id),"id":id,"title":r.get::<_,String>(1)?,"owner":r.get::<_,String>(2)?,
                 "host":r.get::<_,String>(3)?,"minute":minute,"finished":r.get::<_,bool>(5)?,
                 "closed":r.get::<_,bool>(6)?,"pace":rooms::pace(r.get(7)?),"open":r.get::<_,bool>(8)?,
                 "players":r.get::<_,usize>(9)?,"seen":r.get::<_,Option<i64>>(10)?,
@@ -207,7 +209,7 @@ fn world(db: &Connection, w: &World, room: &Room) -> Result<Value> {
         "finished":g.victory.finished(),"result":g.victory.result.as_ref().map(|c|c.summary()),
         "minute":g.date(g.now),"weather":g.report.is_some(),"pace":rooms::pace(room.rate),"rules":g.rules,
         "focus":g.victory.focus,"deadline":g.date(g.victory.deadline),
-        "listing":room.listing.as_ref().map(|l|json!({"about":l.about,"places":l.places,"boosts":l.boosts,"joining":l.joining})),
+        "live":games::featured(db)?.as_ref()==Some(&room.id),"listing":room.listing.as_ref().map(|l|json!({"about":l.about,"places":l.places,"boosts":l.boosts,"joining":l.joining})),
         "players":room.players(db)?,"free":room.free(db)?,"regions":regions,"provinces":provinces,
         "events":g.log.iter().take(20).map(|e|json!({"at":g.date(e.at),"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),
         "log":audit::recent(db,about,i64::MAX,12)?
@@ -258,6 +260,10 @@ fn publish(db: &mut Connection, w: &World, actor: &User, v: &Value) -> Result<Va
         "publish",
         t!("admin.opened_public_game"),
     )?;
+    if v["live"] == true {
+        let detail = Room::load(&tx, w, &id)?.feature(&tx, true)?;
+        audit::note(&tx, &actor.name, about, "live", &detail)?;
+    }
     tx.commit()?;
     Ok(json!({"id":id}))
 }
@@ -421,6 +427,7 @@ fn campaign(
             | "continue"
             | "world"
             | "listing"
+            | "live"
             | "weather"
             | "discard"
     ) {
@@ -437,6 +444,7 @@ fn campaign(
         "revoke" => room.invite(&tx, false)?,
         "pace" => room.set_pace(&tx, rooms::rate(v, true)?, t!("admin.set_by_administrator"))?,
         "listing" => room.relist(&tx, v)?,
+        "live" => room.feature(&tx, v["on"] == true)?,
         "weather" => room.set_weather(v)?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,

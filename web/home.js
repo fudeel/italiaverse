@@ -1,5 +1,5 @@
 // The home page: seven scenes of one flight. Scrolling moves the camera from one to the next.
-import {$,$$,t,esc,api,icon,logo,foot,tongue,money,number,count,calm} from "./kit.js";
+import {$,$$,t,esc,api,icon,logo,foot,tongue,message,money,number,count,play,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
 
@@ -15,7 +15,8 @@ const WAYS=[
   ["trophy",t("home.world_score"),t("home.lead_ranking_1_january")]
 ];
 const body=document.body,scenes=$$(".scene"),names=[t("home.italy"),t("word.regions"),t("word.economy"),t("home.army"),t("home.sea"),t("home.friends"),t("word.victory")];
-let region=11,regions=[],provinces;
+// `game` is the live game: the public one that new players join from this page. Null without one.
+let region=11,regions=[],provinces,game=null;
 
 body.classList.add("ready");
 $("h1").innerHTML=$$("h1 span").map((word,k)=>`<span aria-hidden="true">${[...word.textContent].map((c,i)=>`<i style="--i:${i+k*6}">${c}</i>`).join("")}</span>`).join("");
@@ -29,16 +30,48 @@ const world=raise($("#world"),{goal:0,region},message=>{
   if(message.fail)$("#region-help").textContent=t("home.flip");
 });
 
+const free=r=>!game||game.free.includes((r+40)%20);
 function show(next) {
-  region=(next+20)%20;
+  region=game?.joined?game.region:(next+40)%20;
   const name=regions[region]||"Lazio";
   $("#region-name").textContent=name;
   $("#region-seat").textContent=SEATS[region]+(provinces?" · "+count("provinces",provinces[region]):"");
-  $("#region-play").innerHTML=icon("play")+esc(t("home.play_as",name));
-  $("#region-play").href="/game/new?region="+region;
   world.send({region});
+  if(game&&(game.joined||!game.free.length))return;
+  $("#region-play").innerHTML=icon("play")+esc(t("home.play_as",name));
+  $("#region-play").href=game?`/game/join?game=${game.id}&region=${region}`:"/game/new?region="+region;
 }
-$$("[data-step]").forEach(b=>b.onclick=()=>show(region+Number(b.dataset.step)));
+$$("[data-step]").forEach(b=>b.onclick=()=>{
+  const by=Number(b.dataset.step);
+  let next=region+by;
+  // Flip past the regions of other players.
+  if(game?.free.length)while(!free(next))next+=by;
+  show(next);
+});
+// The next page takes the region without another question, after the sign-in if there has to be one.
+$("#region-play").onclick=()=>{if(game?.free.length)sessionStorage.setItem("iv-seat",game.id+":"+region)};
+
+// Everything on the page that leads into the live game.
+function offer() {
+  const full=!game.free.length&&!game.joined,seats=t("word.of",number(game.players),count("players",game.places));
+  const pill=game.pace?`<span class="pill live">${t("pages.live")}</span>`:`<span class="pill cool">${icon("pause")}${t("word.paused")}</span>`;
+  $("#live").innerHTML=`${pill}<b>${esc(game.title)}</b><small>${seats}</small>`;
+  $("#live").hidden=false;
+  $("#region-help").innerHTML=game.joined?esc(t("home.you_play_in",regions[game.region],game.title)):
+    `<b>${esc(game.title)}</b> · ${seats}<br>${full?t("pages.game_takes_no_more"):count("free_regions",game.free.length)}`;
+  $("#pick").hidden=game.joined||full;
+  if(game.joined)$("#region-title").textContent=t("home.your_region");
+  if(game.joined||full) {
+    $("#region-play").href=game.joined?play(game.id):"/game";
+    $("#region-play").innerHTML=game.joined?icon("play")+t("home.keep_playing"):icon("globe")+t("home.other_games");
+  }
+  $$("[data-play]").forEach(a=>{
+    a.href=game.joined?play(game.id):full?"/game":"#region";
+    a.innerHTML=full?icon("globe")+t("home.other_games"):icon("play")+(game.joined?t("home.keep_playing"):t("home.pick_region"));
+  });
+  $("#look").href="#economy";
+  for(let i=0;i<20&&!full&&!game.joined&&!free(region);i++)region=(region+1)%20;
+}
 
 // Where the page stands between two scenes, from 0 to 6. A scene rests while its words do.
 let scene=0,p=-1;
@@ -84,8 +117,8 @@ function hover(over,click) {
   const on=scene===1&&over>=0;
   body.classList.toggle("over",on);
   tip.classList.toggle("on",on&&over!==region);
-  if(on){tip.textContent=regions[over];tip.style.transform=`translate(${spot[0]}px,${spot[1]}px)`}
-  if(click&&on)show(over);
+  if(on){tip.textContent=game?.joined||free(over)?regions[over]:t("pages.taken",regions[over]);tip.style.transform=`translate(${spot[0]}px,${spot[1]}px)`}
+  if(click&&on&&!game?.joined)free(over)?show(over):message(t("pages.taken",regions[over]));
 }
 
 function ways() {
@@ -105,13 +138,15 @@ function ways() {
 ways();
 
 async function session() {
-  const s=await api("session");
+  const [s,live]=await Promise.all([api("session"),api("live").catch(()=>null)]);
   regions=s.regions;
-  show(region);
+  game=live;
   const home=s.user?"/game":"/game/register";
   $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.tokens")}</a>`:""}</nav>
-    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="/game/register">${t("word.play")}</a>`}</div>`;
-  $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+t("pages.my_games")});
+    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="${game?"#region":home}">${t("word.play")}</a>`}</div>`;
+  if(game)offer();
+  else $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+t("pages.my_games")});
+  show(region);
   if(s.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(s.notice)}</p>`);
   $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${t("pages.tokens")}</span><small>${money(q.cents)}</small></a>`).join("");
   $("#tokens").hidden=!s.store;

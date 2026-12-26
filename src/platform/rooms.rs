@@ -110,6 +110,14 @@ fn pace_name(rate: i64) -> String {
 impl Room {
     /// Load a campaign and bring its world up to the present.
     pub fn open(db: &Connection, w: &World, id: &str) -> Result<Self> {
+        let mut room = Self::load(db, w, id)?;
+        if !room.closed {
+            games::advance(&mut room.game, w, &mut room.clock, now_ms(), room.rate);
+        }
+        Ok(room)
+    }
+    /// Load a campaign as it was saved, for those who only look at it.
+    pub fn load(db: &Connection, w: &World, id: &str) -> Result<Self> {
         let (state, mut room) = db
             .query_row(
                 "SELECT c.state,c.owner_id,c.title,c.invite,c.archived,c.tick_ms,COALESCE(p.rate,60),
@@ -144,9 +152,6 @@ impl Room {
             .optional()?
             .ok_or_else(Error::missing)?;
         room.game = games::decode(&state, w)?;
-        if !room.closed {
-            games::advance(&mut room.game, w, &mut room.clock, now_ms(), room.rate);
-        }
         Ok(room)
     }
     pub fn save(&self, db: &Connection) -> Result<()> {
@@ -313,6 +318,25 @@ impl Room {
         listing.save(db, &self.id)?;
         self.listing = Some(listing);
         Ok(t!("rooms.changed_public_page").into())
+    }
+    /// Make a public game the live one, which the home page offers to new players, or end that.
+    /// There is one at a time.
+    pub fn feature(&self, db: &Connection, on: bool) -> Result<String> {
+        if self.listing.is_none() {
+            return Err(Error::invalid(t!("rooms.private_game")));
+        }
+        if on {
+            self.running()?;
+            settings::write(db, "live", &json!(self.id))?;
+        } else if games::featured(db)?.as_ref() == Some(&self.id) {
+            settings::write(db, "live", &Value::Null)?;
+        }
+        Ok(if on {
+            t!("rooms.live_now")
+        } else {
+            t!("rooms.not_live")
+        }
+        .into())
     }
     /// A closed campaign stands still for everyone until it is reopened.
     pub fn close(&mut self, db: &Connection, close: bool) -> Result<String> {

@@ -23,13 +23,14 @@
     <section class="scene" id="top"><div class="copy">
       <h1 aria-label="Garibaldi"><span>Garibaldi</span><span></span></h1>
       <p class="lead">{{home.lead_one_region_win}}</p>
-      <div class="line"><a class="gold big" data-play href="/game/register">{{home.play_now}}</a><a class="ghost big" href="#region">{{home.look_around}}</a></div>
+      <a class="now" id="live" href="#region" hidden></a>
+      <div class="line"><a class="gold big" data-play href="/game/register">{{home.play_now}}</a><a class="ghost big" id="look" href="#region">{{home.look_around}}</a></div>
       <ul class="facts"><li><b>20</b> {{home.facts_regions}}</li><li><b>110</b> {{home.facts_provinces}}</li><li><b>9</b> {{home.facts_ways}}</li></ul>
     </div></section>
     <section class="scene" id="region"><div class="copy">
-      <h2>{{home.pick_region}}</h2>
+      <h2 id="region-title">{{home.pick_region}}</h2>
       <p id="region-help">{{home.click_map_or_flip}}</p>
-      <div class="pick"><button type="button" data-step="-1" aria-label="{{home.previous_region}}"></button>
+      <div class="pick" id="pick"><button type="button" data-step="-1" aria-label="{{home.previous_region}}"></button>
         <div aria-live="polite"><b id="region-name">Lazio</b><small id="region-seat">Roma</small></div>
         <button type="button" data-step="1" aria-label="{{home.next_region}}"></button></div>
       <a class="gold big" id="region-play" href="/game/new?region=11">{{home.play_as_lazio}}</a>

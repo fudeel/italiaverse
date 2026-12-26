@@ -313,7 +313,7 @@ fn api(
     let webhook = path == "/api/stripe/webhook";
     let get = matches!(
         path.as_str(),
-        "/api/session" | "/api/games" | "/api/public" | "/api/wallet"
+        "/api/session" | "/api/games" | "/api/public" | "/api/live" | "/api/wallet"
     );
     let v = if get && req.method() == &Method::Get {
         Value::Null
@@ -389,6 +389,9 @@ fn api(
         v["mode"] = json!(cfg.mode);
         v["regions"] = json!(REGIONS);
         return Ok(v);
+    }
+    if path == "/api/live" {
+        return games::live(db, w, user.as_ref());
     }
     if path == "/api/admin" {
         let u = user.ok_or_else(Error::login)?;

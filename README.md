@@ -26,7 +26,7 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 ## Play
 
-**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Create an account to use [the dashboard](http://127.0.0.1:8080/game). Choose **New private game**, join a friend by invite code or join one of the **Public games**. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
+**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Pick a region there to join the live game, or create an account and open [the dashboard](http://127.0.0.1:8080/game), where the **Public games** come first. Below them, choose **New private game** or join a friend by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
 
 **Game simulation** — [/admin/game-simulation](http://127.0.0.1:8080/admin/game-simulation) is a game of its own for tests, with the editor, every clock speed and separate saves. It is open to administrators only. Whoever opens it runs the clock.
 
@@ -36,7 +36,9 @@ If port 8080 is busy, the default local launcher selects a free port. Use the ad
 
 **Private games** belong to the player who creates them, alone or with invited friends. They start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. A game can also run in **real time**: its clock is the clock on the wall in Italy, with summer time, and it can follow the [real weather](#weather-and-life-on-the-map). The host of a game can pause it for everyone, run it in real time or up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
-**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game under **My games** and joins by choosing a free region.
+**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game at the top of **My games** and joins by choosing a free region.
+
+**The live game** is the one public game that the home page offers to new players. They pick one of its free regions on the map, create an account and are in, with everybody else. An administrator chooses it with **Make it live** on the page of a public game under **Administration → Games**, or with the switch **Live game** while opening one. Without a live game the home page starts private games.
 
 **Linux** — Run `./Garibaldi-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
 

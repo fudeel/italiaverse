@@ -2056,7 +2056,9 @@
     "set_by": "set by {0}",
     "other_players_game_make": "Other players are in this game. Make one of them the host and leave, or close it.",
     "deleted": "Deleted {0}",
-    "unknown_change": "Unknown change."
+    "unknown_change": "Unknown change.",
+    "live_now": "Made it the live game on the home page",
+    "not_live": "Took it off the home page"
   },
   "games": {
     "choose_region": "Choose a region.",
@@ -2155,7 +2157,11 @@
     "open_store": "Open the store",
     "chapters": "Chapters",
     "description": "A strategy game on the real map of Italy, in 3D and in your browser. Lead one of 20 regions, trade, fight and make allies, alone or with friends.",
-    "tagline": "Lead a region, win Italy. A strategy game on the real map, in your browser."
+    "tagline": "Lead a region, win Italy. A strategy game on the real map, in your browser.",
+    "your_region": "Your region",
+    "you_play_in": "You lead {0} in {1}.",
+    "keep_playing": "Keep playing",
+    "other_games": "See the other games"
   },
   "pages": {
     "language": "Language",
@@ -2245,7 +2251,10 @@
     "did_not_work": "That did not work",
     "at_least_12": "At least 12 characters",
     "copied": "Copied.",
-    "map_label": "Map of the regions"
+    "map_label": "Map of the regions",
+    "live": "Live",
+    "taken": "{0} · taken",
+    "game_takes_no_more": "This game takes no more players."
   },
   "portal": {
     "online_of": "{0} of {1} online",
@@ -2260,7 +2269,6 @@
     "streak": "{0} of {1} nights",
     "more_ways": "{0} more",
     "you": "{0} (you)",
-    "taken": "{0} · taken",
     "save": "{0}% off",
     "for_money": "{0} for {1}",
     "added": "Added: {0}",
@@ -2308,9 +2316,7 @@
     "see_result": "See the result",
     "italy": "in Italy",
     "manage": "Manage",
-    "join": "Join",
     "full": "Full",
-    "you_every_public_game": "You are in every public game.",
     "no_public_games_right": "No public games right now.",
     "restore": "Restore",
     "archived": "Archived · {0}",
@@ -2352,7 +2358,6 @@
     "with_italian_clock": "On the clocks of Italy",
     "take_region": "Take this region",
     "start": "Start",
-    "game_takes_no_more": "This game takes no more players.",
     "clock_starts_at_once": "The game starts now, on the date and the time in Italy, and keeps running while you are away. You can pause it any time.",
     "from_host": "From the host",
     "back_my_games": "Back to my games",
@@ -2395,7 +2400,10 @@
     "from_account_page": "From your account page",
     "find_game": "Find the game",
     "change_password": "Change password",
-    "sign_out_other_devices": "Sign out other devices"
+    "sign_out_other_devices": "Sign out other devices",
+    "private_games": "Private games",
+    "choose_game": "Choose a game",
+    "choose_region": "Choose a region"
   },
   "manage": {
     "title": "{0} · Administration",
@@ -2673,7 +2681,16 @@
     "user_name_or_email": "User name or email",
     "go_players_pages": "Go to the players’ pages",
     "account_not_administrator": "This account is not an administrator.",
-    "host_column": "Host"
+    "host_column": "Host",
+    "live_game": "Live game",
+    "live_why": "New players pick a region of this game on the home page.",
+    "make_live": "Make it live",
+    "end_live": "Take off the home page",
+    "no_live_game": "No live game",
+    "no_live_why": "Choose a public game, so that new players can join it from the home page.",
+    "choose": "Choose",
+    "now_live": "This is the live game now.",
+    "off_home": "The home page has no live game now."
   },
   "play": {
     "tokens_note": "Your region gets them at once. Other players see it in the history.",

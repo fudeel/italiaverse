@@ -15,6 +15,7 @@ const face=(name,hue="#a5c9d2",online=false)=>`<span class="face ${online?"on":"
 const regions=(picked,allowed)=>session.regions.map((name,i)=>!allowed||allowed.includes(i)?`<option value="${i}" ${i===picked?"selected":""}>${esc(name)}</option>`:"").join("");
 const tabs=(list,on,name)=>`<div class="tabs" role="group" aria-label="${name}">${list.map(([id,label])=>`<button class="${id===on?"on":""}" aria-pressed="${id===on}" data-tab="${id}">${label}</button>`).join("")}</div>`;
 const state=g=>g.closed?`<span class="pill hot">${t("pages.closed")}</span>`:g.finished?`<span class="pill warm">${t("pages.finished")}</span>`:g.pace===0?`<span class="pill cool">${t("word.paused")}</span>`:`<span class="pill live">${g.pace>1?g.pace+"×":t("pages.running")}</span>`;
+const star=`<span class="pill warm">${icon("star")}${t("manage.live_game")}</span>`;
 const seen=ms=>ago(ms/1000);
 const size=n=>n>=1e6?number((n/1e6).toFixed(1))+" MB":Math.ceil(n/1e3)+" KB";
 const dayName=n=>n?pacing(n):t("word.paused");
@@ -64,15 +65,16 @@ function hover() {
   });
 }
 async function overview() {
-  const o=await call("overview"),mode={live:"",test:t("manage.stripe_test_mode"),local:t("manage.test_store_no_real"),disabled:t("manage.payments_off")}[session.mode];
+  const [o,live]=await Promise.all([call("overview"),api("live")]),mode={live:"",test:t("manage.stripe_test_mode"),local:t("manage.test_store_no_real"),disabled:t("manage.payments_off")}[session.mode];
   const tile=(label,value,more,go)=>`<${go?`a href="#${go}"`:"div"} class="tile"><span>${label}</span><b>${value}</b><small>${more}</small></${go?"a":"div"}>`;
-  page(t("manage.overview"),`<div class="tiles">
+  page(t("manage.overview"),`<section class="card row front">${icon("star")}<div class="grow"><b>${live?esc(live.title):t("manage.no_live_game")}</b><small>${live?`${t("manage.live_game")} · ${t("word.of",number(live.players),count("players",live.places))} · ${gameDate(live.minute)}`:t("manage.no_live_why")}</small></div><a class="${live?"ghost":"gold"} small" href="${live?"#game/"+live.id:"#games"}">${live?t("word.open"):t("manage.choose")}</a></section><div class="tiles">
     ${tile(t("manage.online_now"),number(o.online),t("manage.today_active",number(o.active)),"players")}${tile(t("word.players"),number(o.players),t("manage.new_this_week",number(o.joined)),"players")}
     ${tile(t("manage.running_games"),number(o.games),t("manage.finished",number(o.finished)),"games")}${tile(t("manage.sales"),money(o.cents),count("orders",o.orders),"store")}
     ${tile(t("manage.tokens_sold"),number(o.sold),t("manage.spent",number(o.spent)),"store")}${tile(t("manage.tokens_wallets"),number(o.held),mode||t("manage.ready_spend"),"players")}</div>
     <div class="grid">${chart(t("manage.sales"),o.sales,o.today,"#c58617",v=>money(v,v%100?2:0),1000)}${chart(t("manage.new_players"),o.signups,o.today,"#1c9fb3",v=>number(v))}</div>
     <br><section class="card"><div class="head"><h2>${t("manage.latest_changes")}</h2><a class="link" href="#log">${t("manage.see_all")}</a></div>${log(o.log)}</section>`);
   hover();
+  if(!live)$(".front a").onclick=()=>{list.games.filter="public"};
 }
 
 /* Players */
@@ -153,17 +155,18 @@ async function player(id) {
 
 /* Games */
 async function games() {
-  await table("games",[["",t("manage.games_all")],["public",t("manage.games_public")],["live",t("manage.games_running")],["shared",t("manage.games_shared")],["finished",t("manage.games_finished")],["closed",t("manage.games_closed")]],g=>`<tr data-go="game/${g.id}"><td><a href="#game/${g.id}"><b>${esc(g.title)}</b></a></td><td>${state(g)} ${g.public?`<span class="pill warm">${t("pages.public")}</span>`:""}</td><td>${g.public?t("word.administration"):`<a class="link" href="#player/${g.owner}">${esc(g.host)}</a>`}</td><td class="num">${g.public?t("word.of",g.players,g.places):g.players}</td><td>${gameTime(g.minute)}</td><td>${seen(g.seen)}</td></tr>`,
+  await table("games",[["",t("manage.games_all")],["public",t("manage.games_public")],["live",t("manage.games_running")],["shared",t("manage.games_shared")],["finished",t("manage.games_finished")],["closed",t("manage.games_closed")]],g=>`<tr data-go="game/${g.id}"><td><a href="#game/${g.id}"><b>${esc(g.title)}</b></a></td><td>${state(g)} ${g.public?`<span class="pill warm">${t("pages.public")}</span>`:""} ${g.live?star:""}</td><td>${g.public?t("word.administration"):`<a class="link" href="#player/${g.owner}">${esc(g.host)}</a>`}</td><td class="num">${g.public?t("word.of",g.players,g.places):g.players}</td><td>${gameTime(g.minute)}</td><td>${seen(g.seen)}</td></tr>`,
     [[t("manage.game")],[""],[t("manage.host_column")],[t("word.players"),"num"],[t("manage.date_game")],[t("manage.last_played")]]);
 }
 /* A new public game */
 async function publish() {
-  const s=choices.setup,num=(name,key,value,min,max)=>input(name,key,"number",`min="${min}" max="${max}" value="${value}"`);
+  const s=choices.setup,first=!await api("live"),num=(name,key,value,min,max)=>input(name,key,"number",`min="${min}" max="${max}" value="${value}"`);
   page(t("manage.new_public_game"),`<form id="publish"><div class="grid">
     <section class="card"><h2>${t("manage.game_2")}</h2><div class="stack">${input(t("word.name"),"title","text",`maxlength="48" placeholder="${t("manage.every_player_sees")}"`)}
       <label>${t("manage.speed")}<select name="pace">${choices.paces.map(n=>`<option value="${n}" ${n===1?"selected":""}>${n===1?t("manage.pace_normal",dayName(n)):n?dayName(n):t("manage.paused_until_you_start")}</option>`).join("")}</select></label>
       ${weatherSwitch(false,false)}
-      ${listing({about:"",places:20,boosts:true,joining:true})}</div></section>
+      ${listing({about:"",places:20,boosts:true,joining:true})}
+      <label class="switch"><span>${t("manage.live_game")}<small>${t("manage.live_why")}</small></span><input type="checkbox" name="live" ${first?"checked":""}></label></div></section>
     <section class="card"><h2>${t("manage.every_region_starts")}</h2><div class="stack">
       <fieldset><legend>${t("manage.treasury")}</legend><div class="fields">${num(t("word.gold"),"gold",s.gold,0,1e9)}${num(t("word.influence"),"power",s.power,0,1e9)}${num(t("word.tokens"),"tokens",s.tokens,0,1e6)}</div></fieldset>
       <fieldset><legend>${t("manage.goods_every_town")}</legend><div class="fields">${choices.goods.slice(0,3).map((name,i)=>num(name,"goods."+i,s.goods[i],0,9999)).join("")}</div></fieldset>
@@ -178,7 +181,7 @@ async function publish() {
     const n=key=>Math.trunc(+d[key]),list=(key,size)=>Array.from({length:size},(_,i)=>n(key+"."+i));
     const setup={gold:n("gold"),power:n("power"),tokens:n("tokens"),goods:list("goods",8),army:list("army",3),workers:n("workers"),
       rules:Object.fromEntries(RULES.map(([key])=>[key,n("rules."+key)])),focus:d.focus||null,season:n("season")};
-    const {id}=await call("publish",{title:d.title,pace:+d.pace,weather:!!d.weather,...listed(d),setup});
+    const {id}=await call("publish",{title:d.title,pace:+d.pace,weather:!!d.weather,live:!!d.live,...listed(d),setup});
     location.hash="game/"+id;
     message(t("manage.game_open_every_player"));
   });
@@ -190,8 +193,9 @@ async function game(id,part="world") {
   const again=async done=>{await game(id,part);if(done)message(done)};
   const change=async(op,data={},done)=>{await call(op,{id,...data});await again(done)};
   page(g.title,`<div class="finder">${`<div class="tabs">${PARTS.map(([key,k,name])=>`<a class="${key===part?"on":""}" ${key===part?'aria-current="page"':""} href="#game/${id}/${key}">${icon(k)}${name}</a>`).join("")}</div>`}</div>
-    ${g.result?`<p class="note">${esc(g.result)}</p><br>`:""}<div id="part"></div>`,{back:["games",t("manage.games")],lead:`${state(g)} ${g.listing?`<span class="pill warm">${t("pages.public")}</span> `:""}<span id="clock">${gameTime(g.minute)}</span> · ${count("players",g.players.length)}`,
-    controls:`<button class="ghost small" id="rename">${t("pages.rename")}</button><button class="${g.closed?"gold":"ghost"} small" id="close">${g.closed?t("pages.reopen"):t("word.close")}</button><button class="danger small" id="discard">${t("word.delete")}</button>`});
+    ${g.result?`<p class="note">${esc(g.result)}</p><br>`:""}<div id="part"></div>`,{back:["games",t("manage.games")],lead:`${state(g)} ${g.listing?`<span class="pill warm">${t("pages.public")}</span> `:""}${g.live?star+" ":""}<span id="clock">${gameTime(g.minute)}</span> · ${count("players",g.players.length)}`,
+    controls:`${g.listing&&!over?`<button class="${g.live?"ghost":"gold"} small" id="live" title="${t("manage.live_why")}">${icon("star")}${g.live?t("manage.end_live"):t("manage.make_live")}</button>`:""}<button class="ghost small" id="rename">${t("pages.rename")}</button><button class="${g.closed?"gold":"ghost"} small" id="close">${g.closed?t("pages.reopen"):t("word.close")}</button><button class="danger small" id="discard">${t("word.delete")}</button>`});
+  actions("#live",()=>change("live",{on:!g.live},g.live?t("manage.off_home"):t("manage.now_live")));
   actions("#rename",async()=>{const d=await ask(t("pages.rename_game"),"",t("word.save"),{fields:input(t("word.name"),"title","text",`maxlength="48" value="${esc(g.title)}"`)});if(d)await change("rename",d)});
   actions("#close",async()=>{if(g.closed||await ask(t("pages.close_game"),t("manage.nobody_can_play_until"),t("word.close")))await change(g.closed?"reopen":"close")});
   actions("#discard",async()=>{if(await ask(t("pages.delete_game"),t("pages.disappears_for_all"),t("word.delete"),{danger:true})){await call("discard",{id});location.hash="games"}});

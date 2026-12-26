@@ -17,6 +17,7 @@
 .admin .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .admin .stack{gap:16px}
 
+.front{margin-bottom:12px;padding-block:14px}.front>.icon{color:var(--gold)}
 .tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));margin-bottom:16px}
 .tile{display:grid;gap:3px;padding:15px 17px;border-radius:15px;background:var(--glass);border:1px solid var(--rule);transition:border-color .2s,transform .25s}
 a.tile:hover{border-color:#a5e6ee8c;transform:translateY(-3px)}
