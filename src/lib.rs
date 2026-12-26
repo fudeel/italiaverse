@@ -7,6 +7,7 @@ pub mod calendar;
 pub mod camp;
 pub mod capital;
 pub mod catalog;
+pub mod chart;
 pub mod coalitions;
 pub mod comuni;
 pub mod diplomacy;

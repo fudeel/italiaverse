@@ -104,9 +104,15 @@ send("view:2d");
 assert.equal(attributes.get("game.data-view"),"2d");
 const flat=new Set(ids("figures"));
 for(const id of rendered)assert.ok(flat.has(id),id+" has no flat sign");
-for(const key of ["figures","base","puffs"])assert.doesNotMatch(markup.get(key),/<image|\.png|data:/);
+for(const key of ["figures","base","chart","puffs"])assert.doesNotMatch(markup.get(key),/<image|\.png|data:/);
+// It draws its own ground: water, mountains and, for each zoom, the signs that stand on it.
+assert.equal((markup.get("base").match(/class="shallow /g)||[]).length,4);
+for(const part of ["height height3","river","rock","snow","slope","wood","wheat","wave"])assert.ok(markup.get("chart").includes(`class="${part}"`),part);
+for(const zoom of ["far","near","close"])assert.match(markup.get("chart"),new RegExp(`id="${zoom}"><path class="[a-z]+" d="M`));
+assert.doesNotMatch(markup.get("base")+markup.get("chart"),/NaN|Infinity/);
 send("view:3d");
 assert.equal(attributes.get("game.data-view"),"3d");
+assert.equal(markup.get("chart"),"");
 assert.deepEqual(ids("figures"),rendered);
 samePoint(center(),focus);
 // Comuni arrive after the map. Every local area is redrawn from them and every province finds
