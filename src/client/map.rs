@@ -169,8 +169,9 @@ pub fn init(w: &World) {
     html("map", &s)
 }
 /// Put the pictures and the ground of one view into the map. In 3D these are the rendered models
-/// and the relief, which also stand in for the scene without WebGL. The 2D map has flat signs
-/// and a drawn ground, so that a small device neither renders models nor loads large images.
+/// and the relief, which also stand in for the scene without WebGL. The page asks for the image
+/// of the relief only then, because it is large. The 2D map has flat signs and a drawn ground,
+/// so that a small device neither renders models nor loads large images.
 pub fn dress(w: &World, plain: bool) {
     if plain {
         html("figures", &flat::definitions());
@@ -191,7 +192,7 @@ pub fn dress(w: &World, plain: bool) {
     html(
         "base",
         &format!(
-            r##"<image id="relief" x="-1000" y="-850" width="2000" height="1700" href="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/><path class="shelf" d="{shores}" fill="#173448" stroke="#22475b" stroke-width=".5"/>"##
+            r##"<image id="relief" x="-1000" y="-850" width="2000" height="1700" data-src="/relief.png"/><rect x="-1000" y="-850" width="2000" height="1700" fill="url(#grid)"/><path class="shelf" d="{shores}" fill="#173448" stroke="#22475b" stroke-width=".5"/>"##
         ),
     )
 }
