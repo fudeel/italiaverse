@@ -10,7 +10,7 @@ Press **V** for victory progress. The [victory matrix](doc/victory-matrix.md) co
 2. Open [the game simulation](http://127.0.0.1:8080/admin/game-simulation) for the editor and experiments below and sign in as an administrator, the first time with `admin` and `admin`. For regular games, see [accounts and deployment](doc/player-platform.md).
 3. Enter your name and choose **Lazio**. The map centers on Roma. Returning players resume their saved region. The region tile lets you switch to any unclaimed region.
 4. For repeatable tests, choose **Admin → Reset campaign**, select **Lazio** and click **Reset and start again**. This overwrites the active game. Back up any progress you want to keep first.
-5. The clock should show 1 Jan 2026, 08:00, paused. Lazio begins with 2,450 gold, 120 influence and 15 troops and 12 workers.
+5. The clock should show the date and the time in Italy, paused. Lazio begins with 2,450 gold, 120 influence and 15 troops and 12 workers.
 
 Every region starts with **5 infantry, 5 armor and 5 artillery**, all level 1. The game places one unit at a time, starting in the capital and continuing through the remaining provinces in province-code order. The sequence continues across troop types. Workers are counted separately and distributed in the same order. Each province gets a builder first. Population is a level from 1 to 10. Ordinary provinces start at 2–5, capitals at 7–9 and Roma at 10.
 
@@ -227,6 +227,8 @@ Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influe
 
 Every province has one sky: clear, rain, storm, fog or snow. It may change every three hours. Fronts drift from west to east, altitude and winter turn rain into snow, and fog forms in calm air over the Po plain and the inland basins, thickest around dawn. The campaign's climate number, chosen when it starts, decides all of it in advance, so the forecast in the **Weather** view (key 5) is always right and every player sees the same one. Older saves receive a climate when they load.
 
+A game in real time can follow the **real weather** instead. The sky over a province is then the one over its capital city, hour by hour, with a sixth kind, **cloudy**, which changes nothing for the troops. Marches, attacks and sight use the same table below. A new forecast every three hours can change the plans of a march, as in the real world. The Weather view names the source and the hour of the forecast.
+
 Each number below is a percentage of a clear day. A column moves at the pace of its slowest troops, through the weather it meets on the way.
 
 | Time on the road | Infantry | Armor | Artillery | Rangers | Amphibians | At sea |
@@ -331,6 +333,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |
+| `src/calendar.rs`, `tests/calendar.rs` | The date and the time in Italy, summer time included, and the clock of games in real time |
+| `src/platform/weather.rs` | The forecast of MET Norway for the real weather, asked for once for all games |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |

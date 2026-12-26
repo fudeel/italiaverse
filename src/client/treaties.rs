@@ -353,7 +353,7 @@ impl App {
         write!(
             s,
             "<div class='duo'>{}<button type='button' class='primary' data-action='propose' {}>{}<span>{}</span></button></div>",
-            button("clear-deal", "close", t!("weather.clear"), "secondary"),
+            button("clear-deal", "close", t!("treaties.clear"), "secondary"),
             if check.is_err() { "disabled" } else { "" },
             icon("deal"),
             t!("treaties.send_proposal")

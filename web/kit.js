@@ -18,7 +18,11 @@ export function dayLength(pace,short=false) {
   if(short)return hours?t("pages.hours_short",n):t("pages.minutes_short",n);
   return hours?t("pages.hours",n):t("pages.minutes",n);
 }
-export const pacing=pace=>t("pages.day_takes",dayLength(pace));
+// In real time a minute of the game takes a minute, on the clocks of Italy.
+export const real=pace=>Math.round(pace*60)===1;
+export const pacing=pace=>real(pace)?t("pages.real_time_italy"):t("pages.day_takes",dayLength(pace));
+// The switch for the real weather. It only works in real time.
+export const weatherSwitch=(on,enabled=true)=>`<label class="switch"><span>${t("pages.real_weather")}<small>${t("pages.real_weather_why")}</small></span><input type="checkbox" name="weather" ${on?"checked":""} ${enabled?"":"disabled"}></label>`;
 export const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
 export const play=id=>"/game/play?id="+id;
 export const calm=matchMedia("(prefers-reduced-motion: reduce)");

@@ -205,7 +205,7 @@ impl App {
                     "clock",
                     t!("dialogs.simulation_clock"),
                     t!("dialogs.pause_set_speed_or"),
-                    &time(g.now),
+                    &time(g, g.now),
                 );
                 s += &item(
                     "open:edit",
@@ -402,8 +402,8 @@ impl App {
                 write!(
                     s,
                     "<p class='tip'>{} {} · {}</p><div class='quick'>",
-                    date(g.now),
-                    time(g.now),
+                    date(g, g.now),
+                    time(g, g.now),
                     t!("dialogs.1_6_s_per")
                 )
                 .unwrap();
@@ -463,8 +463,8 @@ impl App {
                         &e.place.map_or("open:".into(), |i| format!("go:{i}")),
                         &e.icon,
                         &e.message,
-                        &date(e.at),
-                        &time(e.at),
+                        &date(g, e.at),
+                        &time(g, e.at),
                     )
                 }
                 t!("dialogs.event_log").into()

@@ -286,7 +286,7 @@ impl App {
                     0 => t!("fleet.road").into(),
                     n => t!("market.ferries", n),
                 },
-                t!("market.eta", date(g.now + eta), time(g.now + eta))
+                t!("market.eta", date(g, g.now + eta), time(g, g.now + eta))
             )
         } else {
             format!(

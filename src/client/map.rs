@@ -399,7 +399,7 @@ impl App {
             for p in &self.g.diplomacy.passage {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
                     let i = self.w.areas[p.area].province;
-                    write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(p.until))).unwrap()
+                    write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(&self.g, p.until))).unwrap()
                 }
             }
         }

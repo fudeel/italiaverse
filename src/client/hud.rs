@@ -254,14 +254,14 @@ impl App {
             .unwrap()
         }
         if self.portal {
-            write!(s, "<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>", date(g.now), time(g.now), if g.victory.finished(){t!("hud.final").into()}else{pace(g.speed,t!("hud.live"))}).unwrap();
+            write!(s, "<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>", date(g, g.now), time(g, g.now), if g.victory.finished(){t!("hud.final").into()}else{pace(g.speed,t!("hud.live"))}).unwrap();
         } else {
             write!(
                 s,
                 "<button class='calendar' data-action='open:time' title='{}'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></button>",
                 t!("hud.clock"),
-                date(g.now),
-                time(g.now),
+                date(g, g.now),
+                time(g, g.now),
                 pace(g.speed, "1×")
             )
         .unwrap();
@@ -514,7 +514,7 @@ impl App {
                     t!("hud.happy")
                 )
             }
-            4 => choices += &super::sky::legend(),
+            4 => choices += &super::sky::legend(self.g.report.is_some()),
             _ => {}
         }
         if !choices.is_empty() {
@@ -626,8 +626,8 @@ impl App {
                 "<div class='note'><button class='go' data-action='note:{k}'>{}<span><b>{}</b><small>{} · {}</small></span></button>{}</div>",
                 icon(&e.icon),
                 e.message,
-                date(e.at),
-                time(e.at),
+                date(g, e.at),
+                time(g, e.at),
                 button(&format!("dismiss:{k}"), "close", t!("hud.dismiss"), "only")
             )
             .unwrap()

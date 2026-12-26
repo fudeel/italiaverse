@@ -27,8 +27,8 @@ impl App {
             let mut s = format!(
                 "<div class='finish-line'>{}<small>{} · {}</small><strong>{}</strong>",
                 icon("trophy"),
-                date(result.at),
-                time(result.at),
+                date(g, result.at),
+                time(g, result.at),
                 if result.won(r) {
                     t!("victory.wins", REGIONS[r])
                 } else {
@@ -105,7 +105,7 @@ impl App {
                 t!("dialogs.world_rankings")
             },
             if v.enabled(Score) {
-                date(v.deadline)
+                date(g, v.deadline)
             } else {
                 t!("victory.no_deadline").into()
             },
@@ -243,7 +243,7 @@ impl App {
             )
             .unwrap();
         } else if path == Score {
-            write!(s, "<small>{}</small>", date(g.victory.deadline)).unwrap();
+            write!(s, "<small>{}</small>", date(g, g.victory.deadline)).unwrap();
         } else if path == Unification {
             s += &format!("<small>{}</small>", t!("victory.immediate"));
         }
