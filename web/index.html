@@ -4,6 +4,8 @@
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#101d29">
 <title>{{play.garibaldi_modern_italy}}</title>
 <link rel="icon" href="data:,">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/hud.css">
 <link rel="preload" href="/dm.ttf" as="font" type="font/ttf" crossorigin>
@@ -47,6 +49,9 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15H17.5A4 4 0 0 0 17 7A6 6 0 0 0 5.6 8.5A3.3 3.3 0 0 0 7 15Z"/><path class="rain" d="M8 18l-1 3M13 18l-1 3M18 18l-1 3"/><path class="slash" d="M3 3 21 21"/></svg>
   <span></span><i aria-hidden="true"></i>
 </button>
+<button id="full" aria-pressed="false" hidden>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="enter" d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/><path class="leave" d="M9 4V9H4M20 9H15V4M15 20V15H20M4 15H9V20"/></svg>
+</button>
 </div>
 <section id="lens" aria-label="{{play.map_lens}}"></section>
 </div>
@@ -58,7 +63,7 @@
 <div id="action"></div>
 </div>
 <aside id="panel" aria-label="{{play.selected_province}}"></aside>
-<button id="panel-close" aria-label="{{play.back_map}}">×</button>
+<button id="panel-close" aria-label="{{play.back_map}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
 <svg id="hold-progress" viewBox="0 0 44 44" hidden aria-hidden="true"><circle cx="22" cy="22" r="18" pathLength="100"/></svg>
 <div id="site-ghost" aria-hidden="true"><div id="ghost-model"></div></div>
 <div id="site-controls" role="group" aria-label="{{play.building_placement}}">
@@ -71,7 +76,7 @@
 <div id="peek" role="tooltip"></div>
 <div id="overlay"></div>
 <dialog id="campaign-menu" aria-labelledby="campaign-title">
-  <button id="leave-menu" aria-label="{{word.close}}">×</button>
+  <button id="leave-menu" aria-label="{{word.close}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
   <small id="campaign-title">{{play.tokens}}</small>
   <h2 id="coin-balance"></h2>
   <p id="wallet-info"></p>
@@ -90,6 +95,7 @@
   <strong>Garibaldi</strong>
   <div class="bar"><i></i></div>
   <p role="status"><span>{{play.loading_files}}</span><span></span></p>
+  <div id="full-hint" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"/></svg><span></span></div>
   <small>{{play.loading_first}}</small>
   <button class="primary" hidden>{{play.try_again}}</button>
 </div>

@@ -369,6 +369,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/ui.rs`, `dialogs.rs`, `art.rs` | Province panel, orders, dialogs, admin forms and SVG icons |
 | `src/client/map.rs` | Camera, projections, interactive paths, label placement, units and moving order overlays |
 | `web/scene.js` | WebGL 2 scene: reads the markers Rust places, draws armies, models, shadows and daylight, adapts its detail and recovers a lost context |
+| `web/full.js`, `tests/full.mjs`, `web/app.webmanifest` | Full screen with the first press and its button, and the icon of the game on a home screen |
 | `web/loading.js`, `tests/loading.mjs` | The loading screen: the step the game is at, a bar that follows the files, and the way out after a failed start |
 | `web/models.js` | Meshes and shaders that the game and the landing page both draw with |
 | `web/terrain.js`, `web/ribbons.js`, `web/camera.js` | Faceted ground and sea, territory colors, roads, rivers, borders and routes, and the camera and light the shaders share |

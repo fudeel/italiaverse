@@ -361,6 +361,8 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
 | Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
 | 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
+| Full screen button | Turn full screen on or off. The browser remembers it. See [Full screen](#full-screen). |
+| Red X, on phones and tablets | Close the screen, always at the top left. |
 | 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
 | Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically in 3D. Middle-button drag works too. |
@@ -372,6 +374,19 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Simulator double-chevron or N | Jump to the next arrival, battle, completed order or scheduled dispatch. With nothing pending it opens the time controls. |
 | Admin | Edit a province, change regional funds, set campaign rules, switch sides, read events or reset the campaign. |
 | L and ? | Open History or Help. |
+
+### Full screen
+
+Browsers let a page fill the screen only after a tap or a click. So the game goes to full screen with the first one, also on the loading screen.
+
+| Device | Full screen |
+| --- | --- |
+| Android phone or tablet | With the first tap |
+| iPad | With the first tap. Safari shows its own button in the top left corner, and the game stays below it |
+| iPhone | Not in the browser, because Apple allows it for films only. Tap **Share → Add to Home Screen** and open the game from its icon, without the bars of the browser |
+| Computer | With the first click. In Chrome and Edge, Escape still closes the screens of the game and holding it leaves full screen, on an address with HTTPS or on the same computer. Elsewhere Escape leaves full screen at once |
+
+The full screen button beside the 3D / 2D switch leaves it, and then the next games start without it too. On Android and on the iPad the game can also have an icon on the home screen.
 
 ## Languages
 

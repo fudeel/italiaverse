@@ -247,6 +247,7 @@ fn handle(
         "/camera.js" => ("text/javascript", include_bytes!("../web/camera.js")),
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
         "/scatter.js" => ("text/javascript", include_bytes!("../web/scatter.js")),
+        "/full.js" => ("text/javascript", include_bytes!("../web/full.js")),
         "/hold.js" => ("text/javascript", include_bytes!("../web/hold.js")),
         "/loading.js" => ("text/javascript", include_bytes!("../web/loading.js")),
         "/life.js" => ("text/javascript", include_bytes!("../web/life.js")),
@@ -265,6 +266,14 @@ fn handle(
         }
         "/api/map" => ("application/json", MAP.as_bytes()),
         "/api/comuni" => ("application/json", COMUNI.as_bytes()),
+        // The game as an icon on the home screen of a phone, where it opens without the browser.
+        "/app.webmanifest" => (
+            "application/manifest+json",
+            include_bytes!("../web/app.webmanifest"),
+        ),
+        "/icon-180.png" => ("image/png", include_bytes!("../web/icon-180.png")),
+        "/icon-192.png" => ("image/png", include_bytes!("../web/icon-192.png")),
+        "/icon-512.png" => ("image/png", include_bytes!("../web/icon-512.png")),
         "/meadow.png" => ("image/png", include_bytes!("../web/meadow.png")),
         "/relief.png" => ("image/png", include_bytes!("../web/relief.png")),
         "/dm.ttf" => ("font/ttf", include_bytes!("../web/dm.ttf")),
