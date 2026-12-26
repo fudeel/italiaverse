@@ -27,6 +27,10 @@ pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.3"
 flate2 = "1"
 
+# The release forgets a connection when a browser opens several at once. See the note there.
+[patch.crates-io]
+tiny_http = { path = "vendor/tiny_http" }
+
 [profile.release]
 opt-level = 3
 strip = true
