@@ -1,6 +1,7 @@
 // Browser ABI. Rust builds the interface, interprets inputs and owns the camera.
 import { startScene } from "./scene.js";
 import { holdButton } from "./hold.js";
+import * as loading from "./loading.js";
 import { t, number, language, switcher } from "./text.js";
 const meshes = new Map();
 const el = id => document.getElementById(id);
@@ -213,37 +214,64 @@ try {
     el("leave-menu").onclick=()=>menu.close();
     menu.onclick=e=>{if(e.target===menu)menu.close()};
   }
-  // Municipalities are optional: the map keeps its generated areas without them.
-  const comuni=fetch("/api/comuni").then(r=>r.ok?r.text():"").catch(()=>"");
-  const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(fetch("/game.wasm"),{host}),fetch("/api/map").then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
-  wasm=module.instance.exports;
   // The player's choice of 3D or 2D. The client asks for neither models nor images of the 3D
   // world while the map is flat, so it has to know first.
   const VIEW="Garibaldi-view";
   let view=null;
   try{view=localStorage.getItem(VIEW)}catch{}
   if(view!=="2d")view="3d";
+  // The steps of the loading screen and where each one ends on the bar. 3D takes the second half.
+  const steps=view==="2d"?3:4,[fetched,drawn,opened]=view==="2d"?[.55,.85,.96]:[.3,.45,.52];
+  loading.step(t("play.loading_files"),.03,400,"1 / "+steps);
+  // The ground of the 3D world comes with the rest. The scene finds it in the browser's cache.
+  const [client,land,towns,ground]=loading.files(["/game.wasm","/api/map","/api/comuni",...view==="2d"?[]:["/landscape.png"]],fetched);
+  ground?.catch(()=>{});
+  // Municipalities are optional: the map keeps its generated areas without them.
+  const comuni=towns.then(r=>r.ok?r.text():"").catch(()=>"");
+  const [module,geo,catalog]=await Promise.all([WebAssembly.instantiateStreaming(client,{host}),land.then(r=>r.text()),fetch("/catalog.json",{cache:"no-store"}).then(r=>r.text())]);
+  wasm=module.instance.exports;
+  const borders=await comuni;
+  await loading.step(t("play.loading_italy"),drawn,4000,"2 / "+steps);
   const resize=()=>send("resize",el("stage").clientWidth,el("stage").clientHeight);
   // First of all, so that no text is read in another language.
   send("language:"+language+":"+el("words").textContent);
   send("view:"+view);send("catalog:"+catalog);send("geo:"+geo);
   // Before the scene starts, so it reads the local areas in their final shape.
-  const towns=await comuni;
-  if(towns)send("comuni:"+towns);
+  if(borders)send("comuni:"+borders);
   if(portal)send("portal"); resize();
+  await loading.step(t("play.loading_game"),opened,2000,"3 / "+steps);
   await request();
-  let scene,raised=false;
-  // The 3D world starts when it is first wanted.
-  const raise=()=>{
-    if(raised||view==="2d")return;
-    raised=true;
-    startScene(meshes).then(live=>{scene=live});
+  // A painted relief stands in for the 3D world where the browser cannot draw it. It is the
+  // largest file of the game, so nobody else asks for it.
+  const paint=()=>{
+    const relief=el("relief");
+    if(relief&&view==="3d"&&!el("stage").dataset.scene)relief.setAttribute("href",relief.dataset.src);
   };
-  raise();
-  el("load").remove();
+  new MutationObserver(paint).observe(el("stage"),{attributes:true,attributeFilter:["data-scene"]});
+  let scene,raised=false;
+  // Draws the map in the chosen view. The 3D world starts when it is first wanted, and the
+  // loading screen stays until it is there.
+  const raise=async first=>{
+    const fresh=view==="3d"&&!raised,words=t("play.loading_3d");
+    if(fresh){
+      raised=true;
+      await (first?loading.step(words,.97,9000,"4 / 4"):loading.open(words,9000));
+    }
+    if(!first)send("view:"+view);
+    if(fresh){
+      scene=await startScene(meshes);
+      await scene?.shown;
+    }
+    if(fresh||!scene)paint();
+    if(fresh||first)loading.done();
+  };
+  raise(true);
   // Avoid replacing a pressed button before its click event is delivered.
   setInterval(()=>{if(!document.hidden && !drag && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
+  // On a small screen the notes and the balance stand on top of the views, never over them.
+  const views=el("minimap");
+  new ResizeObserver(()=>document.documentElement.style.setProperty("--views",views.offsetHeight+"px")).observe(views);
   const submit=form=>send("form:"+JSON.stringify(Object.fromEntries(new FormData(form))));
   document.addEventListener("submit",e=>{
     e.preventDefault();
@@ -340,7 +368,6 @@ try {
     if(!next||next===view)return;
     view=next;
     showView();
-    send("view:"+view);
     raise();
     notify(view==="2d"?t("play.2d_on"):t("play.3d_on"));
     try{localStorage.setItem(VIEW,view)}catch{}
@@ -732,4 +759,4 @@ try {
     else if(e.target===el("overlay"))send("key:Escape");
     else if(map.contains(e.target)){drawer();send("deselect")}
   });
-} catch(e) {el("load").textContent=t("play.unable_load_campaign_restart");console.error(e);}
+} catch(e) {loading.fail();console.error(e);}

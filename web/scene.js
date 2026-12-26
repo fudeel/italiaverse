@@ -392,7 +392,10 @@ function renderer(gl,meshes,image,quality) {
 
 export async function startScene(meshes) {
   const stage=el("stage"),canvas=el("world");
-  const fallback=()=>{delete stage.dataset.scene};
+  // Settles with the first frame, or without one where the scene cannot be drawn.
+  let settle;
+  const shown=new Promise(done=>{settle=done});
+  const fallback=()=>{delete stage.dataset.scene;settle()};
   try {
     const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
     if(!gl)return;
@@ -433,6 +436,7 @@ export async function startScene(meshes) {
         const more=scene.draw(now,dirty);
         if(dirty&&gl.getError()!==gl.NO_ERROR)throw Error("Unable to draw the terrain");
         stage.dataset.scene="live";
+        settle();
         dirty=false;
         last=now;
         if(more)schedule();
@@ -454,6 +458,7 @@ export async function startScene(meshes) {
     });
     schedule();
     return {
+      shown,
       // Only what the player can see answers the pointer.
       locate:(x,y,slack)=>stage.dataset.scene==="live"?scene.locate(x,y,slack):null,
       mark(spot,pin){scene.mark(spot,pin);schedule()},

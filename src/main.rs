@@ -120,6 +120,8 @@ fn send(
         let mut res = secure(Response::from_data(data), mime, age)
             .with_status_code(if known { 304 } else { 200 })
             .with_header(Header::from_bytes("ETag", tag).unwrap())
+            // The size before packing, for the bar of the loading screen.
+            .with_header(Header::from_bytes("X-Size", bytes.len().to_string()).unwrap())
             .with_header(Header::from_bytes("Vary", vary).unwrap());
         if let Some(language) = language {
             let code = language.code.as_bytes();
@@ -246,6 +248,7 @@ fn handle(
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
         "/scatter.js" => ("text/javascript", include_bytes!("../web/scatter.js")),
         "/hold.js" => ("text/javascript", include_bytes!("../web/hold.js")),
+        "/loading.js" => ("text/javascript", include_bytes!("../web/loading.js")),
         "/life.js" => ("text/javascript", include_bytes!("../web/life.js")),
         "/models.js" => ("text/javascript", include_bytes!("../web/models.js")),
         "/flight.js" => ("text/javascript", include_bytes!("../web/flight.js")),

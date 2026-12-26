@@ -1,4 +1,4 @@
-@font-face{font-family:DM;src:url(/dm.ttf);font-weight:100 1000}
+@font-face{font-family:DM;src:url(/dm.ttf);font-weight:100 1000;font-display:swap}
 :root{
  --gold:#e5c282;--bright:#fff0c1;--ink:#101d29;--line:#ba975b;--stroke:#b5945861;
  --head:74px;--pad:22px;--panel:324px;--raise:0 6px 20px #0006,0 1px 5px #0008;
@@ -19,7 +19,28 @@ svg.ico{width:20px;height:20px;flex-shrink:0;display:block;color:var(--gold);fil
 strong,h1,h2,h3{font-family:var(--face);margin:0;font-weight:650}
 .frame{background:var(--surface);box-shadow:var(--raise),inset 0 0 0 2px #0f1822,inset 0 0 0 3px #dcb77138;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .frame>button:not(:last-child){border-bottom:1px solid var(--stroke)}
-#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);font:600 2rem var(--face);color:var(--gold)}
+/* The loading screen. Only `transform` and `opacity` move, because the browser goes on with these
+   while the page is busy building the map. */
+#load{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding:24px 24px max(12vh,calc(48px + env(safe-area-inset-bottom)));text-align:center;color:#eaf4fb;background:linear-gradient(#08182766,#08182724 30%,#081827e6 72%,#081827),#0b4a66 url(/poster.webp) 62% 40%/cover;transition:opacity .35s}
+#load.done{opacity:0;pointer-events:none}
+#load strong{font-size:clamp(38px,9vw,64px);letter-spacing:-.03em;color:#fff3cf;text-shadow:0 3px 22px #04141fd9}
+#load .bar{position:relative;width:min(420px,100%);height:10px;border-radius:5px;overflow:hidden;background:#ffffff26}
+#load .bar i{position:absolute;inset:0;border-radius:5px;background:linear-gradient(90deg,#e3b364,#ffe3a1);transform:scaleX(0);transform-origin:0 0;transition:transform .4s cubic-bezier(.2,.5,.4,1);will-change:transform}
+#load .bar:after{content:"";position:absolute;inset:0 60% 0 0;background:linear-gradient(90deg,#fff0,#ffffffb8,#fff0);animation:sheen 1.5s linear infinite}
+@keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#load p{display:flex;justify-content:space-between;gap:16px;width:min(420px,100%);margin:0;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+#load p span:last-child{color:#a9c0d2;white-space:nowrap}
+#load small{min-height:20px;font-size:14px;color:#c3d6e8;opacity:0;animation:appear .6s 5s both}
+@keyframes appear{to{opacity:1}}
+#load button{min-height:48px;padding:0 28px;font-size:16px}
+#load.failed :is(.bar,small){display:none}
+#load.failed p{justify-content:center}
+@media(orientation:portrait){#load{background-image:linear-gradient(#08182766,#08182724 30%,#081827e6 72%,#081827),url(/poster-tall.webp)}}
+@media(prefers-reduced-motion:reduce){
+ #load .bar:after{inset:0;background:#ffffff80;animation:breathe 1.8s ease-in-out infinite alternate!important}
+ #load small{opacity:1}
+}
+@keyframes breathe{from{opacity:0}to{opacity:.7}}
 #map{position:fixed;inset:var(--head) 0 0;touch-action:none;cursor:grab;background:repeating-linear-gradient(45deg,#c7a46609 0 1px,transparent 1px 9px),linear-gradient(90deg,#0d1d2b,#1d3345,#0d1d2b)}
 #map:active{cursor:grabbing}
 #map:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 100px #01101c82,inset 0 5px 15px #10141d80;pointer-events:none}
@@ -149,7 +170,6 @@ input[type=checkbox]{accent-color:#248153;width:16px;height:16px}
 body[data-mode="1"]{--accent:#8dddc2}
 body[data-mode="2"]{--accent:#f8bc96}
 body[data-mode="3"]{--accent:#aacffe}
-#load{z-index:99}
 #bar,#panel{background:var(--deep);position:fixed;display:flex}
 #bar{inset:0 0 auto;z-index:4;height:var(--head);align-items:center;padding:0 18px;gap:14px;box-shadow:0 2px 14px #0006;border-bottom:1px solid #d6b77a80;background:linear-gradient(#1b2b39,#101c28)}
 .crest{width:42px;flex-shrink:0;filter:drop-shadow(0 2px 3px #0007)}
