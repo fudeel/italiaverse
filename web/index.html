@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="{{lang}}"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#101d29">
 <title>{{play.garibaldi_modern_italy}}</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
@@ -85,7 +86,13 @@
   <div id="language" class="languages"></div>
 </dialog>
 <div role="status" id="toast"></div>
-<div id="load">Garibaldi</div>
+<div id="load">
+  <strong>Garibaldi</strong>
+  <div class="bar"><i></i></div>
+  <p role="status"><span>{{play.loading_files}}</span><span></span></p>
+  <small>{{play.loading_first}}</small>
+  <button class="primary" hidden>{{play.try_again}}</button>
+</div>
 <script type="application/json" id="words">{{words}}</script>
 <script type="module" src="/bridge.js"></script>
 </body></html>
