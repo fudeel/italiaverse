@@ -357,7 +357,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
-| Drag, wheel, + or − | Move and zoom the map. Home or H returns to your capital. F fits Italy. |
+| Drag, wheel, + or − | Move and zoom the map. On a touch screen the 2D map runs on for a moment after a swipe, and a touch stops it. Home or H returns to your capital. F fits Italy. |
 | 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
 | 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
 | Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |

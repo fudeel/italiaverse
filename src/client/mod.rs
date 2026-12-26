@@ -130,6 +130,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 scale: 1.8,
                 width: 0.,
                 height: 0.,
+                laid: (0., 0., 1.),
+                lettered: Cell::new(0.),
                 show: false,
                 node: None,
                 market_good: 0,
@@ -207,6 +209,10 @@ struct App {
     scale: f32,
     width: f32,
     height: f32,
+    /// The left and the top edge and the scale of the frame the map is drawn for.
+    laid: (f32, f32, f32),
+    /// The scale that the names on the map were written for.
+    lettered: Cell<f32>,
     dialog: String,
     layer: usize,
     group: Option<usize>,
@@ -729,6 +735,7 @@ impl App {
                     | "wheel"
                     | "pinch"
                     | "pan"
+                    | "rest"
                     | "orbit"
                     | "north"
                     | "in"
@@ -772,18 +779,18 @@ impl App {
             }),
             "wheel" => self.zoom(if z < 0. { 1.17 } else { 1. / 1.17 }, x, y),
             "pinch" => self.zoom(z, x, y),
-            "pan" => {
-                self.center.0 -= x / self.scale;
-                self.center.1 -= y / self.scale;
-                self.view();
-            }
+            "pan" => self.pan(x, y),
+            "rest" => self.rest(),
             "orbit" => self.orbit(x, y),
             "north" => self.orbit(-self.bearing, 41. - self.elevation),
-            "in" | "out" => self.zoom(
-                if cmd == "in" { 1.3 } else { 1. / 1.3 },
-                self.width * self.anchor(),
-                self.height * self.mid(),
-            ),
+            "in" | "out" => {
+                self.zoom(
+                    if cmd == "in" { 1.3 } else { 1. / 1.3 },
+                    self.width * self.anchor(),
+                    self.height * self.mid(),
+                );
+                self.rest()
+            }
             "key" => match data {
                 "Escape" if self.placing.is_some() => self.cancel_placement(),
                 "Escape" if !self.dialog.is_empty() => self.open(""),

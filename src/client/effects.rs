@@ -114,11 +114,10 @@ impl App {
     pub fn fx_scale(&self) {
         let z = self.scale;
         let u = (0.55 + 0.25 * z).min(1.6);
-        attr(
-            "map",
-            "style",
-            &format!("--k:{:.4};--u:{u:.3};--fx:{:.4}", 1. / z, u / z),
-        );
+        // Only where they count: the browser works out the style of everything below again.
+        let sizes = format!("--k:{:.4};--u:{u:.3};--fx:{:.4}", 1. / z, u / z);
+        attr("scenery", "style", &sizes);
+        attr("weather", "style", &sizes)
     }
     /// Hour-driven weather only changes attributes, so nothing is rebuilt.
     pub fn weather_clock(&self) {

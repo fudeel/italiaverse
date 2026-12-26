@@ -379,6 +379,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/flat.rs` | The flat signs of the 2D map, one for every picture of `models.rs` under the same id |
 | `src/client/effects.rs` | Where the weather shows, festivities, smog, battle smoke and occupied areas drawn over the map |
 | `src/client/ground.rs`, `src/chart.rs`, `data/chart.json` | The ground of the 2D map: shallows, high land, rivers and the signs for mountains, woods, fields and farms |
+| `web/ground.js`, `web/brush.js` | Paint that ground in square pieces beside the page, so that a phone can move the map without drawing it again |
 | `src/bin/terrain.rs`, `data/rivers.json` | After geography, river or road edits, run `cargo run --release --bin terrain -- --landscape` for the 3D map and the same with `--chart` for the 2D map. Run `cargo run --release --bin terrain` for the fallback texture. |
 | `web/` | Browser shell, event and HTTP bridge, styles, local fonts, licenses and artwork |
 | `data/climate.csv` | Typical altitude and fog of every province, in the order of the map |

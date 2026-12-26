@@ -105,14 +105,53 @@ assert.equal(attributes.get("game.data-view"),"2d");
 const flat=new Set(ids("figures"));
 for(const id of rendered)assert.ok(flat.has(id),id+" has no flat sign");
 for(const key of ["figures","base","chart","puffs"])assert.doesNotMatch(markup.get(key),/<image|\.png|data:/);
-// It draws its own ground: water, mountains and, for each zoom, the signs that stand on it.
-assert.equal((markup.get("base").match(/class="shallow /g)||[]).length,4);
-for(const part of ["height height3","river","rock","snow","slope","wood","wheat","wave"])assert.ok(markup.get("chart").includes(`class="${part}"`),part);
-for(const zoom of ["far","near","close"])assert.match(markup.get("chart"),new RegExp(`id="${zoom}"><path class="[a-z]+" d="M`));
-assert.doesNotMatch(markup.get("base")+markup.get("chart"),/NaN|Infinity/);
+// It has its own ground for web/brush.js: water, mountains and, for each zoom, the signs on it.
+const ground=JSON.parse(markup.get("chart"));
+assert.equal(markup.get("base"),"");
+assert.deepEqual([ground.shallows.length,ground.heights.length,ground.rose.length],[4,4,3]);
+for(const d of [ground.shallows,ground.heights,ground.rivers,ground.abroad,ground.rose,ground.globe].flat(2))assert.match(d,/^M-?[\d.]+ ?/);
+const inks=new Set(["far","near","close"].flatMap(zoom=>ground[zoom].flatMap(part=>part.inks.map(([ink])=>ink))));
+for(const ink of ["rock","snow","slope","wood","wheat","wave"])assert.ok(inks.has(ink),ink);
+assert.doesNotMatch(markup.get("chart"),/NaN|Infinity|null/);
+// The brush knows every ink, and every sign lies within the frame of its part.
+const brush=readFileSync("web/brush.js","utf8");
+for(const ink of inks)assert.match(brush,new RegExp(`\\b${ink}:\\{(fill|stroke)`));
+for(const {frame:[l,t,r,b],inks} of ground.near)for(const [,d] of inks)
+  for(const [,x,y] of d.matchAll(/M(-?[\d.]+) (-?[\d.]+)/g))assert.ok(+x>=l&&+x<=r&&+y>=t&&+y<=b,"A sign outside its part");
+// Under the fingers the flat map only moves. The map and its names are drawn once it rests.
+send("rest");
+const still=()=>[attributes.get("atlas.viewBox"),markup.get("labels")];
+const [frame,letters]=still(),[x0,y0,z0]=attributes.get("board.data-laid").split(" ").map(Number);
+assert.equal(attributes.get("board.style"),"");
+send("pan",60,-40);
+send("pinch",600,400,1.25);
+assert.deepEqual(still(),[frame,letters]);
+const [x1,y1,z1]=attributes.get("board.data-camera").split(" ").map(Number);
+const [,tx,ty,k]=attributes.get("board.style").match(/^transform:translate\((.+)px,(.+)px\) scale\((.+)\)$/).map(Number);
+// A place drawn in the old frame and moved by the board lies where the camera sees it.
+for(const [x,y] of [[0,0],[1200,800]]) {
+  assert.ok(Math.abs((x/z0+x0-x1)*z1-(x*k+tx))<.05&&Math.abs((y/z0+y0-y1)*z1-(y*k+ty))<.05);
+}
+send("rest");
+assert.equal(attributes.get("board.style"),"");
+assert.notEqual(attributes.get("atlas.viewBox"),frame);
+assert.notEqual(markup.get("labels"),letters);
+assert.equal(attributes.get("board.data-laid"),[x1,y1,z1].join(" "));
+// A long way is drawn again before the edge of the finished picture comes into view.
+const moved=attributes.get("atlas.viewBox");
+send("pan",200,0);
+assert.equal(attributes.get("atlas.viewBox"),moved);
+send("pan",200,0);
+assert.notEqual(attributes.get("atlas.viewBox"),moved);
+// Back again, a quarter further at this zoom.
+send("pan",-475,50);
+send("pinch",600,400,1/1.25);
+send("rest");
+samePoint(center(),focus);
 send("view:3d");
 assert.equal(attributes.get("game.data-view"),"3d");
 assert.equal(markup.get("chart"),"");
+assert.match(markup.get("base"),/relief\.png/);
 assert.deepEqual(ids("figures"),rendered);
 samePoint(center(),focus);
 // Comuni arrive after the map. Every local area is redrawn from them and every province finds
