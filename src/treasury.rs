@@ -89,7 +89,15 @@ impl Game {
                 .nodes
                 .values()
                 .filter(|n| n.occupier == Some(r))
-                .map(|n| i64::from(crate::camp::count(n.army)))
+                .map(|n| n.army)
+                .chain(
+                    self.network
+                        .guests
+                        .iter()
+                        .filter(|g| g.region == r)
+                        .map(|g| g.army),
+                )
+                .map(|army| i64::from(crate::camp::count(army)))
                 .sum();
             l.upkeep +=
                 away * crate::catalog::item("upkeep").gold * (100 + self.mods(r).upkeep) / 100;

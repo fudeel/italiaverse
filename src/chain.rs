@@ -19,7 +19,8 @@ pub const MAX_STEPS: usize = 6;
 pub struct Step {
     /// An intersection or the seat of a province.
     pub to: usize,
-    /// Take the place if somebody else holds it by then. Without this nobody starts a war.
+    /// Take the place if somebody else holds it by then. Without this the troops only move
+    /// there, and nobody starts a war.
     #[serde(default)]
     pub attack: bool,
     /// Cross the closed areas on the way, whatever their owners think of it.
@@ -60,15 +61,11 @@ impl Game {
             return;
         };
         // A full garrison may have sent some of them home.
-        let present = self.at_node(w, here);
+        let present = self.troops_of(w, here, r);
         let army = std::array::from_fn(|u| army[u].min(present[u]));
-        let taken = self.military_owner(w, next.to) != r;
+        let attack = next.attack && !self.opponents(w, next.to, r).is_empty();
         let seat = std::mem::replace(&mut self.region, r);
-        let left = if taken && !next.attack {
-            Err(t!("orders.somebody_else_holds", w.areas[next.to].name))
-        } else {
-            self.road_march(w, [here, next.to], army, taken, next.trespass)
-        };
+        let left = self.road_march(w, [here, next.to], army, attack, next.trespass);
         self.region = seat;
         let place = Some(w.areas[here].province);
         let msg = match left {
@@ -174,8 +171,8 @@ impl Game {
             if step.to == here {
                 continue;
             }
-            let (trip, closed) = game.next_road(w, here, step.to);
-            let attack = step.attack && game.military_owner(w, step.to) != r;
+            let attack = step.attack && !game.opponents(w, step.to, r).is_empty();
+            let (trip, closed) = game.next_road(w, here, step.to, attack);
             game.now += game.journey(w, r, &trip, army, 0.);
             let end = game.now;
             let entry = trip.stops.last().copied();
@@ -192,10 +189,10 @@ impl Game {
     }
     /// The road of a step and the areas that stay closed on it. An attack opens the land of
     /// its victim.
-    pub fn next_road(&self, w: &World, from: usize, to: usize) -> (Trip, Vec<usize>) {
-        let (trip, mut closed) = self.road_route(w, from, to);
+    pub fn next_road(&self, w: &World, from: usize, to: usize, attack: bool) -> (Trip, Vec<usize>) {
+        let (trip, mut closed) = self.road_route(w, from, to, attack);
         let owner = self.military_owner(w, to);
-        if owner != self.region {
+        if attack && owner != self.region {
             closed.retain(|&a| self.area_owner(w, a) != owner)
         }
         (trip, closed)
@@ -211,7 +208,8 @@ impl Game {
         entry: Option<usize>,
         attack: bool,
     ) -> usize {
-        if !attack || self.military_owner(w, to) == r {
+        let holder = self.military_owner(w, to);
+        if !attack || holder == r || self.friends(holder, r) {
             return to;
         }
         let i = w.areas[to].province;

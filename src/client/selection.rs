@@ -96,16 +96,14 @@ impl App {
         self.node = None;
         self.reset_selection();
     }
+    /// The selected place is the player's, or the player has troops there.
     pub fn controls_source(&self) -> bool {
-        self.node.map_or_else(
-            || self.g.owns(self.selected),
-            |a| self.g.military_owner(&self.w, a) == self.g.region,
-        )
+        self.g.military_owner(&self.w, self.origin()) == self.g.region
+            || count(self.available_units()) > 0
     }
+    /// The player's troops at the selected place, whoever holds it.
     pub fn available_units(&self) -> Army {
-        self.node.map_or(self.g.camps[self.selected].army, |a| {
-            self.g.at_node(&self.w, a)
-        })
+        self.g.troops_of(&self.w, self.origin(), self.g.region)
     }
     pub fn send_mission(&self, to: usize, kind: Mission) {
         let seat = self.w.places[to].seat;
@@ -142,7 +140,6 @@ impl App {
                     self.target = target
                 }
             }
-            "march-now" if id < self.w.areas.len() => return self.command(id),
             "marketplace" => {
                 self.mode(1);
                 self.open_trade();

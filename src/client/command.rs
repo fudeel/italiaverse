@@ -1,5 +1,6 @@
 //! Army orders on the map. Selected troops show the road to the place under the pointer. One
-//! click moves them. An attack or a trespass asks once, on the card of the same army. Columns
+//! click moves them. An attack or a trespass asks once, on the card of the same army, which also
+//! lets them go there without a fight. Whether they attack is the player's choice. Columns
 //! on the road stay selectable, so every order can still be stopped or changed. The next click
 //! adds a step to the chain: the troops go there from the place where they will be by then.
 use super::{
@@ -37,6 +38,13 @@ pub struct Plan {
     pub source: Source,
     pub to: usize,
     pub attack: bool,
+    /// Whom the attack declares war on, and everybody who fights back.
+    pub victims: Vec<usize>,
+    pub foes: Vec<usize>,
+    /// The attack lays siege to a city.
+    pub siege: bool,
+    /// The player or friends hold the place, so troops come and go.
+    pub friendly: bool,
     pub army: Army,
     pub trip: Trip,
     pub closed: Vec<usize>,
@@ -106,8 +114,19 @@ impl App {
             Source::Place(_) => None,
         }
     }
+    /// Whether the player or friends hold a place.
+    fn friendly(&self, g: &Game, to: usize) -> bool {
+        let holder = g.military_owner(&self.w, to);
+        holder == g.region || g.friends(holder, g.region)
+    }
+    /// What a click on a place means. Troops attack strangers. To their own people, to friends
+    /// and to whoever a treaty protects, they only go.
+    fn strikes(&self, g: &Game, to: usize) -> bool {
+        let holder = g.military_owner(&self.w, to);
+        !self.friendly(g, to) && g.hostility_check(g.region, holder).is_ok()
+    }
     /// The next step of a chain, from the place where the last one ends.
-    fn plan_step(&self, source: Source, to: usize) -> Option<Plan> {
+    fn plan_step(&self, source: Source, to: usize, attack: Option<bool>) -> Option<Plan> {
         let r = self.g.region;
         let army = match source {
             Source::Siege(i) => self.g.siege(i, r)?.army,
@@ -119,11 +138,20 @@ impl App {
             return None;
         }
         let g = &ahead.game;
-        let (trip, closed) = g.next_road(&self.w, ahead.here, to);
+        let attack = attack.unwrap_or_else(|| self.strikes(g, to));
+        let victims = g.victims(&self.w, to, r);
+        if attack && victims.is_empty() {
+            return None;
+        }
+        let (trip, closed) = g.next_road(&self.w, ahead.here, to, attack);
         Some(Plan {
             source,
             to,
-            attack: g.military_owner(&self.w, to) != r,
+            attack,
+            victims,
+            foes: g.opponents(&self.w, to, r),
+            siege: attack && g.besieges(&self.w, to, r),
+            friendly: self.friendly(g, to),
             army,
             barred: g.harbor_block(&self.w, r, &trip, &closed),
             minutes: g.journey(&self.w, r, &trip, army, 0.),
@@ -132,48 +160,61 @@ impl App {
             closed,
         })
     }
-    pub fn plan_from(&self, source: Source, to: usize) -> Option<Plan> {
+    /// An order for these troops. Without a word about an attack it is what a click means.
+    pub fn plan_from(&self, source: Source, to: usize, attack: Option<bool>) -> Option<Plan> {
         if !self.w.stop(to) {
             return None;
         }
         if source.waits() {
-            return self.plan_step(source, to);
+            return self.plan_step(source, to, attack);
         }
         let g = &self.g;
-        let attack = g.military_owner(&self.w, to) != g.region;
+        // Only an order says to attack the place where the troops stand.
+        if attack != Some(true) && source == Source::Place(to) {
+            return None;
+        }
+        let attack = attack.unwrap_or_else(|| self.strikes(g, to));
+        let victims = g.victims(&self.w, to, g.region);
+        if attack && victims.is_empty() {
+            return None;
+        }
         let (army, trip, closed, minutes) = match source {
             Source::Column(id) => {
                 let o = g.order(id)?;
                 if o.target(&self.w) == to && (o.kind == Mission::Attack) == attack {
                     return None;
                 }
-                let c = g.redirection(&self.w, o, to)?;
+                let c = g.redirection(&self.w, o, to, attack)?;
                 (o.army, c.trip, c.closed, c.end - g.now)
             }
             Source::Next(_) | Source::Siege(_) => return None,
             Source::Place(a) => {
-                if a == to || g.military_owner(&self.w, a) != g.region {
-                    return None;
-                }
                 let army = if self.source() == Some(source) {
                     self.force
                 } else {
-                    g.at_node(&self.w, a)
+                    g.troops_of(&self.w, a, g.region)
                 };
-                let (trip, closed) = g.road_route(&self.w, a, to);
-                let time = g.journey(&self.w, g.region, &trip, army, 0.);
+                let (trip, closed) = g.road_route(&self.w, a, to, attack);
+                let time = if a == to {
+                    0
+                } else {
+                    g.journey(&self.w, g.region, &trip, army, 0.)
+                };
                 (army, trip, closed, time)
             }
         };
         let barred = g.harbor_block(&self.w, g.region, &trip, &closed);
         // The attack itself opens the land of its victim.
-        let victim = attack.then(|| g.military_owner(&self.w, to));
         let mut closed = closed;
-        closed.retain(|&a| Some(g.area_owner(&self.w, a)) != victim);
-        (count(army) > 0).then_some(Plan {
+        closed.retain(|&a| !attack || !victims.contains(&g.area_owner(&self.w, a)));
+        (count(army) > 0).then(|| Plan {
             source,
             to,
             attack,
+            victims,
+            foes: g.opponents(&self.w, to, g.region),
+            siege: attack && g.besieges(&self.w, to, g.region),
+            friendly: self.friendly(g, to),
             army,
             trip,
             closed,
@@ -188,8 +229,8 @@ impl App {
             return None;
         }
         match (self.target, self.aim) {
-            (Some(to), _) => self.plan_from(self.source()?, to),
-            (_, Some((source, to))) => self.plan_from(source, to),
+            (Some((to, attack)), _) => self.plan_from(self.source()?, to, Some(attack)),
+            (_, Some((source, to))) => self.plan_from(source, to, None),
             _ => None,
         }
     }
@@ -199,15 +240,19 @@ impl App {
     }
     /// A click on a destination. Friendly roads need no second look.
     pub fn command(&mut self, to: usize) {
+        self.order_to(to, None)
+    }
+    /// Send the selected troops to a place, to attack it or only to be there.
+    pub fn order_to(&mut self, to: usize, attack: Option<bool>) {
         self.aim = None;
-        let Some(plan) = self.source().and_then(|s| self.plan_from(s, to)) else {
+        let Some(plan) = self.source().and_then(|s| self.plan_from(s, to, attack)) else {
             return;
         };
         if plan.source.waits() && self.steps(plan.source).len() == MAX_STEPS {
             return notice(&t!("orders.no_more_steps", MAX_STEPS));
         }
         if plan.attack || plan.barred.is_some() || !plan.closed.is_empty() {
-            self.target = Some(to);
+            self.target = Some((to, plan.attack));
             self.redraw()
         } else {
             self.target = None;
@@ -271,17 +316,18 @@ impl App {
         if let Some((_, why)) = &p.barred {
             return Some(why.clone());
         }
-        if p.attack
-            && let Err(why) = g.hostility_check(g.region, g.military_owner(&self.w, p.to))
-        {
-            return Some(why);
+        if p.attack {
+            let mut checks = p.victims.iter().map(|&b| g.hostility_check(g.region, b));
+            if let Some(why) = checks.find_map(|c| c.err()) {
+                return Some(why);
+            }
         }
         // Gold and room can still come before a step begins.
         if p.source.waits() {
             return None;
         }
         if !p.attack
-            && !self.w.junction(p.to)
+            && g.holds_town(&self.w, p.to)
             && g.room(self.w.areas[p.to].province) < count(p.army)
         {
             return Some(t!("command.garrison_full").into());
@@ -302,8 +348,11 @@ impl App {
     fn arrival(&self, p: &Plan) -> i64 {
         p.start + p.minutes
     }
-    /// The smallest part of the army at hand that wins the province of the plan in review.
+    /// The smallest part of the army at hand that wins the city of the plan in review.
     pub fn just_enough(&self, p: &Plan) -> Option<Army> {
+        if !p.siege {
+            return None;
+        }
         let province = self.w.areas[p.to].province;
         let army = self.available_units();
         self.g
@@ -316,7 +365,7 @@ impl App {
         }
         let g = &self.g;
         let province = self.w.areas[p.to].province;
-        if !self.w.junction(p.to) {
+        if p.siege {
             return Some(g.battle_at(g.region, province, p.army, self.arrival(p)));
         }
         let node = g.network.nodes.get(&p.to);
@@ -341,7 +390,7 @@ impl App {
     }
     /// The road an attack occupies from the border to the seat, and how long that takes.
     pub fn conquest(&self, p: &Plan) -> Option<(Vec<usize>, Option<i64>)> {
-        if !p.attack || self.w.junction(p.to) {
+        if !p.siege {
             return None;
         }
         let entry = *p.trip.stops.last()?;
@@ -379,8 +428,9 @@ impl App {
             self.column = None;
             if self.g.siege(o.to, r).is_some() {
                 self.siege = Some(o.to)
-            } else if self.g.military_owner(&self.w, to) == r && self.dialog.is_empty() {
-                let here = self.g.at_node(&self.w, to);
+            } else if self.dialog.is_empty() {
+                // They may stand on the land of others.
+                let here = self.g.troops_of(&self.w, to, r);
                 self.selected = o.to;
                 self.node = self.w.junction(to).then_some(to);
                 self.force = std::array::from_fn(|u| o.army[u].min(here[u]))
@@ -442,9 +492,19 @@ impl App {
     }
     fn army_card(&self) -> String {
         let army = self.available_units();
+        let here = self.origin();
+        // Troops on the land of others can turn against it where they stand.
+        let strike = (self.plan_from(Source::Place(here), here, Some(true)))
+            .filter(|p| self.refusal(p).is_none())
+            .map(|_| {
+                format!(
+                    "<button data-action='attack-now:{here}'>{}</button>",
+                    t!("command.attack")
+                )
+            });
         head(
             "shield",
-            self.place(self.origin()),
+            self.place(here),
             &format!(
                 "<span id='chosen'>{}</span> {}",
                 t!("word.of", count(self.force), count(army)),
@@ -457,6 +517,7 @@ impl App {
                 t!("command.hold_for_more")
             )
             + &self.shares(false)
+            + &strike.unwrap_or_default()
             + "</div>"
     }
     /// One column a branch: its model, and how many of them go.
@@ -497,21 +558,25 @@ impl App {
     /// One look before a conflict starts: the odds, the time, the price and who objects.
     fn order_card(&self, p: &Plan) -> String {
         let g = &self.g;
-        let victim = p.attack.then(|| g.military_owner(&self.w, p.to));
+        let victim = p.victims.first().copied().filter(|_| p.attack);
         let verb = match (p.source.waits(), p.attack) {
             (false, true) => t!("command.attack"),
             (false, false) => t!("command.march"),
             (true, true) => t!("command.then_attack"),
             (true, false) => t!("command.then_march"),
         };
-        let mut when = format!(
-            "{} {}",
-            icon("clock"),
-            t!("command.there", duration(self.arrival(p) - g.now))
-        );
-        if let Some((_, Some(m))) = self.conquest(p) {
-            write!(when, " · {}", t!("command.falls_after", duration(m))).unwrap()
+        let mut when = vec![];
+        if p.trip.stops.len() > 1 {
+            when.push(t!("command.there", duration(self.arrival(p) - g.now)))
         }
+        if let Some((_, Some(m))) = self.conquest(p) {
+            when.push(t!("command.falls_after", duration(m)))
+        }
+        let when = if when.is_empty() {
+            String::new()
+        } else {
+            format!("{} {}", icon("clock"), when.join(" · "))
+        };
         let mut s = head(
             if p.attack { "swords" } else { "alert" },
             &format!("{verb} {}", self.place(p.to)),
@@ -545,7 +610,7 @@ impl App {
             )
         }
         s += &self.weather_note(p);
-        let city = p.attack && !self.w.junction(p.to);
+        let city = p.siege;
         if city && !lost && humans(p.army) == 0 {
             s += &format!(
                 "<p class='shortage'><b>{}</b> {}</p>",
@@ -563,8 +628,11 @@ impl App {
                 write!(s, "<div class='oprow'>{shares}</div>").unwrap()
             }
         }
-        if let Some(b) = victim {
-            s += &self.war_note(b)
+        if p.attack {
+            for &b in &p.victims {
+                s += &self.war_note(b)
+            }
+            s += &self.beside_note(p)
         }
         s += &self.objections(victim, &p.closed);
         let refusal = self.refusal(p);
@@ -627,7 +695,30 @@ impl App {
             if refusal.is_some() { "disabled" } else { "" }
         )
         .unwrap();
+        // The same place without a fight.
+        if p.attack && p.source != Source::Place(p.to) {
+            write!(
+                s,
+                "<button class='secondary peaceful' data-action='move-now:{}'>{}{}</button>",
+                p.to,
+                icon("flag"),
+                t!("command.move_only")
+            )
+            .unwrap()
+        }
         s
+    }
+    /// Who else defends the place of an attack, and goes to war over it.
+    fn beside_note(&self, p: &Plan) -> String {
+        let others = p.foes.iter().filter(|b| !p.victims.contains(b));
+        let names: Vec<_> = others.map(|&b| REGIONS[b]).collect();
+        if names.is_empty() {
+            return String::new();
+        }
+        format!(
+            "<p class='shortage'>{}</p>",
+            t!("command.defended_by", names.join(", "))
+        )
     }
     /// The weather on arrival and what it does to the march and the attack, if anything.
     fn weather_note(&self, p: &Plan) -> String {

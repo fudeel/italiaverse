@@ -170,6 +170,10 @@ impl App {
                     .filter(|n| g.owns(n.province))
                     .map(|n| count(n.army) as i64),
             )
+            .chain({
+                let guests = g.network.guests.iter().filter(|v| v.region == r);
+                guests.map(|v| count(v.army) as i64)
+            })
             .sum();
         let influence = g.rules.influence_daily + g.mods(r).influence;
         let who = g

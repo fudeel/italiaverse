@@ -218,11 +218,12 @@ impl App {
             t!("region.intersection"),
             area.name
         );
-        let army = g.at_node(&self.w, a);
+        // They may be guests of whoever holds the place.
+        let army = g.troops_of(&self.w, a, r);
         let held = g.military_owner(&self.w, a) == r;
         if self.layer != TROOPS {
             // The troops here are one click away, in their own view.
-            if held && count(army) > 0 {
+            if count(army) > 0 {
                 s += &button(
                     &format!("station:{a}"),
                     "swords",
@@ -230,7 +231,7 @@ impl App {
                     "secondary",
                 )
             }
-        } else if held {
+        } else if held || count(army) > 0 {
             s += "<div class='duo'>";
             if count(army) > 0 {
                 s += &button(
@@ -240,12 +241,14 @@ impl App {
                     "primary",
                 )
             }
-            s += &button(
-                &format!("muster:{a}"),
-                "flag",
-                t!("barracks.call_all_here"),
-                "secondary",
-            );
+            if held {
+                s += &button(
+                    &format!("muster:{a}"),
+                    "flag",
+                    t!("barracks.call_all_here"),
+                    "secondary",
+                )
+            }
             s += "</div>"
         } else if g.hostility_check(r, g.military_owner(&self.w, a)).is_ok() {
             s += &format!("<p class='tip'>{}</p>", t!("region.select_army_then_click"))

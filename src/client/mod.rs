@@ -236,8 +236,8 @@ struct App {
     elevation: f32,
     qty: u32,
     speed: u32,
-    /// The destination of an order that waits for its confirmation.
-    target: Option<usize>,
+    /// The destination of an order that waits for its confirmation, and whether it attacks.
+    target: Option<(usize, bool)>,
     /// The marching column on the card.
     column: Option<u32>,
     /// The besieged province on the card.
@@ -493,6 +493,13 @@ impl App {
             // The card stays for a change of mind, but the next click is free again.
             self.deselect();
             self.column = Some(id)
+        } else if column.is_some()
+            && self.node.is_none()
+            && self.g.siege(self.selected, self.g.region).is_some()
+        {
+            // Troops who attack the city where they stand begin its siege at once.
+            self.reset_selection();
+            self.siege = Some(self.selected)
         }
         self.keep_command(bound, camp);
         // Whatever the card showed may have arrived, fallen or changed hands.
@@ -830,7 +837,7 @@ impl App {
                 "v" => self.open("victory"),
                 "a" if matches!(self.layer, 3 | TROOPS)
                     && self.dialog.is_empty()
-                    && self.g.owns(self.selected) =>
+                    && self.controls_source() =>
                 {
                     self.layer = TROOPS;
                     self.choose_force(self.available_units());
@@ -919,9 +926,12 @@ impl App {
                     send(order)
                 }
             }
-            "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
-            | "marketplace" => self.select_action(cmd, data, id),
-            "half-now" | "enough-now" | "divert" | "sortie" => self.menu_order(cmd, data),
+            "inspect-node" | "node" | "station" | "quick" | "choose" | "pool" | "marketplace" => {
+                self.select_action(cmd, data, id)
+            }
+            "attack-now" | "move-now" | "half-now" | "enough-now" | "divert" | "sortie" => {
+                self.menu_order(cmd, data)
+            }
             "unstep" => self.unstep(id),
             "site-details" => {
                 if let Some((Ok(a), Ok(slot))) = data

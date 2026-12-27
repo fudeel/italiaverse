@@ -161,9 +161,9 @@ impl Game {
             .collect::<Vec<_>>()
             .join(", ")
     }
-    /// Provinces the garrison of `from` can reach now: friendly seats and attack targets.
+    /// Provinces the player's troops in `from` can reach now: friendly seats and attack targets.
     pub fn reachable(&self, w: &World, from: usize) -> Vec<bool> {
-        let r = self.provinces[from].owner;
+        let r = self.region;
         let open = self.open_areas(
             w,
             Travel::Troops {

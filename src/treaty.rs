@@ -464,6 +464,8 @@ impl Game {
         for (r, i, army) in returning {
             self.retreat(r, i, army);
         }
+        self.dismiss_guests(a, b);
+        self.settle_guests();
         for s in std::mem::take(&mut self.sieges) {
             let owner = self.provinces[s.province].owner;
             if pair(s.region, owner) == (lo, hi) {

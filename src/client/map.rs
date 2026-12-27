@@ -1,7 +1,7 @@
 use super::{
     App, art, attr, command::Source, flat, good, ground, html, hud::TROOPS, models, works::Building,
 };
-use crate::camp::{MODELS, SCHOOL, count, main_unit};
+use crate::camp::{Army, MODELS, SCHOOL, count, main_unit};
 use crate::{
     areas::{Ground, Way},
     game::*,
@@ -17,6 +17,8 @@ pub const PALETTE: [&str; 20] = [
 /// Closest the camera comes, in pixels per map unit (about one kilometre). Close enough to
 /// read the names of the smallest comuni.
 pub const CLOSEST: f32 = 24.;
+/// Pixels between the troops of different governments at one place.
+const GUEST_STEP: f32 = 40.;
 /// How far the flat map is drawn beyond every edge of the stage, in pixels. `#ink` in
 /// `style.css` is larger by the same.
 const RIM: f32 = 256.;
@@ -617,7 +619,10 @@ impl App {
                 } else {
                     open
                 } {
-                    let hue = if self.g.owns(j) { "#9af0ca" } else { "#ff9b80" };
+                    // Troops only move to friends, they never attack them.
+                    let owner = self.g.provinces[j].owner;
+                    let home = self.g.owns(j) || self.g.friends(owner, self.g.region);
+                    let hue = if home { "#9af0ca" } else { "#ff9b80" };
                     write!(s, r##"<use href="#p{j}" stroke="{hue}" stroke-width="2.8" vector-effect="non-scaling-stroke" stroke-dasharray="6 3" fill="{hue}" fill-opacity=".17"/>"##).unwrap()
                 }
             }
@@ -869,10 +874,14 @@ impl App {
     fn garrisons(&self, occupied: &mut Vec<(f32, f32, f32, f32)>, s: &mut String) -> Vec<usize> {
         let z = self.scale;
         // Troops at intersections keep their place clear.
-        for (&a, n) in &self.g.network.nodes {
-            if count(n.army) > 0 && self.w.junction(a) && self.shows(a) {
+        let posts = self.g.network.nodes.iter();
+        let posts = posts.filter(|(_, n)| count(n.army) > 0).map(|(&a, _)| a);
+        let guests = self.g.network.guests.iter().filter_map(|g| g.junction);
+        for a in posts.chain(guests).filter(|&a| self.w.junction(a)) {
+            if self.shows(a) {
                 let (x, y) = self.spot(a);
-                occupied.push((x * z, y * z - 14., 44., 44.))
+                let row = self.g.guests_at(&self.w, a).count() as f32 * GUEST_STEP;
+                occupied.push((x * z + row / 2., y * z - 14., 44. + row, 44.))
             }
         }
         let mut order: Vec<usize> = (0..self.w.places.len())
@@ -902,7 +911,50 @@ impl App {
             shown.push(i);
             self.garrison_marker(s, i, ((x + dx) / z, (y + dy) / z))
         }
+        // Guests stand in a row beside the garrison.
+        for (i, _) in self.w.places.iter().enumerate() {
+            let hall = self.w.depot(i);
+            if !self.shows(hall) {
+                continue;
+            }
+            let (x, y) = self.nameplate(i);
+            for (k, g) in self.g.guests_at(&self.w, hall).enumerate() {
+                let dx = 44. + k as f32 * GUEST_STEP;
+                occupied.push((x * z + dx, y * z - 24., 40., 50.));
+                write!(s, "<g transform='translate({x} {y}) scale({})'>", 1. / z).unwrap();
+                self.camp_marker(s, hall, g.region, g.army, dx);
+                *s += "</g>"
+            }
+        }
         shown
+    }
+    /// Troops at an intersection, or guests at any place: a small marker beside the others there.
+    fn camp_marker(&self, s: &mut String, a: usize, region: usize, army: Army, dx: f32) {
+        let mine = region == self.g.region;
+        let war = self.layer == TROOPS;
+        let i = self.w.areas[a].province;
+        let (camp, place) = if self.w.junction(a) {
+            (format!("station:{a}"), format!("node:{a}"))
+        } else {
+            (format!("soldiers:{i}"), format!("pick:{i}"))
+        };
+        let action = if mine { &camp } else { &place };
+        let chosen = war && mine && self.origin() == a && count(self.force) > 0;
+        let (class, ring) = if chosen {
+            (" chosen", r#"<ellipse class="ring" rx="24" ry="9"/>"#)
+        } else {
+            ("", "")
+        };
+        let side = ours(mine);
+        let drag = if mine && war {
+            format!("data-drag='{camp}'")
+        } else {
+            String::new()
+        };
+        let hue = PALETTE[region];
+        let model = MODELS[main_unit(army)];
+        let men = number(count(army) as i64);
+        write!(s, r##"<g class="town camp{side}{class}" data-action="{action}" data-drop="{place}" data-orders="true" data-peek="army:{a}:{region}" {drag} transform="translate({dx} 0)"><rect class="hit" x="-20" y="-42" width="40" height="56"/><rect class="halo" x="-26" y="-48" width="52" height="66" rx="12"/>{ring}<use href="#m{model}" data-hue="{hue}" style="--hue:{hue}" {} class="model" transform="translate(2 -5) scale(.44)"/><rect x="-17" y="-4" width="34" height="17" rx="6" fill="#163952" stroke="{hue}"/><text y="8.5" class="unitcount">{men}</text></g>"##, squad(army)).unwrap()
     }
     fn garrison_marker(&self, s: &mut String, i: usize, (x, y): Point) {
         let own = self.g.owns(i);
@@ -1190,8 +1242,16 @@ impl App {
             "#cfd8e0"
         }
     }
+    /// An attack on the player, or on a place that the player's troops defend with friends.
     fn threatens(&self, o: &Order) -> bool {
-        o.region != self.g.region && o.kind == Mission::Attack && o.defender == Some(self.g.region)
+        let r = self.g.region;
+        o.region != r
+            && o.kind == Mission::Attack
+            && (o.defender == Some(r) || {
+                let to = o.target(&self.w);
+                self.g.guests_at(&self.w, to).any(|g| g.region == r)
+                    && self.g.opponents(&self.w, to, o.region).contains(&r)
+            })
     }
     /// The way ahead of an order: its line, both ends and the heading. Armies follow their road
     /// itinerary. Envoys and older marches arc directly.
@@ -1575,6 +1635,8 @@ impl App {
             let city = self.show && self.node.is_none() && self.selected == area.province;
             // The Region view leaves them to the view of the troops.
             let troops = n.filter(|_| self.layer != 3).map_or(0, |n| count(n.army));
+            let guests: Vec<_> = self.g.guests_at(&self.w, a).collect();
+            let camped = self.layer != 3 && (troops > 0 || !guests.is_empty());
             let warehouse = n.is_some_and(|n| n.warehouse);
             let camp = &self.g.camps[area.province];
             // Among the troops only what attacks or defends stands on the map.
@@ -1594,7 +1656,7 @@ impl App {
             let occupied = warehouse && !war
                 || first.is_some()
                 || plot.is_some()
-                || troops > 0
+                || camped
                 || n.is_some_and(|n| n.job.is_some() || n.barricade || n.trap);
             // An empty intersection is only a place to go to. It shows once troops are selected.
             let empty = if war {
@@ -1656,13 +1718,13 @@ impl App {
                 Some(Building::Site(b, _)) if a == b => " chosen",
                 _ => "",
             };
-            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-orders="{}" {peek} transform="translate({x} {y}) scale({})">{title}<circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, manage || troops > 0, 1./z).unwrap();
+            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-orders="{}" {peek} transform="translate({x} {y}) scale({})">{title}<circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, manage || camped, 1./z).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage || war)
                 && let Some((n, site)) = first
             {
                 let model = site.model();
-                let offset = if troops > 0 { -30 } else { 0 };
+                let offset = if camped { -30 } else { 0 };
                 // Selected troops march to the intersection, whatever stands there.
                 let open = if armed {
                     String::new()
@@ -1674,25 +1736,14 @@ impl App {
             if n.is_some_and(|n| n.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##
             }
-            if troops > 0 {
-                // They are a marker of their own, apart from the building and the crossing.
-                let mine = self.g.military_owner(&self.w, a) == self.g.region;
-                let cmd = if mine { "station" } else { "node" };
-                let chosen = war && mine && selected && count(self.force) > 0;
-                let (class, ring) = if chosen {
-                    (" chosen", r#"<ellipse class="ring" rx="24" ry="9"/>"#)
-                } else {
-                    ("", "")
-                };
-                let side = ours(mine);
-                let drag = if mine && war {
-                    format!("data-drag='station:{a}'")
-                } else {
-                    String::new()
-                };
-                let army = n.map_or(crate::camp::Army::default(), |n| n.army);
-                let hue = PALETTE[self.g.military_owner(&self.w, a)];
-                write!(s, r##"<g class="town camp{side}{class}" data-action="{cmd}:{a}" data-drop="node:{a}" data-orders="true" data-peek="army:{a}" {drag}><rect class="hit" x="-20" y="-42" width="40" height="56"/><rect class="halo" x="-26" y="-48" width="52" height="66" rx="12"/>{ring}<use href="#m{}" data-hue="{hue}" style="--hue:{hue}" {} class="model" transform="translate(2 -5) scale(.44)"/><rect x="-17" y="-4" width="34" height="17" rx="6" fill="#163952" stroke="{hue}"/><text y="8.5" class="unitcount">{troops}</text></g>"##, MODELS[main_unit(army)], squad(army)).unwrap()
+            if camped {
+                // They are markers of their own, apart from the building and the crossing.
+                let holder = self.g.military_owner(&self.w, a);
+                let army = n.filter(|_| troops > 0).map(|n| (holder, n.army));
+                let guests = guests.iter().map(|g| (g.region, g.army));
+                for (k, (region, army)) in army.into_iter().chain(guests).enumerate() {
+                    self.camp_marker(s, a, region, army, k as f32 * GUEST_STEP)
+                }
             }
             *s += "</g>"
         }

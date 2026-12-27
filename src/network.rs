@@ -1,10 +1,10 @@
 //! Road nodes use the existing area IDs. A military outpost can be occupied independently of its province.
 use crate::{
-    camp::{Army, MAX_STOCK, count, keep_foot, resize},
+    camp::{Army, MAX_STOCK, count},
     catalog::{Development, Item, Stock, good, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
-    geo::World,
+    geo::{REGIONS, World},
     logistics::Commerce,
     warehouse::MAX_TRUCKS,
 };
@@ -16,6 +16,9 @@ pub type Result<T = ()> = std::result::Result<T, String>;
 pub struct Network {
     pub regions: [Development; 20],
     pub nodes: BTreeMap<usize, Node>,
+    /// Troops at places that another government holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guests: Vec<crate::guests::Guest>,
     pub coalitions: Vec<Coalition>,
     pub commerce: Commerce,
     #[serde(default)]
@@ -162,6 +165,7 @@ impl Game {
         for (v, n) in node.army.iter_mut().zip(army) {
             *v += n
         }
+        self.settle_guests()
     }
     pub fn at_node(&self, w: &World, a: usize) -> Army {
         if w.junction(a) {
@@ -442,13 +446,18 @@ impl Game {
         )
     }
     /// The hover line and the committed order use identical stops and border rules.
-    pub fn road_route(&self, w: &World, a: usize, b: usize) -> (crate::shipping::Trip, Vec<usize>) {
+    pub fn road_route(
+        &self,
+        w: &World,
+        a: usize,
+        b: usize,
+        attack: bool,
+    ) -> (crate::shipping::Trip, Vec<usize>) {
         let to = w.areas[b].province;
-        let attack = self.military_owner(w, b) != self.region;
-        let mut open = self.open_way(w, self.region, b);
+        let mut open = self.open_way(w, self.region, b, attack);
         open[a] = true;
         let (mut trip, mut closed) = w.path(a, b, &open);
-        if attack && b == w.depot(to) {
+        if attack && a != b && self.besieges(w, b, self.region) {
             trip = if w.areas[a].province == to {
                 trip.prefix(w, 2)
             } else {
@@ -476,11 +485,12 @@ impl Game {
             }
         }
         let (from, to) = (w.areas[a].province, w.areas[b].province);
-        let defender = self.military_owner(w, b);
-        if a == b || self.military_owner(w, a) != r || (defender != r) != attack {
+        let victims = self.victims(w, b, r);
+        // Without an attack the troops only move there, whoever holds the place.
+        if if attack { victims.is_empty() } else { a == b } {
             return Err(t!("network.review_origin_destination").into());
         }
-        let mut remain = self.at_node(w, a);
+        let mut remain = self.troops_of(w, a, r);
         for (v, n) in remain.iter_mut().zip(army) {
             *v = v.checked_sub(n).ok_or(t!("network.insufficient_troops"))?
         }
@@ -493,11 +503,13 @@ impl Game {
             Mission::Transfer
         };
         if attack {
-            self.hostility_check(r, defender)?
-        } else if !w.junction(b) && self.room(to) < count(army) {
+            for &b in &victims {
+                self.hostility_check(r, b)?
+            }
+        } else if self.holds_town(w, b) && self.room(to) < count(army) {
             return Err(t!("camp.garrison_full").into());
         }
-        let (trip, closed) = self.road_route(w, a, b);
+        let (trip, closed) = self.road_route(w, a, b, attack);
         if let Some((_, why)) = self.harbor_block(w, r, &trip, &closed) {
             return Err(why);
         }
@@ -509,115 +521,147 @@ impl Game {
             ));
         }
         self.pay(self.scale.mission_cost(kind, count(army)))?;
-        if attack || !closed.is_empty() {
-            self.aggression(w, r, attack.then_some(defender), &closed, to)
+        let lodged = self.military_owner(w, a) != r;
+        self.open_fire(w, if attack { &victims } else { &[] }, &closed, to);
+        self.leave_behind(w, a, r, remain);
+        let junction = w.junction(b).then_some(b);
+        if a == b {
+            self.strike(w, b, army, victims[0]);
+            return Ok(());
         }
-        if w.junction(a) {
-            let n = self.network.nodes.get_mut(&a).unwrap();
-            n.army = remain;
-            if count(remain) == 0 {
-                n.occupier = None;
-            }
-        } else {
-            self.set_army(from, remain)
+        self.column(w, r, [from, to], kind, army, Some(trip), junction);
+        let id = self.network.serial;
+        if let Some(o) = self.orders.iter_mut().find(|o| o.id == id) {
+            o.lodged = lodged
         }
-        self.dispatch(
-            w,
-            [from, to],
-            kind,
-            army,
-            Some(trip),
-            w.junction(b).then_some(b),
-        );
         Ok(())
     }
+    /// What the owners of closed land and the victims of an attack think of an order now.
+    pub(crate) fn open_fire(
+        &mut self,
+        w: &World,
+        victims: &[usize],
+        closed: &[usize],
+        place: usize,
+    ) {
+        let r = self.region;
+        if !victims.is_empty() || !closed.is_empty() {
+            self.aggression(w, r, victims.first().copied(), closed, place)
+        }
+        for &b in victims.iter().skip(1) {
+            if !self.diplomacy.at_war(r, b) {
+                self.aggression(w, r, Some(b), &[], place)
+            }
+        }
+    }
+    /// Troops attack the place where they stand. Nobody marches, so the fight begins at once.
+    fn strike(&mut self, w: &World, a: usize, army: Army, defender: usize) {
+        let i = w.areas[a].province;
+        let mut o = Order {
+            id: self.network.key(),
+            region: self.region,
+            defender: Some(defender),
+            from: i,
+            to: i,
+            kind: Mission::Attack,
+            men: count(army),
+            army,
+            start: self.now,
+            end: self.now,
+            junction: w.junction(a).then_some(a),
+            trip: None,
+            lodged: true,
+            then: vec![],
+        };
+        if self.besieges(w, a, o.region) {
+            self.invade(w, o)
+        } else if self.storm(w, &mut o, a) {
+            self.rest(w, &o, a)
+        }
+    }
+    /// Troops come to rest at the end of their order. Whoever won an intersection holds it,
+    /// unless it belongs to friends.
+    fn rest(&mut self, w: &World, o: &Order, a: usize) {
+        let r = o.region;
+        let holder = self.military_owner(w, a);
+        if o.kind == Mission::Attack && holder != r && !self.friends(holder, r) {
+            self.station(w, a, r, o.army)
+        } else {
+            // The place may be its owner's again, whose troops were guests there.
+            self.settle_guests();
+            self.quarter(w, a, r, o.army)
+        }
+        let now = self.military_owner(w, a);
+        let msg = if now == r {
+            t!("network.units_stationed_at", o.men, w.areas[a].name, a)
+        } else {
+            t!(
+                "guests.troops_wait_at",
+                o.men,
+                w.areas[a].name,
+                REGIONS[now]
+            )
+        };
+        self.whisper("shield", msg, Some(o.to), &[r, holder, now]);
+    }
     pub(crate) fn road_arrival(&mut self, w: &World, o: &mut Order) -> bool {
-        let Some(t) = &o.trip else { return false };
+        let Some(t) = o.trip.clone() else {
+            return false;
+        };
+        let r = o.region;
         let a = *t.stops.last().unwrap();
         // Old transfers encoded their endpoint only in the itinerary.
         let point = o.junction.is_some() || (o.kind == Mission::Transfer && w.junction(a));
-        let owner = if point {
-            self.military_owner(w, a)
-        } else {
-            self.area_owner(w, a)
-        };
-        if point
-            && owner != o.region
-            && (o.kind != Mission::Attack
-                || o.defender != Some(owner)
-                || self.hostility_check(o.region, owner).is_err())
-        {
-            self.retreat(o.region, o.from, o.army);
-            self.whisper(
-                "flag",
-                t!("network.control_changed_at_troops", w.areas[a].name, a),
-                Some(o.to),
-                &[o.region],
-            );
-            return true;
-        }
-        if o.kind == Mission::Attack && owner != o.region && self.turned_away(w, o) {
-            return true;
-        }
-        if owner != o.region
-            && o.kind == Mission::Attack
-            && self.hostility_check(o.region, owner).is_ok()
-        {
-            // Only a city order fights beyond the clicked endpoint.
-            let invasion = if point { Vec::new() } else { w.invasion(a) };
-            let mut seen = std::collections::BTreeSet::new();
-            for stop in t
-                .stops
-                .iter()
-                .copied()
-                .chain(invasion)
-                .filter(|&s| w.areas[s].province == o.to && seen.insert(s))
-            {
-                let Some(n) = self.network.nodes.get(&stop) else {
-                    continue;
-                };
-                if self.military_owner(w, stop) != owner {
-                    continue;
-                }
-                let (attack, defense) = self.skirmish(w, o.region, o.army, stop, n, self.now);
-                let n = self.network.nodes.get_mut(&stop).unwrap();
-                let losses = if n.trap {
-                    n.trap = false;
-                    1
-                } else {
-                    0
-                };
-                if o.men <= losses || attack <= defense {
-                    self.record_to(
-                        "shield",
-                        t!("network.attack_stopped_at", w.areas[stop].name),
-                        Some(o.to),
-                        &[owner, o.region],
-                    );
-                    return true;
-                }
-                n.army = Army::default();
-                n.occupier = None;
-                n.barricade = false;
-                o.men = (o.men - losses).saturating_sub(
-                    (u64::from(o.men - losses) * u64::from(defense) / u64::from(attack)) as u32,
+        let target = if point { a } else { w.depot(o.to) };
+        let owner = self.military_owner(w, target);
+        let attack = o.kind == Mission::Attack;
+        if attack && owner != r && !self.friends(owner, r) {
+            let allowed = self.hostility_check(r, owner).is_ok();
+            if point && (o.defender != Some(owner) || !allowed) {
+                self.retreat(r, o.from, o.army);
+                self.whisper(
+                    "flag",
+                    t!("network.control_changed_at_troops", w.areas[a].name, a),
+                    Some(o.to),
+                    &[r],
                 );
-                o.army = keep_foot(o.army, resize(o.army, o.men));
+                return true;
+            }
+            if self.turned_away(w, o) {
+                return true;
+            }
+            if allowed {
+                // Only a city order fights beyond the clicked endpoint. The siege of the city
+                // itself comes after it.
+                let invasion = if point { Vec::new() } else { w.invasion(a) };
+                let mut seen = std::collections::BTreeSet::new();
+                for stop in t.stops.iter().copied().chain(invasion) {
+                    if w.areas[stop].province == o.to
+                        && w.junction(stop)
+                        && seen.insert(stop)
+                        && self.military_owner(w, stop) == owner
+                        && !self.storm(w, o, stop)
+                    {
+                        return true;
+                    }
+                }
+            }
+            if !point {
+                return false;
+            }
+        } else {
+            // On friendly ground only the guests are there to fight.
+            if attack && !self.opponents(w, target, r).is_empty() && !self.storm(w, o, target) {
+                return true;
+            }
+            if owner == r && !point {
+                return false;
             }
         }
-        if point {
-            self.station(w, a, o.region, o.army);
-            self.whisper(
-                "shield",
-                t!("network.units_stationed_at", o.men, w.areas[a].name, a),
-                Some(o.to),
-                &[o.region, owner],
-            );
-            let then = std::mem::take(&mut o.then);
-            self.go_on(w, o.region, a, o.army, o.id, then);
-            return true;
-        }
-        false
+        self.rest(w, o, target);
+        let then = std::mem::take(&mut o.then);
+        self.go_on(w, r, target, o.army, o.id, then);
+        true
     }
     pub fn road_troops(&self, i: usize) -> u32 {
         self.network
@@ -665,6 +709,7 @@ impl Game {
         self.finish_commerce(w)
     }
     pub(crate) fn check_network(&self, w: &World) -> Result {
+        self.check_guests(w)?;
         if self.network.spies.iter().any(|m| {
             m.region >= 20 || m.owner >= 20 || m.target >= self.provinces.len() || m.end <= self.now
         }) || self.camps.iter().enumerate().any(|(i, c)| {

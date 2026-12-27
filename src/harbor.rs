@@ -210,9 +210,8 @@ impl Game {
     }
     /// Open areas for troops bound for one place. A landing on a hostile shore is an attack on
     /// its city, never a way to the land behind it.
-    pub fn open_way(&self, w: &World, r: usize, to: usize) -> Vec<bool> {
+    pub fn open_way(&self, w: &World, r: usize, to: usize, attack: bool) -> Vec<bool> {
         let p = w.areas[to].province;
-        let attack = self.military_owner(w, to) != r;
         let mut open = self.open_areas(
             w,
             Travel::Troops {
@@ -226,7 +225,10 @@ impl Game {
         {
             open[h] = self.may_board(r, p)
         }
-        open[to] = true;
+        // Whoever only wants to stand on foreign land needs passage there too.
+        if attack || self.military_owner(w, to) == r {
+            open[to] = true
+        }
         open
     }
     /// Troops cannot land where a port has risen since they set out. They sail back.

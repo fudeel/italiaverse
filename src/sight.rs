@@ -144,6 +144,9 @@ impl Game {
                 eyes.push((a, Eye::Troops(n.army)))
             }
         }
+        for g in self.network.guests.iter().filter(|g| g.region == r) {
+            eyes.push((g.area(w), Eye::Troops(g.army)))
+        }
         for o in self.orders.iter().filter(|o| o.region == r) {
             if o.kind.armed() {
                 eyes.push((self.whereabouts(w, o), Eye::Troops(o.army)))
@@ -271,6 +274,10 @@ impl Game {
             };
             mine || sight.lit(*a)
         });
+        g.network.guests.clone_from(&self.network.guests);
+        g.network
+            .guests
+            .retain(|v| v.region == r || sight.troops(v.area(w)));
         g
     }
     /// Garrison troops of a region, with those a player's map leaves out.
