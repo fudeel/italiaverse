@@ -20,9 +20,13 @@ fn row(k: &str, cmd: &str, label: &str, detail: &str, class: &str, enabled: bool
 
 impl App {
     /// The orders of `pick:7`, a town, or `node:42`, an intersection, with one of its buildings
-    /// behind another colon. `confirm:` asks before that building goes.
+    /// behind another colon. `confirm:` asks before that building goes. `column:9` and `siege:7`
+    /// are the selected troops themselves.
     pub fn order_menu(&self, data: &str) -> String {
         let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
+        if matches!(kind, "column" | "siege") {
+            return self.own_orders();
+        }
         let (id, extra) = key.split_once(':').unwrap_or((key, ""));
         let Ok(id) = id.parse::<usize>() else {
             return String::new();
@@ -188,6 +192,45 @@ impl App {
         {
             s += &self.gather_here(a)
         }
+        // Other troops of the player who wait there can take over.
+        if source != Source::Place(a) {
+            s += &self.select_here(a)
+        }
+        s += &self.stop_orders(source);
+        s += &self.look_at(a);
+        s + &self.let_go()
+    }
+    /// The list for selected troops on the road or in a siege, from a long press on themselves.
+    fn own_orders(&self) -> String {
+        let (Some(source), Some(card)) = (self.source(), self.source_head()) else {
+            return String::new();
+        };
+        let mut rows = String::new();
+        if matches!(source, Source::Column(_) | Source::Next(_)) {
+            let (label, note) = if self.steering {
+                (t!("word.cancel"), t!("command.choose_new_target"))
+            } else {
+                (t!("command.change_target"), t!("menu.change_target_note"))
+            };
+            rows += &row("focus", "steer", label, note, "move", true)
+        }
+        rows += &self.stop_orders(source);
+        rows += &self.let_go();
+        let (symbol, title, detail) = card;
+        sheet(symbol, &title, &detail, &rows)
+    }
+    fn source_head(&self) -> Option<(&'static str, String, String)> {
+        if let Some(o) = self.marching() {
+            let left = t!("time.left", duration(o.end - self.g.now));
+            return Some((o.kind.icon(), self.errand(o), left));
+        }
+        let siege = self.g.siege(self.siege?, self.g.region)?;
+        Some(self.siege_head(siege))
+    }
+    /// Give up the last step, or the whole way.
+    fn stop_orders(&self, source: Source) -> String {
+        let steps = self.steps(source);
+        let mut s = String::new();
         if let Some(last) = steps.last() {
             let cmd = format!("unstep:{}", steps.len() - 1);
             let note = self.place(last.to);
@@ -195,17 +238,24 @@ impl App {
         }
         match source {
             Source::Column(_) | Source::Next(_) => {
-                let note = t!("menu.stop_note");
-                s += &row("stop", "halt", t!("menu.stop"), note, "", true)
+                let undo = self.marching().is_some_and(|o| o.undoable(self.g.now));
+                let note = if undo {
+                    t!("menu.undo_note")
+                } else {
+                    t!("menu.stop_note")
+                };
+                s += &row("stop", "halt", t!("menu.stop"), note, "attack", true)
             }
             Source::Siege(_) => {
                 let note = t!("menu.withdraw_note");
-                s += &row("stop", "halt", t!("command.withdraw"), note, "", true)
+                s += &row("stop", "halt", t!("command.withdraw"), note, "attack", true)
             }
             Source::Place(_) => (),
         }
-        s += &self.look_at(a);
-        s + &row(
+        s
+    }
+    fn let_go(&self) -> String {
+        row(
             "close",
             "deselect",
             t!("menu.let_go"),
@@ -219,22 +269,27 @@ impl App {
         let cmd = format!("muster:{a}");
         row("flag", &cmd, label, t!("menu.gather_note"), "", true)
     }
+    /// A row that selects the player's troops at a place, if there are any.
+    fn select_here(&self, a: usize) -> String {
+        let men = count(self.g.troops_of(&self.w, a, self.g.region));
+        if men == 0 {
+            return String::new();
+        }
+        let cmd = if self.w.junction(a) {
+            format!("station:{a}")
+        } else {
+            format!("soldiers:{}", self.w.areas[a].province)
+        };
+        let note = t!("barracks.troops", men);
+        row("swords", &cmd, t!("menu.select"), &note, "", true)
+    }
     /// What the player can do with the troops of a place while none are selected.
     fn muster_orders(&self, a: usize) -> String {
         let g = &self.g;
         let i = self.w.areas[a].province;
         let city = !self.w.junction(a);
         let mut s = String::new();
-        let men = count(g.troops_of(&self.w, a, g.region));
-        if men > 0 {
-            let cmd = if city {
-                format!("soldiers:{i}")
-            } else {
-                format!("station:{a}")
-            };
-            let note = t!("barracks.troops", men);
-            s += &row("swords", &cmd, t!("menu.select"), &note, "move", true)
-        }
+        s += &self.select_here(a);
         if g.military_owner(&self.w, a) == g.region {
             s += &self.gather_here(a);
             if city {

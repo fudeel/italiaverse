@@ -867,16 +867,6 @@ impl App {
                 self.target = None;
                 self.redraw()
             }
-            // A right click sends whatever is selected at once, also a column with other orders.
-            "command" => {
-                self.steering = true;
-                let (key, n) = data.split_once(':').unwrap_or_default();
-                match (key, n.parse::<usize>()) {
-                    ("pick", Ok(i)) if i < self.w.places.len() => self.command(self.w.depot(i)),
-                    ("node", Ok(a)) if self.w.junction(a) => self.command(a),
-                    _ => {}
-                }
-            }
             "siege" => self.select_siege(id),
             "building" => {
                 if let Some(b) = self.building(data) {
@@ -1195,9 +1185,8 @@ impl App {
                 self.route_view();
                 self.labels()
             }
-            "drop" => self.drop_order(data, x, y),
             "unit" | "regroup" | "group" | "more" | "fewer" | "whole" | "clear" | "portion"
-            | "soldiers" | "hands" => self.interact(cmd, id, x, y),
+            | "soldiers" | "hands" => self.interact(cmd, id),
             "rush" => send(Command::Rush(self.selected, id as u32)),
             "play" => self.toggle(),
             "fund-science" => send(Command::FundScience),

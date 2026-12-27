@@ -573,15 +573,9 @@ impl App {
                     ("N", t!("dialogs.skip_next_event_2")),
                 ];
                 let keys = [
-                    (t!("dialogs.click"), t!("dialogs.select_troops_then_where")),
-                    (
-                        t!("dialogs.right_click"),
-                        t!("dialogs.send_selected_troops"),
-                    ),
-                    (
-                        t!("dialogs.key_hold"),
-                        t!("dialogs.more_orders_touch_screens"),
-                    ),
+                    (t!("dialogs.key_hold"), t!("dialogs.hold_selects")),
+                    (t!("dialogs.right_click"), t!("dialogs.right_click_lets_go")),
+                    (t!("dialogs.click"), t!("dialogs.click_shows")),
                     ("S", t!("dialogs.stop_selected_troops")),
                     (t!("dialogs.enter"), t!("dialogs.confirm_attack")),
                     (t!("dialogs.esc"), t!("dialogs.cancel_or_deselect")),

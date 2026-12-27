@@ -113,8 +113,22 @@ impl Game {
             passed &= a != ahead;
             open[a] |= passed || w.land(a)
         }
-        [([behind, ahead], f), ([ahead, behind], 1. - f)]
-            .into_iter()
+        let ways = [([behind, ahead], f), ([ahead, behind], 1. - f)];
+        // Own land and that of friends comes first here too, whether the column turns or not.
+        let safe = ways
+            .iter()
+            .filter(|_| !attack)
+            .filter_map(|&([a, b], along)| {
+                let mut open = open.clone();
+                open[b] = true;
+                let rest = self.friendly_way(w, o.region, b, to, &open)?;
+                let stops = [vec![a], rest.stops].concat();
+                Some(self.course(w, o, w.along(stops), vec![], along))
+            });
+        if let Some(course) = safe.min_by_key(|c| c.end) {
+            return Some(course);
+        }
+        ways.into_iter()
             .map(|([a, b], along)| {
                 let (rest, mut closed) = w.path(b, to, &open);
                 let mut stops = [vec![a], rest.stops].concat();

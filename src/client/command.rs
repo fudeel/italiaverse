@@ -1,8 +1,9 @@
-//! Army orders on the map. Selected troops show the road to the place under the pointer. One
-//! click moves them. An attack or a trespass asks once, on the card of the same army, which also
-//! lets them go there without a fight. Whether they attack is the player's choice. Columns
-//! on the road stay selectable, so every order can still be stopped or changed. The next click
-//! adds a step to the chain: the troops go there from the place where they will be by then.
+//! Army orders on the map. Selected troops show the road to the place under the pointer. A long
+//! press there opens their orders for it. An attack or a trespass asks once, on the card of the
+//! same army, which also lets them go there without a fight. Whether they attack is the player's
+//! choice. Columns on the road stay selectable, so every order can still be stopped or changed.
+//! The next order adds a step to the chain: the troops go there from the place where they will be
+//! by then.
 use super::{
     art::{crest, icon},
     ui::button,
@@ -520,9 +521,8 @@ impl App {
             ),
         ) + &self.steppers()
             + &format!(
-                "<div class='oprow'><small>{} · {}</small>",
-                t!("command.choose_where_they_go"),
-                t!("command.hold_for_more")
+                "<div class='oprow'><small>{}</small>",
+                t!("command.choose_where_they_go")
             )
             + &self.shares(false)
             + &strike.unwrap_or_default()

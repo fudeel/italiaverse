@@ -43,7 +43,7 @@ function anchors(view,meshes) {
   const root=el("stage").getBoundingClientRect();
   for(const use of document.querySelectorAll("#labels use, #movement use:not(.aide), #scenery use")) {
     if(use.closest("#scenery")&&!fx)continue;
-    if(use.closest('[data-drag^="hands:"]'))continue;
+    if(use.closest('[data-action^="hands:"]'))continue;
     const key=use.getAttribute("href").slice(1).split("-")[0];
     // Towns stand on the ground at their own size. Their label models are the flat map's.
     if(/^m(rome|town|suburb)$/.test(key))continue;
@@ -66,6 +66,7 @@ function anchors(view,meshes) {
       seed:tag(use),
       animated:vehicle?.dataset.running==="true",
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
+      side:use.closest("[data-side]")?.dataset.side,
       muted:follow&&!!use.closest("#labels")});
   }
   return items;
@@ -81,9 +82,10 @@ function renderer(gl,meshes,image,quality) {
   const map=landscape(image);
   const land=ground(gl,map),sea=water(gl),lines=ribbons(gl),claims=territory(gl,el);
   const object=program(gl,objectVertex,objectFragment);
-  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch(),halo=models.batch();
-  // The outline follows the figures, not their dust, fire or the ring at their feet.
-  const outlined={add(name,...place){if(!/^(puff|spark|mring)$/.test(name))halo.add(name,...place)}};
+  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch(),halo=models.batch(),rim=models.batch();
+  // An outline follows the figures, not their dust, fire or the ring at their feet. The broad one
+  // is for whatever lies under the pointer or is selected, the thin one for the sides of all others.
+  const outline=(batch,hue)=>({add(name,x,y,z,size,angle,more){if(!/^(puff|spark|mring)$/.test(name))batch.add(name,x,y,z,size,angle,{...more,hue})}});
   const cloud=particles(gl);
   let shadows=shadowMap(gl,quality.shadow);
   gl.activeTexture(gl.TEXTURE0);
@@ -143,7 +145,7 @@ function renderer(gl,meshes,image,quality) {
     const orders=lanes.map(p=>p.outerHTML).join()+view.yaw+view.pitch;
     if(marches!==orders) {
       marches=orders;
-      for(const [name,hue] of [["attacks","#ff9b78"],["moves","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"],["threats","#ff6b6b"],["rivals","#cfd8e0"]])
+      for(const [name,hue] of [["attacks","#ff9d2e"],["moves","#3fe07c"],["envoys","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"],["threats","#ff6b6b"],["rivals","#cfd8e0"]])
         lines.set(name,lanes.filter(p=>p.getAttribute("stroke")===hue).flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
           {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
     }
@@ -253,17 +255,17 @@ function renderer(gl,meshes,image,quality) {
     };
 
     const root=stage.getBoundingClientRect(),points=[];
-    let glowing=null;
     for(const a of items) {
       if(a.animated) {
         const m=a.element.getScreenCTM();
         if(m){a.x=m.e-root.left;a.y=m.f-root.top}
       }
-      // Troops under the pointer, or near it, grow a little and get a bright outline.
+      // Troops under the pointer, or near it, grow a little and get a broad outline.
       const near=a.element.closest(".near"),troops=/^(army|column|siege|raid):/.test(near?.dataset.peek);
-      a.hot=!near||a.troop&&!troops?null:!troops?"place":near.classList.contains("ours")?"ours":"theirs";
+      a.hot=!near||a.troop&&!troops?null:a.side||(troops?"other":"place");
       muster(pieces,points,a,t,view,animated);
-      if(a.hot){glowing=a.hot;muster(outlined,[],a,t,view,animated)}
+      const strong=a.hot||a.chosen&&a.side,ink=GLOW[strong||a.side];
+      if(ink)muster(outline(strong?halo:rim,ink),[],a,t,view,animated);
     }
     if(fx) {
       life(flock,points,view,t,sky_.night,claims.dark);
@@ -297,6 +299,7 @@ function renderer(gl,meshes,image,quality) {
     pieces.upload();
     flock.upload();
     halo.upload();
+    rim.upload();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
@@ -334,7 +337,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","envoys","moves","sieges","attacks","threats"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -352,20 +355,18 @@ function renderer(gl,meshes,image,quality) {
       gl.disable(gl.BLEND);
       activate(object);
     }
-    if(glowing) {
-      gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
-      gl.uniform4f(object.halo,...GLOW[glowing],1);
-      for(let i=0;i<12;i++) {
-        const turn=i*Math.PI/6;
-        gl.uniform2f(object.nudge,2.6*Math.cos(turn),2.6*Math.sin(turn));
-        halo.draw(object);
-      }
-      gl.uniform2f(object.nudge,0,0);
-      gl.uniform4f(object.halo,0,0,0,0);
-      gl.depthMask(true);
-      gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.uniform1i(object.outline,1);
+    for(const [batch,steps,width] of [[rim,8,1.9],[halo,12,3.2]])for(let i=0;i<steps;i++) {
+      const turn=i*2*Math.PI/steps;
+      gl.uniform2f(object.nudge,width*Math.cos(turn),width*Math.sin(turn));
+      batch.draw(object);
     }
+    gl.uniform2f(object.nudge,0,0);
+    gl.uniform1i(object.outline,0);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
     // Pieces behind a ridge or a wood still show as a pale outline.
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.GREATER);

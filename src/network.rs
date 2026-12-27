@@ -460,6 +460,9 @@ impl Game {
         let to = w.areas[b].province;
         let mut open = self.open_way(w, self.region, b, attack);
         open[a] = true;
+        if !attack && let Some(trip) = self.friendly_way(w, self.region, a, b, &open) {
+            return (trip, vec![]);
+        }
         let (mut trip, mut closed) = w.path(a, b, &open);
         if attack && a != b && self.besieges(w, b, self.region) {
             trip = if w.areas[a].province == to {

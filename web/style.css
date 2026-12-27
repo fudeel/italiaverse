@@ -251,35 +251,39 @@ button:disabled{opacity:.52;cursor:default}
 .labor+.offer{margin-top:15px}
 .labor b,.pickunit b{font-size:14px}
 .labor small,.pickunit small{display:block}
-[data-drag]{cursor:grab;touch-action:none}
-#provinces use.landing{fill:#fff2b0;stroke-width:3}
 .town.unseen{opacity:.74}
 .town.unseen:hover{opacity:1}
 /* The followers of the chosen column let a click through to the place beneath them. */
 .chosen .aide{pointer-events:none}
-.town.landing{filter:drop-shadow(0 1px 5px white)}
-/* What a click would select stands in a frame. Its color says what it is: gold for the player's
-   own troops, coral for everybody else's, blue for a building, white for a city and mint for an
-   intersection. */
+/* The outline of a side: the player's own in green, friends in blue, enemies in red. Everybody
+   else has none. `App::side` in Rust decides, and GLOW in models.js has the same colors for the
+   3D world, where the outline follows the figures and the frame only shows under the pointer. */
+[data-side]{--side:none;--lit:#eef4ff}
+[data-side=ours]{--side:#33e670;--lit:#33e670}
+[data-side=friend]{--side:#3d94ff;--lit:#3d94ff}
+[data-side=foe]{--side:#ff403d;--lit:#ff403d}
+/* What a press would select stands in a frame. Without a side its color says what it is: blue for
+   a building, white for a city and mint for an intersection. */
 #map.on-marker{cursor:pointer}
 .halo{display:none;pointer-events:none}
-:is(.near,.landing){--lit:#5fdcff}
-.near:is([data-peek^="army:"],[data-peek^="column:"],[data-peek^="siege:"],[data-peek^="raid:"]){--lit:#ff7a63}
-.near.ours{--lit:#ffe23d}
+#stage:not([data-scene]) [data-side]>.halo{display:block;fill:none;stroke:var(--side);stroke-width:2.6}
+.near:not([data-side]){--lit:#5fdcff}
 .near[data-peek^="city:"]{--lit:#fff}
 .near:is([data-peek^="node:"],[data-peek^="crew:"]){--lit:#86ffc6}
-:is(.near,.landing)>.halo{display:block;fill:#04202f;fill-opacity:.5;stroke:var(--lit);stroke-width:4;animation:halo .16s ease-out}
+#stage .near>.halo{display:block;fill:#04202f;fill-opacity:.5;stroke:var(--lit);stroke-width:4.6;animation:halo .16s ease-out}
 @keyframes halo{from{opacity:0}}
 #stage .near>rect:not(.hit,.halo){stroke:var(--lit)!important;stroke-width:3!important;fill:#06283a}
 #stage .near .unitcount{fill:#fff}
 #stage .near>.spot{stroke:var(--lit);stroke-width:4;fill:#0d4a4a;r:12px}
 .town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
+/* Selected troops: a ring at their feet, a broad frame and a tick. */
+#stage .chosen[data-side]>.halo{display:block;fill:var(--side);fill-opacity:.16;stroke:var(--side);stroke-width:4.6}
+.tick{pointer-events:none}
+.tick circle{fill:#12a84b;stroke:#fff;stroke-width:2}
+.tick path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
 .town.chosen rect:not(.hit,.halo){fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}
 @keyframes ring{50%{stroke-opacity:.3}}
-#box,#dragghost{display:none;pointer-events:none;position:fixed;z-index:5}
-#box{background:#b3d5fc44;border:1px solid #fefcf0}
-#dragghost{background:var(--ink);padding:7px 12px;border:1px solid var(--accent);border-radius:6px}
 @media(max-width:1220px){.control .history{display:none}#hint{display:none}#bar{gap:6px;padding:0 10px}}
 @media(max-width:1030px){.control .only{width:30px}.control{gap:0}#ground{inset:60px 4px}.node .mini{width:115%;height:auto}.node .mini+.mini{width:65%;height:auto}.node b{padding:3px 4px}.node{min-width:12%}}
 @media(max-width:880px){
@@ -587,6 +591,12 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 #stage:not([data-detail="1"],[data-detail="2"]) :is(#outlines,#roads),#stage:not([data-detail="2"]) #areanames{display:none}
 #route{fill:none;stroke-linejoin:round}
 #route .endpoint text{font-size:12px}
+/* Where the troops will be when their next step begins. */
+.onward circle{fill:#06283a99;stroke:#fff;stroke-width:3}
+.onward path{stroke:#fff;stroke-width:3;stroke-linecap:round}
+.onward .wave{fill:none;stroke:#fff;stroke-width:2;animation:wave 1.6s ease-out infinite}
+.onward text{font:700 13px DM;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#06283a;stroke-width:4}
+@keyframes wave{from{transform:scale(.6);opacity:1}to{transform:scale(1.7);opacity:0}}
 .itinerary{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0 6px}
 .itinerary .line b{color:#e8f4ff;font-size:15px}
 .itinerary .line span{color:var(--accent);font-weight:650}
@@ -663,7 +673,6 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #provinces{opacity:1;mix-blend-mode:normal}
 #stage[data-scene] #provinces use{fill-opacity:0;stroke:#0f273986;stroke-width:.9}
 #stage[data-scene] #provinces use:hover{fill:white;fill-opacity:.13;stroke:#d9fffa}
-#stage[data-scene] #provinces use.landing{fill:#fff59b;fill-opacity:.38;stroke:#fffab7;stroke-width:3}
 #stage[data-scene] #selection use{vector-effect:non-scaling-stroke;stroke-linejoin:round;fill-opacity:.065}
 #stage[data-scene] #selection use:last-child{filter:drop-shadow(0 0 3px #03324a)}
 #stage[data-scene] #outlines{display:none}
@@ -674,15 +683,15 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #labels .town:hover rect:not(.hit,.halo){stroke:white}
 #stage[data-scene] #labels .town.chosen rect:not(.hit,.halo){stroke:#a8ffdf;fill:#004b55}
 #stage[data-scene] .node b{border-radius:8px;color:#edfffc;background:#0a2436f5;border:1px solid #acdbcd9c}
-#stage[data-scene] .node:is([aria-pressed=true],.landing) b{color:#002b33;background:#8bf9dc}
+#stage[data-scene] .node[aria-pressed=true] b{color:#002b33;background:#8bf9dc}
 #stage #hint{bottom:calc(var(--edge) + 50px);left:50%;right:auto;transform:translateX(-50%);max-width:70%}
 #stage[data-scene] :is(#borders,.paths,#selection use[stroke="#ffffff"]){opacity:0}
-#stage[data-scene] #provinces use:not(:hover,.landing){stroke:transparent}
+#stage[data-scene] #provinces use:not(:hover){stroke:transparent}
 #stage[data-scene] #provinces use:hover{fill-opacity:.07}
 #stage[data-scene] .node .mini+.mini{left:100%;top:68%}
 #areanames{font:600 10px DM;stroke:#0c2437;stroke-width:2.6px;fill:#fafff0;opacity:.82}
-#stage[data-scene] #labels .town[data-drag^="hands:"] use,#stage[data-scene] #labels .skybadge use{opacity:1}
-#stage[data-scene] #labels .town[data-drag^="hands:"] rect{fill:#183d39}
+#stage[data-scene] #labels .town[data-action^="hands:"] use,#stage[data-scene] #labels .skybadge use{opacity:1}
+#stage[data-scene] #labels .town[data-action^="hands:"] rect{fill:#183d39}
 #stage[data-scene] :is(#commerce>path,.march){opacity:0}
 #orientation{position:absolute;z-index:2;right:var(--edge);background:#071e32ed;border:1px solid #83b9cc99;color:#e3f6ff;box-shadow:0 3px 14px #0005}
 #orientation{display:none;pointer-events:none;bottom:calc(var(--edge) + 110px);padding:5px 10px;border-radius:8px;font-size:12px;letter-spacing:.2px}
@@ -707,7 +716,6 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 [data-view="2d"] :is(#outlines,#roads,#veil,#passage,#occupied,#borders){display:none}
 [data-view="2d"] #provinces use{fill:none;stroke:none;pointer-events:all}
 @media(hover:hover){[data-view="2d"] #provinces use:hover{fill:#fff;fill-opacity:.13}}
-[data-view="2d"] #provinces use.landing{fill:#fff59b;fill-opacity:.38;stroke:#fffab7;stroke-width:3}
 [data-view="2d"] #provinces{opacity:1;mix-blend-mode:normal}
 [data-view="2d"] .sea{opacity:.42}
 [data-view="2d"] :is(.model,.mini,.rig,.ico,.crest,.town,#selection,.vehicle){filter:none}
