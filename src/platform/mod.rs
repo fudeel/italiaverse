@@ -26,6 +26,7 @@ use versalis::{
     game::{Command, Game},
     geo::{REGIONS, World},
     language::{self, Language},
+    peace::PEACE_DAYS,
     setup::Setup,
     t,
 };
@@ -389,6 +390,7 @@ fn api(
         v["first_password"] = json!(steward && admin::untouched(db)?);
         v["mode"] = json!(cfg.mode);
         v["regions"] = json!(REGIONS);
+        v["peace"] = json!(PEACE_DAYS);
         return Ok(v);
     }
     if path == "/api/live" {

@@ -4,6 +4,7 @@
 //! consumption and less production. The attacked and their allies pay nothing.
 use crate::{game::Game, geo::REGIONS, harbor::Phase};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 const DAY: i64 = 1440;
 /// Days of peace a campaign begins with unless its administrator chooses others.
@@ -45,6 +46,17 @@ impl Game {
     }
     pub fn broke_peace(&self, r: usize) -> bool {
         self.peace.broken.iter().any(|b| b.0 == r)
+    }
+    /// The campaign as it is for a government once it attacks another, for forecasts and orders
+    /// that already count the penalty.
+    pub fn facing(&self, attacker: usize, victim: usize) -> Cow<'_, Game> {
+        if self.breaks_peace(attacker, victim) {
+            let mut after = self.clone();
+            after.breach(attacker);
+            Cow::Owned(after)
+        } else {
+            Cow::Borrowed(self)
+        }
     }
     /// Whether a government pays for breaking the peace at a minute.
     pub fn penalized(&self, r: usize, at: i64) -> bool {

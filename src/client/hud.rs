@@ -26,7 +26,7 @@ pub fn lenses() -> [(usize, &'static str, &'static str); 6] {
     ]
 }
 /// How another government stands with the player, for the ribbon and the Treaties lens.
-pub fn all_ties() -> [(&'static str, &'static str, &'static str); 8] {
+pub fn all_ties() -> [(&'static str, &'static str, &'static str); 9] {
     [
         ("own", t!("hud.you"), "#f1cd79"),
         ("war", t!("hud.war"), "#d8364f"),
@@ -35,13 +35,16 @@ pub fn all_ties() -> [(&'static str, &'static str, &'static str); 8] {
         ("pact", t!("treaty.trade_pact"), "#a9d68b"),
         ("truce", t!("hud.truce"), "#efa45c"),
         ("embargo", t!("council.embargo"), "#a9638a"),
+        ("impartial", t!("neutrality.neutral_country"), "#e8eef5"),
         ("neutral", t!("hud.no_treaty"), "#a8b6c4"),
     ]
 }
+/// The last of them: no treaty, no war, no quarrel.
+pub const UNTIED: usize = 8;
 /// The legend of those colors, without the plain land of everybody else.
 fn ties_key(shown: impl Fn(usize) -> bool) -> String {
     let mut s = String::from("<span class='key ties'>");
-    for (k, (key, label, _)) in all_ties().into_iter().enumerate().take(7) {
+    for (k, (key, label, _)) in all_ties().into_iter().enumerate().take(UNTIED) {
         if shown(k) {
             write!(s, "<span><i class='{key}'></i>{label}</span>").unwrap()
         }
@@ -84,6 +87,8 @@ impl App {
         let d = &self.g.diplomacy;
         if a == b {
             0
+        } else if self.g.neutral(b).is_some() {
+            7
         } else if d.at_war(a, b) {
             1
         } else if d.allied(a, b) {
@@ -99,7 +104,7 @@ impl App {
         } else if d.barred(a, b) || d.barred(b, a) {
             6
         } else {
-            7
+            UNTIED
         }
     }
     /// Every treaty in force between the player and `b`, for tooltips and the ribbon.
@@ -108,6 +113,13 @@ impl App {
         let a = g.region;
         let d = &g.diplomacy;
         let mut list = vec![];
+        if let Some(n) = g.neutral(b) {
+            list.push(format!(
+                "{} · {}",
+                t!("neutrality.neutral_country"),
+                crate::neutrality::roads(n.open)
+            ))
+        }
         if let Some(w) = d.war(a, b) {
             list.push(format!(
                 "{} · {}",
@@ -171,7 +183,7 @@ impl App {
                     .map(|n| count(n.army) as i64),
             )
             .sum();
-        let influence = g.rules.influence_daily + g.mods(r).influence;
+        let influence = g.influence_income(r);
         let who = g
             .player(r)
             .map_or(String::new(), |s| format!("<small>{}</small>", s.name));
@@ -266,6 +278,7 @@ impl App {
             )
             .unwrap()
         }
+        s += &self.peace_chip();
         if self.portal {
             write!(s, "<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>", date(g, g.now), time(g, g.now), if g.victory.finished(){t!("hud.final").into()}else{pace(g.speed,t!("hud.live"))}).unwrap();
         } else {
@@ -435,7 +448,7 @@ impl App {
                     1
                 } else if g.human(b) {
                     2
-                } else if self.tie(b) != 7 {
+                } else if self.tie(b) != UNTIED {
                     3
                 } else if d.opinion[b][a] <= ENEMY {
                     4
@@ -452,7 +465,7 @@ impl App {
             let v = d.opinion[b][a];
             let asks = d.pending(b, a).is_some();
             let mut title = format!("{} · {}", self.leader(b), crate::diplomacy::stance(v));
-            if self.tie(b) != 7 {
+            if self.tie(b) != UNTIED {
                 write!(title, " · {label}").unwrap()
             }
             write!(

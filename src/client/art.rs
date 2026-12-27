@@ -192,6 +192,10 @@ pub fn definitions() -> String {
             r#"<circle cx="12" cy="12" r="9.5"/><path d="M12 6V12L16 15"/>"#,
         ),
         (
+            "dove",
+            r#"<path fill="currentColor" stroke="none" d="M22.6 6.2L18.9 7.3C18 5.6 15.7 5.4 14.5 6.9L13 8.8C11.1 5.9 7.6 3.3 3 2.8C3 7.7 4.8 11.6 8 13.8L1.6 18.2C7.8 20.9 15.2 19.2 17.9 12.9L19.3 9.3Z"/>"#,
+        ),
+        (
             "branch",
             r#"<path d="M3 22L21 2"/><path fill="currentColor" d="M7 17Q0 14 4 8Q8 9 7 17M11 13Q6 8 11 3Q14 7 11 13M8 17Q15 15 17 19Q12 23 8 17M13 12Q19 9 22 13Q18 17 13 12M16 8Q16 2 22 2Q22 8 16 8Z"/>"#,
         ),

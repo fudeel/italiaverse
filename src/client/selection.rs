@@ -107,13 +107,13 @@ impl App {
             self.g.at_node(&self.w, a)
         })
     }
-    pub fn send_mission(&self, to: usize, kind: Mission) {
+    pub fn send_mission(&mut self, to: usize, kind: Mission) {
         let seat = self.w.places[to].seat;
         let from = (0..self.g.provinces.len())
             .filter(|&i| self.g.owns(i))
             .min_by_key(|&i| distance(self.w.places[i].seat, seat) as i64);
         if let Some(from) = from {
-            send(Command::Send {
+            self.agree(Command::Send {
                 from,
                 to,
                 kind,

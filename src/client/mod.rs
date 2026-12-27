@@ -26,6 +26,7 @@ mod happiness;
 mod hud;
 mod map;
 mod models;
+mod neutrality;
 mod peek;
 mod props;
 mod roads;
@@ -179,6 +180,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 draft: Default::default(),
                 reform: None,
                 desk: None,
+                roads: false,
+                vow: None,
                 lab: String::new(),
                 study: String::new(),
                 notes: vec![],
@@ -279,6 +282,10 @@ struct App {
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
     /// The part of the government whose choices are open: the form, then its slots.
     desk: Option<usize>,
+    /// Whether the roads stay open in the neutrality that is being drafted.
+    roads: bool,
+    /// An order that waits because it ends the neutrality of the player.
+    vow: Option<neutrality::Vow>,
     /// The branch and the project selected on the research screen.
     lab: String,
     study: String,
@@ -572,6 +579,8 @@ impl App {
                 | "diplomacy"
                 | "proposals"
                 | "government"
+                | "neutrality"
+                | "opening"
                 | "rankings"
                 | "victory"
                 | "result"
@@ -585,7 +594,8 @@ impl App {
             self.tools()
         } else {
             html("date", &date(&self.g, self.g.now));
-            html("time", &time(&self.g, self.g.now))
+            html("time", &time(&self.g, self.g.now));
+            html("calm", &self.peace_clock())
         }
         if changes
             || orders
@@ -916,7 +926,7 @@ impl App {
             "orders" => html("orders", &self.order_menu(data)),
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
-                    send(order)
+                    self.agree(order)
                 }
             }
             "inspect-node" | "node" | "station" | "march-now" | "quick" | "choose" | "pool"
@@ -1043,13 +1053,13 @@ impl App {
             "give" | "take" | "cede" | "pledge" | "deal-note" | "clear-deal" => {
                 self.edit_deal(cmd, data)
             }
-            "propose" => send(Command::Propose(self.draft.clone())),
+            "propose" => self.agree(Command::Propose(self.draft.clone())),
             "answer" => {
                 if let Some((n, yes)) = data.split_once(':')
                     && let Ok(n) = n.parse()
                 {
                     self.negotiating = true;
-                    send(Command::Answer(n, yes == "1"))
+                    self.agree(Command::Answer(n, yes == "1"))
                 }
             }
             "counter" => self.counter(id as u32),
@@ -1058,6 +1068,9 @@ impl App {
                 send(Command::Retract(id as u32))
             }
             "declare" => send(Command::Declare(self.peer)),
+            "vow" => self.answer_vow(id == 1),
+            "roads" => self.choose_roads(id == 1),
+            "neutral" | "renounce" => self.declare_neutrality(cmd == "neutral"),
             "lens" => {
                 self.lens = id.min(1);
                 self.land();
@@ -1235,7 +1248,7 @@ impl App {
     fn form(&mut self, data: &str) {
         let f: BTreeMap<String, String> = serde_json::from_str(data).unwrap();
         if let Some(cmd) = self.operation(&f) {
-            return send(cmd);
+            return self.agree(cmd);
         }
         let v = |s: &str| {
             f.get(s)

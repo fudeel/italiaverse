@@ -162,6 +162,12 @@ impl App {
             if let Err(why) = check {
                 write!(s, "</div><p class='missing'>{why}</p><div class='duo'>").unwrap()
             } else {
+                write!(
+                    s,
+                    "</div>{}<div class='duo'>",
+                    self.vow_note(p.from, &p.offer)
+                )
+                .unwrap();
                 s += &button(
                     &format!("answer:{}:1", p.id),
                     "deal",
@@ -335,6 +341,9 @@ impl App {
         let mut s = String::new();
         let cost = g.proposal_cost(o.to);
         let check = g.proposal_check(&self.w, o);
+        if check.is_ok() {
+            s += &self.vow_note(a, o)
+        }
         if let Err(why) = &check {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         } else if let Some(p) = g.player(o.to) {
@@ -561,6 +570,7 @@ impl App {
                 t!("treaties.open_borders_them_end")
             )
         }
+        s += &self.peace_note(b);
         s += &self.fallout(b);
         s += &format!(
             "<p class='tip'>{}</p>",

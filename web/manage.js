@@ -166,6 +166,7 @@ async function publish() {
       <label>${t("manage.speed")}<select name="pace">${choices.paces.map(n=>`<option value="${n}" ${n===1?"selected":""}>${n===1?t("manage.pace_normal",dayName(n)):n?dayName(n):t("manage.paused_until_you_start")}</option>`).join("")}</select></label>
       ${weatherSwitch(false,false)}
       ${listing({about:"",places:20,boosts:true,joining:true})}
+      ${num(t("pages.peace_days"),"peace",s.peace,0,365)}<small>${t("pages.peace_why")}</small>
       <label class="switch"><span>${t("manage.live_game")}<small>${t("manage.live_why")}</small></span><input type="checkbox" name="live" ${first?"checked":""}></label></div></section>
     <section class="card"><h2>${t("manage.every_region_starts")}</h2><div class="stack">
       <fieldset><legend>${t("manage.treasury")}</legend><div class="fields">${num(t("word.gold"),"gold",s.gold,0,1e9)}${num(t("word.influence"),"power",s.power,0,1e9)}${num(t("word.tokens"),"tokens",s.tokens,0,1e6)}</div></fieldset>
@@ -180,7 +181,7 @@ async function publish() {
   submit("#publish",async d=>{
     const n=key=>Math.trunc(+d[key]),list=(key,size)=>Array.from({length:size},(_,i)=>n(key+"."+i));
     const setup={gold:n("gold"),power:n("power"),tokens:n("tokens"),goods:list("goods",8),army:list("army",3),workers:n("workers"),
-      rules:Object.fromEntries(RULES.map(([key])=>[key,n("rules."+key)])),focus:d.focus||null,season:n("season")};
+      rules:Object.fromEntries(RULES.map(([key])=>[key,n("rules."+key)])),focus:d.focus||null,season:n("season"),peace:n("peace")};
     const {id}=await call("publish",{title:d.title,pace:+d.pace,weather:!!d.weather,live:!!d.live,...listed(d),setup});
     location.hash="game/"+id;
     message(t("manage.game_open_every_player"));

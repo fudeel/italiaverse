@@ -40,6 +40,7 @@ pub enum Loss {
     Spy,
 }
 impl Loss {
+    /// What happened, for the news.
     pub fn reason(self) -> &'static str {
         match self {
             Self::Renounced => t!("neutrality.renounced"),
@@ -231,6 +232,7 @@ impl Game {
         self.neutral(r)?;
         let helps = |b: usize| b != r && self.neutral(b).is_none();
         match cmd {
+            Command::Neutrality(Action::Renounce) => Some(Loss::Renounced),
             Command::CoalitionOrder(
                 coalitions::Action::Create { .. }
                 | coalitions::Action::Apply(_)

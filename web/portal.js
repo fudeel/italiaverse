@@ -205,7 +205,8 @@ function choose(code={},seat=null) {
       <fieldset class="choice"><legend>${t("portal.how_time_passes")}</legend>
         <label><input type="radio" name="time" value="fast" checked>${icon("bolt")}<span>${t("portal.fast")}</span><small>${pacing(1)}</small></label>
         <label><input type="radio" name="time" value="real">${icon("clock")}<span>${t("pages.real_time")}</span><small>${t("portal.with_italian_clock")}</small></label></fieldset>
-      <div id="real-sky" hidden>${weatherSwitch(false)}</div>`}
+      <div id="real-sky" hidden>${weatherSwitch(false)}</div>
+      ${input(t("pages.peace_days"),"peace","number",`min="0" max="365" value="${session.peace}"`)}<small>${t("pages.peace_why")}</small>`}
       ${free.length?button(icon("play")+(seat?t("portal.take_region"):t("portal.start"))):`<p>${t("pages.game_takes_no_more")}</p>`}
       ${seat?"":`<small>${t("portal.clock_starts_at_once")}</small>`}</form></div></div>`;
   const show=r=>{
@@ -239,7 +240,7 @@ function choose(code={},seat=null) {
   if(free.length)show(chosen);
   $$("[name=time]").forEach(x=>x.onchange=()=>$("#real-sky").hidden=x.value!=="real");
   submit("#create",async data=>{
-    const {id}=await api(seat?"join":"create",{...code,region:chosen,title:data.title,shared:data.access==="invite",...(data.time==="real"&&{real:true,weather:!!data.weather})});
+    const {id}=await api(seat?"join":"create",{...code,region:chosen,title:data.title,shared:data.access==="invite",...(!seat&&{peace:Math.trunc(+data.peace)}),...(data.time==="real"&&{real:true,weather:!!data.weather})});
     location.href=data.access==="invite"?"/game/manage?id="+id:play(id);
   });
 }

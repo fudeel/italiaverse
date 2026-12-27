@@ -351,7 +351,8 @@ impl Game {
         }
         self.hostility_check(r, owner)?;
         let trip = w.voyage(from, to).ok_or(t!("harbor.no_way_by_sea"))?;
-        let time = self.journey(w, r, &trip, Army::default(), 0.);
+        let tired = self.broke_peace(r) || self.breaks_peace(r, owner);
+        let time = self.trip_time(w, r, &trip, Army::default(), 0., tired);
         Ok((trip, time))
     }
     pub(crate) fn harbor_order(&mut self, w: &World, action: Action) -> Result {

@@ -194,7 +194,7 @@ impl App {
     fn supply(&self, i: usize, k: usize) -> String {
         let g = &self.g;
         let made = g.hourly(&self.w, i, k) * 24;
-        let used = g.provinces[i].needs(i, g.scale)[k];
+        let used = g.used(i, k);
         product(
             &icon(GOOD_ICONS[k]),
             good(k),
@@ -615,6 +615,7 @@ impl App {
             return s;
         }
         s += &self.war_note(owner);
+        s += &self.peace_note(owner);
         for (from, ships, time) in fleets.into_iter().take(3) {
             let price = g.scale.mission_cost(Mission::Attack, ships).0;
             let label = format!(

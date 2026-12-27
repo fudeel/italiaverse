@@ -292,7 +292,7 @@ impl App {
             _ => return,
         };
         self.negotiating = true;
-        send(Command::ForeignPolicy(self.peer, k));
+        self.agree(Command::ForeignPolicy(self.peer, k));
     }
     pub fn fallout(&self, b: usize) -> String {
         let effects = self.conflicts(Some(b), &[]);

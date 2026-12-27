@@ -285,10 +285,11 @@ impl App {
             if armies.is_empty() {
                 s += &format!("<p class='missing'>{}</p>", t!("ui.you_have_no_army"))
             }
+            let after = g.facing(r, p.owner);
             for j in armies.into_iter().take(3) {
                 let army = g.camps[j].army;
                 let foot = crate::camp::humans(army) > 0;
-                let (class, odds) = match seen.then(|| g.battle(r, i, army).won()) {
+                let (class, odds) = match seen.then(|| after.battle(r, i, army).won()) {
                     Some(true) if foot => ("positive", t!("ui.win")),
                     Some(true) => ("warning", t!("ui.win_not_take")),
                     Some(false) => ("negative", t!("ui.lose")),

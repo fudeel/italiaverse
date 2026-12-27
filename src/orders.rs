@@ -253,9 +253,13 @@ impl Game {
         } else if !w.junction(to) && self.room(p) < o.men {
             return Err(t!("camp.garrison_full").into());
         }
-        let c = self
-            .redirection(w, &o, to)
-            .ok_or(t!("orders.column_cannot_change_course"))?;
+        let c = if attack {
+            let after = self.facing(r, defender);
+            after.order(id).and_then(|o| after.redirection(w, o, to))
+        } else {
+            self.redirection(w, &o, to)
+        }
+        .ok_or(t!("orders.column_cannot_change_course"))?;
         if let Some((_, why)) = self.harbor_block(w, r, &c.trip, &c.closed) {
             return Err(why);
         }

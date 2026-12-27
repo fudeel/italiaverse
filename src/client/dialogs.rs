@@ -92,6 +92,18 @@ impl App {
                 s += &self.government_view();
                 t!("word.government").into()
             }
+            "neutrality" => {
+                s += &self.neutrality_view();
+                t!("neutrality.neutrality").into()
+            }
+            "vow" => {
+                s += &self.vow_view();
+                t!("neutrality.lose_it").into()
+            }
+            "opening" => {
+                s += &self.peace_view();
+                t!("peace.opening_peace").into()
+            }
             "espionage" => {
                 s += &self.espionage_screen();
                 format!(

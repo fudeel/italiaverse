@@ -11,6 +11,7 @@ use crate::{
     camp::{Battle, FOOT, SCHOOL, humans},
     chain::{MAX_STEPS, Outlook, Step},
     network::RoadOrder,
+    peace::SLOW_PCT,
     shipping::Trip,
     weather::Weather,
 };
@@ -118,12 +119,13 @@ impl App {
         if ahead.here == to {
             return None;
         }
-        let g = &ahead.game;
+        let owner = ahead.game.military_owner(&self.w, to);
+        let g = &*ahead.game.facing(r, owner);
         let (trip, closed) = g.next_road(&self.w, ahead.here, to);
         Some(Plan {
             source,
             to,
-            attack: g.military_owner(&self.w, to) != r,
+            attack: owner != r,
             army,
             barred: g.harbor_block(&self.w, r, &trip, &closed),
             minutes: g.journey(&self.w, r, &trip, army, 0.),
@@ -139,8 +141,9 @@ impl App {
         if source.waits() {
             return self.plan_step(source, to);
         }
-        let g = &self.g;
-        let attack = g.military_owner(&self.w, to) != g.region;
+        let owner = self.g.military_owner(&self.w, to);
+        let g = &*self.g.facing(self.g.region, owner);
+        let attack = owner != g.region;
         let (army, trip, closed, minutes) = match source {
             Source::Column(id) => {
                 let o = g.order(id)?;
@@ -167,7 +170,7 @@ impl App {
         };
         let barred = g.harbor_block(&self.w, g.region, &trip, &closed);
         // The attack itself opens the land of its victim.
-        let victim = attack.then(|| g.military_owner(&self.w, to));
+        let victim = attack.then_some(owner);
         let mut closed = closed;
         closed.retain(|&a| Some(g.area_owner(&self.w, a)) != victim);
         (count(army) > 0).then_some(Plan {
@@ -306,15 +309,24 @@ impl App {
     pub fn just_enough(&self, p: &Plan) -> Option<Army> {
         let province = self.w.areas[p.to].province;
         let army = self.available_units();
-        self.g
+        self.theatre(p)
             .enough(self.g.region, army, province, self.arrival(p))
+    }
+    /// The campaign as the troops of a plan meet it, with the penalty for a broken peace.
+    fn theatre(&self, p: &Plan) -> std::borrow::Cow<'_, Game> {
+        let victim = if p.attack {
+            self.g.military_owner(&self.w, p.to)
+        } else {
+            self.g.region
+        };
+        self.g.facing(self.g.region, victim)
     }
     /// The battle an attack leads to, if the player can judge it.
     pub fn battle(&self, p: &Plan) -> Option<Battle> {
         if !p.attack || !self.sight.troops(p.to) {
             return None;
         }
-        let g = &self.g;
+        let g = &*self.theatre(p);
         let province = self.w.areas[p.to].province;
         if !self.w.junction(p.to) {
             return Some(g.battle_at(g.region, province, p.army, self.arrival(p)));
@@ -350,7 +362,7 @@ impl App {
         }
         // How long it takes depends on the garrison, so somebody has to see it.
         let time = if self.sight.troops(p.to) {
-            let (g, when) = (&self.g, self.arrival(p));
+            let (g, when) = (self.theatre(p), self.arrival(p));
             g.siege_estimate_at(&self.w, g.region, entry, p.army, when)
         } else {
             None
@@ -564,14 +576,18 @@ impl App {
             }
         }
         if let Some(b) = victim {
-            s += &self.war_note(b)
+            s += &self.war_note(b);
+            s += &self.peace_note(b)
         }
         s += &self.objections(victim, &p.closed);
         let refusal = self.refusal(p);
         if let Some(why) = &refusal {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         }
-        if let Some((i, _)) = &p.barred {
+        let shut = |i: usize| g.neutral(g.provinces[i].owner).is_some();
+        if p.barred.as_ref().is_some_and(|(i, _)| shut(*i)) {
+            // Nothing opens the roads of a neutral country.
+        } else if let Some((i, _)) = &p.barred {
             write!(
                 s,
                 "<div class='oprow'>{}</div>",
@@ -636,6 +652,7 @@ impl App {
         let mut effects = vec![];
         if let Source::Place(_) = p.source {
             let fair = g.march_time(g.region, g.rules.marching(&p.trip), p.army);
+            let fair = self.theatre(p).delayed(g.region, g.now, fair, SLOW_PCT);
             match p.minutes - fair {
                 0 => (),
                 n if n > 0 => effects.push(t!("command.way_takes_longer", duration(n))),

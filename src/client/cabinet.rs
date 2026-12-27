@@ -209,7 +209,7 @@ impl App {
             ),
             (
                 "crown",
-                format!("{:+}", g.rules.influence_daily + now.influence),
+                format!("{:+}", g.influence_income(r)),
                 t!("cabinet.influence_day"),
             ),
             (
@@ -311,7 +311,7 @@ impl App {
             Some(k) if k <= slots.len() => s += &self.card_options(&slots, k - 1),
             _ => {}
         }
-        s + &self.reform_bar(form, &cards)
+        s + &self.neutrality_row() + &self.reform_bar(form, &cards)
     }
     fn form_options(&self, form: Form, land: usize) -> String {
         let mut s = String::from("<div class='options-list'>");
@@ -384,7 +384,7 @@ impl App {
             Ok(_) => String::new(),
             Err(why) => {
                 let have = g.regions[r].power;
-                let daily = g.rules.influence_daily + g.mods(r).influence;
+                let daily = g.influence_income(r);
                 let wait = if have < cost && daily > 0 {
                     format!(
                         " · {}",

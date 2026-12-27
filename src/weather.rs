@@ -345,9 +345,22 @@ impl Game {
     /// way. With part of the first leg already behind it, the time still covers the whole trip
     /// at the average pace of the rest.
     pub fn journey(&self, w: &World, region: usize, trip: &Trip, army: Army, done: f32) -> i64 {
+        self.trip_time(w, region, trip, army, done, self.broke_peace(region))
+    }
+    /// The same for troops that pay for a broken peace, or do not, until the peace is over.
+    pub(crate) fn trip_time(
+        &self,
+        w: &World,
+        region: usize,
+        trip: &Trip,
+        army: Army,
+        done: f32,
+        tired: bool,
+    ) -> i64 {
+        let tired = |minute: i64| tired && minute < self.peace.until;
         let fair = self.march_time(region, self.rules.marching(trip), army);
         let done = f64::from(done);
-        if self.climate == 0 && !self.penalized(region, self.now) || done > 0.999 {
+        if self.climate == 0 && !tired(self.now) || done > 0.999 {
             return fair;
         }
         let total = (*trip.elapsed.last().unwrap()).max(1);
@@ -364,7 +377,7 @@ impl Game {
                 let mut pace = if ferry { sky.sailing() } else { sky.pace(army) };
                 let mut left = slot - (clock + self.epoch * 100).rem_euclid(slot);
                 // Whoever broke the opening peace is slow until it is over.
-                if self.penalized(region, clock.div_euclid(100)) {
+                if tired(clock.div_euclid(100)) {
                     pace = pace * SLOW_PCT / 100;
                     left = left.min(self.peace.until * 100 - clock)
                 }
