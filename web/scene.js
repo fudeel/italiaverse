@@ -11,6 +11,8 @@ const el=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const rad=Math.PI/180;
 
+// The lines of troops on their way, from the quiet to the urgent.
+const WAYS=["moves","sieges","attacks","threats"];
 function viewState(stage) {
   const {x,y,width}=el("atlas").viewBox.baseVal;
   const w=stage.clientWidth,h=stage.clientHeight;
@@ -36,7 +38,7 @@ function extent(marker,view) {
 }
 
 // Read the Rust layout only when it changes. Invisible SVG instances keep
-// their original pointer targets, titles and keyboard/drag semantics.
+// their original pointer targets, titles and keyboard semantics.
 function anchors(view,meshes) {
   const {w,h,yaw,fx,follow,zoom}=view;
   const items=[];
@@ -147,7 +149,8 @@ function renderer(gl,meshes,image,quality) {
       marches=orders;
       for(const [name,hue] of [["attacks","#ff9d2e"],["moves","#3fe07c"],["envoys","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"],["threats","#ff6b6b"],["rivals","#cfd8e0"]])
         lines.set(name,lanes.filter(p=>p.getAttribute("stroke")===hue).flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
-          {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
+          WAYS.includes(name)?{style:STYLE.march,width:.6,pixels:4.8,ink:[...color(hue),1]}:
+            {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
     }
     const stamp=el("commerce")._html+view.yaw+view.pitch;
     if(cargo!==stamp) {
@@ -337,7 +340,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","envoys","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","envoys"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -355,10 +358,16 @@ function renderer(gl,meshes,image,quality) {
       gl.disable(gl.BLEND);
       activate(object);
     }
-    gl.disable(gl.DEPTH_TEST);
+    // Nor do they hide where troops are bound.
+    activate(lines.shader);
+    gl.enable(gl.BLEND);
     gl.depthMask(false);
+    lines.draw(WAYS);
+    gl.disable(gl.BLEND);
+    activate(object);
+    gl.disable(gl.DEPTH_TEST);
     gl.uniform1i(object.outline,1);
-    for(const [batch,steps,width] of [[rim,8,1.9],[halo,12,3.2]])for(let i=0;i<steps;i++) {
+    for(const [batch,steps,width] of [[rim,8,2.6],[halo,12,4.4]])for(let i=0;i<steps;i++) {
       const turn=i*2*Math.PI/steps;
       gl.uniform2f(object.nudge,width*Math.cos(turn),width*Math.sin(turn));
       batch.draw(object);

@@ -61,7 +61,7 @@ Nobody hosts a public game: the administrators set its clock and rules, and play
 
 ### Touch controls
 
-Drag to pan and pinch to zoom. Tap a province to open its full-screen controls. Use the six buttons at the bottom to change view without changing province. The × returns to the map. In **Troops**, tap troops, then hold a destination until the ring is full. Its orders come up from the bottom of the screen, such as **Move here**, **Attack**, **Look at the city** and **Deselect the troops**. An attack opens the normal order review. The troops stay selected, so the next place can be their next step.
+Drag to pan and pinch to zoom. Tap a province to open its full-screen controls, or hold it in **Region** and **Troops**, where a tap selects nothing. Use the six buttons at the bottom to change view without changing province. The × returns to the map. In **Troops**, hold your troops until the ring is full to select them, then hold a destination the same way. Its orders come up from the bottom of the screen, such as **Move here**, **Attack**, **Look at the city** and **Deselect the troops**. An attack opens the normal order review. The troops stay selected, so the next place can be their next step.
 
 ### Data and backup
 

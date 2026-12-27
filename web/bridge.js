@@ -457,8 +457,8 @@ try {
   const touches=new Map();
   let pointer="mouse";
   const ring=el("hold-progress");
-  let hold;
-  const cancelHold=()=>{clearTimeout(hold);ring.setAttribute("hidden","")};
+  let hold,ripe=null;
+  const cancelHold=()=>{clearTimeout(hold);ripe=null;ring.setAttribute("hidden","")};
   // The orders of a place, beside the pointer. On a small window they come up from the bottom.
   function orders(target,x,y){
     cancelHold();
@@ -510,11 +510,15 @@ try {
     ring.removeAttribute("hidden");
     ring.getAnimations({subtree:true}).forEach(a=>a.cancel());
     ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
-    hold=setTimeout(()=>{
-      if(!drag||drag.id!==e.pointerId||moved)return cancelHold();
+    const fill=()=>{
+      cancelHold();
+      if(!drag||drag.id!==e.pointerId||moved)return;
       moved=true;release();
       done();
-    },delay);
+    };
+    hold=setTimeout(fill,delay);
+    // While a slow computer draws, the timer comes late. The time of the press itself decides.
+    ripe=up=>{if(up.timeStamp-e.timeStamp>=delay)fill()};
   }
   map.addEventListener("pointerleave",cancelHold);
   function pinch(){
@@ -741,6 +745,7 @@ try {
     follow();
   });
   window.addEventListener("pointerup",e=>{
+    ripe?.(e);
     cancelHold();touches.delete(e.pointerId);
     if(drag?.type==="pinch"){
       if(touches.size<2)release();

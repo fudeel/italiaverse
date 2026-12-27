@@ -185,7 +185,7 @@ The game opens on **Region**, where you build. **Troops** is for war, and the ot
 | View | What it is for | A first order to try |
 | --- | --- | --- |
 | 1 · Region | Cities, buildings, warehouses, workers and the borders of every region | Click Roma and build a barracks. |
-| 2 · Troops | Armies, treaties, attack and defense, with the army buildings, barricades, traps and ports | Click a troop marker, then click a city or an intersection. |
+| 2 · Troops | Armies, treaties, attack and defense, with the army buildings, barricades, traps and ports | Hold a troop marker until the ring is full, then hold a city or an intersection. |
 | 3 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
 | 4 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
 | 5 · Happiness | Taxes, services, welfare and your capital at home, your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
@@ -213,13 +213,19 @@ The people help a government they like. Above 90% reputation a province shows yo
 
 ### Armies and conquest
 
-Open **Troops**, click a troop marker, then click where it should go. Your own land and open roads need no confirmation: the troops leave at once. An attack, or a road through closed land, opens a small card with the odds, the price and who will object. One button confirms it. A right click on the destination or dragging the marker there does the same.
+Open **Troops** and hold a troop marker until the ring around the pointer is full. A tick and a card show that it is selected. Then hold the place where it should go and choose the order from the list. Nothing on this map answers a single click, so you never send an army by mistake. A right click, Escape or the X of the card lets the troops go.
 
-**Orders follow one another.** The troops you sent stay selected, so the next place you click is their next step, and they go there on their own when the one before is done. A chain holds up to six steps, moves and attacks alike: march to Rieti, then attack Terni, then come back to Viterbo. The steps have numbers on the map and on the card, where each one can be taken out. An attack that comes later is confirmed like any other. Its price and its odds count when the troops set out for it. If they cannot, they stay where they are and a note says why.
+Your troops have a green outline, those of allies and coalition partners a blue one and those of governments you are at war with a red one. Everybody else has none. Under the pointer the outline grows broader.
 
-**Hold a place** until the ring around the pointer is full, or right-click it with nothing selected, to see every order for it: move or attack, now or as the next step, send half or just enough, stop next to it, gather all troops there, drop the last step, stop, or look at the place.
+Your own land and open roads need no confirmation: the troops leave at once. An attack, or a road through closed land, opens a small card with the odds, the price and who will object. One button confirms it. Troops that move to your own land or to that of a friend first look for a way that stays on the land of both, even if it is longer. Only if there is none do they cross the land of others.
 
-A marching column stays yours to command. Click it to **Change target**, **Stop** or **Call back**. Stop holds the troops at the next intersection on their road. During the first 30 game minutes the button reads **Undo** and brings back the troops and the gold. Click a siege to **Withdraw**. Envoys and workers on the road can be called back too. **More → Under way** lists everything that is moving.
+**Orders follow one another.** The troops you sent stay selected, and a mark reads **From here** at the place they are bound for. The next place you hold is their next step, and they go there on their own when the one before is done. A chain holds up to six steps, moves and attacks alike: march to Rieti, then attack Terni, then come back to Viterbo. The steps have numbers on the map and on the card, where each one can be taken out. An attack that comes later is confirmed like any other. Its price and its odds count when the troops set out for it. If they cannot, they stay where they are and a note says why.
+
+**The way of your troops** is a dashed line, green while they only move and orange where they go to attack. In Troops it stays on the map as long as they are on the road, selected or not.
+
+**Hold a place** to see every order for it: move or attack, now or as the next step, send half or just enough, stop next to it, gather all troops there, drop the last step, stop, or look at the place.
+
+A marching column stays yours to command. Hold it to select it. Its card, or holding it once more, offers **Change target** and **Stop** or **Cancel the route**. Stop holds the troops at the next intersection on their road. During the first 30 game minutes the button reads **Undo** and brings back the troops and the gold. Hold a siege to **Withdraw**. Envoys and workers on the road can be called back too. **More → Under way** lists everything that is moving.
 
 **Army** in a province, in Troops, has **Call all here**, which gathers your free troops in one place before an attack. The plus and minus buttons on the card split an army.
 
@@ -387,17 +393,19 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 
 | Control | Effect |
 | --- | --- |
-| Click a troop marker, or close to it | Select the army. Click a place to send it, right-click a place or drag the marker there. |
-| Click a marching column | Click a place to add the next step of its chain. Right-click a place to redirect it at once, or drag the column there. The card also changes its target, stops it or calls it back. |
-| Hover anything on the map | What a click would select gets a frame: yellow for your troops, red for others, light blue for a building, white for a city or an intersection. A note names it. The road of troops shows where they are going, with the time left. |
-| Click a siege | See how it goes, or withdraw. |
+| Hold a troop marker, or close to it | Select the army. In Region and Troops only a long press selects or orders anything. |
+| Hold a place with troops selected | Open the orders for them there: move, attack, half of them or the next step of their chain. |
+| Hold a marching column | Select it to add steps to its chain. Hold it once more to change its target or cancel its route. |
+| Right click | Let go: the list of orders, then the order on the card, then the selection. Escape and the X of the card do the same. |
+| Hover anything on the map | Its outline grows: green for your troops, blue for friends, red for enemies, light blue for a building, white for a city. A note names it. The road of troops shows where they are going, with the time left. |
+| Hold a siege | See how it goes, or withdraw. |
 | S | Stop or undo the selected column, or withdraw from the selected siege. |
 | Enter | Confirm the card, like its red button. |
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
-| Click a province | Show it in the current view. |
+| Click a province, or hold it in Region and Troops | Show it in the current view. |
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
-| Hold a place or right-click it with nothing selected | Open the orders of the place, for the selected troops or for what stands there. |
+| Hold a place with nothing selected | Open the orders of what stands there. |
 | 1–6 | Region, Troops, Political, Economy, Happiness and Weather. |
 | G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |

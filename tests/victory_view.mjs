@@ -535,7 +535,7 @@ try {
     // Guests stand beside the troops of the holder and can be selected there.
     league.network.guests=[{region:alone.region,province:foreign,army:[3,0,0,0,0]}];
     send("state:"+JSON.stringify(league));
-    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-drop="pick:'+foreign+'"'));
+    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-hold="soldiers:'+foreign+'" data-drop="pick:'+foreign+'"'));
     send("deselect");send("soldiers:"+foreign);
     assert.match(html.get("panel"),/3 of 3/);
     send("pick:"+aosta);
@@ -604,7 +604,23 @@ try {
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;
     send("mode:5");
-    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
+    const [longPress,again]=["column:","orders:column:"].map(key=>'data-side="ours" data-action="column:'+column+'" data-hold="'+key+column+'"');
+    assert.ok(html.get("movement").includes(longPress));
+    // Its way is a dashed green line, also while nobody has selected it.
+    const way=hue=>new RegExp('class=.march lane. d="[^"]+" stroke="'+hue+'" stroke-width="3" stroke-dasharray="9 8"');
+    assert.match(html.get("movement"),way("#3fe07c"));
+    assert.doesNotMatch(html.get("movement"),/class="tick"/);
+    // A long press selects it. The place it is bound for stands out as the start of the next step,
+    // and another long press on it offers to call it back.
+    send("column:"+column);
+    assert.ok(html.get("movement").includes(again));
+    assert.match(html.get("movement"),/class="tick"/);
+    assert.match(html.get("route"),/class="onward"/);
+    send("orders:column:"+column);
+    assert.match(html.get("orders"),/data-action='halt'/);
+    send("key:Escape");send("key:Escape");
+    assert.ok(html.get("movement").includes(longPress));
+    assert.doesNotMatch(html.get("route"),/class="onward"/);
     // The pointer shows where the column is going.
     assert.ok(html.get("movement").includes('data-peek="column:'+column+'"'));
     send("peek:column:"+column);
@@ -697,7 +713,7 @@ try {
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:3");send("deselect");
-    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-orders="true"'));
+    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+"\" data-hold='orders:"+site+"'"));
     // The Region view improves a barracks, the Troops view trains in it as well.
     send("orders:"+site);
     assert.doesNotMatch(html.get("orders"),/Train Infantry/);

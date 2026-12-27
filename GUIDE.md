@@ -58,9 +58,9 @@ In **Province**, choose a soldier type or drag a box around multiple troop marke
 
 ### Capture a province near Roma
 
-1. Open **Troops** (2). Click the troop marker of Roma, then the name of **Rieti**. All 3 units leave at once. Roma temporarily has no garrison. The card offers **Undo** for the first 30 game minutes.
+1. Open **Troops** (2). Hold the troop marker of Roma until the ring is full, then hold the name of **Rieti** and choose **Move here**. All 3 units leave at once. Roma temporarily has no garrison. The card offers **Undo** for the first 30 game minutes.
 2. Press Play to watch the march. For a reproducible instant test, leave the game paused and click the double-chevron beside Play.
-3. Rieti now has **6** troops. Click their marker, then click **L'Aquila**. On the card set **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind, and press **Attack**.
+3. Rieti now has **6** troops. Hold their marker, then hold **L'Aquila** and choose **Attack**. On the card set **1 infantry, 2 armor and 2 artillery**, leaving 1 infantry behind, and press **Attack**.
 4. Skip to the next arrival. The column halts at the border to fight 4 defenders. Skip again and compare the surviving troops with the preview. Keep advancing until the capital falls. Its seat is a capital, so it takes twice as long to occupy. The province changes to Lazio's color and the survivors become its garrison. Open the event log to verify each stage.
 5. For a losing case, reset and send just 2 troops from Rieti into L'Aquila. The battle runs its course and the defenders hold. Each battle reduces happiness by 15 points and prosperity by 8 on either outcome, bounded at zero. An occupation without defenders costs the same once, when it starts.
 
@@ -123,15 +123,15 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **I
 
 ### Local areas, roads and passage
 
-Zoom in to see local area outlines and roads. Zoom further to read area names. Open **Troops** (2) and click one of your armies to select it. A ring marks it and your armies stay on the map at every zoom. Hover any place and the map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Click, right-click or drag the army there to send it. On open roads it leaves at once. An attack or a road through closed land opens the order card with the odds, the closed areas crossed and every opinion that changes at dispatch. Only the selected army marches. Click another place to change the target. A foreign province's panel also lists your nearest armies as **Attack from**. Press **Enter** to confirm or **Esc** to drop the order and keep the army selected.
+Zoom in to see local area outlines and roads. Zoom further to read area names. Open **Troops** (2) and hold one of your armies until the ring around the pointer is full. A frame, a tick and its card show that it is selected. A right click, **Esc** or the X of the card lets it go. Your armies stay on the map at every zoom, outlined in green. Those of friends are outlined in blue and those of enemies in red. Hover any place and the map draws the best permitted road at once with its travel time, or the shortest corridor with each closed area hatched in red. Hold the place and choose the order to send it. A single click selects and sends nothing. On the way to your own land or that of a friend the troops stay on the land of both if a road there leads to it, and only otherwise cross the land of others. On open roads they leave at once. An attack or a road through closed land opens the order card with the odds, the closed areas crossed and every opinion that changes at dispatch. Only the selected army marches. Hold another place to change the target. A foreign province's panel also lists your nearest armies as **Attack from**. Press **Enter** to confirm or **Esc** to drop the order and keep the army selected.
 
-The army stays selected on the road, and each place you click then becomes its next step, up to six. It leaves for a step as soon as the one before is done: when it arrives, or when the siege ends in its favor. Hold a place for all its orders, such as **Then attack** and **Attack at once instead**, which leaves the road at once and ends the chain. A later attack is paid when the troops set out for it, at the odds and treaties of that moment. A march never starts a war, whoever holds its target by then. If the road is closed or the gold is missing, the troops wait where they are and a note says why. Stopping a column ends its chain too. The whole army goes on, so a city taken on the way is left without a garrison.
+The army stays selected on the road, and the map marks the place it is bound for with **From here**. Each place you hold then offers the next step from there, up to six. Its way is a dashed line, green where it only moves and orange where it attacks, and stays on the map in **Troops** also when the army is not selected. It leaves for a step as soon as the one before is done: when it arrives, or when the siege ends in its favor. Hold a place for all its orders, such as **Then attack** and **Attack at once instead**, which leaves the road at once and ends the chain. A later attack is paid when the troops set out for it, at the odds and treaties of that moment. A march never starts a war, whoever holds its target by then. If the road is closed or the gold is missing, the troops wait where they are and a note says why. Stopping a column ends its chain too. The whole army goes on, so a city taken on the way is left without a garrison.
 
-You decide whether troops attack or only go somewhere. Hold a foreign place and choose **Attack** or **Move here without attacking**, or press **Move without attacking** on the order card. The troops go to exactly that intersection or city and stand there as guests, beside whoever holds it. They stay selected, so you can send them on from there or attack the place where they stand. Closed land still needs passage or **Cross anyway**. Your coalition partners and allies can never be attacked: a click on their places moves your troops there at once, and their places offer only **Move here**.
+You decide whether troops attack or only go somewhere. Hold a foreign place and choose **Attack** or **Move here without attacking**, or press **Move without attacking** on the order card. The troops go to exactly that intersection or city and stand there as guests, beside whoever holds it. They stay selected, so you can send them on from there or attack the place where they stand. Closed land still needs passage or **Cross anyway**. Your coalition partners and allies can never be attacked: their places offer only **Move here**.
 
 An attack on a place meets everybody who defends it. The troops of its holder and those of the holder's partners and allies who stand there fight as one, share the losses, and are all at war with the attacker from that moment. The same goes for a city: guests fight beside the garrison, also when it is empty. Friends of the attacker who stand there keep out of it, and so do guests of anybody else. If two partners besiege the same city, the slower one joins the other inside. Your own troops can expel foreign ones from your land with an attack on the place. Peace sends the guests of both sides home.
 
-Click a marching column to change its target, stop it or call it back. Stop holds it at the next intersection on its road, and it takes the time left to get there. Within 30 game minutes of dispatch the order can be undone in full, gold included. Hover any column, siege or crew of workers to light up its road and read its destination and the time left. Troops at rest say where they wait. War declared by an attack stays declared. A siege can be lifted at any time, and the survivors march to your nearest province.
+Hold a marching column to select it, and hold it once more to change its target, stop it or cancel its route. Its card offers the same. Stop holds it at the next intersection on its road, and it takes the time left to get there. Within 30 game minutes of dispatch the order can be undone in full, gold included. Hover any column, siege or crew of workers to light up its road and read its destination and the time left. Troops at rest say where they wait. War declared by an attack stays declared. A siege can be lifted at any time, and the survivors march to your nearest province.
 
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
@@ -139,15 +139,15 @@ When a route is closed, the plan offers one request per government that owns a c
 
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
-Select the troops in Rieti and click Terni to see the attack card and who would object. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
+Select the troops in Rieti, hold Terni and choose **Attack** to see the attack card and who would object. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
 
 ### Sea lanes and ports
 
 The sea has its own network of lanes and crossings, drawn from [sea.json](data/sea.json). A trip runs over roads and lanes alike and takes the quickest way, so an attack on a coastal neighbor often goes by land.
 
 1. Start as Toscana and click the port of Livorno. Its card shows the port, its siege ships and the lanes.
-2. Select the garrison of Livorno and click Olbia. The card says that its port still stands and offers **Port of Olbia**.
-3. Click Oristano instead, which has no port, and attack. The troops sail as a ship, land and fight for the city.
+2. Select the garrison of Livorno, hold Olbia and choose **Attack**. The card says that its port still stands and offers **Port of Olbia**.
+3. Hold Oristano instead, which has no port, and attack. The troops sail as a ship, land and fight for the city.
 4. Take the city, click its anchor and build a port there.
 
 | | Cost | Time |
@@ -223,7 +223,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 ### Deals, wars and peace
 
 1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. Sending to a human recipient costs 50 gold and has room for a message of up to 300 characters. They can accept, decline or counter.
-2. Select the army in Rieti and click **L'Aquila**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
+2. Select the army in Rieti, hold **L'Aquila** and choose **Attack**. The attack plan reads **An attack declares war · Surprise war**. Open **Diplomacy → Abruzzo → Declare war** to see the same casus belli with the allies who would join and the fallout. Declare. The top bar shows a war badge and the ribbon a red crest.
 3. Each battle won moves the war score by 10 and each captured province by 25, or 50 for a government's capital. The war line in **Diplomacy** shows the score as a tug of war from −100 to +100.
 4. Choose **Offer peace**. Ask for gold or a province you have taken and watch the verdict: the computer weighs the war score, four points for each day of war up to 30, and what you ask. When it accepts, provinces change hands, besiegers go home and a five-day truce starts. Neither side can attack during the truce.
 5. A non-aggression pact or an alliance also rules out war. **Political** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
@@ -233,9 +233,9 @@ Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influe
 ### The opening peace and neutral countries
 
 1. Create a private game with **Days of peace at the start** at 3. The dove in the bar counts down. Press it to read what an attack costs.
-2. Select the army in Rieti and click **L'Aquila**. The order card adds **Breaks the opening peace** and already counts the penalty in the time and the odds. Send it. The dove turns orange, the income in the bar drops and everybody reads who broke the peace. Abruzzo pays nothing.
+2. Select the army in Rieti, hold **L'Aquila** and choose **Attack**. The order card adds **Breaks the opening peace** and already counts the penalty in the time and the odds. Send it. The dove turns orange, the income in the bar drops and everybody reads who broke the peace. Abruzzo pays nothing.
 3. Join with a second account as Umbria and open **Government → Neutrality**. Leave **Nobody** under **Who may cross your land** and press **Declare neutrality**. Umbria turns violet in **Troops** and in **Political → Treaties**.
-4. As Lazio, click **Perugia** with an army. No order gets through, not even with **Cross anyway**. After Umbria chooses **Everybody**, the same troops may cross and stand there, and still cannot attack.
+4. As Lazio, select an army and hold **Perugia**. No order gets through, not even with **Cross anyway**. After Umbria chooses **Everybody**, the same troops may cross and stand there, and still cannot attack.
 5. Propose an alliance to Umbria. As Umbria press **Accept**. The warning opens first. **Stay neutral** leaves the proposal as it is, and **Go on and lose it** signs it. **Government → Neutrality** now reads that neutrality is lost for the rest of the game.
 
 Speed at −60% means that a march takes two and a half times as long. What is still going on when the peace ends goes on at the usual pace from that minute. Prices for buildings and training do not change.
@@ -378,7 +378,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/platform/weather.rs` | The forecast of MET Norway for the real weather, asked for once for all games |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
-| `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
+| `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and the orders for a place on the map |
 | `src/client/menu.rs` | The orders of a place that a long press opens, for the selected troops or for what stands there |
 | `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |

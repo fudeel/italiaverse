@@ -316,7 +316,7 @@ export function muster(pieces,points,a,t,view,animated) {
       for(let i=0;i<count;i++)put(kind==="mcavalry"&&i>=line-wet?"mamphibian":kind,dx-(i?10:0),count>1?(i?32:-32):0,men||armor&&guns||count>1?.70:.95,0,{step,seed:(seed+i*.4)%1});
     if(a.element.dataset.hue) {
       pieces.add("mbanner",x-22*size-8,0,z-24*size,.40+size*.42,.12,{hue,seed});
-      if(!fighting)pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:hue.map(v=>.25+.75*v)});
+      if(!fighting)pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:GLOW[a.side]||hue.map(v=>.25+.75*v)});
     }
     if(fighting) {
       // The defenders hold the other side of the field.
