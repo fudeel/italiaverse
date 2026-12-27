@@ -39,6 +39,7 @@ mod ui;
 mod victory;
 mod warehouse;
 mod works;
+mod yard;
 use crate::{game::*, geo::*, language};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -162,6 +163,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 column: None,
                 siege: None,
                 building: None,
+                yard: false,
                 peek: None,
                 frontier: Default::default(),
                 worksites: vec![],
@@ -248,6 +250,8 @@ struct App {
     siege: Option<usize>,
     /// The building on the card.
     building: Option<works::Building>,
+    /// The panel lists what can be built.
+    yard: bool,
     /// What the pointer rests on.
     peek: Option<peek::Peek>,
     /// Where the borders of the regions stand on the map, a little behind the news.
@@ -889,10 +893,10 @@ impl App {
             "muster" => send(Command::Gather(id)),
             "site" => {
                 if let Some(a) = self.node {
-                    send(Command::Junction(crate::network::RoadOrder::Build(
-                        a,
-                        data.into(),
-                    )))
+                    match self.placement_order(a, data) {
+                        Ok(order) => send(Command::Junction(order)),
+                        Err(why) => notice(&why),
+                    }
                 }
             }
             "home" => self.pick(self.g.home(&self.w), true),
@@ -929,7 +933,10 @@ impl App {
                 self.movement();
                 self.atmosphere()
             }
-            "orders" => html("orders", &self.order_menu(data)),
+            "orders" => {
+                self.mark_place(data);
+                html("orders", &self.order_menu(data))
+            }
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
                     self.agree(order)
@@ -961,6 +968,7 @@ impl App {
                 self.settle_layer();
                 self.camp_action("plot", id);
             }
+            "yard" => self.open_yard(),
             "place" => self.begin_placement(data),
             "place-at" => self.commit_placement(id),
             "cancel-placement" => self.cancel_placement(),

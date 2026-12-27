@@ -1694,8 +1694,6 @@
     "plots_free": "{0} of {1} plots free",
     "upgrade": "Upgrade",
     "highest_level": "highest level",
-    "road": "On the road",
-    "15_defense_at_one": "+15 defense at one crossing",
     "stops_one_attacker": "Stops one attacker",
     "coast": "On the coast",
     "you_get_nothing_back": "You get nothing back for it.",
@@ -1891,9 +1889,7 @@
     },
     "select_army_then_click": "Select an army, then click this intersection to attack it.",
     "enemies_hold_retake_use": "Enemies hold it. Retake it to use its buildings.",
-    "build_here": "Build here",
-    "15_defense_at_crossing": "+15 defense at this crossing",
-    "built": "Built"
+    "15_defense_at_crossing": "+15 defense at its intersection"
   },
   "roads": {
     "port_stands": "port stands",
@@ -1979,15 +1975,12 @@
   "selection": {
     "choose_intersection_you_control": "Choose an intersection you control",
     "no_free_plots": "No free plots",
-    "no_eligible_intersection_check": "No eligible intersection. Check materials, research and free plots.",
     "you_need_city_send": "You need a city to send a mission",
     "city": "City",
     "demolish": "Demolish {0}?",
     "no_refund": "No refund",
     "junction": "Junction #{0}",
     "details": "Details",
-    "market": "Market",
-    "services": "Services",
     "defenses": "Defenses",
     "next": "Next"
   },
@@ -2834,7 +2827,8 @@
     "get_tokens": "Get tokens",
     "3d_weather": "3D weather on",
     "3d_weather_off_still": "3D weather off · it still affects your troops",
-    "choose_highlighted_road_intersection": "Choose a highlighted road intersection",
+    "hold_highlighted_intersection": "Hold a highlighted intersection to build there",
+    "hold_to_build": "Hold to build: {0}",
     "send_workers": "Send workers",
     "send_troops": "Send troops",
     "drop_province_or_work": "Drop on a province or a work site.",
@@ -2871,7 +2865,6 @@
     "selected_province": "Selected province",
     "back_map": "Back to map",
     "building_placement": "Building placement",
-    "place": "Place",
     "map_orders": "Map orders",
     "full_screen": "Full screen",
     "full_screen_leave": "Leave full screen",
@@ -2908,6 +2901,20 @@
     "select": "Select the troops",
     "train": "Train troops",
     "train_note": "In the Troops view"
+  },
+  "yard": {
+    "ready": "You can build now",
+    "blocked": "Not possible yet",
+    "place": "Place",
+    "choose_then_hold": "Choose a building, then hold the intersection where it goes.",
+    "in_town": "In the main town",
+    "here": "At this intersection",
+    "held_by": "Held by {0}",
+    "nothing_now": "Nothing is possible now",
+    "possible_now": {
+      "one": "{0} building possible now",
+      "other": "{0} buildings possible now"
+    }
   },
   "guests": {
     "troops_wait_at": "{0} units wait at {1}, held by {2}",

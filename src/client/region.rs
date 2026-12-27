@@ -1,7 +1,6 @@
 //! Selection-specific controls shared by the map, the inspector and touch menu.
 use super::{ui::button, *};
 use crate::{
-    catalog::item,
     coalitions::Action as Group,
     logistics::{Action as Trade, Payment},
 };
@@ -207,122 +206,37 @@ impl App {
         }
         s + "</details>"
     }
-    pub fn junction_panel(&self, a: usize) -> String {
+    /// The troops of the player at an intersection, or how to get there.
+    pub fn crossing_troops(&self, a: usize) -> String {
         let g = &self.g;
         let r = g.region;
-        let node = g.network.nodes.get(&a);
-        let area = &self.w.areas[a];
-        let mut s = format!(
-            "<div class='scene'><div><div><small>{} · {}</small><h1>{}</h1></div></div></div><section class='details' data-scroll id='junction-{a}'>",
-            self.w.places[area.province].city(),
-            t!("region.intersection"),
-            area.name
-        );
         // They may be guests of whoever holds the place.
         let army = g.troops_of(&self.w, a, r);
-        let held = g.military_owner(&self.w, a) == r;
-        if self.layer != TROOPS {
-            // The troops here are one click away, in their own view.
-            if count(army) > 0 {
-                s += &button(
-                    &format!("station:{a}"),
-                    "swords",
-                    &t!("region.move_troops", count(army)),
-                    "secondary",
-                )
-            }
-        } else if held || count(army) > 0 {
-            s += "<div class='duo'>";
-            if count(army) > 0 {
-                s += &button(
-                    &format!("station:{a}"),
-                    "swords",
-                    &t!("region.move_troops", count(army)),
-                    "primary",
-                )
-            }
-            if held {
-                s += &button(
-                    &format!("muster:{a}"),
-                    "flag",
-                    t!("barracks.call_all_here"),
-                    "secondary",
-                )
-            }
-            s += "</div>"
-        } else if g.hostility_check(r, g.military_owner(&self.w, a)).is_ok() {
-            s += &format!("<p class='tip'>{}</p>", t!("region.select_army_then_click"))
+        let holder = g.military_owner(&self.w, a);
+        if holder != r && count(army) == 0 {
+            return if g.hostility_check(r, holder).is_ok() {
+                format!("<p class='tip'>{}</p>", t!("region.select_army_then_click"))
+            } else {
+                String::new()
+            };
         }
-        if !g.owns(area.province) {
-            return s + "</section>";
-        }
-        if !g.controls_site(&self.w, a) {
-            return s + &format!(
-                "<p class='missing'>{}</p></section>",
-                t!("region.enemies_hold_retake_use")
-            );
-        }
-        let city = &g.camps[area.province];
-        for (slot, site) in city.sites.iter().enumerate() {
-            if *site == Some(a) {
-                let name = city.plots[slot].map_or_else(
-                    || t!("region.under_construction").to_string(),
-                    |b| format!("{} · {}", b.kind.name(), t!("camp.grade", b.level)),
-                );
-                s += &button(&format!("manage-site:{slot}"), "map", &name, "secondary");
-            }
-        }
-        s += &format!("<h3>{}</h3>", t!("region.build_here"));
-        s += &self.balances();
-        if let Some(job) = node.and_then(|n| n.job.as_ref()) {
-            s += &self.job_bar(a, job)
-        }
-        for (id, name, desc) in [
-            (
-                "barricade",
-                t!("site.barricade"),
-                t!("region.15_defense_at_crossing"),
-            ),
-            ("trap", t!("site.trap"), t!("barracks.stops_one_attacker")),
-        ] {
-            let p = item(id);
-            let check = g.node_plan(&self.w, a, id);
-            let built = check
-                .as_ref()
-                .is_err_and(|e| e == t!("harbor.already_built"));
-            write!(
-                s,
-                "<div class='structure'>{}<div><b>{name}</b><small>{desc}</small>",
-                barracks::model(id)
+        let mut s = String::from("<div class='duo'>");
+        if count(army) > 0 {
+            s += &button(
+                &format!("station:{a}"),
+                "swords",
+                &t!("region.move_troops", count(army)),
+                "primary",
             )
-            .unwrap();
-            if built {
-                s += &format!("</div><strong>{}</strong></div>", t!("region.built"));
-                continue;
-            }
-            s += &self.price_tag(
-                area.province,
-                p.gold,
-                p.materials(),
-                g.network.regions[r].minutes(p.minutes, true),
-            );
-            if let Err(why) = &check {
-                write!(s, "<small class='missing'>{why}</small>").unwrap()
-            }
-            write!(
-                s,
-                "</div><button class='tiny fill' data-action='site:{id}' {}>{}</button></div>",
-                if check.is_err() { "disabled" } else { "" },
-                t!("barracks.build")
-            )
-            .unwrap()
         }
-        s += &button(
-            &format!("pick:{}", area.province),
-            "map",
-            self.w.places[area.province].city(),
-            "secondary",
-        );
-        s + "</section>"
+        if holder == r {
+            s += &button(
+                &format!("muster:{a}"),
+                "flag",
+                t!("barracks.call_all_here"),
+                "secondary",
+            )
+        }
+        s + "</div>"
     }
 }

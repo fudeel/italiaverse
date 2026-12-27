@@ -155,6 +155,10 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 #hold-progress{position:fixed;pointer-events:none;width:46px;height:46px;transform:translate(-50%,-50%) rotate(-90deg);z-index:16;filter:drop-shadow(0 1px 3px #031623)}
 #hold-progress[hidden]{display:none}
 #hold-progress circle{stroke:#74ffe4;stroke-width:4;stroke-dasharray:100;fill:#09223644}
+/* Larger than the dot, so that a finger finds it. */
+#labels .junction>.hit{r:13px}
+@media(pointer:coarse){#labels .junction>.hit{r:19px}}
+#labels .junction.chosen>.spot{r:12px;stroke-width:4;fill:#0d4a4a}
 #labels .junction text{font-weight:800;text-anchor:middle;pointer-events:none}
 #labels .junction{pointer-events:all;cursor:pointer}
 .oprow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 0}
@@ -215,12 +219,11 @@ body[data-placement]:not([data-placement=""]) #site-ghost{display:block;position
 body[data-placement]:not([data-placement=""]) #site-controls{display:flex;position:fixed;z-index:9;left:50%;top:calc(var(--head) + 60px + var(--top));transform:translateX(-50%);align-items:center;gap:8px;max-width:95vw;width:max-content;background:#0b2134f5;padding:11px 14px;border:1px solid #528175;border-radius:14px;box-shadow:0 5px 25px #03132070}
 #site-controls small{display:block;max-width:310px;font-size:12px;color:#b7d3dd}
 #site-controls button,.site-choices button{padding:10px 12px;border:1px solid #3c6179;border-radius:10px;background:#18384e}
-#site-controls #place-confirm{background:#147454}
-#site-controls button:disabled,.site-choices button:disabled{opacity:.55}
+.site-choices button:disabled{opacity:.55}
 .site-choices{display:grid;gap:6px;margin:6px 0 16px}
 .site-choices button{display:grid;justify-items:start;text-align:left;gap:3px}
 .site-choices button:hover{border-color:#84e7d2}
-#labels .junction[data-site=true] circle{fill:#065245;stroke-width:2}
+#labels .junction[data-site=true] .spot{fill:#065245;stroke-width:2}
 body[data-placement]:not([data-placement=""]) #labels .junction[data-site=false]{opacity:.35}
 body[data-placement]:not([data-placement=""]) :is(#action,#corner,#hint){display:none}
 @media(max-width:700px),(max-height:540px){body[data-placement]:not([data-placement=""]) #site-controls{top:auto;bottom:calc(85px + env(safe-area-inset-bottom));font-size:14px;padding:8px}}
@@ -585,6 +588,9 @@ body[data-mode]{--accent:#f0c987}
 .details>.textlink{display:flex;flex-direction:row-reverse;align-items:center;gap:5px;margin:10px auto 0}
 .details>.textlink .ico{width:14px;height:14px}
 #lens .options .good{padding:0 7px}
+#lens .options .build{flex:1;justify-content:center;display:flex;align-items:center;gap:8px;height:38px;border-radius:11px;background:#2a8a68;font:700 14.5px DM;color:#fff}
+#lens .options .build:hover,#lens .options .build[aria-pressed=true]{background:#35a37c;color:#fff}
+#lens .options .build .ico{width:18px;height:18px;color:inherit}
 #lens .options .good .ico{width:18px;height:18px;color:inherit}
 .goal-card p{margin:6px 0 10px;color:#c0d2e0}
 .goal-card .track{height:7px;flex:none}

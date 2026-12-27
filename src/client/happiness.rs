@@ -250,33 +250,43 @@ impl App {
         s + &self.civic(Project::Water, t!("happiness.8_happiness_good"), "happy")
             + &self.civic(Project::Market, &market(), "bank")
     }
+    /// A project under construction, with the time left and the ways to end it sooner.
+    pub fn civic_job(&self, k: Project, symbol: &str) -> Option<String> {
+        let g = &self.g;
+        let i = self.selected;
+        let c = &g.provinces[i].civic;
+        let end = match k {
+            Project::Market => c.market_end,
+            Project::Water => c.water_end,
+            Project::Relief => None,
+        }?;
+        let price = c.payments[k as usize].unwrap_or_else(|| catalog::item(k.id()));
+        let finish = format!(
+            "{} · {} {}",
+            t!("word.finish"),
+            price.rush_tokens,
+            icon("token")
+        );
+        Some(format!(
+            "<div class='deed'>{}<span><b>{}</b><small>{}</small></span>{}{}</div>",
+            icon(symbol),
+            k.name(),
+            t!("time.left", duration(end - g.now)),
+            region::action(Command::ChangeCivic(i, k, end, true), &finish),
+            region::action(Command::ChangeCivic(i, k, end, false), t!("word.cancel"))
+        ))
+    }
     fn civic(&self, k: Project, effect: &str, symbol: &str) -> String {
         let g = &self.g;
         let i = self.selected;
         let c = &g.provinces[i].civic;
-        let (action, built, end) = match k {
-            Project::Market => ("market", c.market, c.market_end),
-            Project::Water => ("water", c.water, c.water_end),
-            Project::Relief => ("relief", false, None),
+        let (action, built) = match k {
+            Project::Market => ("market", c.market),
+            Project::Water => ("water", c.water),
+            Project::Relief => ("relief", false),
         };
-        if let Some(t) = end {
-            let price = c.payments[k as usize].unwrap_or_else(|| catalog::item(k.id()));
-            return format!(
-                "<div class='deed'>{}<span><b>{}</b><small>{}</small></span>{}{}</div>",
-                icon(symbol),
-                k.name(),
-                t!("time.left", duration(t - g.now)),
-                region::action(
-                    Command::ChangeCivic(i, k, t, true),
-                    &format!(
-                        "{} · {} {}",
-                        t!("word.finish"),
-                        price.rush_tokens,
-                        icon("token")
-                    ),
-                ),
-                region::action(Command::ChangeCivic(i, k, t, false), t!("word.cancel"))
-            );
+        if let Some(job) = self.civic_job(k, symbol) {
+            return job;
         }
         if built {
             return settled(symbol, k.name(), effect);

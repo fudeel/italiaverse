@@ -1867,8 +1867,6 @@
     },
     "upgrade": "Migliora",
     "highest_level": "livello massimo",
-    "road": "Sulla strada",
-    "15_defense_at_one": "+15 di difesa a un incrocio",
     "stops_one_attacker": "Ferma un attaccante",
     "coast": "Sulla costa",
     "you_get_nothing_back": "Non riavrai niente in cambio.",
@@ -2064,9 +2062,7 @@
     "move_troops": "Sposta {0} unità",
     "select_army_then_click": "Seleziona un esercito, poi clicca questo incrocio per attaccarlo.",
     "enemies_hold_retake_use": "È in mano ai nemici. Riprendilo per usare i suoi edifici.",
-    "build_here": "Costruisci qui",
-    "15_defense_at_crossing": "+15 di difesa a questo incrocio",
-    "built": "Costruita"
+    "15_defense_at_crossing": "+15 di difesa al suo incrocio"
   },
   "roads": {
     "port_stands": "il porto è in piedi",
@@ -2152,15 +2148,12 @@
   "selection": {
     "choose_intersection_you_control": "Scegli un incrocio che controlli",
     "no_free_plots": "Nessun terreno libero",
-    "no_eligible_intersection_check": "Nessun incrocio adatto. Controlla materiali, ricerca e terreni liberi.",
     "you_need_city_send": "Per inviare una missione serve una città",
     "city": "Città",
     "demolish": "Demolire {0}?",
     "no_refund": "Nessun rimborso",
     "junction": "Incrocio #{0}",
     "details": "Dettagli",
-    "market": "Mercato",
-    "services": "Servizi",
     "defenses": "Difese",
     "next": "Avanti"
   },
@@ -3016,7 +3009,8 @@
     "get_tokens": "Prendi gettoni",
     "3d_weather": "Meteo 3D attivo",
     "3d_weather_off_still": "Meteo 3D disattivato · conta ancora per le tue truppe",
-    "choose_highlighted_road_intersection": "Scegli un incrocio evidenziato",
+    "hold_highlighted_intersection": "Tieni premuto un incrocio evidenziato per costruire",
+    "hold_to_build": "Tieni premuto per costruire: {0}",
     "send_workers": "Invia lavoratori",
     "send_troops": "Invia truppe",
     "drop_province_or_work": "Rilascia su una provincia o su un cantiere.",
@@ -3053,7 +3047,6 @@
     "selected_province": "Provincia selezionata",
     "back_map": "Torna alla mappa",
     "building_placement": "Posizionamento dell’edificio",
-    "place": "Costruisci",
     "map_orders": "Ordini sulla mappa",
     "full_screen": "Schermo intero",
     "full_screen_leave": "Esci dallo schermo intero",
@@ -3090,6 +3083,20 @@
     "select": "Seleziona le truppe",
     "train": "Addestra truppe",
     "train_note": "Nella vista Truppe"
+  },
+  "yard": {
+    "ready": "Puoi costruire ora",
+    "blocked": "Non ancora possibile",
+    "place": "Posiziona",
+    "choose_then_hold": "Scegli una costruzione, poi tieni premuto l’incrocio dove metterla.",
+    "in_town": "Nel capoluogo",
+    "here": "In questo incrocio",
+    "held_by": "Controllato da: {0}",
+    "nothing_now": "Per ora niente",
+    "possible_now": {
+      "one": "{0} costruzione possibile ora",
+      "other": "{0} costruzioni possibili ora"
+    }
   },
   "guests": {
     "troops_wait_at": "{0} unità in attesa a {1}, in mano {2|to}",

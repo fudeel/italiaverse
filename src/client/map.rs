@@ -1691,9 +1691,10 @@ impl App {
                 5
             };
             // Buildings show their model. An empty crossing shows that it is free.
+            let busy = !war && self.busy(a);
             let badge = if placing {
                 if valid { "+" } else { "×" }
-            } else if n.is_some_and(|n| n.job.is_some()) {
+            } else if busy || n.is_some_and(|n| n.job.is_some()) {
                 "…"
             } else if first.is_none() && !war && (z > 3. || city) && own {
                 "+"
@@ -1716,9 +1717,10 @@ impl App {
             };
             let class = match self.building {
                 Some(Building::Site(b, _)) if a == b => " chosen",
+                _ if selected && self.layer == 3 => " chosen",
                 _ => "",
             };
-            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-orders="{}" {peek} transform="translate({x} {y}) scale({})">{title}<circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, manage || camped, 1./z).unwrap();
+            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-orders="{}" {peek} transform="translate({x} {y}) scale({})">{title}<circle class="hit"/><circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, manage || camped, 1./z).unwrap();
             if !placing
                 && (z >= 2.4 || city || selected || manage || war)
                 && let Some((n, site)) = first
@@ -1733,7 +1735,7 @@ impl App {
                 };
                 write!(s, r##"<g {open} data-peek='site:{a}:{n}' transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
             }
-            if n.is_some_and(|n| n.job.is_some()) {
+            if busy || n.is_some_and(|n| n.job.is_some()) {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##
             }
             if camped {

@@ -160,6 +160,10 @@ pub fn definitions() -> String {
             r#"<path fill="currentColor" d="M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z"/>"#,
         ),
         (
+            "hammer",
+            r#"<path fill="currentColor" stroke="none" d="M12.5 3.2L17 1.5L22.5 7L20.6 8.9L19.2 8.6L16.6 11.2L10.8 5.4Z"/><path stroke-width="3.6" d="M12.8 9.2L3.6 18.4"/>"#,
+        ),
+        (
             "jobs",
             r#"<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V3H16V7M2 12Q12 16 22 12M12 12V16"/>"#,
         ),

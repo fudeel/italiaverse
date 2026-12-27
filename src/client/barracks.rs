@@ -1,5 +1,5 @@
 //! The province panel: buildings, army, workers and city life, one tab each.
-use super::{art::icon, ui::button, *};
+use super::{art::icon, ui::button, yard::Lot, *};
 use crate::passage::Travel;
 use std::fmt::Write;
 
@@ -182,35 +182,11 @@ impl App {
     }
     /// Work under way on this tab.
     fn queue(&self) -> String {
-        let g = &self.g;
-        let c = &g.camps[self.selected];
-        let mut s = String::new();
-        for (i, j) in c
-            .queue
-            .iter()
-            .enumerate()
+        let queue = self.g.camps[self.selected].queue.iter().enumerate();
+        let s: String = queue
             .filter(|(_, j)| desk(j.task) == self.desk())
-        {
-            let active = !c.queue[..i].iter().any(|a| a.task.lane() == j.task.lane());
-            let label = j.task.label(c, g.scale);
-            let mut ops = String::new();
-            if j.task.construction() && active {
-                let price = crate::catalog::item(j.task.catalog_id(c).unwrap()).rush_tokens;
-                ops += &action(
-                    &format!("rush:{}", j.id),
-                    &format!("{} · {price} {}", t!("word.finish"), icon("token")),
-                    "tiny",
-                    g.network.regions[g.region].tokens < price,
-                )
-            }
-            let refund = if j.task.construction() {
-                t!("barracks.cancel_half_materials_back")
-            } else {
-                t!("barracks.cancel_refund")
-            };
-            ops += &button(&format!("cancel:{}", j.id), "close", refund, "only");
-            write!(s, r#"<div class="job"><div><b>{label}</b><small>{}</small><div class="track"><i style="width:{}%"></i></div></div>{ops}</div>"#, if active { duration(c.eta(i)) } else { t!("barracks.waiting", duration(c.eta(i))) }, 100-j.left*100/j.total).unwrap()
-        }
+            .map(|(k, _)| self.job_row(k))
+            .collect();
         if s.is_empty() {
             s
         } else {
@@ -219,6 +195,40 @@ impl App {
                 self.selected
             )
         }
+    }
+    /// One order of the province: the time left and the ways to end it sooner.
+    pub(super) fn job_row(&self, k: usize) -> String {
+        let g = &self.g;
+        let c = &g.camps[self.selected];
+        let j = &c.queue[k];
+        let active = !c.queue[..k].iter().any(|a| a.task.lane() == j.task.lane());
+        let label = j.task.label(c, g.scale);
+        let mut ops = String::new();
+        if j.task.construction() && active {
+            let price = crate::catalog::item(j.task.catalog_id(c).unwrap()).rush_tokens;
+            ops += &action(
+                &format!("rush:{}", j.id),
+                &format!("{} · {price} {}", t!("word.finish"), icon("token")),
+                "tiny",
+                g.network.regions[g.region].tokens < price,
+            )
+        }
+        let refund = if j.task.construction() {
+            t!("barracks.cancel_half_materials_back")
+        } else {
+            t!("barracks.cancel_refund")
+        };
+        ops += &button(&format!("cancel:{}", j.id), "close", refund, "only");
+        let left = duration(c.eta(k));
+        let left = if active {
+            left
+        } else {
+            t!("barracks.waiting", left)
+        };
+        let done = 100 - j.left * 100 / j.total;
+        format!(
+            r#"<div class="job"><div><b>{label}</b><small>{left}</small><div class="track"><i style="width:{done}%"></i></div></div>{ops}</div>"#
+        )
     }
     fn workers(&self) -> String {
         let g = &self.g;
@@ -574,11 +584,6 @@ impl App {
     fn build(&self) -> String {
         let g = &self.g;
         let c = &g.camps[self.selected];
-        let slot = if c.empty(self.plot) {
-            Some(self.plot)
-        } else {
-            self.free_plot()
-        };
         let free = (0..PLOTS).filter(|&i| c.empty(i)).count();
         let mut s = format!(
             "<div class='line'><b>{}</b><span>{}</span></div>",
@@ -607,44 +612,9 @@ impl App {
                 write!(s, "<div class='structure'>{}<div><b>{title}</b><small>{detail} · {}</small></div></div>", model(key), t!("barracks.highest_level")).unwrap()
             }
         }
-        for (i, k) in KINDS.into_iter().enumerate() {
-            if (k == Kind::Tower || c.slot(k).is_none())
-                && let Some(plot) = slot
-            {
-                s += &self.offer(
-                    k.model(),
-                    k.name(),
-                    &purpose(k, g.scale),
-                    Task::Build(plot, k),
-                    &format!("build:{i}"),
-                    t!("barracks.build"),
-                )
-            }
-        }
+        s += &self.works(Lot::Town(self.selected));
         if self.layer != TROOPS {
-            s += &self.depot_row()
-        }
-        s += &format!("<h3>{}</h3>", t!("barracks.road"));
-        for (id, name, detail) in [
-            (
-                "barricade",
-                t!("site.barricade"),
-                t!("barracks.15_defense_at_one"),
-            ),
-            ("trap", t!("site.trap"), t!("barracks.stops_one_attacker")),
-        ] {
-            let p = crate::catalog::item(id);
-            let d = &g.network.regions[g.region];
-            let lock = d.check(id).err();
-            write!(s, "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>", model(id), self.price_tag(
-                    self.selected,
-                    p.gold,
-                    p.materials(),
-                    d.minutes(p.minutes, true)
-                ), lock.as_ref().map_or(String::new(), |why| format!(
-                    "<small class='missing'>{why}</small>"
-                )), action(&format!("place:{id}"), t!("barracks.build"), "tiny fill", lock.is_some()))
-            .unwrap()
+            write!(s, "<h3>{}</h3>{}", t!("yard.in_town"), self.depot_row()).unwrap()
         }
         if self.w.places[self.selected].harbor.is_some() {
             s += &format!("<h3>{}</h3>", t!("barracks.coast"));

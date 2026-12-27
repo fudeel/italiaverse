@@ -390,7 +390,7 @@ try {
     return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height];
   };
   // Marker centers share the labels group's projection in both flat and tilted views.
-  const siteGhost=el("site-ghost"), confirmSite=el("place-confirm"), tip=el("place-tip");
+  const siteGhost=el("site-ghost"), tip=el("place-tip");
   const placing=()=>!!body.dataset.placement;
   let snapped=null, lastPointer=null, points=null;
   function intersections(){
@@ -419,8 +419,7 @@ try {
     const x=snapped?.x??e.clientX,y=snapped?.y??e.clientY;
     siteGhost.style.transform="translate("+x+"px,"+y+"px)";
     siteGhost.classList.toggle("snapped",!!snapped);
-    tip.textContent=snapped?snapped.element.querySelector("title").textContent:t("play.choose_highlighted_road_intersection");
-    confirmSite.disabled=!snapped;
+    tip.textContent=snapped?t("play.hold_to_build",snapped.element.querySelector("title").textContent):t("play.hold_highlighted_intersection");
   }
   function place(){
     if(!placing()||!snapped)return;
@@ -428,16 +427,14 @@ try {
     send("place-at:"+id);
     if(narrow.matches&&body.dataset.inspector==="open")drawer("province");
   }
-  confirmSite.onclick=place;
   new MutationObserver(()=>{
     points=null;snapped=null;lastPointer=null;
-    confirmSite.disabled=true;
     if(placing()){
       drawer();
       const b=map.getBoundingClientRect();
       siteGhost.style.transform="translate("+(b.left+b.width/2)+"px,"+(b.top+b.height/2)+"px)";
       siteGhost.classList.remove("snapped");
-      tip.textContent=t("play.choose_highlighted_road_intersection");
+      tip.textContent=t("play.hold_highlighted_intersection");
     }
   }).observe(body,{attributes:true,attributeFilter:["data-placement"]});
   const refreshNodes=()=>{
@@ -472,8 +469,8 @@ try {
     sheet.style.top=clamp(y-30,innerHeight-sheet.offsetHeight)+"px";
     sheet.querySelector(".orders button:not(:disabled)")?.focus({preventScroll:true});
   }
-  function startHold(e,target){
-    if(!target || !sheet.hidden || el("overlay").firstChild || menu.open)return;
+  function startHold(e,done){
+    if(!sheet.hidden || el("overlay").firstChild || menu.open)return;
     const x=e.clientX,y=e.clientY;
     cancelHold();
     ring.style.left=x+"px";ring.style.top=y+"px";
@@ -483,8 +480,8 @@ try {
     ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
     hold=setTimeout(()=>{
       if(!drag||drag.id!==e.pointerId||moved)return cancelHold();
-      moved=true;release();
-      orders(target,x,y);
+      moved=true;release();cancelHold();
+      done(x,y);
     },delay);
   }
   map.addEventListener("pointerleave",cancelHold);
@@ -587,9 +584,10 @@ try {
     const type=orbit?"orbit":placing()&&map.contains(e.target)?"site":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
     if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
-      if(placing()){showSite(e);drag.startedOnSite=!!snapped;return;}
+      // A building goes up where the finger or the mouse stays until the ring is full.
+      if(placing()){showSite(e);if(snapped)startHold(e,place);return;}
       const target=landing(e);
-      if(body.dataset.armed || target?.dataset.orders==="true")startHold(e,target?.dataset.drop);
+      if(target&&(body.dataset.armed || target.dataset.orders==="true"))startHold(e,(x,y)=>orders(target.dataset.drop,x,y));
     }
   });
   // Troops light up under the pointer and a little before it reaches them. A click then selects
@@ -706,7 +704,7 @@ try {
       return follow();
     }
     if(drag.type==="site"){
-      if(!drag.startedOnSite)slide(dx,dy);
+      slide(dx,dy);
       return showSite(e);
     }
     if(drag.type==="pan"){
@@ -735,10 +733,7 @@ try {
     }
     if(!drag||e.pointerId!==drag.id)return;
     if(drag.type==="site"){
-      if(placing()){
-        showSite(e);
-        if(!moved&&e.pointerType==="mouse")place();
-      }
+      if(placing())showSite(e);
       moved=true;
       return release();
     }

@@ -19,14 +19,37 @@ fn row(k: &str, cmd: &str, label: &str, detail: &str, class: &str, enabled: bool
 }
 
 impl App {
+    /// A long press selects the intersection as well, so the player sees which one it was.
+    pub fn mark_place(&mut self, data: &str) {
+        let mut key = data.split(':');
+        let node = matches!(key.next(), Some("node" | "site"));
+        let a = key.next().and_then(|a| a.parse::<usize>().ok());
+        if let Some(a) = a.filter(|&a| node && self.layer == 3 && self.w.junction(a)) {
+            self.open("");
+            self.deselect();
+            self.selected = self.w.areas[a].province;
+            self.node = Some(a);
+            self.redraw()
+        }
+    }
     /// The orders of `pick:7`, a town, or `node:42`, an intersection, with one of its buildings
-    /// behind another colon. `confirm:` asks before that building goes.
+    /// behind another colon. `site:42:0` is that building by its number, and `confirm:` asks
+    /// before it goes.
     pub fn order_menu(&self, data: &str) -> String {
         let (kind, key) = data.split_once(':').unwrap_or(("pick", data));
         let (id, extra) = key.split_once(':').unwrap_or((key, ""));
         let Ok(id) = id.parse::<usize>() else {
             return String::new();
         };
+        if kind == "site" {
+            if !self.w.junction(id) {
+                return String::new();
+            }
+            let site = extra.parse::<usize>().ok();
+            let site = site.and_then(|n| self.g.sites_at(&self.w, id).get(n).copied());
+            let key = site.map_or(String::new(), |s| serde_json::to_string(&s).unwrap());
+            return self.order_menu(&format!("node:{id}:{key}"));
+        }
         let node = matches!(kind, "node" | "confirm");
         let a = if node && self.w.junction(id) {
             id
@@ -60,6 +83,9 @@ impl App {
                     title = name
                 }
                 rows += &more
+            }
+            if node && self.layer == 3 {
+                rows += &self.build_order(a)
             }
             if !rows.is_empty() && self.layer == TROOPS {
                 rows += &self.look_at(a)
@@ -280,8 +306,45 @@ impl App {
             .filter(|&j| self.g.owns(j) && self.g.provinces[j].troops > 0)
             .min_by_key(|&j| (distance(self.at(j), spot) * 100.) as i64)
     }
+    /// The way to the list of what can be built at an intersection. Others keep theirs to
+    /// themselves, but the player may look at what stands there.
+    fn build_order(&self, a: usize) -> String {
+        let label = t!("barracks.build");
+        if self.g.controls_site(&self.w, a) {
+            let note = match self.openings(a) {
+                0 => t!("yard.nothing_now").into(),
+                n => t!("yard.possible_now", n),
+            };
+            return row(
+                "hammer",
+                &format!("inspect-node:{a}"),
+                label,
+                &note,
+                "move",
+                true,
+            );
+        }
+        let mut s = String::new();
+        for (n, site) in self.g.sites_at(&self.w, a).into_iter().enumerate() {
+            let cmd = format!("building:site:{a}:{n}");
+            s += &row(
+                "search",
+                &cmd,
+                site.name(),
+                t!("selection.details"),
+                "",
+                true,
+            )
+        }
+        let why = if self.g.owns(self.w.areas[a].province) {
+            t!("region.enemies_hold_retake_use").to_owned()
+        } else {
+            t!("yard.held_by", REGIONS[self.g.military_owner(&self.w, a)])
+        };
+        s + &row("hammer", "", label, &why, "", false)
+    }
     /// The buildings of an intersection that the view of now is about.
-    fn sites_here(&self, a: usize) -> Vec<Site> {
+    pub fn sites_here(&self, a: usize) -> Vec<Site> {
         let mut sites = self.g.sites_at(&self.w, a);
         sites.retain(|s| self.layer != TROOPS || s.military());
         sites
@@ -340,18 +403,12 @@ impl App {
                     .iter()
                     .any(|j| j.task.site() == Some(slot));
             }
-            Site::Market => {
-                let cmd = format!("quick:market:{i}");
-                s += &row("coins", &cmd, t!("selection.market"), "", "", true)
-            }
-            Site::Fountains => {
-                let cmd = format!("quick:happiness:{i}");
-                s += &row("happy", &cmd, t!("selection.services"), "", "", true)
-            }
-            _ => {
+            // Region leads there with its button to build.
+            _ if self.layer == TROOPS => {
                 let cmd = format!("inspect-node:{a}");
                 s += &row("shield", &cmd, t!("selection.defenses"), "", "", true)
             }
+            _ => (),
         }
         let key = serde_json::to_string(&site).unwrap();
         s += &row(

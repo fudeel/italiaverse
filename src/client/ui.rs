@@ -68,6 +68,9 @@ impl App {
         if let Some(card) = card {
             return html("panel", &card);
         }
+        if self.yard {
+            return html("panel", &self.yard_panel());
+        }
         if let Some(a) = self.node {
             return html("panel", &self.junction_panel(a));
         }

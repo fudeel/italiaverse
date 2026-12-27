@@ -9,6 +9,7 @@ impl App {
         self.steering = false;
         self.siege = None;
         self.building = None;
+        self.yard = false;
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;
