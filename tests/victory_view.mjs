@@ -479,8 +479,37 @@ try {
     send("pick:"+aosta);
     assert.match(html.get("panel"),/plots free/);
     const node=html.get("panel").match(/data-action='(node:\d+)'/)[1];
+    // A long press on an intersection selects it and leads to what can be built there.
     send("orders:"+node);
-    assert.equal(html.get("orders"),"");
+    assert.equal(attrs.get("game.data-inspector"),"closed");
+    assert.match(html.get("labels"),new RegExp('junction chosen"[^>]*data-action="'+node+'"'));
+    const lead=html.get("orders").match(/data-action='(inspect-node:\d+)'[^]*<b>Build<\/b><small>\d+ buildings? possible now/)[1];
+    for(const way of [lead,"yard"]) {
+      send("orders:"+node);
+      send(way);
+      assert.equal(attrs.get("game.data-inspector"),"open");
+      const list=html.get("panel");
+      assert.ok(list.includes("id='junction-"+node.slice(5)+"'"),way);
+      for(const work of ["barracks","motor_pool","arsenal","radar","bunker","barricade","trap","market_hall","fountains"])
+        assert.ok(list.includes("data-action='site:"+work+"'"),work);
+      assert.doesNotMatch(list,/data-action='(place|station):/);
+    }
+    // Without an intersection the same list comes first and the place on the map afterwards.
+    send("deselect");
+    send("yard");
+    assert.match(html.get("panel"),/id='yard'.+data-action='place:radar' >/s);
+    assert.match(html.get("lens"),/data-action='yard' aria-pressed='true'/);
+    submitted=null;
+    send("place:radar");
+    assert.equal(attrs.get("game.data-inspector"),"closed");
+    assert.equal(attrs.get("game.data-placement"),"radar");
+    send("key:Escape");
+    assert.equal(attrs.get("game.data-placement"),"");
+    assert.match(html.get("panel"),/id='yard'/);
+    assert.equal(submitted,null);
+    send("mode:5");
+    assert.doesNotMatch(html.get("lens"),/data-action='yard'/);
+    send("mode:3");send("pick:"+aosta);
     const camera=attrs.get("atlas.viewBox");
     send("tab:2");assert.match(html.get("panel"),/Hire worker/);
     // The army has a view of its own. Neither view shows what belongs to the other.
@@ -702,6 +731,17 @@ try {
     send("orders:"+site);
     assert.doesNotMatch(html.get("orders"),/Train Infantry/);
     assert.match(html.get("orders"),/Upgrade/);
+    assert.match(html.get("orders"),/<b>Build<\/b>/);
+    // A press on one of its buildings asks about that one.
+    send("orders:site:"+area+":1");
+    assert.match(html.get("orders"),/<b>Barricade<\/b>/);
+    // Others keep what they build to themselves. The player only looks.
+    send("state:"+JSON.stringify({...campus,speed:1,provinces:campus.provinces.map((p,i)=>i===aosta?{...p,owner:2}:p)}));
+    send("orders:"+site);
+    assert.match(html.get("orders"),/data-action='building:site:\d+:0'/);
+    assert.match(html.get("orders"),/disabled>.+<b>Build<\/b><small>Held by /);
+    assert.doesNotMatch(html.get("orders"),/Demolish|Upgrade/);
+    send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:5");
     send("orders:"+site);
     const sheet=html.get("orders");
