@@ -145,7 +145,7 @@ static TERRAIN: LazyLock<Vec<Terrain>> = LazyLock::new(|| {
         .collect()
 });
 
-fn scramble(mut h: u64) -> u64 {
+pub(crate) fn scramble(mut h: u64) -> u64 {
     h = h.wrapping_add(0x9e37_79b9_7f4a_7c15);
     h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);

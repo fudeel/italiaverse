@@ -46,6 +46,7 @@ pub(super) fn decode(s: &str, w: &World) -> Result<Game> {
     // Numbers given to orders are not a new save version.
     g.number_orders();
     g.settle_climate(versalis::weather::OLD_CLIMATE);
+    g.settle_cipher(crypto::seed());
     Ok(g)
 }
 pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {
@@ -83,6 +84,7 @@ pub(super) fn found(
     let id = crypto::random();
     let time = now_ms();
     g.settle_climate(time as u64);
+    g.settle_cipher(crypto::seed());
     g.begin(italian(time));
     g.speed = speed(rate);
     weather::follow(&mut g);

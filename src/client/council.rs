@@ -93,51 +93,6 @@ impl App {
         s += "</div>";
         s
     }
-    pub fn spy_reports(&self) -> String {
-        let mut s = String::new();
-        for m in self
-            .g
-            .network
-            .spies
-            .iter()
-            .filter(|m| m.region == self.g.region && m.target == self.selected)
-        {
-            write!(
-                s,
-                "<div class='spy-report'><b>{}</b><small>{} · {}</small></div>",
-                m.op.title(),
-                m.report.as_deref().unwrap_or(t!("council.spy_en_route")),
-                duration(m.end - self.g.now)
-            )
-            .unwrap()
-        }
-        s
-    }
-    pub fn espionage_screen(&self) -> String {
-        use crate::espionage::Operation::*;
-        let i = self.selected;
-        let mut s = self.spy_reports();
-        s += &format!(
-            "<p>{}</p><div class='spy-list'>",
-            t!("council.choose_one_assignment_reports")
-        );
-        for (op, desc) in [
-            (Recon, t!("council.reveal_city_army_troops")),
-            (Secrets, t!("council.reveal_hidden_traps_research")),
-            (
-                Sabotage,
-                t!("council.disable_local_production_fortifications"),
-            ),
-            (Influence, t!("council.add_10_reputation_every")),
-        ] {
-            let item = crate::catalog::item(op.id());
-            let disabled = self.g.spy_check(i, op).err();
-            let status = disabled.as_deref().unwrap_or(t!("word.send"));
-            let cmd = serde_json::to_string(&Command::Spy(i, op)).unwrap();
-            write!(s, "<button data-action='act:{cmd}' {}><div><b>{}</b><small>{desc}</small><small>{} · {} · {}</small></div><strong>{status}</strong></button>", if disabled.is_some(){"disabled"}else{""}, op.title(), t!("treaty.gold", item.gold), t!("treaty.influence", item.power), duration(item.minutes)).unwrap()
-        }
-        s + "</div>"
-    }
     fn trade_state(&self, b: usize) -> &'static str {
         let d = &self.g.diplomacy;
         let a = self.g.region;

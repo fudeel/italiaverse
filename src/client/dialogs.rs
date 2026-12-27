@@ -94,11 +94,12 @@ impl App {
             }
             "espionage" => {
                 s += &self.espionage_screen();
-                format!(
-                    "{} · {}",
-                    t!("dialogs.espionage"),
-                    self.w.places[self.selected].city()
-                )
+                if self.spy_target() {
+                    let city = self.w.places[self.selected].city();
+                    format!("{} · {city}", t!("dialogs.espionage"))
+                } else {
+                    t!("dialogs.espionage").into()
+                }
             }
             "research" => {
                 s += &self.research_screen();

@@ -405,6 +405,12 @@ impl App {
                 t!("dialogs.under_way"),
                 self.under_way().len(),
             ),
+            (
+                "open:espionage",
+                "eye",
+                t!("dialogs.espionage"),
+                g.free_spies(g.region) as usize,
+            ),
             ("open:rankings", "podium", t!("dialogs.world_rankings"), 0),
             ("open:find", "search", t!("hud.find_town"), 0),
             ("open:log", "scroll", t!("dialogs.history"), 0),

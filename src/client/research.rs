@@ -200,6 +200,7 @@ impl App {
             }
             self.study = data.into()
         }
+        self.dialog = "research".into();
         self.dialog_view()
     }
     pub fn research_screen(&self) -> String {

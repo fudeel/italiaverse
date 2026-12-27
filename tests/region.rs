@@ -74,7 +74,7 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
 #[test]
 fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
-    assert_eq!(TREE.len(), 10);
+    assert_eq!(TREE.len(), 16);
     // Every project tells the player what it gives.
     assert!(TREE.iter().all(|t| !t.effects().is_empty()));
     let i = w.id("RM");
@@ -335,6 +335,7 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     assert!(!g.view(LAZIO).network.nodes[&a].trap);
     assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
     assert!(g.apply(&w, Command::Spy(usize::MAX, Secrets)).is_err());
+    g.network.regions[LAZIO].completed.push("agents".into());
     let base = g.mission_gain(i, LAZIO, Mission::Propaganda);
     let income = g.hourly(&w, i, 0);
     for op in [Recon, Secrets, Influence, Sabotage] {

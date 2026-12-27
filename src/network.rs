@@ -20,6 +20,9 @@ pub struct Network {
     pub commerce: Commerce,
     #[serde(default)]
     pub spies: Vec<crate::espionage::Assignment>,
+    /// Decides which spies are caught. No player sees it. With zero nobody is ever caught.
+    #[serde(default)]
+    pub cipher: u64,
     pub serial: u32,
 }
 impl Network {
@@ -31,6 +34,7 @@ impl Network {
         self.spies
             .iter()
             .map(|m| m.end)
+            .chain(self.regions.iter().flat_map(|d| d.recruits.iter().copied()))
             .chain(
                 self.nodes
                     .values()
@@ -700,6 +704,7 @@ impl Game {
                 || d.reserve.iter().any(|&v| v < 0)
                 || d.invested < 0
                 || d.funding.values().any(|&v| !(0..=1_000_000).contains(&v))
+                || d.recruits.iter().any(|&end| end <= self.now)
         }) || self.network.coalitions.iter().any(|c| {
             c.members.is_empty()
                 || c.members.len() > 5

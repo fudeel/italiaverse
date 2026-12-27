@@ -107,6 +107,7 @@ impl Game {
         }
         g.messages.retain(|m| m.involves(r));
         g.network.spies.retain(|v| v.region == r);
+        g.network.cipher = 0;
         for (owner, d) in g.network.regions.iter_mut().enumerate() {
             if owner != r {
                 d.tokens = 0;
@@ -114,7 +115,10 @@ impl Game {
                 d.invested = 0;
                 d.funding.clear();
                 d.project = None;
+                d.masked_watch = Some(self.watch(owner));
                 d.completed.clear();
+                d.spies = 0;
+                d.recruits.clear();
             }
         }
         for c in &mut g.network.coalitions {

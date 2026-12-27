@@ -48,6 +48,15 @@ pub fn known(name: &str) -> &str {
         "Aerial reconnaissance" => t!("research.reconnaissance"),
         "Factory automation" => t!("research.automation"),
         "Amphibious engineering" => t!("research.amphibious"),
+        "Espionage" => t!("research.branch_espionage"),
+        "Secret operations" => t!("research.track_operations"),
+        "Counter-espionage" => t!("research.track_counter"),
+        "Field agents" => t!("research.agents"),
+        "False identities" => t!("research.cover"),
+        "Subversion" => t!("research.subversion"),
+        "Informants" => t!("research.informants"),
+        "Counter-intelligence" => t!("research.counterintelligence"),
+        "Double agents" => t!("research.double_agents"),
         "Treasury grant" => t!("boost.treasury_grant"),
         "Diplomatic support" => t!("boost.diplomatic_support"),
         "Construction tokens" => t!("boost.construction_tokens"),
@@ -297,6 +306,18 @@ pub struct Technology {
     /// Road intersections added to the sight of radar posts.
     #[serde(default)]
     pub tower_sight: usize,
+    /// More spies that a government can have at once.
+    #[serde(default)]
+    pub spies: u32,
+    /// Points off the risk that its own spies are caught.
+    #[serde(default)]
+    pub cover: u32,
+    /// Points on the risk of every foreign spy in its provinces.
+    #[serde(default)]
+    pub watch: u32,
+    /// Whoever it catches spies for it from then on.
+    #[serde(default)]
+    pub turns: bool,
 }
 impl Technology {
     /// What the project gives, in a few words each. Add a line here with every new effect.
@@ -311,6 +332,9 @@ impl Technology {
                 "artillery" => t!("catalog.unlocks_artillery").into(),
                 "bunker" => t!("catalog.unlocks_command_bunkers").into(),
                 "trap" => t!("catalog.unlocks_traps").into(),
+                "spy_sabotage" => t!("catalog.unlocks_sabotage").into(),
+                "spy_influence" => t!("catalog.unlocks_rumors").into(),
+                "spy_revolt" => t!("catalog.unlocks_revolts").into(),
                 _ => t!("catalog.unlocks", id.replace('_', " ")),
             })
             .collect();
@@ -325,6 +349,18 @@ impl Technology {
         }
         if self.tower_sight > 0 {
             list.push(t!("catalog.tower_sight", self.tower_sight))
+        }
+        if self.spies > 0 {
+            list.push(t!("catalog.more_spies", self.spies))
+        }
+        if self.cover > 0 {
+            list.push(t!("catalog.spy_cover", self.cover))
+        }
+        if self.watch > 0 {
+            list.push(t!("catalog.spy_watch", self.watch))
+        }
+        if self.turns {
+            list.push(t!("catalog.spies_turn").into())
         }
         list
     }
@@ -346,6 +382,9 @@ pub static TREE: LazyLock<Vec<Technology>> = LazyLock::new(|| {
                 && (0..=80).contains(&t.build_pct)
                 && t.troop_sight <= 3
                 && t.tower_sight <= 3
+                && t.spies <= 10
+                && t.cover <= 100
+                && t.watch <= 100
         );
         assert!(
             ids.insert(&t.id)
@@ -399,6 +438,15 @@ pub struct Development {
     // Version 11 campaigns paid in full on starting a project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<(String, i64)>,
+    /// Trained spies, at home or on a mission.
+    #[serde(default = "crate::espionage::first_spies")]
+    pub spies: u32,
+    /// When each spy in training is ready.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recruits: Vec<i64>,
+    /// What a player may know of the counter-espionage of others. The host keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masked_watch: Option<u32>,
 }
 impl Default for Development {
     fn default() -> Self {
@@ -409,6 +457,9 @@ impl Default for Development {
             invested: 0,
             funding: BTreeMap::new(),
             project: None,
+            spies: crate::espionage::first_spies(),
+            recruits: vec![],
+            masked_watch: None,
         }
     }
 }
@@ -465,6 +516,11 @@ impl Development {
             ));
         }
         Ok(())
+    }
+    /// What the finished projects add up to.
+    pub fn gained(&self, field: fn(&Technology) -> u32) -> u32 {
+        let done = TREE.iter().filter(|t| self.completed.contains(&t.id));
+        done.map(field).sum()
     }
     pub fn bonus(&self, build: bool) -> i64 {
         TREE.iter()
