@@ -231,7 +231,7 @@ assert.ok(lit.has("near"));
 el("map").listeners.pointerleave();
 assert.equal(sent.pop(),"peek:");
 assert.ok(!lit.has("near"));
-// Buildings of the scene answer in the Economy view only.
+// Buildings of the scene answer in the Economy view only. Elsewhere a click takes the province.
 land.closest=k=>["[data-action]","[data-drop]","#provinces [data-action]"].includes(k)?land:null;
 land.querySelector=()=>null;
 const click=()=>{pointer("pointerdown",150);pointer("pointerup",150);pointer("click",150)};
@@ -245,7 +245,7 @@ for (const [mode,key,reply] of [["1","worksite:3","worksite:3"],["1","farms","fa
     assert.ok(sent.includes("peek:"+reply));
     assert.equal(sent.pop(),"building:"+reply);
     assert.deepEqual(marks.at(-1),[reply,true]);
-  } else assert.deepEqual(orders(),[]);
+  } else assert.deepEqual(orders(),mode==="3"?[]:["pick:7"]);
 }
 // Troops light up a little before the pointer reaches them, and a long press there selects them.
 body.dataset.mode="5";

@@ -220,7 +220,7 @@ body[data-placement]:not([data-placement=""]) #site-controls{display:flex;positi
 #labels .junction[data-site=true] .spot{fill:#065245;stroke-width:2}
 body[data-placement]:not([data-placement=""]) #labels .junction[data-site=false]{opacity:.35}
 body[data-placement]:not([data-placement=""]) :is(#action,#corner,#hint){display:none}
-@media(max-width:700px),(max-height:540px){body[data-placement]:not([data-placement=""]) #site-controls{top:auto;bottom:calc(85px + env(safe-area-inset-bottom));font-size:14px;padding:8px}}
+@media(max-width:700px),(max-height:540px){body[data-placement]:not([data-placement=""]) #site-controls{top:auto;bottom:calc(85px + env(safe-area-inset-bottom));font-size:14px;padding:8px} body[data-placement]:not([data-placement=""]) #lens .options{display:none}}
 
 
 
