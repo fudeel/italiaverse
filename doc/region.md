@@ -14,14 +14,15 @@ A garrison guards its route. A barricade adds 15 defense and a trap removes one 
 
 ## Relations and conquest
 
-Select a foreign province in **Happiness**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+Select a foreign province in **Happiness**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. [Spies and counter-espionage](../GUIDE.md#spies-and-counter-espionage) explains training, risk and research. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
 
 | Assignment | Effect |
 | --- | --- |
 | Steal secrets | Reveal completed research, campaign tokens, oil, iron and local traps. |
 | Scout troops | Report the garrison by unit type and reveal troops at road intersections. |
 | Sabotage infrastructure | Disable local production and fortifications while repairs are underway. |
-| Support propaganda | Add 10 reputation to each of your propaganda missions arriving in that province. |
+| Secret propaganda | Gain as much reputation as an open propaganda mission, and add 10 to each of your propaganda missions arriving in that province. |
+| Start a revolt | Take the province without a war from 50% reputation. A capital never revolts. |
 
 Happiness at the start of the siege sets the duration of battles and occupation. Travel time stays the same. Each phase rounds up to a whole campaign minute.
 
@@ -38,7 +39,7 @@ Above 50%, each point adds 2% of the normal duration. Your reputation multiplies
 
 ## Research and coalitions
 
-Open **Research** (B) in the upper-left menu. **Army** and **Industry** are tabs. Each row is a line of projects and each column a research level, with the current one in blue. A green tick marks a finished project, a gold frame one you can fund, a blue frame one in progress and a lock one that needs something first. Click a project to see its benefit, requirements and price. Click a missing requirement to go to it. **Pay** funds a part and **Unlock now** pays the rest. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
+Open **Research** (B) in the upper-left menu. **Army**, **Industry** and **Espionage** are tabs. Each row is a line of projects and each column a research level, with the current one in blue. A green tick marks a finished project, a gold frame one you can fund, a blue frame one in progress and a lock one that needs something first. Click a project to see its benefit, requirements and price. Click a missing requirement to go to it. **Pay** funds a part and **Unlock now** pays the rest. Each gold payment counts toward the next level. Level 2 opens at 250 gold and level 3 at 1,000. Prerequisites still apply. The last payment includes any influence due and unlocks the project immediately. Time alone adds no progress.
 
 **Field optics** (Army, level 2, after Ballistics) lets troops see one more road intersection ahead. **Aerial reconnaissance** (Army, level 3) adds one more for troops and radar posts.
 
@@ -68,7 +69,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `items` | Each key is a unique ID. Keep the existing IDs so saved orders and research links remain valid. |
 | `gold`, `power` | Treasury money and influence. Use `bullion` for gold as a material. |
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
-| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The four `spy_*` entries set mission fees and travel times. |
+| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The five `spy_*` entries set mission fees and travel times, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
 | `surplus_price` | Gold for one unit of each good that computer governments sell at midnight. 0 keeps a good off the market. |
 | `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. On the market, players set their own prices. |
@@ -82,6 +83,8 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `neutral_reputation`, `hated_pct`, `loved_pct` | The reputation that leaves conquest at its normal time, and the time percentages at reputation 0 and 100. |
 | `reputation_defense_pct` | How much defense a province gains against a government it hates and loses against one it loves. |
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
+| `spies`, `cover` | Room for more spies, and points taken off the risk of your own. Completed projects add up. |
+| `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
 | `troop_sight`, `tower_sight` | Road intersections added to what troops and radar posts see. Completed projects add up. |
 

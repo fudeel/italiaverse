@@ -234,7 +234,7 @@ fn rumors_win_people_over_in_secret() {
     // At full reputation the province joins at once, like after any other mission.
     let mut g = setup().1;
     learn(&mut g, LAZIO, &["agents"]);
-    g.provinces[i].influence[LAZIO] = 99 - before as u32;
+    g.provinces[i].influence[LAZIO] = 99 - before;
     g.apply(&w, Command::Spy(i, Influence)).unwrap();
     g.tick(&w, item("spy_influence").minutes);
     assert_eq!(g.provinces[i].owner, LAZIO);

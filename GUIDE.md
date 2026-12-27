@@ -226,6 +226,27 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 
 Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves.
 
+### Spies and counter-espionage
+
+1. As Lazio, press **B** and open the **Espionage** tab. **Field agents** costs 250 gold and unlocks secret propaganda and sabotage. **Informants** adds 15 points to the risk of every foreign spy in your provinces.
+2. Open **More → Espionage** and press **Train a spy**. It costs 120 gold and 4 influence, and the spy is ready after four hours. Without research there is room for three.
+3. Select **Terni** in **Happiness** and press **Send spy**. Each mission shows its price, its time and its risk. Send **Secret propaganda**. The mission is listed under **In progress** and the screen stays open.
+4. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
+5. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
+
+The risk is the base of the mission plus the watch of the other government, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%.
+
+| Project | Level | Effect |
+| --- | ---: | --- |
+| Field agents | 1 | Secret propaganda and sabotage |
+| False identities | 2 | −10 points of risk, room for one more spy |
+| Subversion | 3 | Revolts, −10 points of risk, room for one more spy |
+| Informants | 1 | +15 points of risk for foreign spies |
+| Counter-intelligence | 2 | +15 points of risk for foreign spies |
+| Double agents | 3 | +20 points of risk for foreign spies, and a caught one works for you if you have room |
+
+Computer governments do not send spies yet.
+
 ### Weather and celebrations
 
 Every province has one sky: clear, rain, storm, fog or snow. It may change every three hours. Fronts drift from west to east, altitude and winter turn rain into snow, and fog forms in calm air over the Po plain and the inland basins, thickest around dawn. The campaign's climate number, chosen when it starts, decides all of it in advance, so the forecast in the **Weather** view (key 5) is always right and every player sees the same one. Older saves receive a climate when they load.
@@ -333,6 +354,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
 | `src/messages.rs`, `src/client/messages.rs`, `web/hold.js` | Messages between players: price, turns and privacy, the message screen, and the button that answers a long press. `tests/messages.rs` and `tests/hold.mjs` cover them |
+| `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, missions, the risk of being caught and what follows from it, and their screen |
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |

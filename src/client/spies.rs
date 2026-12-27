@@ -13,6 +13,15 @@ use crate::{
 };
 use std::fmt::Write;
 
+fn symbol(op: Operation) -> &'static str {
+    match op {
+        Operation::Recon => "eye",
+        Operation::Secrets => "scroll",
+        Operation::Influence => "horn",
+        Operation::Sabotage => "alert",
+        Operation::Revolt => "flag",
+    }
+}
 fn price(id: &str) -> String {
     let p = item(id);
     format!(
@@ -104,7 +113,7 @@ impl App {
                 &format!("study:{}", t.id),
                 "star",
                 t!("word.research"),
-                &known(&t.name),
+                known(&t.name),
                 "",
             )
         }
@@ -140,7 +149,7 @@ impl App {
                 } else {
                     ""
                 },
-                icon(if project.is_some() { "lock" } else { "search" }),
+                icon(if project.is_some() { "lock" } else { symbol(op) }),
                 op.title(),
                 self.mission_text(op),
                 price(op.id()),
@@ -172,7 +181,7 @@ impl App {
             }
             s += &link(
                 &format!("spy-go:{}", m.target),
-                "search",
+                symbol(m.op),
                 m.op.title(),
                 &format!(
                     "{} · {}",

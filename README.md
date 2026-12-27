@@ -280,6 +280,22 @@ A deal for another player costs 50 gold to send, whatever the answer, and can ca
 
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
+### Spies
+
+Open **More → Espionage**, or select a foreign province in **Happiness** and press **Send spy**. Every government starts with two spies and can have three. **Train a spy** costs 120 gold and 4 influence and takes four hours. Each mission keeps one spy busy until it is over, and its card shows the risk of being caught before you send anyone.
+
+| Mission | What it does | Risk |
+| --- | --- | ---: |
+| Scout troops | Shows the troops of the province for a day | 10% |
+| Steal secrets | Shows research, tokens, reserves and hidden traps | 15% |
+| Secret propaganda | Wins people over without your name, and helps your open propaganda for a day | 20% |
+| Sabotage infrastructure | Stops local production and fortifications for a day | 30% |
+| Start a revolt | The province joins you without a war. It needs 50% reputation there, and a capital never revolts | 40% |
+
+Nobody learns who sent a spy unless the spy is caught. A caught spy is lost, both governments read who sent it, and a computer government thinks 25 points less of you.
+
+The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the last three missions, lowers the risk of your spies and makes room for more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points, and in the end turns a caught spy into one of yours.
+
 ### Messages to other players
 
 Open **Messages** (C), or press **Message** on the card of a government that a player runs. Write up to 280 characters, then hold the button, or the Enter key, for five seconds. The button fills from left to right. Letting go early sends nothing and costs nothing.
@@ -436,6 +452,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.
+- [x] Trained spies with five missions and a risk of being caught, and a research branch for espionage and counter-espionage.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.

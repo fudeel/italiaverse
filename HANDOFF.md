@@ -10,6 +10,18 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
+### Spies and counter-espionage
+
+`src/espionage.rs` holds spies from training to capture. A government has `Development.spies`, two at first, and `recruits` in training. `Command::TrainSpy` and `Command::Spy` start both, and `Game::finish_spies` ends them. A mission is decided in the one minute it ends: `caught` compares its risk with a number made from `Network.cipher`, the government, the province, the mission and that minute. So the result is the same at every speed and after a restart, and `Game::tick` stays deterministic. The host sets the cipher with `settle_cipher` for new and loaded campaigns. `view` in `src/lobby.rs` sends 0 in its place, because a player who knew it could tell the result in advance. In a world straight from `Game::new` it is 0 and nobody is ever caught. A test that needs a capture calls `settle_cipher` first.
+
+`spy_risk` is the one place for the risk, on the host and on the card. A player has to know the watch of other governments to read it, but not their projects, so `view` sends the sum as `masked_watch`. `Game::unmask` is the one place where a government is named for spying. The spy is lost, both sides get a private note and the opinion falls by 25. Whatever else follows from a capture belongs there.
+
+`data/research.json` has the branch with its two rows, and `spies`, `cover`, `watch` and `turns` of `Technology` in `src/catalog.rs` carry the effects. Sabotage and secret propaganda need **Field agents** now. Missions already on the way in older campaigns still arrive. All new fields have serde defaults, so `SAVE_VERSION` stays 12.
+
+`src/client/spies.rs` draws the screen, which opens from **More** and from a foreign province. `worker(7)` and `worker(8)` in `src/client/models.rs` are the spy and the guard, with their flat signs in `src/client/flat.rs`. Computer governments do not send spies yet.
+
+Run `cargo test --locked --test espionage` for the rules. `tests/victory_view.mjs` reads the missions and their risk through the packaged host, and sends spies until one brings a report home. On 27 December 2026 all 242 Rust tests, formatting, native and WASM Clippy apart from the older lints in `src/comuni.rs` and `tests/statecraft.rs`, and the nine Node checks passed. In headless Chrome, as Lazio, the branch was funded, a spy trained, a province won with a revolt and a spy caught in Perugia. The screens were read in Italian on the 2D map at 1366 and 390 pixels, and in English on the 3D map at 1366. They have not been tried on a real phone yet.
+
 ### Controls and HUD
 
 The HUD and the map controls were rebuilt in December 2026 around one rule: click what you own, then click where it goes. The save version stays at 12. The new `Order.id` has a serde default, and older saves receive ids when they load.
