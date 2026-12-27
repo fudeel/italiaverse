@@ -564,7 +564,7 @@ try {
     // Guests stand beside the troops of the holder and can be selected there.
     league.network.guests=[{region:alone.region,province:foreign,army:[3,0,0,0,0]}];
     send("state:"+JSON.stringify(league));
-    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-drop="pick:'+foreign+'"'));
+    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-hold="soldiers:'+foreign+'"'));
     send("deselect");send("soldiers:"+foreign);
     assert.match(html.get("panel"),/3 of 3/);
     send("pick:"+aosta);
@@ -633,7 +633,7 @@ try {
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;
     send("mode:5");
-    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
+    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-hold="column:'+column+'"'));
     // The pointer shows where the column is going.
     assert.ok(html.get("movement").includes('data-peek="column:'+column+'"'));
     send("peek:column:"+column);
@@ -726,7 +726,22 @@ try {
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:3");send("deselect");
-    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-orders="true"'));
+    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-hold=\'orders:'+site+"'"));
+    // A building of the player has a green outline and a list of its own. That of a stranger has
+    // none, that of an ally a blue one and that of an enemy a red one.
+    const barracks=()=>html.get("labels").match(new RegExp("<g[^>]+data-hold='orders:site:"+area+":0'[^>]+>"))[0];
+    assert.match(barracks(),/data-side="ours"/);
+    // Its people like the player enough to show what they built.
+    const lost=campus.provinces.map((p,i)=>i===aosta?{...p,owner:8,influence:p.influence.map(()=>100)}:p);
+    const bonds=[{a:1,b:8,kind:"Alliance",until:campus.now+9000}];
+    const wars=[{attacker:8,defender:1,cause:"Surprise",since:campus.now,score:0}];
+    for(const [side,ties] of [["",{}],["friend",{bonds}],["foe",{wars}]]){
+      send("state:"+JSON.stringify({...campus,speed:1,provinces:lost,diplomacy:{...campus.diplomacy,bonds:[],wars:[],...ties}}));
+      send(site);
+      assert.match(barracks(),new RegExp('data-side="'+side+'"'));
+    }
+    send("deselect");
+    send("state:"+JSON.stringify({...campus,speed:1}));
     // The Region view improves a barracks, the Troops view trains in it as well.
     send("orders:"+site);
     assert.doesNotMatch(html.get("orders"),/Train Infantry/);

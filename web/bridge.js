@@ -509,7 +509,7 @@ try {
     ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
     hold=setTimeout(()=>{
       if(!drag||drag.id!==e.pointerId||moved)return cancelHold();
-      moved=true;release();
+      moved=true;release();cancelHold();
       done();
     },delay);
   }

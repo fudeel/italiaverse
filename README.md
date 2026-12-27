@@ -184,7 +184,7 @@ The game opens on **Region**, where you build. **Troops** is for war, and the ot
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Region | Cities, buildings, warehouses, workers and the borders of every region | Click Roma and build a barracks. |
+| 1 · Region | Cities, buildings, warehouses, workers and the borders of every region | Press **Build**, choose a barracks and hold an intersection. |
 | 2 · Troops | Armies, treaties, attack and defense, with the army buildings, barricades, traps and ports | Click a troop marker, then click a city or an intersection. |
 | 3 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
 | 4 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
@@ -235,13 +235,21 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 | Rangers | Barracks, after **All-weather training** | Yes | 9 | Bad weather, scouting, takes provinces |
 | Amphibians | Motor pool, after **Amphibious engineering** | No | 13 | Rain and storms |
 
-Click a city to **Build**. Choose a building and its translucent preview snaps to nearby intersections. Click one to build, or tap and press **Place** on a phone. Select an intersection to station troops or place defenses. A warehouse stands only in the capital of a province. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
+### Building
+
+**Region** always shows a **Build** button above the map views. It lists every building, first what you can build now and below it what is missing for the others. Choose one and its translucent preview follows the pointer. The intersections that can take it light up. Hold one until the ring is full, and the work starts there.
+
+You can also start from the place. Hold an intersection of yours to open its menu, and choose **Build** there to see what it can take. The building then goes up at that intersection at once. Hold a building to upgrade it, look at it or tear it down. A single click never selects or builds anything in this view.
+
+Buildings have an outline: green for yours, blue for those of allies and coalition partners, red for those of your enemies. All others have none. The outline grows stronger under the pointer.
+
+A warehouse stands only in the capital of a province. The [Region guide](doc/region.md) covers spy missions, the market, construction and research.
 
 ### Sea, ports and siege ships
 
 Lanes cross the whole sea between 39 cities close to the shore, and buoys mark the 220 places where they meet. Goods sail along them from any coastal city. Troops need a port of yours, of an ally or of a government that opens its borders to you.
 
-**Click the anchor beside a coastal city to build a port.** It takes 6 hours. No enemy can land while the port stands. A coast without a port is open: attack its city from one of your ports and your troops come ashore there.
+**Hold the anchor beside a coastal city to build a port.** It takes 6 hours. No enemy can land while the port stands. A coast without a port is open: attack its city from one of your ports and your troops come ashore there.
 
 There are two ways to destroy an enemy port:
 
@@ -395,7 +403,10 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Enter | Confirm the card, like its red button. |
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
-| Click a province | Show it in the current view. |
+| Hold a province or a city in Region | Show it. A single click selects nothing there. |
+| Hold an intersection or a building in Region | Open its menu, with **Build**, **Upgrade** and more. |
+| Hold a highlighted intersection with a building chosen | Build there. Escape, a right click or **Cancel** lets go of it. |
+| Click a province in the other views | Show it in the current view. |
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place or right-click it with nothing selected | Open the orders of the place, for the selected troops or for what stands there. |
 | 1–6 | Region, Troops, Political, Economy, Happiness and Weather. |
