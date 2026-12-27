@@ -107,7 +107,8 @@ impl App {
             return;
         }
         if key == "soldiers" || key == "hands" {
-            if !self.g.owns(i) {
+            let army = self.g.troops_of(&self.w, self.w.depot(i), self.g.region);
+            if !self.g.owns(i) && (key == "hands" || count(army) == 0) {
                 return;
             }
             self.layer = if key == "hands" { 3 } else { TROOPS };
@@ -116,7 +117,7 @@ impl App {
                 let target = self.target;
                 if self.selected != i || self.node.is_some() || count(self.force) == 0 {
                     self.pick(i, false);
-                    self.choose_force(self.g.camps[i].army);
+                    self.choose_force(army);
                     self.target = target
                 }
             } else {
@@ -129,7 +130,8 @@ impl App {
             }
         } else {
             let id = self.selected;
-            if !self.g.owns(id) {
+            let troops = matches!(key, "clear" | "unit" | "portion") && self.controls_source();
+            if !self.g.owns(id) && !troops {
                 return;
             }
             let c = &self.g.camps[id];

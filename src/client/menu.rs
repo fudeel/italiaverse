@@ -90,6 +90,8 @@ impl App {
         let time = duration(p.start + p.minutes - self.g.now);
         let mut s = if p.source.waits() {
             t!("command.about", time)
+        } else if p.trip.stops.len() < 2 {
+            self.place(p.to).to_owned()
         } else {
             t!("command.there", time)
         };
@@ -108,83 +110,78 @@ impl App {
             n => format!("{s} · {}", t!("treaty.gold", n)),
         }
     }
-    /// The nearest place of the player's own beside a target.
-    fn beside(&self, to: usize) -> Option<usize> {
-        let (g, w) = (&self.g, &self.w);
-        let mut near: Vec<usize> = (0..w.areas.len())
-            .filter(|&a| a != to && w.land(a) && w.stop(a) && g.military_owner(w, a) == g.region)
-            .collect();
-        near.sort_by_cached_key(|&a| (distance(self.spot(a), self.spot(to)) * 100.) as i64);
-        near.first().copied()
+    /// The card of an order explains a port in the way and leads to it.
+    fn possible(&self, p: &Plan) -> bool {
+        p.barred.is_some() || self.refusal(p).is_none()
     }
-    /// What the selected troops can do with a place.
+    fn plan_row(&self, p: &Plan, k: &str, cmd: &str, label: &str, class: &str) -> String {
+        row(k, cmd, label, &self.forecast(p), class, self.possible(p))
+    }
+    /// What the selected troops can do with a place: attack whoever defends it, or only go there.
+    /// Friends have nothing to fear, so they offer nothing but the move.
     fn troop_orders(&self, source: Source, a: usize) -> String {
         let mut s = String::new();
         let steps = self.steps(source);
-        let plan = self.plan_from(source, a);
-        if let Some(p) = &plan {
-            let label = match (source.waits(), p.attack) {
-                (false, true) => t!("menu.attack"),
-                (false, false) => t!("menu.move"),
-                (true, true) => t!("menu.then_attack"),
-                (true, false) => t!("menu.then_move"),
-            };
-            let (k, class) = if p.attack {
-                ("swords", "attack")
+        if let Some(p) = self.plan_from(source, a, Some(true)) {
+            let label = if source.waits() {
+                t!("menu.then_attack")
             } else {
-                ("flag", "move")
+                t!("menu.attack")
             };
-            // The card of an attack explains a port in the way and leads to it.
-            let ready = p.barred.is_some() || self.refusal(p).is_none();
-            let cmd = format!("march-now:{a}");
-            s += &row(k, &cmd, label, &self.forecast(p), class, ready);
-            if let Source::Place(_) = source {
-                let men = count(p.army);
-                if p.attack
-                    && let Some(army) = self.just_enough(p).filter(|_| self.sight.troops(a))
-                    && count(army) < men
-                {
-                    let men = t!("barracks.troops", count(army));
-                    let cmd = format!("enough-now:{a}");
-                    s += &row("shield", &cmd, t!("menu.just_enough"), &men, "", true)
-                }
-                if !p.attack && men > 1 {
-                    let note = t!("barracks.troops", men.div_ceil(2));
-                    let cmd = format!("half-now:{a}");
-                    s += &row("people", &cmd, t!("menu.move_half"), &note, "", ready)
-                }
+            let cmd = format!("attack-now:{a}");
+            s += &self.plan_row(&p, "swords", &cmd, label, "attack");
+            if let Source::Place(_) = source
+                && let Some(army) = self.just_enough(&p).filter(|_| self.sight.troops(a))
+                && count(army) < count(p.army)
+            {
+                let men = t!("barracks.troops", count(army));
+                let cmd = format!("enough-now:{a}");
+                s += &row("shield", &cmd, t!("menu.just_enough"), &men, "", true)
+            }
+        }
+        let mover = self.plan_from(source, a, Some(false));
+        if let Some(p) = &mover {
+            let label = match (source.waits(), p.friendly) {
+                (false, true) => t!("menu.move"),
+                (false, false) => t!("menu.move_only"),
+                (true, true) => t!("menu.then_move"),
+                (true, false) => t!("menu.then_move_only"),
+            };
+            s += &self.plan_row(p, "flag", &format!("move-now:{a}"), label, "move");
+            let men = count(p.army);
+            if let Source::Place(_) = source
+                && men > 1
+            {
+                let note = t!("barracks.troops", men.div_ceil(2));
+                let cmd = format!("half-now:{a}");
+                s += &row(
+                    "people",
+                    &cmd,
+                    t!("menu.move_half"),
+                    &note,
+                    "",
+                    self.possible(p),
+                )
             }
         }
         // A column can also leave its road for this place at once.
-        if let Source::Next(id) = source
-            && let Some(p) = self.plan_from(Source::Column(id), a)
-        {
-            let label = if p.attack {
-                t!("menu.attack_now")
-            } else {
-                t!("menu.move_now")
-            };
-            let mut note = self.forecast(&p);
-            if !steps.is_empty() {
-                write!(note, " · {}", t!("menu.ends_chain")).unwrap()
+        if let Source::Next(id) = source {
+            for attack in [true, false] {
+                let Some(p) = self.plan_from(Source::Column(id), a, Some(attack)) else {
+                    continue;
+                };
+                let (how, label) = match (attack, p.friendly) {
+                    (true, _) => ("attack", t!("menu.attack_now")),
+                    (_, true) => ("move", t!("menu.move_now")),
+                    (_, false) => ("move", t!("menu.move_only_now")),
+                };
+                let mut note = self.forecast(&p);
+                if !steps.is_empty() {
+                    write!(note, " · {}", t!("menu.ends_chain")).unwrap()
+                }
+                let cmd = format!("divert:{a}:{how}");
+                s += &row("right", &cmd, label, &note, "", self.possible(&p))
             }
-            let ready = p.barred.is_some() || self.refusal(&p).is_none();
-            s += &row("right", &format!("divert:{a}"), label, &note, "", ready)
-        }
-        if plan.as_ref().is_some_and(|p| p.attack)
-            && let Some(b) = self.beside(a)
-            && let Some(p) = self.plan_from(source, b)
-            && self.refusal(&p).is_none()
-        {
-            let note = format!("{} · {}", self.place(b), self.forecast(&p));
-            s += &row(
-                "focus",
-                &format!("march-now:{b}"),
-                t!("menu.move_near"),
-                &note,
-                "",
-                true,
-            )
         }
         if let (Source::Place(_), true) =
             (source, self.g.military_owner(&self.w, a) == self.g.region)
@@ -228,17 +225,17 @@ impl App {
         let i = self.w.areas[a].province;
         let city = !self.w.junction(a);
         let mut s = String::new();
+        let men = count(g.troops_of(&self.w, a, g.region));
+        if men > 0 {
+            let cmd = if city {
+                format!("soldiers:{i}")
+            } else {
+                format!("station:{a}")
+            };
+            let note = t!("barracks.troops", men);
+            s += &row("swords", &cmd, t!("menu.select"), &note, "move", true)
+        }
         if g.military_owner(&self.w, a) == g.region {
-            let men = count(g.at_node(&self.w, a));
-            if men > 0 {
-                let cmd = if city {
-                    format!("soldiers:{i}")
-                } else {
-                    format!("station:{a}")
-                };
-                let note = t!("barracks.troops", men);
-                s += &row("swords", &cmd, t!("menu.select"), &note, "move", true)
-            }
             s += &self.gather_here(a);
             if city {
                 let cmd = format!("quick:train:{i}");
@@ -248,7 +245,15 @@ impl App {
             return s;
         }
         let victim = g.military_owner(&self.w, a);
-        if let Err(why) = g.hostility_check(g.region, victim) {
+        if g.friends(victim, g.region) {
+            // Nobody attacks friends. Their places are there to go to.
+            if let Some(j) = self.nearest_garrison(a) {
+                let label = t!("menu.move_from", self.w.places[j].city());
+                let note = t!("barracks.troops", count(g.camps[j].army));
+                let cmd = format!("sortie:{j}:{a}");
+                s += &row("flag", &cmd, &label, &note, "move", true)
+            }
+        } else if let Err(why) = g.hostility_check(g.region, victim) {
             s += &row("swords", "", t!("menu.attack"), &why, "attack", false)
         } else if let Some(j) = self.nearest_garrison(a) {
             let label = t!("ui.attack_from", self.w.places[j].city());
@@ -396,21 +401,24 @@ impl App {
                     self.sortie(to, a)
                 }
             }
+            "attack-now" => self.order_to(to, Some(true)),
+            "move-now" => self.order_to(to, Some(false)),
             "divert" => {
                 self.steering = true;
-                self.command(to)
+                self.order_to(to, Some(data.ends_with(":attack")))
             }
             "half-now" => {
                 let men = count(self.force).div_ceil(2);
                 self.force = resize(self.force, men);
-                self.command(to)
+                self.order_to(to, Some(false))
             }
             "enough-now" => {
-                let plan = self.source().and_then(|s| self.plan_from(s, to));
+                let attack = Some(true);
+                let plan = self.source().and_then(|s| self.plan_from(s, to, attack));
                 if let Some(army) = plan.and_then(|p| self.just_enough(&p)) {
                     self.force = army
                 }
-                self.command(to)
+                self.order_to(to, attack)
             }
             _ => (),
         }

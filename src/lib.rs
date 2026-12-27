@@ -18,6 +18,7 @@ pub mod field;
 pub mod frontier;
 pub mod game;
 pub mod geo;
+pub mod guests;
 pub mod harbor;
 pub mod lobby;
 pub mod logistics;

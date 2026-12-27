@@ -8,6 +8,7 @@ use crate::{
     diplomacy::Policy,
     game::{Command, Game, Mission},
     geo::{REGIONS, World},
+    guests::Guest,
     treaty::{Accord, Offer, Pledge},
 };
 use serde::{Deserialize, Serialize};
@@ -122,7 +123,7 @@ impl Game {
             )
             .collect()
     }
-    pub(crate) fn neutrality(&mut self, w: &World, action: Action) -> Result<(), String> {
+    pub(crate) fn neutrality(&mut self, action: Action) -> Result<(), String> {
         self.neutrality_check(action)?;
         let r = self.region;
         match action {
@@ -146,7 +147,12 @@ impl Game {
                     open,
                     lost: None,
                 });
-                self.send_home(w, r);
+                // Its own troops leave the friends they stood beside.
+                let away = self.network.guests.extract_if(.., |g| g.region == r);
+                for g in away.collect::<Vec<_>>() {
+                    self.retreat(r, g.province, g.army)
+                }
+                self.send_home(r);
                 self.close_invalid_routes();
                 let msg = format!(
                     "{} · {}",
@@ -158,6 +164,7 @@ impl Game {
             Action::Roads(open) => {
                 let n = self.neutrals.iter_mut().find(|n| n.region == r).unwrap();
                 n.open = open;
+                self.send_home(r);
                 self.close_invalid_routes();
                 let msg = format!("{} · {}", REGIONS[r], roads(open));
                 self.record_to("shield", msg, None, &[r]);
@@ -166,19 +173,29 @@ impl Game {
         }
         Ok(())
     }
-    /// Troops of others at the intersections of a country that became neutral march back home.
-    fn send_home(&mut self, w: &World, r: usize) {
-        let mut guests = vec![];
-        for (&a, n) in &mut self.network.nodes {
+    /// Troops of others go home from the intersections they hold in a neutral country, and from
+    /// all of it while its roads are closed.
+    pub(crate) fn send_home(&mut self, r: usize) {
+        let Some(shut) = self.neutral(r).map(|n| !n.open) else {
+            return;
+        };
+        let mut leaving = vec![];
+        for n in self.network.nodes.values_mut() {
             if self.provinces[n.province].owner == r
                 && let Some(b) = n.occupier.take_if(|b| *b != r)
             {
-                guests.push((b, w.areas[a].province, std::mem::take(&mut n.army)))
+                leaving.push((b, n.province, std::mem::take(&mut n.army)))
             }
         }
-        for (b, i, army) in guests {
+        if shut {
+            let inside = |g: &mut Guest| g.region != r && self.provinces[g.province].owner == r;
+            let guests = self.network.guests.extract_if(.., inside);
+            leaving.extend(guests.map(|g| (g.region, g.province, g.army)))
+        }
+        for (b, i, army) in leaving {
             self.retreat(b, i, army)
         }
+        self.settle_guests()
     }
     /// A government is neutral no longer, and never will be again.
     pub(crate) fn lose_neutrality(&mut self, r: usize, why: Loss) {
@@ -253,15 +270,34 @@ impl Game {
             _ => None,
         }
     }
-    /// The neutral country that keeps a road closed, and why. Unlike other governments it lets
-    /// nobody through, not even troops that march without permission.
+    /// The neutral country that keeps the troops of all others out of a local area. Unlike other
+    /// governments it lets nobody in, not even troops that march without permission.
+    pub fn shut_by(&self, w: &World, a: usize) -> Option<usize> {
+        let owner = self.provinces[w.areas[a].province].owner;
+        let shut = w.land(a) && self.neutral(owner).is_some_and(|n| !n.open);
+        shut.then_some(owner)
+    }
+    /// The neutral country that keeps a road closed, and why.
     pub fn neutral_block(&self, w: &World, closed: &[usize]) -> Option<(usize, String)> {
         closed.iter().find_map(|&a| {
-            let i = w.areas[a].province;
-            let owner = self.provinces[i].owner;
-            let shut = w.land(a) && self.neutral(owner).is_some_and(|n| !n.open);
-            shut.then(|| (i, t!("neutrality.lets_nobody_through", REGIONS[owner])))
+            let owner = self.shut_by(w, a)?;
+            let why = t!("neutrality.lets_nobody_through", REGIONS[owner]);
+            Some((w.areas[a].province, why))
         })
+    }
+    /// A neutral country keeps to open roads itself.
+    pub(crate) fn neutral_trespass(
+        &self,
+        w: &World,
+        r: usize,
+        closed: &[usize],
+    ) -> Option<(usize, String)> {
+        self.neutral(r)?;
+        let a = closed.iter().find(|&&a| w.land(a))?;
+        Some((
+            w.areas[*a].province,
+            t!("neutrality.no_trespass").to_owned(),
+        ))
     }
     pub(crate) fn check_neutrals(&self) -> Result<(), String> {
         if self.neutrals.iter().enumerate().any(|(i, n)| {

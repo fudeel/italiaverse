@@ -615,7 +615,7 @@ impl App {
             return s;
         }
         s += &self.war_note(owner);
-        s += &self.peace_note(owner);
+        s += &self.peace_note(&[owner]);
         for (from, ships, time) in fleets.into_iter().take(3) {
             let price = g.scale.mission_cost(Mission::Attack, ships).0;
             let label = format!(

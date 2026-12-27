@@ -285,7 +285,7 @@ impl App {
             if armies.is_empty() {
                 s += &format!("<p class='missing'>{}</p>", t!("ui.you_have_no_army"))
             }
-            let after = g.facing(r, p.owner);
+            let after = g.facing(r, &[p.owner]);
             for j in armies.into_iter().take(3) {
                 let army = g.camps[j].army;
                 let foot = crate::camp::humans(army) > 0;

@@ -105,8 +105,11 @@ impl App {
                 }),
                 _ => None,
             };
-            let hue = |a: usize| self.leg_hue(target, a, &p.closed);
-            self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.));
+            // Troops that attack where they stand take no road.
+            if p.trip.stops.len() > 1 {
+                let hue = |a: usize| self.leg_hue(target, a, &p.closed);
+                self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.))
+            }
             if let Some((road, time)) = self.conquest(&p) {
                 self.draw_conquest(
                     &mut line,

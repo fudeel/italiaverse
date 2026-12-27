@@ -95,6 +95,8 @@ impl Game {
             n.army = Army::default();
             n.occupier = None;
         }
+        self.network.guests.retain(|g| g.region != region);
+        self.settle_guests()
     }
     /// The world as one player may know it. `look` also leaves out what is out of sight.
     pub fn view(&self, r: usize) -> Game {
@@ -137,13 +139,24 @@ impl Game {
         for (i, c) in g.camps.iter_mut().enumerate() {
             let owner = g.provinces[i].owner;
             if owner != r && self.insight(i, r) != crate::sight::View::Troops {
-                let garrison = self.garrison(i);
+                // With the guests who would fight this player beside it.
+                // The penalty of its holder comes later and is not theirs.
+                let backing = self.backing(i, r, self.now);
+                let garrison = self
+                    .garrison(i)
+                    .with(backing.tired(100 * 100 / self.vigor(owner, self.now)));
                 c.masked_defense = Some(garrison.total());
                 c.masked_vehicles = Some(garrison.vehicles);
                 c.army = Army::default();
                 c.post = None;
             }
         }
+        let known = |i: usize| {
+            self.provinces[i].owner == r || self.insight(i, r) == crate::sight::View::Troops
+        };
+        g.network
+            .guests
+            .retain(|v| v.region == r || known(v.province));
         g.hide_harbors(r, |i| self.insight(i, r) == crate::sight::View::Troops);
         for n in g.network.nodes.values_mut() {
             if g.provinces[n.province].owner != r {

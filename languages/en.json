@@ -729,7 +729,6 @@
     "these_workers_have_already": "These workers have already arrived",
     "no_room_them_at": "No room for them at home",
     "workers_called_back": "Workers called back",
-    "somebody_else_holds": "Somebody else holds {0}",
     "troops_go_on": "Troops leave {0} for {1}",
     "troops_stay": "Troops stay at {0}",
     "no_more_steps": "A chain has {0} steps at most",
@@ -1096,7 +1095,8 @@
     "warn_alliance": "An alliance binds you to defend another country",
     "warn_pact": "A trade pact with a country that is not neutral is help",
     "warn_aid": "Gold, influence or land for a country that is not neutral is help",
-    "warn_spy": "A caught spy ends your neutrality"
+    "warn_spy": "A caught spy ends your neutrality",
+    "no_trespass": "You are neutral. Your troops enter only land that is open to them"
   },
   "peace": {
     "over": "The opening peace is over",
@@ -1458,6 +1458,8 @@
     "road_closed_you": "This road is closed to you.",
     "attack_anyway": "Attack anyway",
     "cross_anyway": "Cross anyway",
+    "move_only": "Move without attacking",
+    "defended_by": "Also defending it: {0}. Whoever defends it goes to war with you.",
     "march_2": "March",
     "way_takes_longer": "the way takes {0} longer",
     "way_takes_less": "the way takes {0} less",
@@ -2885,17 +2887,20 @@
     "look_note": "Opens its panel",
     "attack": "Attack",
     "move": "Move here",
+    "move_only": "Move here without attacking",
     "then_attack": "Then attack",
     "then_move": "Then move here",
+    "then_move_only": "Then move here without attacking",
     "just_enough": "Attack with just enough",
     "move_half": "Move half here",
+    "move_from": "Move here from {0}",
     "attack_now": "Attack at once instead",
     "move_now": "Move here at once instead",
+    "move_only_now": "Move here at once without attacking",
     "ends_chain": "ends the chain",
-    "move_near": "Move close without attacking",
     "drop_last_step": "Remove the last step",
     "stop": "Stop the troops",
-    "stop_note": "At the nearest place they can hold",
+    "stop_note": "At the nearest intersection or city",
     "withdraw_note": "Ends the siege",
     "let_go": "Deselect the troops",
     "let_go_note": "Their orders stay",
@@ -2903,5 +2908,9 @@
     "select": "Select the troops",
     "train": "Train troops",
     "train_note": "In the Troops view"
+  },
+  "guests": {
+    "troops_wait_at": "{0} units wait at {1}, held by {2}",
+    "besiegers_joined_friends": "{1} already holds {2}. {0} units stay in the city"
   }
 }

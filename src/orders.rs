@@ -80,12 +80,14 @@ impl Game {
             .position(|o| o.id == id && o.region == self.region)
             .ok_or_else(|| t!("orders.order_already_complete").into())
     }
-    /// Whether troops of a region may stop in a local area.
+    /// Whether troops of a region may stop in a local area, whoever holds it. Only their own
+    /// garrisons can be full.
     fn may_stand(&self, w: &World, r: usize, a: usize, men: u32) -> bool {
-        self.military_owner(w, a) == r
+        w.stop(a)
+            && self.shut_by(w, a).is_none_or(|b| b == r)
             && (w.junction(a) || {
                 let i = w.areas[a].province;
-                a == w.depot(i) && self.room(i) >= men
+                self.provinces[i].owner != r || self.room(i) >= men
             })
     }
     /// Continue on a trip whose first leg is the road under the column.
@@ -101,11 +103,10 @@ impl Game {
         }
     }
     /// The quickest way from the road to another destination, ahead or back.
-    pub fn redirection(&self, w: &World, o: &Order, to: usize) -> Option<Course> {
+    pub fn redirection(&self, w: &World, o: &Order, to: usize, attack: bool) -> Option<Course> {
         let ([behind, ahead], f) = o.leg(self.now)?;
         let p = w.areas[to].province;
-        let attack = self.military_owner(w, to) != o.region;
-        let mut open = self.open_way(w, o.region, to);
+        let mut open = self.open_way(w, o.region, to, attack);
         // The way already taken stays open. A harbor ahead may have closed.
         let mut passed = true;
         for &a in &o.trip.as_ref()?.stops {
@@ -117,7 +118,7 @@ impl Game {
             .map(|([a, b], along)| {
                 let (rest, mut closed) = w.path(b, to, &open);
                 let mut stops = [vec![a], rest.stops].concat();
-                if attack && to == w.depot(p) {
+                if attack && self.besieges(w, to, o.region) {
                     // A city attack halts at the first local area of the province.
                     if let Some(k) = stops[1..].iter().position(|&s| w.within(s, p)) {
                         stops.truncate(k + 2)
@@ -128,7 +129,7 @@ impl Game {
             })
             .min_by_key(|c| (!c.closed.is_empty(), c.end))
     }
-    /// Where a halted column stops: the nearest place on its road that it holds, else the
+    /// Where a halted column stops: the nearest intersection or city on its road, else the
     /// nearest garrison with room.
     pub fn halting(&self, w: &World, o: &Order) -> Option<Course> {
         let t = o.trip.as_ref()?;
@@ -149,9 +150,10 @@ impl Game {
             .min_by_key(|c| c.end);
         near.or_else(|| {
             (0..self.provinces.len())
+                .filter(|&i| self.provinces[i].owner == o.region)
                 .map(|i| w.depot(i))
                 .filter(stand)
-                .filter_map(|a| self.redirection(w, o, a))
+                .filter_map(|a| self.redirection(w, o, a, false))
                 .filter(|c| c.closed.is_empty())
                 .min_by_key(|c| c.end)
         })
@@ -184,7 +186,9 @@ impl Game {
             }
             if o.kind.armed() {
                 let origin = o.trip.as_ref().map_or(w.depot(o.from), |t| t.stops[0]);
-                if w.junction(origin) {
+                if o.lodged {
+                    self.quarter(w, origin, r, o.army)
+                } else if w.junction(origin) {
                     self.station(w, origin, r, o.army)
                 } else {
                     self.add_army(o.from, o.army)
@@ -214,7 +218,8 @@ impl Game {
             return true;
         }
         let a = o.trip.as_ref().map_or(w.depot(o.from), |t| t.stops[0]);
-        self.military_owner(w, a) == o.region
+        o.lodged
+            || self.military_owner(w, a) == o.region
             || w.junction(a)
                 && count(self.at_node(w, a)) == 0
                 && self.diplomacy.at_war(o.region, self.military_owner(w, a))
@@ -241,23 +246,27 @@ impl Game {
         }
         let r = o.region;
         let p = w.areas[to].province;
-        let defender = self.military_owner(w, to);
-        if (defender != r) != attack {
+        let victims = self.victims(w, to, r);
+        if attack && victims.is_empty() {
             return Err(t!("camp.ownership_changed_review_target").into());
         }
         if o.target(w) == to && (o.kind == Mission::Attack) == attack {
             return Err(t!("orders.already_way_there").into());
         }
         if attack {
-            self.hostility_check(r, defender)?
-        } else if !w.junction(to) && self.room(p) < o.men {
+            for &b in &victims {
+                self.hostility_check(r, b)?
+            }
+        } else if self.holds_town(w, to) && self.room(p) < o.men {
             return Err(t!("camp.garrison_full").into());
         }
         let c = if attack {
-            let after = self.facing(r, defender);
-            after.order(id).and_then(|o| after.redirection(w, o, to))
+            let after = self.facing(r, &victims);
+            after
+                .order(id)
+                .and_then(|o| after.redirection(w, o, to, attack))
         } else {
-            self.redirection(w, &o, to)
+            self.redirection(w, &o, to, attack)
         }
         .ok_or(t!("orders.column_cannot_change_course"))?;
         if let Some((_, why)) = self.harbor_block(w, r, &c.trip, &c.closed) {
@@ -274,9 +283,7 @@ impl Game {
         if attack && o.kind != Mission::Attack {
             self.pay(self.scale.mission_cost(Mission::Attack, o.men))?
         }
-        if attack || !c.closed.is_empty() {
-            self.aggression(w, r, attack.then_some(defender), &c.closed, p)
-        }
+        self.open_fire(w, if attack { &victims } else { &[] }, &c.closed, p);
         // The declaration can move the order when allies join the war.
         let k = self.own_order(id)?;
         self.orders[k].kind = if attack {
@@ -284,7 +291,7 @@ impl Game {
         } else {
             Mission::Transfer
         };
-        self.orders[k].defender = attack.then_some(defender);
+        self.orders[k].defender = victims.first().copied().filter(|_| attack);
         self.follow(w, k, c, to);
         let msg = t!("orders.troops_redirected", w.areas[to].name);
         self.note("swords", msg, Some(p));
@@ -300,13 +307,12 @@ impl Game {
             .filter(|&i| self.owns(i))
             .map(|i| w.depot(i));
         let posts = self.network.nodes.keys().copied();
+        let posts = posts.filter(|&a| w.junction(a) && self.military_owner(w, a) == r);
         let mut sent = 0;
-        for a in garrisons.chain(posts).collect::<Vec<_>>() {
-            let army = self.at_node(w, a);
-            if a != to
-                && count(army) > 0
-                && self.military_owner(w, a) == r
-                && self.road_march(w, [a, to], army, false, false).is_ok()
+        let all = garrisons.chain(posts).chain(self.lodgings(w, r));
+        for a in all.collect::<Vec<_>>() {
+            let army = self.troops_of(w, a, r);
+            if a != to && count(army) > 0 && self.road_march(w, [a, to], army, false, false).is_ok()
             {
                 sent += 1
             }

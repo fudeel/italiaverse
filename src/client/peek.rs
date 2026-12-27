@@ -9,8 +9,8 @@ pub enum Peek {
     Siege(usize),
     /// Workers on their way between two towns.
     Crew(usize, usize),
-    /// Troops at rest in a local area.
-    Army(usize),
+    /// Troops of a region at rest in a local area.
+    Army(usize, usize),
     City(usize),
     Crossing(usize),
     Building(Building),
@@ -26,8 +26,15 @@ impl App {
             ("siege", Ok(i)) => Some(Peek::Siege(i)),
             ("raid", Ok(id)) => Some(Peek::Raid(id as u32)),
             // Selected troops show their own road to that place instead.
-            ("army", Ok(a)) if a < self.w.areas.len() && self.source().is_none() => {
-                Some(Peek::Army(a))
+            ("army", _) if self.source().is_none() => {
+                // `army:42` is whoever holds the place, `army:42:7` the troops of one region.
+                let (a, r) = data.split_once(':').unwrap_or((data, ""));
+                let a = a.parse().ok().filter(|&a| a < self.w.areas.len());
+                a.map(|a| {
+                    let holder = self.g.military_owner(&self.w, a);
+                    let r = r.parse().ok().filter(|&r: &usize| r < 20);
+                    Peek::Army(a, r.unwrap_or(holder))
+                })
             }
             ("city", Ok(i)) if i < self.w.places.len() => Some(Peek::City(i)),
             ("node", Ok(a)) if self.w.junction(a) => Some(Peek::Crossing(a)),
@@ -56,7 +63,7 @@ impl App {
         let owner = match peek {
             Peek::Column(id) => g.order(id).map(|o| o.region),
             Peek::Siege(i) => g.sieges.iter().find(|s| s.province == i).map(|s| s.region),
-            Peek::Army(a) => Some(g.military_owner(&self.w, a)),
+            Peek::Army(_, r) => Some(r),
             Peek::Raid(id) => {
                 let raid = g.harbors.raids.iter().find(|x| x.id == id);
                 raid.map(|x| x.region)
@@ -111,12 +118,11 @@ impl App {
                     "",
                 )
             }
-            Peek::Army(a) => {
+            Peek::Army(a, owner) => {
                 let i = self.w.areas[a].province;
-                let owner = g.military_owner(&self.w, a);
-                let city = !self.w.junction(a);
+                let city = !self.w.junction(a) && owner == g.provinces[i].owner;
                 let hidden = city && g.camps[i].masked_defense.is_some();
-                let army = g.at_node(&self.w, a);
+                let army = g.troops_of(&self.w, a, owner);
                 let men = if city {
                     g.provinces[i].troops
                 } else {

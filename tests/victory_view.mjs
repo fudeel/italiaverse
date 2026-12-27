@@ -499,8 +499,8 @@ try {
     send("choose:0:2");
     send("orders:"+foreign);
     const orders=html.get("orders");
-    for(const what of ["Attack","Move close without attacking","Look at the city","Deselect the troops"])assert.ok(orders.includes("<b>"+what),what);
-    const attack=orders.match(/class='attack' data-action='(march-now:\d+)'/)[1];
+    for(const what of ["Attack","Move here without attacking","Look at the city","Deselect the troops"])assert.ok(orders.includes("<b>"+what),what);
+    const attack=orders.match(/class='attack' data-action='(attack-now:\d+)'/)[1];
     // An attack waits for one confirmation on the card of the same army.
     submitted=null;
     send(attack);
@@ -510,13 +510,45 @@ try {
     assert.deepEqual(order.army,[2,5,5,0,0]);
     assert.equal(order.attack,true);
     assert.equal(overlay(),"");
+    // The same card sends them there without a fight. Closed land needs a word about that.
+    const peaceful=html.get("panel").match(/class='secondary peaceful' data-action='(move-now:\d+)'/)[1];
+    submitted=null;
+    send(peaceful);
+    assert.equal(submitted,null);
+    assert.doesNotMatch(html.get("panel"),/declares war/);
+    const walk=confirmOrder().Junction.March;
+    assert.deepEqual([walk.to,walk.attack,walk.trespass],[order.to,false,true]);
     send("call-off");
+    // Partners offer nothing but the move.
+    const alone=await state(),league=structuredClone(alone);
+    league.network.coalitions.push({id:9000,name:"League",charter:"",open:false,members:[alone.region,alone.provinces[foreign].owner],invites:[],applications:[]});
+    send("state:"+JSON.stringify(league));
+    send("orders:pick:"+foreign);
+    assert.doesNotMatch(html.get("orders"),/attack-now:|without attacking/);
+    assert.match(html.get("orders"),/<b>Move here</);
+    // The land between them belongs to others, so the card asks about the road.
+    send(html.get("orders").match(/class='move' data-action='(move-now:\d+)'/)[1]);
+    assert.doesNotMatch(html.get("panel"),/declares war|move-now:/);
+    const visit=confirmOrder().Junction.March;
+    assert.deepEqual([visit.to,visit.attack],[order.to,false]);
+    send("call-off");
+    // Guests stand beside the troops of the holder and can be selected there.
+    league.network.guests=[{region:alone.region,province:foreign,army:[3,0,0,0,0]}];
+    send("state:"+JSON.stringify(league));
+    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-drop="pick:'+foreign+'"'));
+    send("deselect");send("soldiers:"+foreign);
+    assert.match(html.get("panel"),/3 of 3/);
+    send("pick:"+aosta);
+    assert.deepEqual(confirmOrder().Junction.March.army,[3,0,0,0,0]);
+    send("call-off");
+    send("state:"+JSON.stringify(alone));
+    send("deselect");send("soldiers:"+aosta);send("choose:0:2");
     send("aim:soldiers:"+aosta+"|"+node);
     assert.ok(html.get("route").includes("data-destination='"+node.slice(5)+"'"));
     assert.match(html.get("route"),/tracked-path/);
     send("orders:"+node);
     assert.match(html.get("orders"),/data-action='half-now:\d+'/);
-    const move=html.get("orders").match(/class='move' data-action='(march-now:\d+)'/)[1];
+    const move=html.get("orders").match(/class='move' data-action='(move-now:\d+)'/)[1];
     const march=action(move).Junction.March;
     assert.equal(march.to,Number(node.slice(5)));
     for(let k=0;k<8;k++)send("in");

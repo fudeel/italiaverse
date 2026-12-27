@@ -366,6 +366,9 @@ impl Game {
     }
     /// Start a war. The caller has applied the opinion changes of the declaration.
     pub(crate) fn open_war(&mut self, w: &World, a: usize, b: usize, cause: Casus) {
+        if self.breaks_peace(a, b) {
+            self.break_peace(a)
+        }
         let joining = self.war_allies(a, b);
         let d = &mut self.diplomacy;
         d.wars.push(crate::treaty::War {
@@ -414,7 +417,6 @@ impl Game {
                 &[a, b, c],
             );
         }
-        self.break_peace(a);
     }
     /// A formal declaration: the same reactions as an attack, without marching.
     pub(crate) fn declare(&mut self, w: &World, b: usize) -> Result<(), String> {
@@ -474,6 +476,8 @@ impl Game {
         for (r, i, army) in returning {
             self.retreat(r, i, army);
         }
+        self.dismiss_guests(a, b);
+        self.settle_guests();
         for s in std::mem::take(&mut self.sieges) {
             let owner = self.provinces[s.province].owner;
             if pair(s.region, owner) == (lo, hi) {

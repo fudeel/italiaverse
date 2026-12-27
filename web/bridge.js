@@ -804,7 +804,7 @@ try {
       send(key,...point(e));
       if(narrow.matches){
         if(body.dataset.inspector!=="open")drawer();
-        else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|march-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
+        else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|attack-now|move-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
         else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
       }
     }

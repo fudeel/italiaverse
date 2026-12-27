@@ -224,6 +224,9 @@ pub struct Order {
     /// Road itinerary of an armed march. Envoys travel directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trip: Option<crate::shipping::Trip>,
+    /// They were guests where they set out, so they can only go back as guests.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lodged: bool,
     /// Where the troops go once they are done here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub then: Vec<crate::chain::Step>,
@@ -772,7 +775,7 @@ impl Game {
             }
             ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
             Declare(b) => self.declare(w, b)?,
-            Neutrality(action) => self.neutrality(w, action)?,
+            Neutrality(action) => self.neutrality(action)?,
             Propose(offer) => self.propose(w, offer)?,
             Answer(id, accept) => self.answer(w, id, accept)?,
             Retract(id) => self.retract(id)?,

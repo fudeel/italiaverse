@@ -37,20 +37,26 @@ impl Game {
     pub fn peace_left(&self) -> Option<i64> {
         (self.now < self.peace.until).then(|| self.peace.until - self.now)
     }
-    /// Whether a government that attacks another now breaks the peace.
+    /// Whether a government that attacks another now breaks the peace. Whoever has uninvited
+    /// troops at home may throw them out.
     pub fn breaks_peace(&self, attacker: usize, victim: usize) -> bool {
         self.peace_left().is_some()
             && attacker != victim
             && !self.diplomacy.at_war(attacker, victim)
             && !self.broke_peace(attacker)
+            && !self.intrudes(victim, attacker)
     }
     pub fn broke_peace(&self, r: usize) -> bool {
         self.peace.broken.iter().any(|b| b.0 == r)
     }
-    /// The campaign as it is for a government once it attacks another, for forecasts and orders
+    /// Whether an attack on these governments breaks the peace.
+    pub fn starts_war(&self, attacker: usize, victims: &[usize]) -> bool {
+        victims.iter().any(|&b| self.breaks_peace(attacker, b))
+    }
+    /// The campaign as it is for a government once it attacks others, for forecasts and orders
     /// that already count the penalty.
-    pub fn facing(&self, attacker: usize, victim: usize) -> Cow<'_, Game> {
-        if self.breaks_peace(attacker, victim) {
+    pub fn facing(&self, attacker: usize, victims: &[usize]) -> Cow<'_, Game> {
+        if self.starts_war(attacker, victims) {
             let mut after = self.clone();
             after.breach(attacker);
             Cow::Owned(after)

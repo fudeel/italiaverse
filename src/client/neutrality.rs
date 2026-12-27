@@ -289,13 +289,14 @@ impl App {
         }
         s
     }
-    /// What an attack on a government costs while the opening peace lasts.
-    pub fn peace_note(&self, victim: usize) -> String {
+    /// What an attack on these governments costs while the opening peace lasts.
+    pub fn peace_note(&self, victims: &[usize]) -> String {
         let g = &self.g;
         let Some(left) = g.peace_left() else {
             return String::new();
         };
-        if g.breaks_peace(g.region, victim) && g.hostility_check(g.region, victim).is_ok() {
+        let allowed = |&b: &usize| g.hostility_check(g.region, b).is_ok();
+        if g.starts_war(g.region, victims) && victims.iter().all(allowed) {
             format!(
                 "<p class='shortage'><b>{}</b> {}</p>",
                 t!("peace.breaks"),

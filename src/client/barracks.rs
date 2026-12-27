@@ -463,7 +463,8 @@ impl App {
             || g.network
                 .nodes
                 .iter()
-                .any(|(&a, n)| count(n.army) > 0 && g.military_owner(&self.w, a) == g.region);
+                .any(|(&a, n)| count(n.army) > 0 && g.military_owner(&self.w, a) == g.region)
+            || !g.lodgings(&self.w, g.region).is_empty();
         let mut s = format!(
             "<div class='line'><b>{}</b><span>{}</span></div><div class='duo'>{}{}</div>",
             t!("barracks.troops", number(men as i64)),

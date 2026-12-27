@@ -425,6 +425,12 @@ impl Battle {
     pub fn won(&self) -> bool {
         self.attack > self.defense
     }
+    /// What is left of troops who held their place in this battle.
+    pub fn held(&self, army: Army) -> Army {
+        let men = u64::from(count(army));
+        let losses = men * u64::from(self.attack) * 3 / (u64::from(self.defense.max(1)) * 4);
+        resize(army, (men - losses) as u32)
+    }
 }
 /// Scale all branches together, distributing rounding remainders deterministically.
 pub fn resize(army: Army, total: u32) -> Army {
@@ -501,13 +507,20 @@ impl Force {
     pub fn against(self, enemy: Self) -> u64 {
         self.total() + self.shock(enemy)
     }
+    /// Two forces side by side.
+    pub fn with(self, other: Self) -> Self {
+        Self {
+            foot: self.foot + other.foot,
+            vehicles: self.vehicles + other.vehicles,
+        }
+    }
     /// The points vehicles gain because part of the enemy fights on foot.
     pub fn shock(self, enemy: Self) -> u64 {
         self.vehicles * enemy.foot * SHOCK / (enemy.total().max(1) * 100)
     }
 }
 /// Keep the advantages of each branch even for a single unit.
-fn points(scale: Scale) -> u64 {
+pub(crate) fn points(scale: Scale) -> u64 {
     if scale == Scale::Units { 1000 } else { 10000 }
 }
 pub fn strength(army: Army, levels: Levels, scale: Scale) -> u32 {
@@ -704,9 +717,10 @@ impl Game {
             .tired(self.vigor(self.provinces[i].owner, when))
     }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
-        self.defense_on(i, attacker, self.now)
+        self.defense_with(i, self.garrison_on(i, self.now), attacker)
     }
-    fn defense_on(&self, i: usize, attacker: Army, when: i64) -> u32 {
+    /// The same for a garrison that may have friends beside it.
+    fn defense_with(&self, i: usize, garrison: Force, attacker: Army) -> u32 {
         let p = &self.provinces[i];
         let bonus = self.camps[i]
             .fort(self.scale)
@@ -714,9 +728,7 @@ impl Game {
         let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
         // The share on foot, whoever attacks and whatever the weather.
         let enemy = Force::new(attacker, [1; 3], [100; BRANCHES]);
-        ((self.garrison_on(i, when).against(enemy) + bonus as u64) * self.rules.defense_pct as u64
-            / 100
-            * doctrine
+        ((garrison.against(enemy) + bonus as u64) * self.rules.defense_pct as u64 / 100 * doctrine
             / 100) as u32
     }
     /// Attack strength against an enemy with the attacker's doctrine, out in the weather.
@@ -729,7 +741,8 @@ impl Game {
             Force::new(army, self.levels[region], sky.strength()).tired(self.vigor(region, when));
         (force.against(enemy) / points(self.scale) * doctrine / 100) as u32
     }
-    /// Both sides of a fight for the troops and barricades of a road intersection.
+    /// Both sides of a fight for the troops and barricades of a road intersection. Everybody
+    /// who defends it fights together. On friendly ground these are only the guests.
     pub fn skirmish(
         &self,
         w: &World,
@@ -740,12 +753,22 @@ impl Game {
         when: i64,
     ) -> (u32, u32) {
         let holder = n.occupier.unwrap_or(self.provinces[n.province].owner);
-        let enemy = Force::new(n.army, self.levels[holder], [100; BRANCHES])
-            .tired(self.vigor(holder, when));
+        let foes = self.opponents(w, a, region);
+        let held = holder != region && !self.friends(holder, region);
+        let side = |r: usize, army: Army| {
+            Force::new(army, self.levels[r], [100; BRANCHES]).tired(self.vigor(r, when))
+        };
+        let mut enemy = Force::default();
+        if held {
+            enemy = side(holder, n.army)
+        }
+        for g in self.guests_at(w, a).filter(|g| foes.contains(&g.region)) {
+            enemy = enemy.with(side(g.region, g.army))
+        }
         let ours = Force::new(army, [1; 3], [100; BRANCHES]);
         (
             self.attack_on(region, army, enemy, self.weather_on(w, a, when), when),
-            (enemy.against(ours) / points(self.scale)) as u32 + u32::from(n.barricade) * 15,
+            (enemy.against(ours) / points(self.scale)) as u32 + u32::from(held && n.barricade) * 15,
         )
     }
     /// Minutes a column needs for a march under the region's policies in fair weather.
@@ -758,35 +781,28 @@ impl Game {
     }
     /// A battle for a province in the weather of the minute it begins.
     pub fn battle_at(&self, region: usize, to: usize, army: Army, when: i64) -> Battle {
-        let enemy = self.garrison_on(to, when);
-        let attack = self.attack_on(region, army, enemy, self.weather(to, when), when);
+        let garrison = self
+            .garrison_on(to, when)
+            .with(self.backing(to, region, when));
+        let attack = self.attack_on(region, army, garrison, self.weather(to, when), when);
         // The people help an attacker they like and stand by the garrison against one they do not.
         let resistance = crate::reputation::resistance_pct(self.reputation(to, region)) as u64;
-        let defense = (u64::from(self.defense_on(to, army, when)) * resistance / 100) as u32;
-        let (side, losses) = if attack > defense {
-            (army, count(army) as u64 * defense as u64 / attack as u64)
-        } else {
-            // A masked client predicts only the number of survivors.
-            let defenders = if self.camps[to].masked_defense.is_some() {
-                infantry(self.provinces[to].troops)
-            } else {
-                self.camps[to].army
-            };
-            (
-                defenders,
-                count(defenders) as u64 * attack as u64 * 3 / (defense.max(1) as u64 * 4),
-            )
-        };
-        let survivors = resize(side, count(side) - losses as u32);
-        Battle {
+        let defense = (u64::from(self.defense_with(to, garrison, army)) * resistance / 100) as u32;
+        let mut battle = Battle {
             attack,
             defense,
-            survivors: if attack > defense {
-                keep_foot(side, survivors)
-            } else {
-                survivors
-            },
-        }
+            survivors: army,
+        };
+        battle.survivors = if battle.won() {
+            let losses = count(army) as u64 * defense as u64 / attack as u64;
+            keep_foot(army, resize(army, count(army) - losses as u32))
+        } else if self.camps[to].masked_defense.is_some() {
+            // A masked client predicts only the number of survivors.
+            battle.held(infantry(self.provinces[to].troops))
+        } else {
+            battle.held(self.camps[to].army)
+        };
+        battle
     }
     /// Try whole percentages of the garrison, aiming for a 10% strength margin.
     pub fn suggested_force(&self, from: usize, to: usize) -> Option<Army> {
@@ -838,6 +854,8 @@ impl Game {
             let old = self.provinces[i].owner;
             self.provinces[i].owner = region;
             self.lost_nodes(i, old);
+            self.settle_guests();
+            self.send_home(region);
             self.seize_port(i);
             self.close_invalid_routes();
             if !self.active_region(old) {
@@ -1240,6 +1258,7 @@ impl Game {
             start: self.now,
             end,
             trip,
+            lodged: false,
             then: vec![],
         });
         self.orders.sort_by_key(|o| o.end);

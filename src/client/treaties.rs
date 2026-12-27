@@ -565,7 +565,7 @@ impl App {
                 t!("treaties.open_borders_them_end")
             )
         }
-        s += &self.peace_note(b);
+        s += &self.peace_note(&[b]);
         s += &self.fallout(b);
         s += &format!(
             "<p class='tip'>{}</p>",
