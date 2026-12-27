@@ -920,6 +920,9 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
 .terms li{display:flex;gap:10px;font-size:14px;line-height:1.4;color:#d7e6f2}
 .terms .ico{width:18px;height:18px;margin-top:1px;flex:none;color:#6af2b8}
 .terms.against .ico{color:#ff9797}
+.terms:first-child{margin-top:6px}
+.effects+.tip{margin-top:12px}
+.content .proposal .shortage{margin-top:9px;color:#ffc8a7}
 .ends{display:grid;gap:4px;margin:0 0 12px;padding-left:18px;color:#ffc8a7;font-size:13.5px}
 .row.neutrality{border-radius:12px;padding:10px 14px;background:#122539;border:1px solid #95bcdf2e}
 .row.neutrality .ico:first-child{width:26px;height:26px;color:#9fb6ca}

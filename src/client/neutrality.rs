@@ -75,8 +75,7 @@ impl App {
             return String::new();
         };
         format!(
-            "<p class='shortage'><b>{}</b></p><p>{}</p><p>{}</p><div class='duo'>{}{}</div>",
-            t!("neutrality.you_will_lose"),
+            "<p class='shortage'><b>{}</b></p><p>{}</p><div class='duo'>{}{}</div>",
             warning(vow.loss),
             t!("neutrality.what_losing_means"),
             button("vow:0", "shield", t!("neutrality.stay_neutral"), "primary"),

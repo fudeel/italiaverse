@@ -112,7 +112,7 @@ impl App {
         let mine = p.from == a;
         let other = if mine { p.offer.to } else { p.from };
         let mut s = format!(
-            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p>{}</div></div><div class='duo'>",
+            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p>{}{}</div></div><div class='duo'>",
             crest(other),
             if mine {
                 t!("warehouse.to", self.leader(other))
@@ -136,7 +136,8 @@ impl App {
                     "<blockquote dir='auto'>{}</blockquote>",
                     safe(&p.offer.note)
                 )
-            }
+            },
+            self.vow_note(p.from, &p.offer)
         );
         if mine {
             s += &button(
@@ -162,12 +163,6 @@ impl App {
             if let Err(why) = check {
                 write!(s, "</div><p class='missing'>{why}</p><div class='duo'>").unwrap()
             } else {
-                write!(
-                    s,
-                    "</div>{}<div class='duo'>",
-                    self.vow_note(p.from, &p.offer)
-                )
-                .unwrap();
                 s += &button(
                     &format!("answer:{}:1", p.id),
                     "deal",
