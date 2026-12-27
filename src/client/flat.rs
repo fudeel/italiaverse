@@ -33,7 +33,7 @@ const TROOPS: [(&str, &str); 6] = [
 ];
 
 /// People at work: what they wear on their head, the color of their shirt and their tool.
-const PEOPLE: [(&str, &str, &str, &str); 4] = [
+const PEOPLE: [(&str, &str, &str, &str); 6] = [
     (
         "worker",
         r##"<path fill="#ffb23e" d="M-25 -51H25Q22 -76 0 -76T-25 -51Z"/>"##,
@@ -57,6 +57,18 @@ const PEOPLE: [(&str, &str, &str, &str); 4] = [
         r##"<path fill="#dfe6ec" d="M-25 -51H25Q22 -76 0 -76T-25 -51Z"/>"##,
         "#6d8297",
         r##"<path stroke="#0d2233" stroke-width="11" d="M41 -4V-62"/><path stroke="#c98d55" stroke-width="5" d="M41 -4V-62"/><path stroke="#0d2233" stroke-width="12" d="M23 -52Q41 -72 59 -52"/><path stroke="#aebcc8" stroke-width="5.5" d="M23 -52Q41 -72 59 -52"/>"##,
+    ),
+    (
+        "spy",
+        r##"<path fill="#2c323c" d="M-34 -52Q0 -62 34 -52Q0 -45 -34 -52ZM-19 -56L-14 -78Q0 -71 14 -78L19 -56Z"/><path stroke="#b8433a" stroke-width="5" d="M-16 -61Q0 -66 16 -61"/><path fill="#15181d" stroke="none" d="M-13 -48H13V-41H3L0 -44L-3 -41H-13Z"/>"##,
+        "#b89a6a",
+        r##"<path fill="#6b4427" d="M33 -24H59V-4H33Z"/><path stroke-width="3" d="M41 -24V-31H51V-24"/>"##,
+    ),
+    (
+        "guard",
+        r##"<path fill="#4a6fa5" d="M-26 -68Q0 -86 26 -68L17 -57H-17Z"/><path fill="#1b2433" d="M-19 -57H19Q16 -50 0 -50T-19 -57Z"/><circle cy="-66" r="4.5" fill="#ffc457" stroke-width="2.5"/>"##,
+        "#4a6fa5",
+        r##"<path fill="none" stroke="#0d2233" stroke-width="11" d="M38 -10L42 -28"/><path stroke="#8a5a35" stroke-width="5" d="M38 -10L42 -28"/><circle cx="45" cy="-42" r="13" fill="#bfe6f7"/>"##,
     ),
 ];
 

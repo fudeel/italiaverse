@@ -31,6 +31,7 @@ mod peek;
 mod props;
 mod roads;
 mod sky;
+mod spies;
 mod towns;
 mod trade;
 mod treaties;
@@ -541,7 +542,7 @@ impl App {
         } else if !switching
             && (matches!(
                 self.dialog.as_str(),
-                "research" | "coalitions" | "diplomacy"
+                "research" | "coalitions" | "diplomacy" | "espionage"
             ) || ok && self.dialog == "victory")
         {
             self.dialog_view()
@@ -565,27 +566,25 @@ impl App {
             } else if redraw {
                 html("verdict", &self.verdict())
             }
-        } else if matches!(
-            self.dialog.as_str(),
-            "orders" | "relations" | "routes" | "espionage"
-        ) || matches!(
-            self.dialog.as_str(),
-            "log"
-                | "economy"
-                | "peace"
-                | "wellbeing"
-                | "governments"
-                | "nation"
-                | "diplomacy"
-                | "proposals"
-                | "government"
-                | "neutrality"
-                | "opening"
-                | "rankings"
-                | "victory"
-                | "result"
-                | "war"
-        ) && (redraw || negotiated)
+        } else if matches!(self.dialog.as_str(), "orders" | "relations" | "routes")
+            || matches!(
+                self.dialog.as_str(),
+                "log"
+                    | "economy"
+                    | "peace"
+                    | "wellbeing"
+                    | "governments"
+                    | "nation"
+                    | "diplomacy"
+                    | "proposals"
+                    | "government"
+                    | "neutrality"
+                    | "opening"
+                    | "rankings"
+                    | "victory"
+                    | "result"
+                    | "war"
+            ) && (redraw || negotiated)
         {
             self.dialog_view()
         }

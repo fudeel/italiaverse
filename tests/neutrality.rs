@@ -1,10 +1,13 @@
 use versalis::{
+    catalog::{TREE, item},
     coalitions,
     diplomacy::Policy,
+    espionage::{Operation, REVOLT},
     game::{Command::*, Game, Mission::*},
     geo::World,
     neutrality::{Action, Loss},
     passage::Travel,
+    peace::Peace,
     treaty::{Accord, Offer, Pledge, Term},
 };
 const LAZIO: usize = 11;
@@ -323,4 +326,55 @@ fn a_player_who_leaves_leaves_no_neutral_country_behind() {
     g.unseat(UMBRIA);
     g.seat(UMBRIA, "Elio", false).unwrap();
     assert!(order(&w, &mut g, UMBRIA, Neutrality(Action::Declare(true))).is_err());
+}
+#[test]
+fn one_caught_spy_ends_neutrality_and_the_others_take_land_unseen() {
+    let (w, mut g) = campaign();
+    g = Game {
+        peace: Peace {
+            until: 10_000,
+            ..Default::default()
+        },
+        ..g
+    };
+    g.regions[UMBRIA].gold = 50_000;
+    g.regions[UMBRIA].power = 5_000;
+    let done = &mut g.network.regions[UMBRIA].completed;
+    done.extend(
+        TREE.iter()
+            .filter(|t| t.track == "Secret operations")
+            .map(|t| t.id.clone()),
+    );
+    let i = w.id("SI");
+    g.provinces[i].influence[UMBRIA] = REVOLT;
+    order(&w, &mut g, UMBRIA, Spy(i, Operation::Revolt)).unwrap();
+    let fate = |caught: bool| {
+        (1..500)
+            .map(|seed| {
+                let mut g = g.clone();
+                g.settle_cipher(seed);
+                g.tick(&w, item("spy_revolt").minutes);
+                g
+            })
+            .find(|next| (next.network.regions[UMBRIA].spies < 2) == caught)
+            .unwrap()
+    };
+    let good = fate(false);
+    assert_eq!(good.provinces[i].owner, UMBRIA);
+    assert!(good.neutral(UMBRIA).is_some());
+    assert!(!good.diplomacy.at_war(UMBRIA, TOSCANA));
+    assert!(!good.broke_peace(UMBRIA) && good.peace_left().is_some());
+
+    let mut bad = fate(true);
+    assert_eq!(bad.provinces[i].owner, TOSCANA);
+    assert!(bad.neutral(UMBRIA).is_none());
+    assert_eq!(bad.neutrality_lost(UMBRIA), Some(bad.now));
+    // Everybody hears that it is over, and it cannot come back.
+    assert!(
+        bad.log
+            .iter()
+            .any(|e| e.visible(LAZIO) && e.message.contains("One of its spies was caught"))
+    );
+    assert!(order(&w, &mut bad, UMBRIA, Neutrality(Action::Declare(true))).is_err());
+    bad.hostility_check(LAZIO, UMBRIA).unwrap();
 }

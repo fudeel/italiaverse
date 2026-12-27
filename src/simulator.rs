@@ -170,6 +170,7 @@ fn load(w: &World) -> Game {
         None => new(w, 11),
     };
     g.settle_climate(moment());
+    g.settle_cipher(moment());
     g.speed = 0;
     g
 }

@@ -380,10 +380,26 @@ try {
   send("mode:0");
   send("pick:"+spyTarget);
   send("open:espionage");
-  const spy = overlay().match(/data-action='(act:[^']+Recon[^']+)'/)[1];
-  const dispatched=await state(action(spy));
-  assert.equal(dispatched.network.spies[0].target,spyTarget);
-  const intel=await state({Advance:120});
+  // Every mission shows its risk, and what research still locks leads there.
+  const missions=[...overlay().matchAll(/<strong class='(?:low|fair|high)'>(\d+)%/g)].map(m=>+m[1]);
+  assert.equal(missions.length,5);
+  assert.ok(missions.every((risk,k)=>!k||risk>missions[k-1]));
+  assert.equal(overlay().match(/data-action='study:agents'/g).length,3);
+  assert.match(overlay(),/2 spies free/);
+  // The host decides who is caught, so a few spies may be lost before a report arrives.
+  let intel;
+  for(let sent=0;!intel?.network.spies.length&&sent<12;sent++) {
+    const dispatched=await state(action(overlay().match(/data-action='(act:[^']+Recon[^']+)'/)[1]));
+    assert.equal(dispatched.network.spies[0].target,spyTarget);
+    assert.equal(dispatched.network.cipher,0);
+    assert.match(overlay(),/Under way/);
+    intel=await state({Advance:120});
+    if(intel.network.spies.length)break;
+    assert.match(intel.log[0].message,/^Spy caught in .+, sent by Valle d’Aosta$/);
+    await state(action(overlay().match(/data-action='(act:"TrainSpy")'/)[1]));
+    await state({Advance:240});
+  }
+  send("close");
   assert.match(intel.network.spies[0].report,/infantry/);
   assert.ok(intel.camps[spyTarget].army.some(n=>n>0));
   assert.match(html.get("panel"),/Scout troops/);

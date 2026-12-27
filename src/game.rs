@@ -333,6 +333,7 @@ pub enum Command {
     UpgradeUnit(usize, usize, u8),
     InvestTech(String, i64, i64),
     Spy(usize, crate::espionage::Operation),
+    TrainSpy,
     Rush(usize, u32),
     Junction(crate::network::RoadOrder),
     Harbor(crate::harbor::Action),
@@ -741,6 +742,7 @@ impl Game {
             }
             InvestTech(id, n, paid) => self.invest_tech(id, n, paid)?,
             Spy(i, op) => self.send_spy(w, i, op)?,
+            TrainSpy => self.train_spy()?,
             Rush(i, key) => self.rush(w, i, key)?,
             Junction(order) => self.road_order(w, order)?,
             Harbor(action) => self.harbor_order(w, action)?,
@@ -838,14 +840,17 @@ impl Game {
             }
             Reset(n) => {
                 region(n)?;
-                let last = self.climate;
+                let last = (self.climate, self.network.cipher);
                 let setup = Setup {
                     peace: (self.peace.until - self.began).max(0) / 1440,
                     ..Default::default()
                 };
                 *self = Self::found(w, n, &setup);
-                if last != 0 {
-                    self.settle_climate(last.into())
+                if last.0 != 0 {
+                    self.settle_climate(last.0.into())
+                }
+                if last.1 != 0 {
+                    self.settle_cipher(last.1)
                 }
             }
             Assign(i, role, add) => self.assign(i, role, add)?,

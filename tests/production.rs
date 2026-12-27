@@ -142,6 +142,7 @@ fn sabotage_and_conquest_stop_the_sites() {
     midnight(&mut g, &w);
     g.regions[LAZIO].power = 999;
     g.regions[LAZIO].gold = 9999;
+    g.network.regions[LAZIO].completed.push("agents".into());
     g.apply(&w, Command::Spy(i, Operation::Sabotage)).unwrap();
     let hit = versalis::catalog::item("spy_sabotage").minutes;
     let iron = |g: &Game, r: usize| g.network.regions[r].reserve[4];

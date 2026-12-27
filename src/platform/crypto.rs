@@ -12,6 +12,10 @@ pub fn random() -> String {
     getrandom::fill(&mut bytes).expect("OS random source unavailable");
     hex(&bytes)
 }
+/// A number that nobody can guess.
+pub fn seed() -> u64 {
+    getrandom::u64().expect("OS random source unavailable")
+}
 pub fn digest(text: &str) -> String {
     hex(&Sha256::digest(text))
 }
