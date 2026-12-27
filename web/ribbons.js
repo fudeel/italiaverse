@@ -75,7 +75,7 @@ function strip(out,points,height,width,seed,level=0) {
   }
 }
 
-export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,province:8};
+export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,province:8,march:9};
 
 export function ribbons(gl) {
   const shader=program(gl,`${camera}${light}
@@ -131,6 +131,12 @@ export function ribbons(gl) {
         float beat = fract(uv.y*.16-time*.55);
         float dash = smoothstep(.08,.14,beat)*(1.-smoothstep(.55,.62,beat));
         color = vec4(ink.rgb,ink.a*dash*(1.-smoothstep(.55,1.,u)));
+      } else if(style==9) {
+        // The way of troops: dashes that run ahead on a dark bed and keep their size on screen.
+        float beat = fract(uv.y*.055*exp2(floor(log2(frame.z)+.5))-time*.4);
+        float dash = smoothstep(.0,.07,beat)*(1.-smoothstep(.56,.63,beat));
+        float core = dash*(1.-smoothstep(.52,.52+soft*1.4,u));
+        color = vec4(mix(vec3(.04,.11,.17),ink.rgb,core),ink.a*max(core,.62*(1.-smoothstep(.72,1.,u))));
       } else if(style==6 || style==8) {
         // Solid strokes for the borders of the Region view, by day and by night, and the
         // thin borders between provinces, which hills may hide.
@@ -174,8 +180,8 @@ export function ribbons(gl) {
         gl.uniform1i(shader.style,set.style);
         gl.uniform2f(shader.width,set.width,set.pixels);
         gl.uniform4f(shader.ink,...set.ink);
-        // No hill hides the border of a region.
-        if(set.style===STYLE.region)gl.disable(gl.DEPTH_TEST);
+        // No hill hides the border of a region or the way of troops.
+        if(set.style===STYLE.region||set.style===STYLE.march)gl.disable(gl.DEPTH_TEST);
         gl.drawArrays(gl.TRIANGLES,0,set.count);
         gl.enable(gl.DEPTH_TEST);
       }

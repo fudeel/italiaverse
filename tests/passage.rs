@@ -4,13 +4,16 @@ use versalis::{
     economy::Deal,
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
+    network::RoadOrder,
     passage::{PASSAGE_DAYS, Travel, request_cost},
+    treaty::{Accord, Bond},
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 const TOSCANA: usize = 8;
 const ABRUZZO: usize = 12;
 const LOMBARDIA: usize = 2;
+const EMILIA: usize = 7;
 const MARCH: Travel = Travel::Troops {
     region: LAZIO,
     target: None,
@@ -374,4 +377,109 @@ fn confirmed_trespass_crosses_closed_areas_and_matches_the_previewed_conflicts()
     for (r, v, _) in preview {
         assert_eq!(g.diplomacy.opinion[r][LAZIO], v, "{r}");
     }
+}
+
+/// Emilia-Romagna with an agreement that opens Lombardia. From Piacenza to Ferrara the road on the
+/// far bank of the Po is the shorter one.
+fn neighbors_of_the_po(kind: Accord) -> (World, Game, usize, usize) {
+    let w = World::new(include_str!("../data/italy.topo.json"));
+    let mut g = Game::new(&w, EMILIA);
+    g.diplomacy.bonds.push(Bond {
+        a: LOMBARDIA,
+        b: EMILIA,
+        kind,
+        until: i64::MAX,
+    });
+    let (piacenza, ferrara) = (w.id("PC"), w.id("FE"));
+    (w, g, piacenza, ferrara)
+}
+/// Whose land these stops lie on, without the sea.
+fn hosts(w: &World, g: &Game, stops: &[usize]) -> Vec<usize> {
+    let mut hosts: Vec<usize> = stops
+        .iter()
+        .filter(|&&a| w.land(a))
+        .map(|&a| g.area_owner(w, a))
+        .collect();
+    hosts.sort_unstable();
+    hosts.dedup();
+    hosts
+}
+const HOME: Travel = Travel::Troops {
+    region: EMILIA,
+    target: None,
+};
+
+#[test]
+fn troops_go_home_through_their_own_land_or_that_of_friends_first() {
+    // The border is open, but the land beyond it belongs to nobody they fight with.
+    let (w, mut g, from, to) = neighbors_of_the_po(Accord::Access);
+    let (a, b) = (w.depot(from), w.depot(to));
+    let shortest = w.path(a, b, &[]).0;
+    assert_eq!(hosts(&w, &g, &shortest.stops), [LOMBARDIA, EMILIA]);
+    let (trip, closed) = g.route(&w, from, to, HOME);
+    assert!(closed.is_empty());
+    assert_eq!(hosts(&w, &g, &trip.stops), [EMILIA]);
+    assert!(trip.elapsed.last() > shortest.elapsed.last());
+    // The order takes the road that the map showed.
+    g.apply(&w, transfer(from, to, 1)).unwrap();
+    assert_eq!(g.orders[0].trip.as_ref(), Some(&trip));
+    // An attack takes the shortest road, as before.
+    let attack = Travel::Troops {
+        region: EMILIA,
+        target: Some(to),
+    };
+    assert_eq!(g.route(&w, from, to, attack).0, shortest);
+
+    // Friends are as good as home, so the shorter road is theirs.
+    let (w, g, from, to) = neighbors_of_the_po(Accord::Alliance);
+    assert_eq!(g.route(&w, from, to, HOME).0, shortest);
+}
+
+#[test]
+fn troops_leave_friendly_land_only_where_it_does_not_lead_on() {
+    let (w, mut g, from, to) = neighbors_of_the_po(Accord::Access);
+    let (home, _) = g.route(&w, from, to, HOME);
+    // Someone else takes the provinces in between.
+    for code in ["PR", "RE", "MO", "BO"] {
+        g.change_owner(w.id(code), TOSCANA);
+    }
+    let (trip, closed) = g.route(&w, from, to, HOME);
+    assert!(closed.is_empty(), "{closed:?}");
+    assert_ne!(trip, home);
+    assert!(hosts(&w, &g, &trip.stops).contains(&LOMBARDIA));
+    // Without an open border there is nothing left but to ask, as before.
+    g.diplomacy.bonds.clear();
+    assert!(!g.route(&w, from, to, HOME).1.is_empty());
+}
+
+#[test]
+fn a_column_with_a_new_destination_keeps_to_friendly_land_too() {
+    let (w, mut g, from, to) = neighbors_of_the_po(Accord::Access);
+    let (a, near, far) = (w.depot(from), w.depot(w.id("PR")), w.depot(to));
+    g.set_army(from, [2, 0, 0, 0, 0]);
+    g.apply(
+        &w,
+        Junction(RoadOrder::March {
+            from: a,
+            to: near,
+            army: [2, 0, 0, 0, 0],
+            attack: false,
+            trespass: false,
+        }),
+    )
+    .unwrap();
+    let id = g.orders[0].id;
+    g.apply(
+        &w,
+        Redirect {
+            id,
+            to: far,
+            attack: false,
+            trespass: false,
+        },
+    )
+    .unwrap();
+    let trip = g.order(id).unwrap().trip.clone().unwrap();
+    assert_eq!(trip.stops.last(), Some(&far));
+    assert_eq!(hosts(&w, &g, &trip.stops), [EMILIA]);
 }

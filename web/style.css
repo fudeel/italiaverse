@@ -266,23 +266,23 @@ button:disabled{opacity:.52;cursor:default}
    a building, white for a city and mint for an intersection. */
 #map.on-marker{cursor:pointer}
 .halo{display:none;pointer-events:none}
-#stage:not([data-scene]) [data-side]>.halo{display:block;fill:none;stroke:var(--side);stroke-width:2.6}
+#stage:where(:not([data-scene])) [data-side]>.halo{display:block;fill:none;stroke:var(--side);stroke-width:3}
 .near:not([data-side]){--lit:#5fdcff}
 .near[data-peek^="city:"]{--lit:#fff}
 .near:is([data-peek^="node:"],[data-peek^="crew:"]){--lit:#86ffc6}
-#stage .near>.halo{display:block;fill:#04202f;fill-opacity:.5;stroke:var(--lit);stroke-width:4.6;animation:halo .16s ease-out}
+#stage .near>.halo{display:block;fill:var(--lit);fill-opacity:.34;stroke:var(--lit);stroke-width:5.5;animation:halo .16s ease-out}
 @keyframes halo{from{opacity:0}}
 #stage .near>rect:not(.hit,.halo){stroke:var(--lit)!important;stroke-width:3!important;fill:#06283a}
 #stage .near .unitcount{fill:#fff}
 #stage .near>.spot{stroke:var(--lit);stroke-width:4;fill:#0d4a4a;r:12px}
-.town.chosen{filter:drop-shadow(0 0 5px #7ddaff)}
+.town.chosen{filter:drop-shadow(0 0 5px var(--lit,#7ddaff))}
 /* Selected troops: a ring at their feet, a broad frame and a tick. */
-#stage .chosen[data-side]>.halo{display:block;fill:var(--side);fill-opacity:.16;stroke:var(--side);stroke-width:4.6}
+#stage .chosen[data-side]>.halo{display:block;fill:var(--side);fill-opacity:.62;stroke:#fff;stroke-width:3.4}
 .tick{pointer-events:none}
 .tick circle{fill:#12a84b;stroke:#fff;stroke-width:2}
 .tick path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.town .ring{fill:#7ddaff30;stroke:#7ddaff;stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
-.town.chosen rect:not(.hit,.halo){fill:#0d3446;stroke:#7ddaff;stroke-width:2.4}
+.town .ring{fill:none;stroke:var(--lit,#7ddaff);stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
+.town.chosen rect:not(.hit,.halo){fill:#0d3446;stroke:var(--lit,#7ddaff);stroke-width:2.4}
 @keyframes ring{50%{stroke-opacity:.3}}
 @media(max-width:1220px){.control .history{display:none}#hint{display:none}#bar{gap:6px;padding:0 10px}}
 @media(max-width:1030px){.control .only{width:30px}.control{gap:0}#ground{inset:60px 4px}.node .mini{width:115%;height:auto}.node .mini+.mini{width:65%;height:auto}.node b{padding:3px 4px}.node{min-width:12%}}
@@ -595,7 +595,7 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .onward circle{fill:#06283a99;stroke:#fff;stroke-width:3}
 .onward path{stroke:#fff;stroke-width:3;stroke-linecap:round}
 .onward .wave{fill:none;stroke:#fff;stroke-width:2;animation:wave 1.6s ease-out infinite}
-.onward text{font:700 13px DM;fill:#fff;text-anchor:middle;paint-order:stroke;stroke:#06283a;stroke-width:4}
+.onward text{font:700 13px DM;fill:#fff;paint-order:stroke;stroke:#06283a;stroke-width:4}
 @keyframes wave{from{transform:scale(.6);opacity:1}to{transform:scale(1.7);opacity:0}}
 .itinerary{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0 6px}
 .itinerary .line b{color:#e8f4ff;font-size:15px}
@@ -682,6 +682,9 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 #stage[data-scene] #labels .town rect:not(.hit,.halo)[stroke-width="2"]{fill:#072c37;stroke:#86fff1}
 #stage[data-scene] #labels .town:hover rect:not(.hit,.halo){stroke:white}
 #stage[data-scene] #labels .town.chosen rect:not(.hit,.halo){stroke:#a8ffdf;fill:#004b55}
+/* Rain and clouds drift over the figures and their outline, never over the plate with the number. */
+#stage[data-scene] :is(#labels,#movement) .town:is([data-side=ours],[data-side=friend],[data-side=foe])>rect:not(.hit,.halo){stroke:var(--side);stroke-width:2.6}
+#stage[data-scene] :is(.near,.chosen)>.halo{fill-opacity:.1}
 #stage[data-scene] .node b{border-radius:8px;color:#edfffc;background:#0a2436f5;border:1px solid #acdbcd9c}
 #stage[data-scene] .node[aria-pressed=true] b{color:#002b33;background:#8bf9dc}
 #stage #hint{bottom:calc(var(--edge) + 50px);left:50%;right:auto;transform:translateX(-50%);max-width:70%}

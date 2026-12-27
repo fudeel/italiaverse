@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-const nodes = new Map(), timers = new Map(), sent = [], moves = [];
+const nodes = new Map(), timers = new Map(), sent = [], moves = [], notes = [];
 let frames = [], clock = 0;
 const frame = () => { const now=frames; frames=[]; clock+=16; now.forEach(fn=>fn(clock)) };
 function el(id) {
@@ -46,6 +46,7 @@ runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexO
   clearTimeout(fn){ timers.delete(fn) },
   requestAnimationFrame(fn){ frames.push(fn); return fn },
   cancelAnimationFrame(fn){ frames=frames.filter(f=>f!==fn) },
+  notify:key=>notes.push(key),
   matchMedia:()=>({matches:false}), performance:{now:()=>clock}, adrift:false,
   send(key,...at){ moves.push([key,...at]); sent.push(key); if(key.startsWith("orders:"))sheet.firstChild=true },
   DOMPoint:class {
@@ -58,54 +59,83 @@ runInNewContext(code.slice(code.indexOf('  const map=el("map")'),code.lastIndexO
   }
 });
 function pointer(type,x=200,pointerType="mouse") {
-  const event={clientX:x,clientY:200,pointerId:1,button:0,pointerType,target:land,detail:1};
+  const event={clientX:x,clientY:200,pointerId:1,button:0,pointerType,target:land,detail:1,timeStamp:clock};
   (window.listeners[type]??document.listeners[type])(event);
 }
-for (const device of ["touch","mouse"]) {
-  pointer("pointermove",150,device);
-  assert.equal(timers.size,0);
-  assert.equal(ring.hidden,true);
-  body.dataset.armed="";
-  pointer("pointerdown",150,device);
-  assert.equal(ring.hidden,true);
-  assert.equal(timers.size,0);
-  pointer("pointerup",150,device);
-  body.dataset.armed="soldiers:5";
-  pointer("pointerdown",150,device);
+const orders=()=>sent.filter(key=>!/^(aim|peek):/.test(key));
+const press=(x,device)=>{pointer("pointerdown",x,device);pointer("pointerup",x,device);pointer("click",x,device)};
+// A press that lasts until the ring is full, and what it sends.
+const hold=(x,device)=>{
+  sent.length=0;
+  pointer("pointerdown",x,device);
   assert.equal(ring.hidden,false);
-  pointer("pointerup",150,device);
-  assert.equal(ring.hidden,true);
-  assert.equal(timers.size,0);
-  pointer("pointerdown",150,device);
-  pointer("pointermove",165,device);
-  assert.equal(timers.size,0);
-  pointer("pointerup",165,device);
-  assert.equal(sent.filter(s=>s.startsWith("orders:")).length,0);
-  pointer("pointerdown",150,device);
-  const [[fire,delay]] = timers;
+  const [[fire,delay]]=timers;
   assert.equal(delay,480);
-  fire();
-  pointer("pointerup",150,device);
-  pointer("click",150,device);
-  assert.equal(sent.pop(),"orders:pick:7");
-  assert.equal(sheet.hidden,false);
+  timers.delete(fire);fire();
+  pointer("pointerup",x,device);
+  pointer("click",x,device);
+  assert.equal(ring.hidden,true);
+  const [key,...more]=orders();
+  assert.deepEqual(more,[]);
   sheet.hidden=true;
+  return key;
+};
+// In the views of the region and of the troops only a long press answers.
+for (const mode of ["3","5"]) for (const device of ["touch","mouse"]) {
+  body.dataset.mode=mode;
+  for (const [armed,note,answer] of [["","play.hold_to_select","pick:7"],["soldiers:5","play.hold_to_order","orders:pick:7"]]) {
+    body.dataset.armed=armed;
+    sent.length=notes.length=0;
+    pointer("pointermove",150,device);
+    assert.equal(timers.size,0);
+    // A click only says that it takes longer. On bare land there is nothing to say.
+    press(150,device);
+    assert.equal(ring.hidden,true);
+    assert.equal(timers.size,0);
+    assert.deepEqual(orders(),[]);
+    assert.deepEqual(notes,armed?[note]:[]);
+    // Whoever moves the map selects nothing. A finger may tremble a little more than a mouse.
+    pointer("pointerdown",150,device);
+    pointer("pointermove",157,device);
+    assert.equal(timers.size,device==="touch"?1:0);
+    pointer("pointermove",165,device);
+    assert.equal(timers.size,0);
+    pointer("pointerup",165,device);
+    pointer("click",165,device);
+    frame();
+    assert.deepEqual(orders().filter(key=>key!=="pan"),[]);
+    assert.equal(hold(150,device),answer);
+    // The timer of a busy computer comes late. The press was long all the same.
+    sent.length=0;
+    pointer("pointerdown",150,device);
+    clock+=500;
+    pointer("pointerup",150,device);
+    pointer("click",150,device);
+    assert.deepEqual(orders(),[answer]);
+    assert.equal(timers.size,0);
+    sheet.hidden=true;
+  }
+  // A marker says itself what a long press on it does.
   body.dataset.armed="";
-  land.dataset.drop="node:42";
-  land.dataset.orders="false";
-  pointer("pointerdown",150,device);
-  assert.equal(timers.size,0);
-  pointer("pointerup",150,device);
-  land.dataset.orders="true";
-  pointer("pointerdown",150,device);
-  assert.equal(timers.size,1);
-  [...timers.keys()][0]();
-  pointer("pointerup",150,device);
-  assert.equal(sent.pop(),"orders:node:42");
-  sheet.hidden=true;
-  land.dataset.drop="pick:7";
-  delete land.dataset.orders;
+  const marker={dataset:{hold:"orders:node:42"}};
+  land.closest=k=>k==="[data-hold]"?marker:["[data-action]","[data-drop]"].includes(k)?{...land,contains:()=>true}:null;
+  assert.equal(hold(150,device),"orders:node:42");
+  marker.dataset.hold="column:9";
+  assert.equal(hold(150,device),"column:9");
+  // The building inside an intersection is closer to the pointer than the intersection.
+  land.closest=k=>k==="[data-hold]"?marker:k==="[data-action]"?{dataset:{action:"building:site:1:0"},contains:()=>false}:null;
+  assert.equal(hold(150,device),"building:site:1:0");
+  land.closest=k=>["[data-action]","[data-drop]"].includes(k)?land:null;
 }
+// The other views keep their clicks, and nothing there has a ring but what asks for it.
+body.dataset.mode="1";
+pointer("pointerdown",150);
+assert.equal(timers.size,0);
+pointer("pointerup",150);
+sent.length=0;
+pointer("click",150);
+assert.deepEqual(orders(),["pick:7"]);
+body.dataset.mode="5";
 body.dataset.placement="warehouse";
 body.observers["data-placement"]();
 const ghost=el("site-ghost"), tip=el("place-tip");
@@ -150,31 +180,43 @@ body.observers["data-placement"]();
 body.dataset.armed="soldiers:5";
 pointer("pointermove",197);
 assert.equal(sent.pop(),"aim:soldiers:5|node:2");
-pointer("pointerdown",197);
-pointer("pointerup",197);
-pointer("click",197);
-assert.equal(sent.pop(),"node:2");
+assert.equal(hold(197),"orders:node:2");
 pointer("pointermove",150);
 assert.equal(sent.pop(),"aim:soldiers:5|pick:7");
 assert.equal(timers.size,0);
-// A right click commands the selection. A long press on a touch screen does not.
+// A right click lets go. The menu of a long press on a touch screen does not.
 const menu=()=>el("map").listeners.contextmenu({preventDefault(){},clientX:197,clientY:200,target:land});
-body.dataset.inspector="units";
+const right=()=>{
+  document.listeners.pointerdown({clientX:197,clientY:200,pointerId:1,button:2,pointerType:"mouse",target:land,timeStamp:clock});
+  assert.equal(timers.size,0);
+  sent.length=0;
+  menu();
+  return orders();
+};
+assert.deepEqual(right(),["key:Escape"]);
+// Beside an open list it only closes the list.
+sheet.hidden=false;
+assert.deepEqual(right(),[]);
+assert.equal(sheet.hidden,true);
+moves.length=0;
+pointer("pointerup",197);
+pointer("click",197);
+press(150,"touch");
+sent.length=0;
 menu();
-assert.equal(sent.pop(),"command:node:2");
-pointer("pointerdown",150,"touch");
-pointer("pointerup",150,"touch");
-const before=sent.length;
-menu();
-assert.equal(sent.length,before);
-// A marching column can be dragged to another place.
-body.dataset.armed="column:9";
-land.closest=k=>k==="[data-drag]"?{dataset:{drag:"column:9"}}:["[data-action]","[data-drop]"].includes(k)?land:null;
+assert.deepEqual(orders(),[]);
+// The player's own column answers with its orders, or gives way to the selection of another one,
+// also while troops are selected. Nothing can be dragged.
+const own={dataset:{hold:"column:9"},closest:k=>k.startsWith("#movement")?own:null};
+land.closest=k=>k==="[data-hold]"?own:["[data-action]","[data-drop]"].includes(k)?{...land,contains:()=>true}:null;
+assert.equal(hold(150),"column:9");
+sent.length=0;
 pointer("pointerdown",150);
 pointer("pointermove",197);
-assert.equal(sent.pop(),"aim:column:9|node:2");
 pointer("pointerup",197);
-assert.ok(sent.includes("drop:column:9|node:2"));
+pointer("click",197);
+assert.ok(!sent.some(key=>/^(drop|aim|command|orders):/.test(key)));
+land.closest=k=>["[data-action]","[data-drop]"].includes(k)?land:null;
 // Troops under the pointer say where they are going, once for each marker.
 body.dataset.armed="";
 const lit=new Set(), glow={add:c=>lit.add(c),remove:c=>lit.delete(c)};
@@ -203,15 +245,16 @@ for (const [mode,key,reply] of [["1","worksite:3","worksite:3"],["1","farms","fa
     assert.ok(sent.includes("peek:"+reply));
     assert.equal(sent.pop(),"building:"+reply);
     assert.deepEqual(marks.at(-1),[reply,true]);
-  } else assert.equal(sent.pop(),"pick:7");
+  } else assert.deepEqual(orders(),[]);
 }
-// Troops light up a little before the pointer reaches them, and a click there selects them.
-body.dataset.mode="3";
+// Troops light up a little before the pointer reaches them, and a long press there selects them.
+body.dataset.mode="5";
 spot=null;
 const camp={
-  dataset:{peek:"army:5",action:"soldiers:5",drag:"soldiers:5"}, isConnected:true,
-  classList:glow,
-  matches:k=>k==="[data-drag]", querySelector:()=>null,
+  dataset:{peek:"army:5",action:"soldiers:5",hold:"soldiers:5"}, isConnected:true,
+  classList:glow, contains:()=>true,
+  matches:()=>false, querySelector:()=>null,
+  closest:k=>["[data-hold]","[data-action]"].includes(k)?camp:null,
   getBoundingClientRect:()=>({left:300,top:150,right:350,bottom:210}),
 };
 document.querySelectorAll=k=>k.includes("army:")?[camp]:[];
@@ -220,9 +263,11 @@ for (const [x,near] of [[270,false],[288,true],[320,true],[362,true],[380,false]
   pointer("pointermove",x);
   assert.equal(lit.has("near"),near,"troops at "+x);
 }
-const press=x=>{sent.length=0;pointer("pointerdown",x);pointer("pointerup",x);pointer("click",x);return sent.at(-1)};
-assert.equal(press(288),"soldiers:5");
-assert.equal(press(270),"pick:7");
+assert.equal(hold(288),"soldiers:5");
+assert.equal(hold(270),"pick:7");
+notes.length=sent.length=0;
+press(288);
+assert.deepEqual([notes,orders()],[["play.hold_to_select"],[]]);
 // The orders of a place stay until somebody presses beside them. That press does nothing else.
 body.dataset.armed="soldiers:9";
 pointer("pointerdown",150);
@@ -242,14 +287,14 @@ body.dataset.armed="";
 const city={matches:()=>false};
 land.closest=k=>k===".town"?city:["[data-action]","[data-drop]"].includes(k)?land:null;
 land.matches=k=>k.includes(".model");
-assert.equal(press(320),"soldiers:5");
-assert.equal(press(285),"pick:7");
+assert.equal(hold(320),"soldiers:5");
+assert.equal(hold(285),"pick:7");
 land.matches=()=>false;
-assert.equal(press(320),"pick:7");
+assert.equal(hold(320),"pick:7");
 // Troops that are already selected march to the place under the pointer.
 land.closest=k=>["[data-action]","[data-drop]"].includes(k)?land:null;
 body.dataset.armed="soldiers:9";
-assert.equal(press(320),"pick:7");
+assert.equal(hold(320),"orders:pick:7");
 pointer("pointermove",320);
 assert.equal(lit.has("near"),false);
 body.dataset.armed="";
@@ -299,4 +344,4 @@ pointer("pointerup",260,"touch");
 assert.equal(frames.length,0);
 draw();
 pointer("click",260,"touch");
-console.log("Hold, orders of a place, pan cancellation, placement, troop snapping, right click, column drag, buildings and nearby troops passed.");
+console.log("Long press, no clicks, orders of a place, pan cancellation, placement, troop snapping, right click, buildings and nearby troops passed.");
