@@ -35,7 +35,7 @@ pub fn all_ties() -> [(&'static str, &'static str, &'static str); 9] {
         ("pact", t!("treaty.trade_pact"), "#a9d68b"),
         ("truce", t!("hud.truce"), "#efa45c"),
         ("embargo", t!("council.embargo"), "#a9638a"),
-        ("impartial", t!("neutrality.neutral_country"), "#e8eef5"),
+        ("impartial", t!("neutrality.neutral_country"), "#b8a0f5"),
         ("neutral", t!("hud.no_treaty"), "#a8b6c4"),
     ]
 }

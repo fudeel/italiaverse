@@ -111,7 +111,7 @@ The Political map shows each foreign government's view of you. Gray means neutra
 
 At home, approval combines happiness minus 50, one third of the combined jobs and wealth above or below 120, and 25 minus the tax rate. Abroad, the gauge displays the owner's stance. Your reputation in the province decides peaceful accession, independently of its government.
 
-Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **Neutral** (0) or **Support** (+60). Computer governments react to missions, trade and military action. People set their own stances. Every ten points of the owner's stance changes the base mission gain by one point.
+Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **Indifferent** (0) or **Support** (+60). Computer governments react to missions, trade and military action. People set their own stances. Every ten points of the owner's stance changes the base mission gain by one point.
 
 | Action | Consequence |
 | --- | --- |
@@ -229,6 +229,16 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 5. A non-aggression pact or an alliance also rules out war. **Political** offers **Leave alliance** and **Close borders**. A computer ally loses 25 opinion if you leave.
 
 Deals may carry gold now, a daily tribute for ten days of up to 500 gold, influence, provinces and five treaties: peace, trade pact, open borders, non-aggression pact and defensive alliance. Open borders and non-aggression pacts last ten days. Alliances last until a side leaves.
+
+### The opening peace and neutral countries
+
+1. Create a private game with **Days of peace at the start** at 3. The dove in the bar counts down. Press it to read what an attack costs.
+2. Select the army in Rieti and click **L'Aquila**. The order card adds **Breaks the opening peace** and already counts the penalty in the time and the odds. Send it. The dove turns orange, the income in the bar drops and everybody reads who broke the peace. Abruzzo pays nothing.
+3. Join with a second account as Umbria and open **Government → Neutrality**. Leave **Nobody** under **Who may cross your land** and press **Declare neutrality**. Umbria turns violet in **Troops** and in **Political → Treaties**.
+4. As Lazio, click **Perugia** with an army. No order gets through, not even with **Cross anyway**. After Umbria chooses **Everybody**, the same troops may cross and stand there, and still cannot attack.
+5. Propose an alliance to Umbria. As Umbria press **Accept**. The warning opens first. **Stay neutral** leaves the proposal as it is, and **Go on and lose it** signs it. **Government → Neutrality** now reads that neutrality is lost for the rest of the game.
+
+Speed at −60% means that a march takes two and a half times as long. What is still going on when the peace ends goes on at the usual pace from that minute. Prices for buildings and training do not change.
 
 ### Spies and counter-espionage
 
@@ -358,6 +368,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
 | `src/treaty.rs`, `src/client/treaties.rs` | Casus belli, wars, war score, truces, treaties, deals and proposals, and their screens |
 | `src/messages.rs`, `src/client/messages.rs`, `web/hold.js` | Messages between players: price, turns and privacy, the message screen, and the button that answers a long press. `tests/messages.rs` and `tests/hold.mjs` cover them |
+| `src/peace.rs`, `tests/peace.rs` | The opening peace: how long it lasts, who broke it and what that costs until it is over |
+| `src/neutrality.rs`, `src/client/neutrality.rs`, `tests/neutrality.rs` | Neutral countries: what they may do, how neutrality is lost, and the screens for both, with the warning before an order that ends it |
 | `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, missions, the risk of being caught and what follows from it, and their screen |
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |

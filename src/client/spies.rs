@@ -122,7 +122,14 @@ impl App {
     fn missions(&self) -> String {
         let g = &self.g;
         let i = self.selected;
-        let mut s = format!(
+        let mut s = String::new();
+        if g.neutral(g.region).is_some() {
+            s += &format!(
+                "<p class='shortage'><b>{}</b></p>",
+                t!("neutrality.warn_spy")
+            )
+        }
+        s += &format!(
             "<p>{}</p><div class='spy-list'>",
             t!("council.choose_one_assignment_reports")
         );
@@ -169,12 +176,6 @@ impl App {
             "</div><p class='footnote'>{}</p>",
             t!("espionage.if_caught")
         );
-        if self.g.neutral(self.g.region).is_some() {
-            s += &format!(
-                "<p class='shortage'><b>{}</b></p>",
-                t!("neutrality.warn_spy")
-            )
-        }
         s
     }
     /// Spies that are still out, in any province.

@@ -153,7 +153,8 @@ try {
   assert.equal((await fetch(url+"/api/game",{headers:{"X-Player":"test-browser"}})).status,403);
   await a("create",{title:"Invalid",region:22},422);
   const {id}=await a("create",{title:"Friends",region:11,shared:true});
-  const solo=await a("create",{title:"Solo",region:11});
+  await a("create",{title:"Endless peace",region:11,peace:366},422);
+  const solo=await a("create",{title:"Solo",region:11,peace:9});
   const games=await second("games");
   assert.equal(games.length,2);
   assert.equal(games.find(g=>g.id===solo.id).invite,null);
@@ -169,6 +170,10 @@ try {
   await a("order",{id,command:{Switch:7}},403);
   await a("order",{id,command:{Funds:{region:11,gold:9999,power:333}}},403);
   const read=async(who,id)=>JSON.parse((await who("state",{id})).state);
+  // Every game opens in peace. Its creator chooses for how long.
+  const calm=g=>Math.round((g.peace.until-g.now)/1440);
+  assert.equal(calm(await read(a,id)),3);
+  assert.equal(calm(await read(a,solo.id)),9);
   const opening=await read(a,id);
   assert.equal(opening.region,11);
   assert.equal((await read(b,id)).region,2);
@@ -349,12 +354,12 @@ try {
   // with and the rules. Players find them on their page and never run them.
   const {setup}=await admin("choices");
   const open={title:"Winter League",about:"A slow game for everybody",pace:12/60,places:2,boosts:false,joining:true,
-    setup:{...setup,gold:4000,power:60,tokens:7,goods:setup.goods.map((n,i)=>i<3?n:33),army:[8,2,0],workers:6,season:30,rules:{...setup.rules,revenue_pct:150}}};
+    setup:{...setup,gold:4000,power:60,tokens:7,goods:setup.goods.map((n,i)=>i<3?n:33),army:[8,2,0],workers:6,season:30,peace:0,rules:{...setup.rules,revenue_pct:150}}};
   await a("admin",{op:"publish",...open},403);
   await a("create",{title:"Not public",region:5,public:true,places:20,about:"",setup:open.setup,pace:0});
   assert.deepEqual(await a("public"),[]);
   await client()("public",undefined,401);
-  for(const wrong of [{places:0},{places:21},{pace:3},{title:""},{setup:{...open.setup,gold:-1}},{setup:{...open.setup,workers:0}},{setup:null}])
+  for(const wrong of [{places:0},{places:21},{pace:3},{title:""},{setup:{...open.setup,gold:-1}},{setup:{...open.setup,workers:0}},{setup:{...open.setup,peace:-1}},{setup:null}])
     await admin("publish",{...open,...wrong},422);
   const league=await admin("publish",open);
   const [offer]=await b("public");
@@ -366,6 +371,7 @@ try {
   await b("join",{game:league.id,region:9});
   const fair=await read(b,league.id);
   const stock=fair.network.regions[9];
+  assert.equal(fair.peace.until,0);
   assert.deepEqual([fair.regions[9].gold,fair.regions[9].power,stock.tokens],[4000,60,7]);
   assert.deepEqual(stock.reserve.slice(3),[33,33,33,33,33]);
   const own=fair.provinces.map((p,i)=>i).filter(i=>fair.provinces[i].owner===9);

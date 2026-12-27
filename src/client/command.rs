@@ -648,10 +648,10 @@ impl App {
         if let Some(why) = &refusal {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         }
-        let shut = |i: usize| g.neutral(g.provinces[i].owner).is_some();
-        if p.barred.as_ref().is_some_and(|(i, _)| shut(*i)) {
+        let wall = g.neutral_wall(&self.w, g.region, &p.closed);
+        if g.neutral_block(&self.w, &p.closed).is_some() {
             // Nothing opens the roads of a neutral country.
-        } else if let Some((i, _)) = &p.barred {
+        } else if let Some((i, _)) = p.barred.as_ref().filter(|_| wall.is_none()) {
             write!(
                 s,
                 "<div class='oprow'>{}</div>",

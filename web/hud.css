@@ -267,7 +267,7 @@ body[data-mode]{--accent:#f0c987}
 #ribbon:empty{display:none}
 .leader{position:relative;width:46px;height:46px;border-radius:50%;background:var(--glass);border:3px solid #5d7185;box-shadow:var(--plate)}
 .leader .crest{width:27px;filter:none}
-.leader.war{border-color:#e4435b}.leader.ally{border-color:#25c08f}.leader.treaty{border-color:#79d3c1}.leader.pact{border-color:#a9d68b}.leader.truce{border-color:#efa45c}.leader.embargo{border-color:#a9638a}.leader.impartial{border-color:#e8eef5}
+.leader.war{border-color:#e4435b}.leader.ally{border-color:#25c08f}.leader.treaty{border-color:#79d3c1}.leader.pact{border-color:#a9d68b}.leader.truce{border-color:#efa45c}.leader.embargo{border-color:#a9638a}.leader.impartial{border-color:#b8a0f5}
 .leader.hostile:not(.war){border-color:#b5574c}
 .leader:hover{background:#1c3a52}
 .leader .asks,.leader .seat{position:absolute;width:13px;height:13px;border-radius:50%;border:2px solid #0d1e2e}
@@ -320,7 +320,7 @@ body[data-mode]{--accent:#f0c987}
 .ties{display:flex;flex-wrap:wrap;gap:3px 10px;max-width:270px}
 .ties span{display:flex;align-items:center;gap:4px;color:#c3d6e8;font-size:11.5px}
 .key.ties i{width:10px;height:10px;margin:0;padding:0;border:0;border-radius:3px}
-.key.ties i.own{background:#f1cd79}.key.ties i.war{background:#d8364f}.key.ties i.ally{background:#1fae82}.key.ties i.treaty{background:#79d3c1}.key.ties i.pact{background:#a9d68b}.key.ties i.truce{background:#efa45c}.key.ties i.embargo{background:#a9638a}.key.ties i.impartial{background:#e8eef5}
+.key.ties i.own{background:#f1cd79}.key.ties i.war{background:#d8364f}.key.ties i.ally{background:#1fae82}.key.ties i.treaty{background:#79d3c1}.key.ties i.pact{background:#a9d68b}.key.ties i.truce{background:#efa45c}.key.ties i.embargo{background:#a9638a}.key.ties i.impartial{background:#b8a0f5}
 /* The weather lens: the sky over a province now, for the next day and for each kind of troops. */
 .sky-now{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#ffffff0f}
 .sky-now .ico{width:44px;height:44px}
@@ -590,7 +590,7 @@ body[data-mode]{--accent:#f0c987}
 .goal-card .track{height:7px;flex:none}
 .governments{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
 .governments .rank{padding:7px 9px}
-.governments .rank.war{border-color:#e4435b88}.governments .rank.ally{border-color:#25c08f88}.governments .rank.impartial{border-color:#e8eef566}
+.governments .rank.war{border-color:#e4435b88}.governments .rank.ally{border-color:#25c08f88}.governments .rank.impartial{border-color:#b8a0f566}
 .keys kbd{white-space:nowrap;min-width:78px}
 .job>div:first-of-type,.structure>div{text-align:left}
 .goal-card summary,.roads summary{cursor:pointer;margin-top:10px;font:650 12.5px DM;color:#a9c0d2}
@@ -939,6 +939,8 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
 .effects+.tip{margin-top:12px}
 .content .proposal .shortage{margin-top:9px;color:#ffc8a7}
 .ends{display:grid;gap:4px;margin:0 0 12px;padding-left:18px;color:#ffc8a7;font-size:13.5px}
+.chips .chip{display:flex;align-items:center;gap:7px}
+.chips .chip .crest{width:20px;filter:none}
 .row.neutrality{border-radius:12px;padding:10px 14px;background:#122539;border:1px solid #95bcdf2e}
 .row.neutrality .ico:first-child{width:26px;height:26px;color:#9fb6ca}
 .row.neutrality.on{background:#14383c;border-color:#9df2dc66}

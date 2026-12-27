@@ -186,8 +186,7 @@ impl Game {
         t: &Trip,
         closed: &[usize],
     ) -> Option<(usize, String)> {
-        let wall = self.neutral_block(w, closed);
-        if let Some(wall) = wall.or_else(|| self.neutral_trespass(w, r, closed)) {
+        if let Some(wall) = self.neutral_wall(w, r, closed) {
             return Some(wall);
         }
         let k = t

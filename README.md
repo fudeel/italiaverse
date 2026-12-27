@@ -36,7 +36,7 @@ If port 8080 is busy, the default local launcher selects a free port. Use the ad
 
 **Private games** belong to the player who creates them, alone or with invited friends. They start immediately and advance one game minute per real second, even while everyone is offline. A full game day takes 24 minutes. The host processes any elapsed time on the next read or action, including after a restart. Archiving only hides the campaign on your own dashboard. A game can also run in **real time**: its clock is the clock on the wall in Italy, with summer time, and it can follow the [real weather](#weather-and-life-on-the-map). The host of a game can pause it for everyone, run it in real time or up to 10 times faster, rename it, renew the invite, remove a player, hand it over, close it or delete it.
 
-**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the number of players and whether tokens can be spent. Every player finds the game at the top of **My games** and joins by choosing a free region.
+**Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the days of peace at its start, the number of players and whether tokens can be spent. Every player finds the game at the top of **My games** and joins by choosing a free region.
 
 **The live game** is the one public game that the home page offers to new players. They pick one of its free regions on the map, create an account and are in, with everybody else. An administrator chooses it with **Make it live** on the page of a public game under **Administration → Games**, or with the switch **Live game** while opening one. Without a live game the home page starts private games.
 
@@ -280,6 +280,34 @@ A deal for another player costs 50 gold to send, whatever the answer, and can ca
 
 **Declare war** shows the cause, any allies who will join and possible reactions from computer governments. Attacking also declares war. Alliances, non-aggression pacts and truces can block a declaration. Battles and captures change the war score. Peace starts a five-day truce.
 
+### The opening peace
+
+Every new game begins with three days of peace, in game time. Whoever creates it chooses another number from 0 to 365, in **New private game** or in **New public game**. The dove in the top bar shows the time left. Everybody can build, train troops and spies, trade and send spies.
+
+An attack is possible, but it breaks the peace, and until the peace is over the attacker pays for it. The order card says so before you confirm.
+
+| Effect on whoever starts a war | Until the peace ends |
+| --- | ---: |
+| Speed of the troops | −60% |
+| Life and strength of the troops, in attack and defense | −60% |
+| Time to take a province | +60% |
+| Goods that towns and troops use, and army pay | +60% |
+| Goods, taxes and influence | −60% |
+
+The attacked, their allies and everybody who starts no war pay nothing, also when they strike back. Neither does a government that throws uninvited troops out of its own land.
+
+### Neutral countries
+
+A region at peace with everybody can declare itself neutral under **Government → Neutrality**. Nobody can attack it, and it attacks nobody. It trains as many troops as it likes, trades, spreads propaganda and uses spies, so it can still win provinces with its reputation or with a revolt. Its roads are open to the troops of all regions or to those of nobody. It cannot choose favorites.
+
+Neutrality is lost for the rest of the game if the region
+
+- joins a coalition or an alliance, or signs a trade pact with a country that is not neutral,
+- gives gold, influence, a tribute or land to a country that is not neutral, or sends it aid or a state visit,
+- has one of its spies caught.
+
+A warning opens before any order or answer that would end it. Trade on the market, gifts from others and non-aggression pacts are no help and change nothing.
+
 ### Spies
 
 Open **More → Espionage**, or select a foreign province in **Happiness** and press **Send spy**. Every government starts with two spies and can have three. **Train a spy** costs 120 gold and 4 influence and takes four hours. Each mission keeps one spy busy until it is over, and its card shows the risk of being caught before you send anyone.
@@ -452,6 +480,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.
+- [x] An opening peace whose length the creator chooses, with a penalty for whoever breaks it, and neutral countries.
 - [x] Trained spies with five missions and a risk of being caught, and a research branch for espionage and counter-espionage.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.

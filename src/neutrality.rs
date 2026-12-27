@@ -285,13 +285,11 @@ impl Game {
             Some((w.areas[a].province, why))
         })
     }
-    /// A neutral country keeps to open roads itself.
-    pub(crate) fn neutral_trespass(
-        &self,
-        w: &World,
-        r: usize,
-        closed: &[usize],
-    ) -> Option<(usize, String)> {
+    /// The same for troops of a government. A neutral one keeps to open roads itself.
+    pub fn neutral_wall(&self, w: &World, r: usize, closed: &[usize]) -> Option<(usize, String)> {
+        if let Some(wall) = self.neutral_block(w, closed) {
+            return Some(wall);
+        }
         self.neutral(r)?;
         let a = closed.iter().find(|&&a| w.land(a))?;
         Some((

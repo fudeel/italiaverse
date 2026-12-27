@@ -72,7 +72,9 @@ impl App {
             let target = p.attack.then(|| self.w.areas[p.to].province);
             let mut label = duration(p.minutes);
             let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
-            if let Some((i, _)) = p.barred {
+            let wall = self.g.neutral_wall(&self.w, self.g.region, &p.closed);
+            if let Some((i, _)) = p.barred.as_ref().filter(|_| wall.is_none()) {
+                let i = *i;
                 let stands = !self.g.owns(i) && self.g.has_port(i);
                 let why = if stands {
                     t!("roads.port_stands")
