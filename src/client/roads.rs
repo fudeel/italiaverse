@@ -131,7 +131,7 @@ impl App {
         // The next step starts where the troops will be, so that place stands out all the time.
         if let Some(from) = self.source().and_then(|s| self.outlook(s)) {
             let (x, y) = self.spot(from.here);
-            write!(line, r##"<g class="onward" transform="translate({x} {y}) scale({})"><circle class="wave" r="20"/><circle r="13"/><path d="M0 -20V-11M0 20V11M-20 0H-11M20 0H11"/><text x="26" y="5">{}</text></g>"##, 1. / self.scale, t!("command.next_from_here")).unwrap()
+            write!(line, r##"<g class="onward" transform="translate({x} {y}) scale({})"><circle class="wave" r="20"/><circle r="13"/><path d="M0 -20V-11M0 20V11M-20 0H-11M20 0H11"/><text x="-26" y="5">{}</text></g>"##, 1. / self.scale, t!("command.next_from_here")).unwrap()
         }
         html("route", &line);
         html("closures", &closures);

@@ -595,7 +595,7 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .onward circle{fill:#06283a99;stroke:#fff;stroke-width:3}
 .onward path{stroke:#fff;stroke-width:3;stroke-linecap:round}
 .onward .wave{fill:none;stroke:#fff;stroke-width:2;animation:wave 1.6s ease-out infinite}
-.onward text{font:700 13px DM;fill:#fff;paint-order:stroke;stroke:#06283a;stroke-width:4}
+.onward text{font:700 13px DM;fill:#fff;text-anchor:end;paint-order:stroke;stroke:#06283a;stroke-width:4}
 @keyframes wave{from{transform:scale(.6);opacity:1}to{transform:scale(1.7);opacity:0}}
 .itinerary{background:#122539;border:1px solid #95bcdf2e;border-radius:13px;padding:11px 13px;margin:10px 0 6px}
 .itinerary .line b{color:#e8f4ff;font-size:15px}
