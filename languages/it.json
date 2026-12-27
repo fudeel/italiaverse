@@ -1597,7 +1597,7 @@
     "vehicle": "su mezzi",
     "garrison_full": "La guarnigione è al completo",
     "troops": "unità",
-    "choose_where_they_go": "Scegli dove vanno",
+    "choose_where_they_go": "Tieni premuto dove devono andare",
     "remove": "Togli {0}",
     "add": "Aggiungi {0}",
     "just_enough_win": "Quanto basta per vincere",
@@ -1632,7 +1632,7 @@
     "halting_at": "In sosta: {0}",
     "marching": "In marcia: {0}",
     "change_target": "Cambia destinazione",
-    "stop": "Ferma",
+    "stop": "Annulla percorso",
     "call_back": "Richiama",
     "against": "{0} contro {1}",
     "vehicles_wait_outside": "I mezzi aspettano fuori da {0}",
@@ -1641,15 +1641,15 @@
     "vehicles_cannot_take_city_2": "I mezzi non possono prendere una città. Invia qui fanteria o ranger per occuparla.",
     "withdraw": "Ritirata",
     "deselect_esc": "Deseleziona (Esc)",
-    "hold_for_more": "tieni premuto un posto per altri ordini",
     "then_attack": "Poi attacca",
     "then_march": "Poi marcia verso",
     "add_step": "Aggiungi tappa",
     "remove_step": "Togli questa tappa",
     "about": "tra circa {0}",
-    "choose_next_step": "Scegli la prossima tappa sulla mappa",
-    "choose_new_target": "Scegli la nuova destinazione sulla mappa",
-    "undo_order": "Annulla l’ordine"
+    "choose_next_step": "Tieni premuto sulla mappa per la prossima tappa",
+    "choose_new_target": "Tieni premuto sulla mappa per la nuova destinazione",
+    "undo_order": "Annulla l’ordine",
+    "next_from_here": "Da qui"
   },
   "hud": {
     "idle_workers": {
@@ -1686,7 +1686,7 @@
     "zoom_out": "Rimpicciolisci (−)",
     "fit_italy_f": "Mostra tutta l’Italia (F)",
     "zoom": "Ingrandisci (+)",
-    "choose_another_place_change": "Scegli un altro posto per cambiare destinazione",
+    "choose_another_place_change": "Tieni premuto un altro posto per cambiare destinazione",
     "what_each_province_gains": "Quanto guadagna o perde ogni provincia al giorno",
     "choose_one_towns": "Scegli una delle tue città",
     "find_town": "Trova una città",
@@ -1861,8 +1861,6 @@
     },
     "upgrade": "Migliora",
     "highest_level": "livello massimo",
-    "road": "Sulla strada",
-    "15_defense_at_one": "+15 di difesa a un incrocio",
     "stops_one_attacker": "Ferma un attaccante",
     "coast": "Sulla costa",
     "you_get_nothing_back": "Non riavrai niente in cambio.",
@@ -1982,12 +1980,9 @@
     "play_or_pause": "Avvia o metti in pausa",
     "skip_next_event_2": "Salta al prossimo evento",
     "click": "Clic",
-    "select_troops_then_where": "Seleziona le truppe, poi dove vanno. Se sono in marcia, la tappa successiva",
     "right_click": "Clic destro",
-    "send_selected_troops": "Invia le truppe selezionate",
     "key_hold": "Tieni premuto",
-    "more_orders_touch_screens": "Tutti gli ordini per un luogo",
-    "stop_selected_troops": "Ferma le truppe selezionate",
+    "stop_selected_troops": "Annulla il percorso delle truppe selezionate",
     "enter": "Invio",
     "confirm_attack": "Conferma un attacco",
     "esc": "Esc",
@@ -2010,7 +2005,10 @@
     "saves_automatically_boundaries_istat": "Salvataggio automatico. Confini © ISTAT tramite geojson-italy, CC BY 4.0. Terre da Natural Earth.",
     "help": "Aiuto",
     "to": "da {0} a {1}",
-    "close_esc": "Chiudi (Esc)"
+    "close_esc": "Chiudi (Esc)",
+    "hold_selects": "Seleziona truppe e costruzioni, poi il posto dove vanno le truppe",
+    "click_shows": "Mostra una provincia in politica, economia, felicità e meteo",
+    "right_click_lets_go": "Deseleziona, come Esc"
   },
   "fleet": {
     "refrigerated_truck": "Camion frigorifero",
@@ -2056,11 +2054,9 @@
     "under_construction": "In costruzione",
     "intersection": "Incrocio",
     "move_troops": "Sposta {0} unità",
-    "select_army_then_click": "Seleziona un esercito, poi clicca questo incrocio per attaccarlo.",
+    "select_army_then_click": "Seleziona un esercito, poi tieni premuto questo incrocio per attaccarlo.",
     "enemies_hold_retake_use": "È in mano ai nemici. Riprendilo per usare i suoi edifici.",
-    "build_here": "Costruisci qui",
-    "15_defense_at_crossing": "+15 di difesa a questo incrocio",
-    "built": "Costruita"
+    "15_defense_at_crossing": "+15 di difesa al suo incrocio"
   },
   "roads": {
     "port_stands": "il porto è in piedi",
@@ -2140,20 +2136,19 @@
     "troops": "{0}{1} unità",
     "building": "Edificio",
     "your_troops": "Le tue truppe",
-    "their_troops": "Truppe straniere"
+    "their_troops": "Truppe straniere",
+    "friendly_troops": "Truppe alleate",
+    "enemy_troops": "Truppe nemiche"
   },
   "selection": {
     "choose_intersection_you_control": "Scegli un incrocio che controlli",
     "no_free_plots": "Nessun terreno libero",
-    "no_eligible_intersection_check": "Nessun incrocio adatto. Controlla materiali, ricerca e terreni liberi.",
     "you_need_city_send": "Per inviare una missione serve una città",
     "city": "Città",
     "demolish": "Demolire {0}?",
     "no_refund": "Nessun rimborso",
     "junction": "Incrocio #{0}",
     "details": "Dettagli",
-    "market": "Mercato",
-    "services": "Servizi",
     "defenses": "Difese",
     "next": "Avanti"
   },
@@ -3007,10 +3002,8 @@
     "get_tokens": "Prendi gettoni",
     "3d_weather": "Meteo 3D attivo",
     "3d_weather_off_still": "Meteo 3D disattivato · conta ancora per le tue truppe",
-    "choose_highlighted_road_intersection": "Scegli un incrocio evidenziato",
-    "send_workers": "Invia lavoratori",
-    "send_troops": "Invia truppe",
-    "drop_province_or_work": "Rilascia su una provincia o su un cantiere.",
+    "hold_highlighted_intersection": "Tieni premuto un incrocio evidenziato per costruire",
+    "hold_to_build": "Tieni premuto per costruire: {0}",
     "loading_files": "Scarico la mappa",
     "loading_italy": "Disegno l’Italia",
     "loading_game": "Apro la tua partita",
@@ -3040,7 +3033,6 @@
     "selected_province": "Provincia selezionata",
     "back_map": "Torna alla mappa",
     "building_placement": "Posizionamento dell’edificio",
-    "place": "Costruisci",
     "map_orders": "Ordini sulla mappa",
     "full_screen": "Schermo intero",
     "full_screen_leave": "Esci dallo schermo intero",
@@ -3048,7 +3040,9 @@
     "full_screen_click": "Fai clic per lo schermo intero",
     "full_screen_iphone": "Schermo intero su iPhone: tocca Condividi, poi Aggiungi alla schermata Home, e apri il gioco dalla sua icona.",
     "tokens": "I tuoi gettoni",
-    "game": "Questa partita"
+    "game": "Questa partita",
+    "hold_to_select": "Tieni premuto per selezionare",
+    "hold_to_order": "Tieni premuto per scegliere questo posto"
   },
   "menu": {
     "look_crossing": "Guarda l’incrocio",
@@ -3068,15 +3062,31 @@
     "move_only_now": "Muovi subito qui senza attaccare",
     "ends_chain": "annulla la catena",
     "drop_last_step": "Togli l’ultima tappa",
-    "stop": "Ferma le truppe",
-    "stop_note": "All’incrocio o alla città più vicina",
+    "stop": "Annulla il percorso",
+    "stop_note": "Si fermano all’incrocio o alla città più vicina",
     "withdraw_note": "Toglie l’assedio",
     "let_go": "Deseleziona le truppe",
     "let_go_note": "I loro ordini restano",
     "gather_note": "Tutte le truppe ferme vengono qui",
     "select": "Seleziona le truppe",
     "train": "Addestra truppe",
-    "train_note": "Nella vista Truppe"
+    "train_note": "Nella vista Truppe",
+    "undo_note": "Tornano da dove sono partite",
+    "change_target_note": "Tieni poi premuto il nuovo posto"
+  },
+  "yard": {
+    "ready": "Puoi costruire ora",
+    "blocked": "Non ancora possibile",
+    "place": "Posiziona",
+    "choose_then_hold": "Scegli una costruzione, poi tieni premuto l’incrocio dove metterla.",
+    "in_town": "Nel capoluogo",
+    "here": "In questo incrocio",
+    "held_by": "Controllato da: {0}",
+    "nothing_now": "Per ora niente",
+    "possible_now": {
+      "one": "{0} costruzione possibile ora",
+      "other": "{0} costruzioni possibili ora"
+    }
   },
   "guests": {
     "troops_wait_at": "{0} unità in attesa a {1}, in mano {2|to}",

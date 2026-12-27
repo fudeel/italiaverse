@@ -1430,7 +1430,7 @@
     "vehicle": "vehicle",
     "garrison_full": "The garrison is full",
     "troops": "troops",
-    "choose_where_they_go": "Choose where they go",
+    "choose_where_they_go": "Hold the place where they should go",
     "remove": "Remove {0}",
     "add": "Add {0}",
     "just_enough_win": "Just enough to win",
@@ -1465,7 +1465,7 @@
     "halting_at": "Halting at {0}",
     "marching": "Marching to {0}",
     "change_target": "Change target",
-    "stop": "Stop",
+    "stop": "Cancel the route",
     "call_back": "Call back",
     "against": "{0} against {1}",
     "vehicles_wait_outside": "Vehicles wait outside {0}",
@@ -1474,15 +1474,15 @@
     "vehicles_cannot_take_city_2": "Vehicles cannot take a city. Send infantry or rangers here to occupy it.",
     "withdraw": "Withdraw",
     "deselect_esc": "Deselect (Esc)",
-    "hold_for_more": "hold on a place for more orders",
     "then_attack": "Then attack",
     "then_march": "Then march to",
     "add_step": "Add step",
     "remove_step": "Remove this step",
     "about": "in about {0}",
-    "choose_next_step": "Choose the next step on the map",
-    "choose_new_target": "Choose the new target on the map",
-    "undo_order": "Undo the order"
+    "choose_next_step": "Hold a place on the map for the next step",
+    "choose_new_target": "Hold a place on the map for the new target",
+    "undo_order": "Undo the order",
+    "next_from_here": "From here"
   },
   "hud": {
     "idle_workers": {
@@ -1519,7 +1519,7 @@
     "zoom_out": "Zoom out (−)",
     "fit_italy_f": "Fit Italy (F)",
     "zoom": "Zoom in (+)",
-    "choose_another_place_change": "Choose another place to change the target",
+    "choose_another_place_change": "Hold another place to change the target",
     "what_each_province_gains": "What each province gains or loses every day",
     "choose_one_towns": "Choose one of your towns",
     "find_town": "Find a town",
@@ -1688,8 +1688,6 @@
     "plots_free": "{0} of {1} plots free",
     "upgrade": "Upgrade",
     "highest_level": "highest level",
-    "road": "On the road",
-    "15_defense_at_one": "+15 defense at one crossing",
     "stops_one_attacker": "Stops one attacker",
     "coast": "On the coast",
     "you_get_nothing_back": "You get nothing back for it.",
@@ -1806,12 +1804,9 @@
     "play_or_pause": "Play or pause",
     "skip_next_event_2": "Skip to the next event",
     "click": "Click",
-    "select_troops_then_where": "Select troops, then where they go. On the march, their next step",
     "right_click": "Right click",
-    "send_selected_troops": "Send the selected troops",
     "key_hold": "Hold",
-    "more_orders_touch_screens": "All orders for a place",
-    "stop_selected_troops": "Stop the selected troops",
+    "stop_selected_troops": "Cancel the route of the selected troops",
     "enter": "Enter",
     "confirm_attack": "Confirm an attack",
     "esc": "Esc",
@@ -1834,7 +1829,10 @@
     "saves_automatically_boundaries_istat": "Saves automatically. Boundaries © ISTAT via geojson-italy, CC BY 4.0. Land from Natural Earth.",
     "help": "Help",
     "to": "{0} to {1}",
-    "close_esc": "Close (Esc)"
+    "close_esc": "Close (Esc)",
+    "hold_selects": "Select troops and buildings, then where the troops go",
+    "click_shows": "Show a province in politics, economy, happiness and weather",
+    "right_click_lets_go": "Deselect, like Esc"
   },
   "fleet": {
     "refrigerated_truck": "Refrigerated truck",
@@ -1883,11 +1881,9 @@
       "one": "Move {0} troop",
       "other": "Move {0} troops"
     },
-    "select_army_then_click": "Select an army, then click this intersection to attack it.",
+    "select_army_then_click": "Select an army, then hold this intersection to attack it.",
     "enemies_hold_retake_use": "Enemies hold it. Retake it to use its buildings.",
-    "build_here": "Build here",
-    "15_defense_at_crossing": "+15 defense at this crossing",
-    "built": "Built"
+    "15_defense_at_crossing": "+15 defense at its intersection"
   },
   "roads": {
     "port_stands": "port stands",
@@ -1967,20 +1963,19 @@
     "troops": "{0}{1} troops",
     "building": "Building",
     "your_troops": "Your troops",
-    "their_troops": "Foreign troops"
+    "their_troops": "Foreign troops",
+    "friendly_troops": "Allied troops",
+    "enemy_troops": "Enemy troops"
   },
   "selection": {
     "choose_intersection_you_control": "Choose an intersection you control",
     "no_free_plots": "No free plots",
-    "no_eligible_intersection_check": "No eligible intersection. Check materials, research and free plots.",
     "you_need_city_send": "You need a city to send a mission",
     "city": "City",
     "demolish": "Demolish {0}?",
     "no_refund": "No refund",
     "junction": "Junction #{0}",
     "details": "Details",
-    "market": "Market",
-    "services": "Services",
     "defenses": "Defenses",
     "next": "Next"
   },
@@ -2825,10 +2820,8 @@
     "get_tokens": "Get tokens",
     "3d_weather": "3D weather on",
     "3d_weather_off_still": "3D weather off · it still affects your troops",
-    "choose_highlighted_road_intersection": "Choose a highlighted road intersection",
-    "send_workers": "Send workers",
-    "send_troops": "Send troops",
-    "drop_province_or_work": "Drop on a province or a work site.",
+    "hold_highlighted_intersection": "Hold a highlighted intersection to build there",
+    "hold_to_build": "Hold to build: {0}",
     "loading_files": "Downloading the map",
     "loading_italy": "Drawing Italy",
     "loading_game": "Opening your game",
@@ -2858,7 +2851,6 @@
     "selected_province": "Selected province",
     "back_map": "Back to map",
     "building_placement": "Building placement",
-    "place": "Place",
     "map_orders": "Map orders",
     "full_screen": "Full screen",
     "full_screen_leave": "Leave full screen",
@@ -2866,7 +2858,9 @@
     "full_screen_click": "Click for full screen",
     "full_screen_iphone": "Full screen on iPhone: tap Share, then Add to Home Screen, and open the game from its icon.",
     "tokens": "Your tokens",
-    "game": "This game"
+    "game": "This game",
+    "hold_to_select": "Hold to select",
+    "hold_to_order": "Hold to choose this place"
   },
   "menu": {
     "look_crossing": "Look at the intersection",
@@ -2886,15 +2880,31 @@
     "move_only_now": "Move here at once without attacking",
     "ends_chain": "ends the chain",
     "drop_last_step": "Remove the last step",
-    "stop": "Stop the troops",
-    "stop_note": "At the nearest intersection or city",
+    "stop": "Cancel the route",
+    "stop_note": "They stop at the nearest intersection or city",
     "withdraw_note": "Ends the siege",
     "let_go": "Deselect the troops",
     "let_go_note": "Their orders stay",
     "gather_note": "Every army at rest comes here",
     "select": "Select the troops",
     "train": "Train troops",
-    "train_note": "In the Troops view"
+    "train_note": "In the Troops view",
+    "undo_note": "They go back to where they set out",
+    "change_target_note": "Then hold the new place"
+  },
+  "yard": {
+    "ready": "You can build now",
+    "blocked": "Not possible yet",
+    "place": "Place",
+    "choose_then_hold": "Choose a building, then hold the intersection where it goes.",
+    "in_town": "In the main town",
+    "here": "At this intersection",
+    "held_by": "Held by {0}",
+    "nothing_now": "Nothing is possible now",
+    "possible_now": {
+      "one": "{0} building possible now",
+      "other": "{0} buildings possible now"
+    }
   },
   "guests": {
     "troops_wait_at": "{0} units wait at {1}, held by {2}",

@@ -543,6 +543,14 @@ impl App {
                     t!("hud.happy")
                 )
             }
+            3 => write!(
+                choices,
+                "<button class='build' data-action='yard' aria-pressed='{}'>{}{}</button>",
+                self.yard || self.show && self.node.is_some(),
+                icon("hammer"),
+                t!("barracks.build")
+            )
+            .unwrap(),
             4 => choices += &super::sky::legend(self.g.report.is_some()),
             _ => {}
         }

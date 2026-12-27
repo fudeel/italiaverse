@@ -10,6 +10,18 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
+### Building in the Region view
+
+In **Region** nothing answers a single click. `data-hold` on a marker is what a finished long press sends, and `wish` in `web/bridge.js` falls back to `data-action` for a city, a province or a port. An intersection sends `orders:node:42` and a building `orders:site:42:0`, its number in `sites_at`. `mark_place` in `src/client/menu.rs` selects the intersection while its list is open, and `build_order` adds the row **Build**.
+
+`src/client/yard.rs` has everything about what can be built where. `WORKS` is the list of buildings, and `works(lot)` draws it for a `Lot`: one intersection, a town, or anywhere on the player's land. `find_lot` asks `placement_order` for each place, so the list and the map agree on what is possible and the row says what is missing. The **Build** button sends `yard`. With an intersection selected it opens `junction_panel`, otherwise `yard_panel`. A new building needs a line in `WORKS` and one in `blueprint`.
+
+A building chosen without an intersection is placed as before, with `data-placement` and the translucent model, but the long press is the only way to confirm it. `startHold(e, place)` replaces the click and the button `#place-confirm` of phones. A drag always moves the map meanwhile.
+
+`built_side` in `src/client/map.rs` gives the side of whoever holds a building, and only in **Region**. The marker carries it as `data-side`, like the troops, and gets its outline from the same rules in `web/style.css` and `web/scene.js`.
+
+Run `cargo test --locked --test language` and `node tests/victory_view.mjs` for the lists, the menus and the outlines, and `node tests/map_gestures.mjs` for the long press. On 27 December 2026, on the branch `claude/region-build`, all 273 Rust tests, formatting, native and WASM Clippy apart from the older lints in `src/comuni.rs` and `tests/statecraft.rs`, and the Node checks passed, apart from the part of `tests/map_gestures.mjs` about troops, which was still being rewritten. In headless Chrome in Italian, as Abruzzo, a barracks was built from the button and an intersection was opened by long press in 2D, in 3D and in a phone-sized window in 2D. Buildings of the player, an ally, an enemy and a stranger were put on the map with a changed answer of the host, pointed at, clicked and held. It has not been tried on a real phone yet.
+
 ### The opening peace and neutral countries
 
 `src/peace.rs` holds `Game::peace`: the minute it ends and who broke it, and when. `Setup::peace` is its length in days, `PEACE_DAYS` by default. A world straight from `Game::new` has none, like it has no weather, and older saves have none either. Real games come from `Game::with`. `open_war` in `src/treaty.rs` is the one place where the peace breaks, for the government that starts the war. `rouse` in `src/guests.rs` sets the peace aside meanwhile, because guests step into a war that is there already. `breaks_peace` is the question for it. It says no at war, for whoever broke the peace before, and against uninvited troops at home (`intrudes`).

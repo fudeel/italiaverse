@@ -1,4 +1,4 @@
-use super::*;
+use super::{yard::Lot, *};
 use crate::{catalog::GOODS, network::RoadOrder};
 
 impl App {
@@ -37,25 +37,19 @@ impl App {
         }
     }
     pub fn begin_placement(&mut self, id: &str) {
-        if !matches!(self.layer, 2 | 3 | TROOPS) || !self.g.owns(self.selected) {
+        if !matches!(self.layer, 2 | 3 | TROOPS) {
             return;
         }
-        let (model, name) = match id {
-            "market_hall" => ("bank", t!("site.market_hall")),
-            "fountains" => ("fountain", t!("site.public_fountains")),
-            "barricade" => ("barricade", t!("site.barricade")),
-            "trap" => ("trap", t!("site.trap")),
-            _ => {
-                let Some(k) = crate::catalog::BUILDINGS.iter().position(|v| *v == id) else {
-                    return;
-                };
-                (KINDS[k].model(), KINDS[k].name())
-            }
+        let Some((model, name, _)) = self.blueprint(id) else {
+            return;
         };
-        if !(0..self.w.areas.len()).any(|a| self.placement_order(a, id).is_ok()) {
-            return notice(t!("selection.no_eligible_intersection_check"));
+        if let Err(why) = self.find_lot(id, Lot::Anywhere) {
+            return notice(&why);
         }
+        // Cancelling leads back to the list.
+        let yard = self.yard;
         self.reset_selection();
+        self.yard = yard;
         self.placing = Some(id.into());
         self.show = false;
         html("ghost-model", &barracks::model(model));
@@ -75,14 +69,9 @@ impl App {
             Ok(order) => {
                 let i = self.w.areas[a].province;
                 self.pick(i, false);
-                if matches!(order, RoadOrder::Civic { .. }) {
-                    self.layer = 2;
-                } else if let RoadOrder::Place { plot, .. } = &order {
-                    self.settle_layer();
-                    self.tab = 1;
-                    self.plot = *plot;
-                } else {
-                    self.node = Some(a);
+                if self.layer != 2 {
+                    // The panel of the intersection shows how the work goes on.
+                    self.node = Some(a)
                 }
                 self.redraw();
                 send(Command::Junction(order))

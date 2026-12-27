@@ -25,7 +25,7 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Region** and select a province you own. Its panel lists its buildings and what you can build. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
+Stay on **Region** and hold a province you own until the ring is full. Its panel lists its buildings and what you can build. The green **Build** button above the map views lists every building from anywhere. Choose one and hold the intersection where it goes, or hold an intersection first and choose **Build** in its menu. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
 
 1. Open **Economy** and choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
@@ -145,10 +145,10 @@ Select the troops in Rieti and click Terni to see the attack card and who would 
 
 The sea has its own network of lanes and crossings, drawn from [sea.json](data/sea.json). A trip runs over roads and lanes alike and takes the quickest way, so an attack on a coastal neighbor often goes by land.
 
-1. Start as Toscana and click the port of Livorno. Its card shows the port, its siege ships and the lanes.
+1. Start as Toscana and hold the port of Livorno. Its card shows the port, its siege ships and the lanes.
 2. Select the garrison of Livorno and click Olbia. The card says that its port still stands and offers **Port of Olbia**.
 3. Click Oristano instead, which has no port, and attack. The troops sail as a ship, land and fight for the city.
-4. Take the city, click its anchor and build a port there.
+4. Take the city, hold its anchor and build a port there.
 
 | | Cost | Time |
 | --- | --- | --- |
@@ -380,6 +380,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and what a click on the map sends |
 | `src/client/menu.rs` | The orders of a place that a long press opens, for the selected troops or for what stands there |
+| `src/client/yard.rs` | What can be built where: the list behind **Build** in Region, the panel of an intersection and why a building is not possible yet |
 | `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |
 | `src/guests.rs`, `tests/guests.rs` | Troops at places that others hold, who defends a place against whom, and who goes to war over it |

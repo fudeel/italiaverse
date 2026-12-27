@@ -108,21 +108,43 @@ for (const device of ["touch","mouse"]) {
 }
 body.dataset.placement="warehouse";
 body.observers["data-placement"]();
-const confirm=el("place-confirm");
-assert.equal(confirm.disabled,true);
+const ghost=el("site-ghost"), tip=el("place-tip");
+assert.equal(tip.textContent,"play.hold_highlighted_intersection");
 pointer("pointermove",211);
-assert.equal(el("site-ghost").style.transform,"translate(200px,200px)");
+assert.equal(ghost.style.transform,"translate(200px,200px)");
+assert.equal(tip.textContent,"play.hold_to_build");
 pointer("pointermove",245);
-assert.equal(confirm.disabled,true);
-pointer("pointerdown",211);
-pointer("pointerup",211);
-pointer("click",211);
-assert.equal(sent.pop(),"place-at:2");
-pointer("pointerdown",239,"touch");
-pointer("pointerup",239,"touch");
-assert.equal(sent.includes("place-at:2"),false);
-confirm.onclick();
-assert.equal(sent.pop(),"place-at:2");
+assert.equal(ghost.style.transform,"translate(245px,200px)");
+// Only a long press puts the building there. A finger finds the intersection from further away.
+for (const [device,x] of [["mouse",211],["touch",239]]) {
+  sent.length=0;
+  pointer("pointerdown",x,device);
+  assert.equal(ring.hidden,false);
+  pointer("pointerup",x,device);
+  pointer("click",x,device);
+  assert.equal(timers.size,0);
+  pointer("pointerdown",x,device);
+  pointer("pointermove",x+9,device);
+  pointer("pointerup",x+9,device);
+  assert.equal(timers.size,0);
+  assert.ok(!sent.some(key=>key.startsWith("place-at:")));
+  pointer("pointerdown",x,device);
+  const [[build,delay]]=timers;
+  assert.equal(delay,480);
+  timers.delete(build);
+  build();
+  assert.equal(ring.hidden,true);
+  pointer("pointerup",x,device);
+  pointer("click",x,device);
+  assert.equal(sent.pop(),"place-at:2");
+}
+// Away from the highlighted intersections there is nothing to hold.
+pointer("pointerdown",300);
+assert.equal(timers.size,0);
+pointer("pointerup",300);
+pointer("click",300);
+frames=[];
+sent.length=0;
 body.dataset.placement="";
 body.observers["data-placement"]();
 body.dataset.armed="soldiers:5";

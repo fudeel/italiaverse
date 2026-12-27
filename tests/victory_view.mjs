@@ -478,8 +478,37 @@ try {
     send("pick:"+aosta);
     assert.match(html.get("panel"),/plots free/);
     const node=html.get("panel").match(/data-action='(node:\d+)'/)[1];
+    // A long press on an intersection selects it and leads to what can be built there.
     send("orders:"+node);
-    assert.equal(html.get("orders"),"");
+    assert.equal(attrs.get("game.data-inspector"),"closed");
+    assert.match(html.get("labels"),new RegExp('junction chosen"[^>]*data-action="'+node+'"'));
+    const lead=html.get("orders").match(/data-action='(inspect-node:\d+)'[^]*<b>Build<\/b><small>\d+ buildings? possible now/)[1];
+    for(const way of [lead,"yard"]) {
+      send("orders:"+node);
+      send(way);
+      assert.equal(attrs.get("game.data-inspector"),"open");
+      const list=html.get("panel");
+      assert.ok(list.includes("id='junction-"+node.slice(5)+"'"),way);
+      for(const work of ["barracks","motor_pool","arsenal","radar","bunker","barricade","trap","market_hall","fountains"])
+        assert.ok(list.includes("data-action='site:"+work+"'"),work);
+      assert.doesNotMatch(list,/data-action='(place|station):/);
+    }
+    // Without an intersection the same list comes first and the place on the map afterwards.
+    send("deselect");
+    send("yard");
+    assert.match(html.get("panel"),/id='yard'.+data-action='place:radar' >/s);
+    assert.match(html.get("lens"),/data-action='yard' aria-pressed='true'/);
+    submitted=null;
+    send("place:radar");
+    assert.equal(attrs.get("game.data-inspector"),"closed");
+    assert.equal(attrs.get("game.data-placement"),"radar");
+    send("key:Escape");
+    assert.equal(attrs.get("game.data-placement"),"");
+    assert.match(html.get("panel"),/id='yard'/);
+    assert.equal(submitted,null);
+    send("mode:5");
+    assert.doesNotMatch(html.get("lens"),/data-action='yard'/);
+    send("mode:3");send("pick:"+aosta);
     const camera=attrs.get("atlas.viewBox");
     // The Region view builds. Workers are in the Economy view and the army in its own.
     assert.doesNotMatch(html.get("panel"),/data-action="(tab|hire|train)/);
@@ -539,7 +568,7 @@ try {
     // Guests stand beside the troops of the holder and can be selected there.
     league.network.guests=[{region:alone.region,province:foreign,army:[3,0,0,0,0]}];
     send("state:"+JSON.stringify(league));
-    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-drop="pick:'+foreign+'"'));
+    assert.ok(html.get("labels").includes('data-action="soldiers:'+foreign+'" data-hold="soldiers:'+foreign+'"'));
     send("deselect");send("soldiers:"+foreign);
     assert.match(html.get("panel"),/3 of 3/);
     send("pick:"+aosta);
@@ -608,7 +637,7 @@ try {
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;
     send("mode:5");
-    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-drag="column:'+column+'"'));
+    assert.ok(html.get("movement").includes('data-action="column:'+column+'" data-hold="column:'+column+'"'));
     // The pointer shows where the column is going.
     assert.ok(html.get("movement").includes('data-peek="column:'+column+'"'));
     send("peek:column:"+column);
@@ -728,11 +757,37 @@ try {
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:3");send("deselect");
-    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-orders="true"'));
+    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-hold=\'orders:'+site+"'"));
+    // A building of the player has a green outline and a list of its own. That of a stranger has
+    // none, that of an ally a blue one and that of an enemy a red one.
+    const barracks=()=>html.get("labels").match(new RegExp("<g[^>]+data-hold='orders:site:"+area+":0'[^>]+>"))[0];
+    assert.match(barracks(),/data-side="ours"/);
+    // Its people like the player enough to show what they built.
+    const lost=campus.provinces.map((p,i)=>i===aosta?{...p,owner:8,influence:p.influence.map(()=>100)}:p);
+    const bonds=[{a:1,b:8,kind:"Alliance",until:campus.now+9000}];
+    const wars=[{attacker:8,defender:1,cause:"Surprise",since:campus.now,score:0}];
+    for(const [side,ties] of [["",{}],["friend",{bonds}],["foe",{wars}]]){
+      send("state:"+JSON.stringify({...campus,speed:1,provinces:lost,diplomacy:{...campus.diplomacy,bonds:[],wars:[],...ties}}));
+      send(site);
+      assert.match(barracks(),new RegExp('data-side="'+side+'"'));
+    }
+    send("deselect");
+    send("state:"+JSON.stringify({...campus,speed:1}));
     // The Region view improves a barracks, the Troops view trains in it as well.
     send("orders:"+site);
     assert.doesNotMatch(html.get("orders"),/Train Infantry/);
     assert.match(html.get("orders"),/Upgrade/);
+    assert.match(html.get("orders"),/<b>Build<\/b>/);
+    // A press on one of its buildings asks about that one.
+    send("orders:site:"+area+":1");
+    assert.match(html.get("orders"),/<b>Barricade<\/b>/);
+    // Others keep what they build to themselves. The player only looks.
+    send("state:"+JSON.stringify({...campus,speed:1,provinces:campus.provinces.map((p,i)=>i===aosta?{...p,owner:2}:p)}));
+    send("orders:"+site);
+    assert.match(html.get("orders"),/data-action='building:site:\d+:0'/);
+    assert.match(html.get("orders"),/disabled>.+<b>Build<\/b><small>Held by /);
+    assert.doesNotMatch(html.get("orders"),/Demolish|Upgrade/);
+    send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:5");
     send("orders:"+site);
     const sheet=html.get("orders");

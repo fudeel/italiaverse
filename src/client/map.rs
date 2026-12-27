@@ -211,15 +211,41 @@ pub fn dress(w: &World, plain: bool) {
         ),
     )
 }
-/// Marks the player's own troops, which light up in another color under the pointer.
-fn ours(own: bool) -> &'static str {
-    if own { " ours" } else { "" }
-}
+/// The tick on whatever is selected, so that nobody has to guess.
+const TICK: &str = r##"<g class="tick"><circle r="9"/><path d="M-4 .2L-1.2 3.2L4.4 -3.2"/></g>"##;
+/// The lines of the player's troops: green where they only march, orange where they attack.
+pub const MARCH: &str = "#3fe07c";
+pub const ASSAULT: &str = "#ff9d2e";
+/// The dashes of a way that troops are on or will take.
+const DASH: &str = "9 8";
 /// The make-up of a force, for the figures that stand for it.
 fn squad(army: crate::camp::Army) -> String {
     format!("data-army='{}'", army.map(|n| n.to_string()).join(" "))
 }
 impl App {
+    /// The side of a government: `ours`, `friend` for partners and allies, `foe` at war, and
+    /// nothing for everybody else. A marker carries it as `data-side`, on the group right around
+    /// its model, and its outline follows on the flat map and in the 3D world.
+    pub fn side(&self, r: usize) -> &'static str {
+        let me = self.g.region;
+        if r == me {
+            "ours"
+        } else if self.g.friends(r, me) {
+            "friend"
+        } else if self.g.diplomacy.at_war(r, me) {
+            "foe"
+        } else {
+            ""
+        }
+    }
+    /// The side of whoever holds a building. Only the Region view outlines buildings.
+    pub fn built_side(&self, a: usize) -> &'static str {
+        if self.layer == 3 {
+            self.side(self.g.military_owner(&self.w, a))
+        } else {
+            ""
+        }
+    }
     pub fn pitch(&self) -> f32 {
         if self.solid {
             self.elevation.to_radians().sin()
@@ -745,7 +771,7 @@ impl App {
                 ""
             };
             let peek = match self.layer {
-                TROOPS => format!(r#"data-peek="city:{i}" data-orders="true""#),
+                TROOPS => format!(r#"data-peek="city:{i}" data-hold="orders:pick:{i}""#),
                 0 => format!(r#"data-peek="city:{i}""#),
                 _ if lit => format!(r#"data-peek="town:{i}""#),
                 _ => String::new(),
@@ -880,7 +906,7 @@ impl App {
         }
         html("labels", &(markers + &names + &camps))
     }
-    /// Workers of a town without a job, below its name. They can be dragged to another town.
+    /// Workers of a town without a job, below its name. A click selects them.
     fn idle_marker(&self, s: &mut String, occupied: &mut Vec<(f32, f32, f32, f32)>, i: usize) {
         let n = self.g.camps[i].idle();
         let (x, y) = self.nameplate(i);
@@ -893,7 +919,7 @@ impl App {
         }
         occupied.push((tx, ty, 66., 24.));
         let title = t!("map.choose_idle_workers", self.w.places[i].city());
-        write!(s, r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({}) translate(0 43)"><title>{title}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-21 5) scale(.24)"/><text x="9" class="unitcount" y="4">{}</text></g>"##, 1. / self.scale, t!("barracks.idle", n)).unwrap()
+        write!(s, r##"<g class="town" data-drop="pick:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({}) translate(0 43)"><title>{title}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-21 5) scale(.24)"/><text x="9" class="unitcount" y="4">{}</text></g>"##, 1. / self.scale, t!("barracks.idle", n)).unwrap()
     }
     /// The armies at rest, each on its own town, above its name. They come first, so that names
     /// give way to them. Returns the towns with troops on the map.
@@ -966,21 +992,22 @@ impl App {
         };
         let action = if mine { &camp } else { &place };
         let chosen = war && mine && self.origin() == a && count(self.force) > 0;
-        let (class, ring) = if chosen {
-            (" chosen", r#"<ellipse class="ring" rx="24" ry="9"/>"#)
+        let (class, ring, tick) = if chosen {
+            (" chosen", r#"<ellipse class="ring" rx="24" ry="9"/>"#, TICK)
         } else {
-            ("", "")
+            ("", "", "")
         };
-        let side = ours(mine);
-        let drag = if mine && war {
-            format!("data-drag='{camp}'")
+        let side = self.side(region);
+        // A long press selects the player's troops. At those of others it opens the orders.
+        let hold = if mine {
+            camp.clone()
         } else {
-            String::new()
+            format!("orders:{place}")
         };
         let hue = PALETTE[region];
         let model = MODELS[main_unit(army)];
         let men = number(count(army) as i64);
-        write!(s, r##"<g class="town camp{side}{class}" data-action="{action}" data-drop="{place}" data-orders="true" data-peek="army:{a}:{region}" {drag} transform="translate({dx} 0)"><rect class="hit" x="-20" y="-42" width="40" height="56"/><rect class="halo" x="-26" y="-48" width="52" height="66" rx="12"/>{ring}<use href="#m{model}" data-hue="{hue}" style="--hue:{hue}" {} class="model" transform="translate(2 -5) scale(.44)"/><rect x="-17" y="-4" width="34" height="17" rx="6" fill="#163952" stroke="{hue}"/><text y="8.5" class="unitcount">{men}</text></g>"##, squad(army)).unwrap()
+        write!(s, r##"<g class="town camp{class}" data-side="{side}" data-action="{action}" data-hold="{hold}" data-drop="{place}" data-peek="army:{a}:{region}" transform="translate({dx} 0)"><rect class="hit" x="-20" y="-42" width="40" height="56"/><rect class="halo" x="-26" y="-48" width="52" height="66" rx="12"/>{ring}<use href="#m{model}" data-hue="{hue}" style="--hue:{hue}" {} class="model" transform="translate(2 -5) scale(.44)"/><rect x="-17" y="-4" width="34" height="17" rx="6" fill="#163952" stroke="{hue}"/><text y="8.5" class="unitcount">{men}</text><g transform="translate(19 -39)">{tick}</g></g>"##, squad(army)).unwrap()
     }
     fn garrison_marker(&self, s: &mut String, i: usize, (x, y): Point) {
         let own = self.g.owns(i);
@@ -1001,10 +1028,10 @@ impl App {
             (if !own && u == 0 { "rival" } else { MODELS[u] }, level)
         };
         let depot = self.w.depot(i);
-        let (action, drag) = if own {
-            ("soldiers", format!("data-drag='soldiers:{i}'"))
+        let (action, hold) = if own {
+            ("soldiers", "soldiers")
         } else {
-            ("pick", String::new())
+            ("pick", "orders:pick")
         };
         let badge = number(state.troops as i64);
         let width = (badge.len() as i32 * 8 + 12).max(44);
@@ -1012,18 +1039,19 @@ impl App {
         let chosen = own && self.node.is_none() && i == self.selected && self.column.is_none() && {
             count(self.force) > 0
         };
-        let (class, ring) = if chosen {
+        let (class, ring, tick) = if chosen {
             (
                 " chosen",
                 r#"<ellipse class="ring" cy="-8" rx="28" ry="10"/>"#,
+                TICK,
             )
         } else {
-            ("", "")
+            ("", "", "")
         };
-        let side = ours(own);
+        let side = self.side(state.owner);
         // The level hangs on the flag, or on the corner of the flat sign.
         let corner = if self.solid { "-12 -58" } else { "-20 -42" };
-        write!(s, r##"<g class="town{side}{class}" data-action="{action}:{i}" {drag} data-drop="pick:{i}" data-orders="true" data-peek="army:{depot}" transform="translate({x} {y}) scale({})"><rect class="hit" x="-27" y="-62" width="54" height="64"/><rect class="halo" x="-33" y="-67" width="66" height="72" rx="13"/>{ring}<ellipse cy="-8" rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag" transform="translate(0 -8)"><path d="M-12 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-12 -53Q-3 -57 11 -51L10 -36Q-1 -42 -12 -38Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" data-hue="{color}" style="--hue:{color}" {force} transform="translate(3 -9) scale(.5)" class="model"/><rect x="{}" y="-15" width="{width}" height="17" rx="5" fill="#192528" stroke="#bad6eb"/><text y="-2.5" class="unitcount">{badge}</text><g transform="translate({corner})"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g></g>"##, 1. / self.scale, -width/2).unwrap()
+        write!(s, r##"<g class="town{class}" data-side="{side}" data-action="{action}:{i}" data-hold="{hold}:{i}" data-drop="pick:{i}" data-peek="army:{depot}" transform="translate({x} {y}) scale({})"><rect class="hit" x="-27" y="-62" width="54" height="64"/><rect class="halo" x="-33" y="-67" width="66" height="72" rx="13"/>{ring}<ellipse cy="-8" rx="13" ry="4" fill="#28190c" opacity=".44"/><g class="flag" transform="translate(0 -8)"><path d="M-12 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-12 -53Q-3 -57 11 -51L10 -36Q-1 -42 -12 -38Z" stroke="#cae7ff" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" data-hue="{color}" style="--hue:{color}" {force} transform="translate(3 -9) scale(.5)" class="model"/><rect x="{}" y="-15" width="{width}" height="17" rx="5" fill="#192528" stroke="#bad6eb"/><text y="-2.5" class="unitcount">{badge}</text><g transform="translate({corner})"><circle r="8" fill="#1e302d" stroke="#bad6eb"/><text y="3.5" class="unitcount">{lv}</text></g><g transform="translate(24 -55)">{tick}</g></g>"##, 1. / self.scale, -width/2).unwrap()
     }
     pub fn labels(&self) {
         self.lettered.set(self.scale);
@@ -1239,14 +1267,15 @@ impl App {
             ""
         }
     }
-    /// Whose march it is: a threat, an attack, the player's own or somebody else's.
+    /// Whose way it is: a threat, an attack, a march of the player, their envoys or somebody
+    /// else's.
     pub fn march_hue(&self, o: &Order) -> &'static str {
         if self.threatens(o) {
             "#ff6b6b"
         } else if o.kind == Mission::Attack {
-            "#ff9b78"
+            ASSAULT
         } else if o.region == self.g.region {
-            "#9ff6fc"
+            if o.kind.armed() { MARCH } else { "#9ff6fc" }
         } else {
             "#cfd8e0"
         }
@@ -1294,7 +1323,22 @@ impl App {
             )
         }
     }
-    /// A marching column or envoys. Click to select, drag to send elsewhere.
+    /// The road an attack on a city still has to take behind the border of its province.
+    fn beyond(&self, o: &Order) -> Vec<usize> {
+        let to = o.target(&self.w);
+        let entry = o.trip.as_ref().and_then(|t| t.stops.last().copied());
+        match entry {
+            Some(a)
+                if o.kind == Mission::Attack
+                    && !self.w.junction(to)
+                    && self.w.areas[a].province == o.to =>
+            {
+                self.w.invasion(a)
+            }
+            _ => vec![],
+        }
+    }
+    /// A marching column or envoys, with the way ahead of them.
     fn column_marker(&self, s: &mut String, o: &Order) {
         let own = o.region == self.g.region;
         // The way ahead is drawn for the player's troops and for whoever marches on the player.
@@ -1302,17 +1346,22 @@ impl App {
         let threat = self.threatens(o);
         let q = 1. / self.scale;
         let color = self.march_hue(o);
-        let (line, (x, y), (a, b), angle) = self.course(o);
+        let (mut line, (x, y), (mut a, mut b), angle) = self.course(o);
+        // The line of an attack goes on to the city itself.
+        for area in self.beyond(o) {
+            (a, b) = self.spot(area);
+            write!(line, "L{a} {b}").unwrap()
+        }
         let chosen = self.column == Some(o.id);
         if own || threat || chosen {
-            let width = if chosen { 3.6 } else { 2.4 };
+            let width = if chosen { 4. } else { 3. };
             // The scene lays roads on the ground. The selected column's stays on top of it.
             let [bed, lane] = if o.trip.is_some() && !chosen {
                 ["class='march'", "class='march lane'"]
             } else {
                 [""; 2]
             };
-            write!(s, r##"<path {bed} d="{line}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".7"/><path {lane} d="{line}" stroke="{color}" stroke-width="{width}" stroke-dasharray=".1 7"/><circle cx="{a}" cy="{b}" r="{}" fill="none" stroke="{color}" stroke-width="{}"/>"##, width+2., 7.*q, 2.6*q).unwrap()
+            write!(s, r##"<path {bed} d="{line}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".7"/><path {lane} d="{line}" stroke="{color}" stroke-width="{width}" stroke-dasharray="{DASH}"/><circle cx="{a}" cy="{b}" r="{}" fill="none" stroke="{color}" stroke-width="{}"/>"##, width+2., 7.*q, 2.6*q).unwrap()
         }
         if own && !o.then.is_empty() {
             self.chain_line(s, Source::Next(o.id), o.target(&self.w), color, chosen)
@@ -1350,18 +1399,27 @@ impl App {
         let key = format!("mission-{}", o.id);
         let turn = self.facing(angle);
         let running = self.g.speed > 0;
-        let (class, ring) = if chosen {
-            (" chosen", r#"<ellipse class="ring" rx="30" ry="11"/>"#)
+        let (class, ring, tick) = if chosen {
+            (
+                " chosen",
+                r#"<ellipse class="ring" rx="30" ry="11"/>"#,
+                TICK,
+            )
         } else {
-            ("", "")
+            ("", "", "")
         };
-        let side = ours(own);
-        let drag = if own && o.trip.is_some() {
-            format!(r#" data-drag="column:{}""#, o.id)
+        let side = if o.kind.armed() {
+            self.side(o.region)
         } else {
-            String::new()
+            ""
         };
-        write!(s, r##"<g class="town column{side}{class}" data-action="column:{}"{drag} data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-27" y="-46" width="54" height="72"/><rect class="halo" x="-36" y="-52" width="72" height="84" rx="13"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale({turn}.72 .72)" class="model" data-hue="{hue}" style="--hue:{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text></g>"##, o.id, o.id, REGIONS[o.region], self.order_route(o), -width/2).unwrap()
+        // A long press selects them, and then opens their own orders.
+        let hold = if own && chosen && o.trip.is_some() {
+            "orders:column"
+        } else {
+            "column"
+        };
+        write!(s, r##"<g class="town column{class}" data-side="{side}" data-action="column:{}" data-hold="{hold}:{}" data-peek="column:{}" data-travel="{key}" data-running="{running}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-27" y="-46" width="54" height="72"/><rect class="halo" x="-36" y="-52" width="72" height="84" rx="13"/>{ring}<ellipse rx="14" ry="5" fill="#0a1c2c" opacity=".5"/>{formation}<use href="#m{model}" transform="scale({turn}.72 .72)" class="model" data-hue="{hue}" style="--hue:{hue}" {force} data-azimuth="{angle}"/><rect x="{}" y="8" width="{width}" height="18" rx="9" fill="#0d2134" stroke="{color}"/><text class="unitcount" y="21">{label}</text><g transform="translate(29 -44)">{tick}</g></g>"##, o.id, o.id, o.id, REGIONS[o.region], self.order_route(o), -width/2).unwrap()
     }
     /// The steps of a chain after the order under way, each with its number at the end of its
     /// road. The first number stands where the troops are bound now.
@@ -1370,7 +1428,7 @@ impl App {
             return;
         };
         let q = 1. / self.scale;
-        let width = if chosen { 3.2 } else { 2. };
+        let width = if chosen { 4. } else { 3. };
         let [bed, lane] = if chosen {
             [""; 2]
         } else {
@@ -1387,14 +1445,19 @@ impl App {
         };
         let mut flags = vec![(beside(now), hue, 1)];
         for leg in &ahead.legs {
-            let points: Vec<Point> = leg.trip.stops.iter().map(|&a| self.spot(a)).collect();
+            let mut road = leg.trip.stops.clone();
+            let entry = *road.last().unwrap();
+            let to = leg.step.to;
+            if leg.step.attack
+                && !self.w.junction(to)
+                && self.w.areas[entry].province == self.w.areas[to].province
+            {
+                road.extend(self.w.invasion(entry).into_iter().skip(1))
+            }
+            let points: Vec<Point> = road.iter().map(|&a| self.spot(a)).collect();
             let d = path(&points, false);
-            let hue = if leg.step.attack {
-                "#ff9b78"
-            } else {
-                "#9ff6fc"
-            };
-            write!(s, r##"<path {bed} d="{d}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".6"/><path {lane} d="{d}" stroke="{hue}" stroke-width="{width}" stroke-dasharray="7 6"/>"##, width + 2.).unwrap();
+            let hue = if leg.step.attack { ASSAULT } else { MARCH };
+            write!(s, r##"<path {bed} d="{d}" stroke="#0a1c2c" stroke-width="{}" stroke-opacity=".6"/><path {lane} d="{d}" stroke="{hue}" stroke-width="{width}" stroke-dasharray="{DASH}"/>"##, width + 2.).unwrap();
             flags.push((beside(leg.step.to), hue, leg.index + 2))
         }
         for ((x, y), hue, n) in flags {
@@ -1426,7 +1489,12 @@ impl App {
     /// left in this stage.
     fn siege_marker(&self, s: &mut String, siege: &crate::siege::Siege) {
         let q = 1. / self.scale;
-        let hue = if siege.fighting { "#ff9b78" } else { "#ffd38a" };
+        let own = siege.region == self.g.region;
+        let hue = if siege.fighting || own {
+            ASSAULT
+        } else {
+            "#ffd38a"
+        };
         let rest = &siege.path[siege.taken..];
         if rest.len() > 1 {
             let mut d = String::new();
@@ -1435,9 +1503,9 @@ impl App {
                 write!(d, "{}{x:.2} {y:.2}", if j == 0 { "M" } else { "L" }).unwrap()
             }
             let (x, y) = self.spot(*rest.last().unwrap());
-            write!(s, r##"<path class="march" d="{d}" stroke="#45301c" stroke-width="4"/><path class="march lane" d="{d}" stroke="{hue}" stroke-width="2.2" stroke-dasharray="4 6" stroke-linecap="round"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##, 4.*q).unwrap()
+            write!(s, r##"<path class="march" d="{d}" stroke="#45301c" stroke-width="4"/><path class="march lane" d="{d}" stroke="{hue}" stroke-width="3" stroke-dasharray="{DASH}"/><circle cx="{x}" cy="{y}" r="{}" fill="{hue}"/>"##, 4.*q).unwrap()
         }
-        if siege.region == self.g.region && !siege.then.is_empty() {
+        if own && !siege.then.is_empty() {
             let chosen = self.siege == Some(siege.province);
             let seat = self.w.depot(siege.province);
             self.chain_line(s, Source::Siege(siege.province), seat, hue, chosen)
@@ -1457,12 +1525,14 @@ impl App {
         let model = MODELS[main_unit(siege.army)];
         let force = squad(siege.army);
         let color = PALETTE[siege.region];
-        let side = ours(siege.region == self.g.region);
+        let side = self.side(siege.region);
         let province = siege.province;
-        let class = if self.siege == Some(province) {
-            " chosen"
+        let chosen = self.siege == Some(province);
+        let (class, tick) = if chosen { (" chosen", TICK) } else { ("", "") };
+        let hold = if own && chosen {
+            "orders:siege"
         } else {
-            ""
+            "siege"
         };
         // The scene shows the fight itself, the flat map a sign for it.
         let clash = if siege.fighting && !self.solid {
@@ -1470,7 +1540,7 @@ impl App {
         } else {
             ""
         };
-        write!(s, r##"<g class="town siege{side}{class}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><rect class="halo" x="-40" y="-60" width="80" height="92" rx="13"/><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" style="--hue:{color}" {force}/>{clash}<rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/></g>"##, siege.fighting, PALETTE[siege.defender], -width/2, -width/2+2, width-4, -width/2+2).unwrap()
+        write!(s, r##"<g class="town siege{class}" data-side="{side}" data-battle="{}" data-foe="{}" data-action="siege:{province}" data-hold="{hold}:{province}" data-peek="siege:{province}" transform="translate({x} {y}) scale({q})" aria-label="{title} · {detail}"><rect class="halo" x="-40" y="-60" width="80" height="92" rx="13"/><ellipse rx="16" ry="5" fill="#2a1a10" opacity=".6"/><g class="flag"><path d="M-14 0V-54" stroke="#36251b" stroke-width="2"/><path d="M-14 -53Q-5 -57 9 -51L8 -36Q-3 -42 -14 -38Z" stroke="#ffe2c2" stroke-width="1.4" fill="{color}"/></g><use href="#m{model}" transform="translate(4 0) scale(.62)" class="model" data-hue="{color}" style="--hue:{color}" {force}/>{clash}<rect x="{}" y="3" width="{width}" height="17" rx="3" fill="#24160f" stroke="{hue}"/><text class="unitcount" y="15">{label}</text><rect x="{}" y="22" width="{}" height="3" rx="1.5" fill="#24160f"/><rect x="{}" y="22" width="{done:.1}" height="3" rx="1.5" fill="{hue}"/><g transform="translate(-33 -52)">{tick}</g></g>"##, siege.fighting, PALETTE[siege.defender], -width/2, -width/2+2, width-4, -width/2+2).unwrap()
     }
 }
 
@@ -1536,7 +1606,13 @@ impl App {
             } else {
                 "building:port"
             };
-            write!(s, r##"<g class="town harbor{class}" data-battle="{}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##, self.attacked(i), 1./self.scale).unwrap();
+            // A free shore is no building yet.
+            let side = if model.is_empty() {
+                ""
+            } else {
+                self.built_side(self.w.depot(i))
+            };
+            write!(s, r##"<g class="town harbor{class}" data-side="{side}" data-battle="{}" data-action="{action}:{i}" data-drop="pick:{i}" data-peek="port:{i}" transform="translate({x} {y}) scale({})">"##, self.attacked(i), 1./self.scale).unwrap();
             if model.is_empty() {
                 let hue = if self.g.owns(i) { "#9fdcff" } else { "#8f9399" };
                 write!(s, r##"<circle r="11" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-anchor" x="-7" y="-7" width="14" height="14"/>"##).unwrap()
@@ -1561,9 +1637,9 @@ impl App {
         let color = if threat {
             "#ff6b6b"
         } else if own && raid.phase == Phase::Returning {
-            "#9ff6fc"
+            MARCH
         } else if own {
-            "#ff9b78"
+            ASSAULT
         } else {
             "#cfd8e0"
         };
@@ -1587,11 +1663,11 @@ impl App {
                 let (u, v) = self.spot(k);
                 write!(line, "L{u} {v}").unwrap()
             }
-            write!(s, r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="2.4" stroke-dasharray=".1 7"/>"##).unwrap()
+            write!(s, r##"<path class="march" d="{line}" stroke="#0a1c2c" stroke-width="4.4" stroke-opacity=".7"/><path class="march lane" d="{line}" stroke="{color}" stroke-width="3" stroke-dasharray="{DASH}"/>"##).unwrap()
         }
         let azimuth = (dy / self.pitch()).atan2(dx);
         let turn = self.facing(azimuth);
-        let side = ours(own);
+        let side = self.side(raid.region);
         let label = format!(
             "{} · {}",
             raid.ships,
@@ -1603,7 +1679,7 @@ impl App {
         } else {
             format!(r#"data-travel="raid-{}""#, raid.id)
         };
-        write!(s, r##"<g class="town column{side}" data-action="building:port:{}" data-peek="raid:{}" {travel} data-running="{}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-26" y="-40" width="52" height="46"/><rect class="halo" x="-40" y="-48" width="80" height="80" rx="13"/>"##, raid.to, raid.id, self.g.speed>0, REGIONS[raid.region], self.raid_text(raid)).unwrap();
+        write!(s, r##"<g class="town column" data-side="{side}" data-action="building:port:{}" data-peek="raid:{}" {travel} data-running="{}" transform="translate({x} {y}) scale({q})" aria-label="{} · {}"><rect class="hit" x="-26" y="-40" width="52" height="46"/><rect class="halo" x="-40" y="-48" width="80" height="80" rx="13"/>"##, raid.to, raid.id, self.g.speed>0, REGIONS[raid.region], self.raid_text(raid)).unwrap();
         for (dx, dy) in [(0, 0), (-30, -14), (30, -16)]
             .into_iter()
             .take(raid.ships as usize)
@@ -1621,7 +1697,7 @@ impl App {
             let label = super::duration(raze.end - self.g.now);
             let width = label.chars().count() as i32 * 7 + 34;
             let hue = if raze.region == self.g.region {
-                "#ff9b78"
+                ASSAULT
             } else {
                 "#ff6b6b"
             };
@@ -1655,7 +1731,11 @@ impl App {
             let camp = &self.g.camps[area.province];
             let mut sites = self.g.sites_at(&self.w, a).into_iter().enumerate();
             let first = sites.find(|&(_, site)| self.concerns(site));
-            let job = (war || region) && n.is_some_and(|n| n.job.is_some());
+            let job = if region {
+                self.busy(a)
+            } else {
+                war && n.is_some_and(|n| n.job.is_some())
+            };
             let manage = first.is_some() && self.g.controls_site(&self.w, a);
             let plot = camp.sites.iter().position(|&site| site == Some(a));
             let placing = self.placing.is_some();
@@ -1677,6 +1757,11 @@ impl App {
                 continue;
             }
             let (x, y) = self.spot(a);
+            let side = if first.is_some() {
+                self.built_side(a)
+            } else {
+                ""
+            };
             let hue = if placing {
                 if valid { "#7fffd0" } else { "#8f9399" }
             } else if selected {
@@ -1690,7 +1775,11 @@ impl App {
             } else if manage {
                 "#65f6c6"
             } else {
-                "#a7c7ed"
+                match side {
+                    "friend" => "#3d94ff",
+                    "foe" => "#ff403d",
+                    _ => "#a7c7ed",
+                }
             };
             let radius = if valid || occupied || selected {
                 10
@@ -1725,11 +1814,19 @@ impl App {
             };
             let class = match self.building {
                 Some(Building::Site(b, _)) if a == b => " chosen",
+                _ if selected && self.layer == 3 => " chosen",
                 _ => "",
             };
-            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" data-orders="{}" {peek} transform="translate({x} {y}) scale({})">{title}<circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, manage || camped, 1./z).unwrap();
+            // The long press opens what can be done here, wherever that is more than to look. In
+            // the Region view it always names the intersection first.
+            let hold = if manage || camped || self.layer == 3 {
+                format!("data-hold='orders:node:{a}'")
+            } else {
+                String::new()
+            };
+            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" {hold} {peek} transform="translate({x} {y}) scale({})">{title}<circle class="hit"/><circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
             if !placing
-                && (z >= 2.4 || city || selected || manage || war)
+                && (z >= 2.4 || city || selected || manage || war || !side.is_empty())
                 && let Some((n, site)) = first
             {
                 let model = site.model();
@@ -1737,10 +1834,18 @@ impl App {
                 // Selected troops march to the intersection, whatever stands there.
                 let open = if armed {
                     String::new()
+                } else if self.layer == 3 {
+                    // The list of this building, also where others stand at the intersection.
+                    format!("data-action='building:site:{a}:{n}' data-hold='orders:site:{a}:{n}'")
                 } else {
-                    format!("data-action='building:site:{a}:{n}'")
+                    format!("data-action='building:site:{a}:{n}' {hold}")
                 };
-                write!(s, r##"<g {open} data-peek='site:{a}:{n}' transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
+                let class = if self.building == Some(Building::Site(a, n)) {
+                    "chosen"
+                } else {
+                    ""
+                };
+                write!(s, r##"<g class="{class}" {open} data-side="{side}" data-peek='site:{a}:{n}' transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
             }
             if job {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##

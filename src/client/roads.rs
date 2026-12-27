@@ -1,5 +1,10 @@
 //! Planned routes, passage rights and negotiation. Previews use the same rules as the host.
-use super::{art::crest, peek::Peek, *};
+use super::{
+    art::crest,
+    map::{ASSAULT, MARCH},
+    peek::Peek,
+    *,
+};
 use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, request_cost};
 use crate::shipping::Trip;
 use std::fmt::Write;
@@ -33,20 +38,15 @@ impl App {
         };
         Some((travel, a, b))
     }
-    /// Color of the leg that enters an area: home roads, open foreign roads, the target or
-    /// a trespass.
-    fn leg_hue(&self, target: Option<usize>, area: usize, closed: &[usize]) -> &'static str {
-        let province = self.w.areas[area].province;
+    /// Color of the leg that enters an area: a trespass, an attack or a march, like the lines of
+    /// troops on their way.
+    fn leg_hue(attack: bool, area: usize, closed: &[usize]) -> &'static str {
         if closed.contains(&area) {
             "#ff6b6b"
-        } else if !self.w.land(area) {
-            "#8fdcff"
-        } else if target == Some(province) {
-            "#ff9b78"
-        } else if self.g.owns(province) {
-            "#9af0ca"
+        } else if attack {
+            ASSAULT
         } else {
-            "#c9b8ff"
+            MARCH
         }
     }
     /// Draw the whole planned road, start to finish. Legs that trespass turn red.
@@ -69,9 +69,8 @@ impl App {
             self.draw_road(&mut line, &trip, hue, label, 0.);
             self.draw_closed(&mut line, &mut closures, &closed);
         } else if let Some(p) = self.plan() {
-            let target = p.attack.then(|| self.w.areas[p.to].province);
             let mut label = duration(p.minutes);
-            let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
+            let mut tone = Self::leg_hue(p.attack, *p.trip.stops.last().unwrap(), &[]);
             let wall = self.g.neutral_wall(&self.w, self.g.region, &p.closed);
             if let Some((i, _)) = p.barred.as_ref().filter(|_| wall.is_none()) {
                 let i = *i;
@@ -109,7 +108,7 @@ impl App {
             };
             // Troops that attack where they stand take no road.
             if p.trip.stops.len() > 1 {
-                let hue = |a: usize| self.leg_hue(target, a, &p.closed);
+                let hue = |a: usize| Self::leg_hue(p.attack, a, &p.closed);
                 self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.))
             }
             if let Some((road, time)) = self.conquest(&p) {
@@ -128,6 +127,11 @@ impl App {
             .unwrap()
         } else {
             self.peek_route(&mut line);
+        }
+        // The next step starts where the troops will be, so that place stands out all the time.
+        if let Some(from) = self.source().and_then(|s| self.outlook(s)) {
+            let (x, y) = self.spot(from.here);
+            write!(line, r##"<g class="onward" transform="translate({x} {y}) scale({})"><circle class="wave" r="20"/><circle r="13"/><path d="M0 -20V-11M0 20V11M-20 0H-11M20 0H11"/><text y="36">{}</text></g>"##, 1. / self.scale, t!("command.next_from_here")).unwrap()
         }
         html("route", &line);
         html("closures", &closures);
@@ -162,7 +166,7 @@ impl App {
                     return None;
                 }
                 let city = self.w.places[i].city().to_owned();
-                (way(&rest), *rest.last()?, "#ffd38a", city)
+                (way(&rest), *rest.last()?, ASSAULT, city)
             }
             Peek::Crew(from, to) => {
                 let a = self.crew(from, to)?;
@@ -229,7 +233,7 @@ impl App {
         let points: Vec<Point> = road.iter().map(|&a| self.spot(a)).collect();
         let d = way(&points);
         let (x, y) = *points.last().unwrap();
-        let tone = if wins { "#ffd38a" } else { "#ff8f8f" };
+        let tone = if wins { ASSAULT } else { "#ff8f8f" };
         write!(line, r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##).unwrap()
     }
     fn draw_closed(&self, line: &mut String, closures: &mut String, closed: &[usize]) {
