@@ -180,17 +180,19 @@ impl App {
     pub fn depot_row(&self) -> String {
         let i = self.selected;
         let a = self.w.depot(i);
+        let place = self.g.sites_at(&self.w, a);
+        let place = place.iter().position(|&s| s == Site::Warehouse);
         if let Some(job) = self.g.network.nodes.get(&a).and_then(|n| n.job.as_ref()) {
             return self.job_bar(a, job);
         }
-        if self.g.warehouse(&self.w, i).is_none() {
+        let Some(n) = place else {
             return self.depot_offer(i);
-        }
+        };
         format!(
-            "<button class='row' data-action='quick:stock:{i}'>{}<div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>",
+            "<button class='row' data-action='building:site:{a}:{n}'>{}<div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>",
             icon("layers"),
             t!("site.warehouse"),
-            t!("warehouse.goods_trucks_trade"),
+            t!("ui.stores_goods_runs_trucks"),
             t!("word.open"),
             icon("right")
         )
@@ -464,11 +466,10 @@ impl App {
                 t!("warehouse.open_trade")
             });
         format!(
-            "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small>{info} · {}</small></span>{}{}</button>",
+            "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small>{info} · {}</small></span>{}</button>",
             crest(b),
             REGIONS[b],
             t!("warehouse.negotiate"),
-            council::score(g.diplomacy.opinion[b][g.region]),
             icon("right")
         )
     }

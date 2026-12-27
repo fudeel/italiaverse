@@ -1,6 +1,7 @@
-//! The heads-up display. A thin top bar shows what the player owns. A rail of five buttons
-//! opens the big screens, a ribbon shows the governments that matter now, lenses recolor the
-//! map, notifications stack above one action button with the clock speeds beside it.
+//! The heads-up display. A thin top bar shows what the view on the map is about. A rail of
+//! buttons opens the big screens, the buttons of the views change the map, notifications stack
+//! above one action button with the clock speeds beside it. The Political view adds a ribbon
+//! with the governments that matter now. Nothing here speaks of the subject of another view.
 use super::{
     art::{crest, icon},
     command::Source,
@@ -24,6 +25,10 @@ pub fn lenses() -> [(usize, &'static str, &'static str); 6] {
         (2, "happy", t!("word.happiness")),
         (4, "cloud", t!("hud.weather")),
     ]
+}
+/// The view of an order on its way. Troops have their own, envoys are politics.
+pub fn view_of(kind: Mission) -> usize {
+    if kind.armed() { TROOPS } else { 0 }
 }
 /// How another government stands with the player, for the ribbon and the Treaties lens.
 pub fn all_ties() -> [(&'static str, &'static str, &'static str); 9] {
@@ -107,6 +112,13 @@ impl App {
             UNTIED
         }
     }
+    /// The same for the Troops view, where trade says nothing about friend and foe.
+    pub fn footing(&self, b: usize) -> usize {
+        match self.tie(b) {
+            4 | 6 => UNTIED,
+            tie => tie,
+        }
+    }
     /// Every treaty in force between the player and `b`, for tooltips and the ribbon.
     pub fn ties(&self, b: usize) -> Vec<String> {
         let g = &self.g;
@@ -161,33 +173,6 @@ impl App {
         let g = &self.g;
         let r = g.region;
         attr("game", "data-mode", &self.layer.to_string());
-        let net = g.income(r) + g.route_net(r);
-        let land = g.provinces.iter().filter(|p| p.owner == r).count();
-        let workers: u32 = g
-            .provinces
-            .iter()
-            .zip(&g.camps)
-            .filter(|(p, _)| p.owner == r)
-            .map(|(_, c)| c.workers)
-            .sum();
-        let troops: i64 = g
-            .provinces
-            .iter()
-            .filter(|p| p.owner == r)
-            .map(|p| p.troops as i64)
-            .chain(
-                g.network
-                    .nodes
-                    .values()
-                    .filter(|n| g.owns(n.province))
-                    .map(|n| count(n.army) as i64),
-            )
-            .chain({
-                let guests = g.network.guests.iter().filter(|v| v.region == r);
-                guests.map(|v| count(v.army) as i64)
-            })
-            .sum();
-        let influence = g.influence_income(r);
         let who = g
             .player(r)
             .map_or(String::new(), |s| format!("<small>{}</small>", s.name));
@@ -205,74 +190,12 @@ impl App {
             REGIONS[r],
             icon("chev")
         );
-        let tokens = g.network.regions[r].tokens;
-        for (action, k, class, title, value, rate) in [
-            (
-                "open:economy",
-                "coins",
-                "gold",
-                format!(
-                    "{} · {}",
-                    t!("word.gold"),
-                    t!("hud.every_midnight", format_args!("{:+}", net))
-                ),
-                compact(g.regions[r].gold),
-                Some(net),
-            ),
-            (
-                "open:government",
-                "crown",
-                "influence",
-                format!(
-                    "{} · {}",
-                    t!("word.influence"),
-                    t!("hud.day", format_args!("{:+}", influence))
-                ),
-                number(g.regions[r].power),
-                Some(influence),
-            ),
-            (
-                "open:nation",
-                "flag",
-                "land",
-                t!("hud.provinces_you_hold").into(),
-                format!("{land}<small>/{}</small>", g.provinces.len()),
-                None,
-            ),
-            (
-                "open:orders",
-                "shield",
-                "troops",
-                format!(
-                    "{} · {}",
-                    t!("hud.troops_workers", troops, workers),
-                    t!("hud.see_what_they_do")
-                ),
-                compact(troops),
-                None,
-            ),
-            (
-                "open:research",
-                "token",
-                "tokens",
-                t!("hud.tokens_finish_buildings_at").into(),
-                number(tokens),
-                None,
-            ),
-        ] {
-            write!(
-                s,
-                "<button class='yield {class}' data-action='{action}' title='{title}'>{}<b>{value}</b>{}</button>",
-                icon(k),
-                rate.map_or(String::new(), |n: i64| format!(
-                    "<small class='{}'>{n:+}</small>",
-                    if n < 0 { "loss" } else { "gain" }
-                ))
-            )
-            .unwrap()
-        }
+        s += &self.yields();
         s += "</div><div class='control'>";
-        if let Some(enemy) = g.diplomacy.enemies(r).next() {
+        // Wars and the opening peace belong to the Political view.
+        if self.layer == 0
+            && let Some(enemy) = g.diplomacy.enemies(r).next()
+        {
             let wars = g.diplomacy.enemies(r).count();
             write!(
                 s,
@@ -282,7 +205,9 @@ impl App {
             )
             .unwrap()
         }
-        s += &self.peace_chip();
+        if self.layer == 0 {
+            s += &self.peace_chip()
+        }
         if self.portal {
             write!(s, "<div class='calendar live'><b id='date'>{}</b><small><span id='time'>{}</span> · {}</small></div>", date(g, g.now), time(g, g.now), if g.victory.finished(){t!("hud.final").into()}else{pace(g.speed,t!("hud.live"))}).unwrap();
         } else {
@@ -303,6 +228,67 @@ impl App {
         }
         s += "</div>";
         html("bar", &s)
+    }
+    /// What the player has of what the view is about: land and tokens to build with in Region,
+    /// soldiers in Troops, influence, gold or the average happiness. The sky belongs to nobody.
+    fn yields(&self) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let own = || g.provinces.iter().filter(|p| p.owner == r);
+        // The rate is what every day adds or takes.
+        let figure = |action, k, class, title: &str, value: &str, rate: Option<i64>| {
+            format!(
+                "<button class='yield {class}' data-action='{action}' title='{title}'>{}<b>{value}</b>{}</button>",
+                icon(k),
+                rate.map_or(String::new(), |n| format!(
+                    "<small class='{}'>{n:+}</small>",
+                    if n < 0 { "loss" } else { "gain" }
+                ))
+            )
+        };
+        match self.layer {
+            3 => {
+                let land = format!("{}<small>/{}</small>", own().count(), g.provinces.len());
+                let title = t!("hud.provinces_you_hold");
+                let s = figure("open:nation", "flag", "land", title, &land, None);
+                let tokens = number(g.network.regions[r].tokens);
+                let title = t!("hud.tokens_finish_buildings_at");
+                s + &figure("open:research", "token", "tokens", title, &tokens, None)
+            }
+            TROOPS => {
+                let posted = g.network.nodes.values().filter(|n| g.owns(n.province));
+                let guests = g.network.guests.iter().filter(|v| v.region == r);
+                let troops = own().map(|p| p.troops as i64).sum::<i64>()
+                    + posted.map(|n| count(n.army) as i64).sum::<i64>()
+                    + guests.map(|v| count(v.army) as i64).sum::<i64>();
+                let all = t!("barracks.troops", number(troops));
+                let title = format!("{all} · {}", t!("hud.see_what_they_do"));
+                let men = compact(troops);
+                figure("open:orders", "shield", "troops", &title, &men, None)
+            }
+            0 => {
+                let rate = g.influence_income(r);
+                let day = t!("hud.day", format_args!("{rate:+}"));
+                let title = format!("{} · {day}", t!("word.influence"));
+                let power = number(g.regions[r].power);
+                let k = "influence";
+                figure("open:government", "crown", k, &title, &power, Some(rate))
+            }
+            1 => {
+                let net = g.income(r) + g.route_net(r);
+                let night = t!("hud.every_midnight", format_args!("{net:+}"));
+                let title = format!("{} · {night}", t!("word.gold"));
+                let gold = compact(g.regions[r].gold);
+                figure("open:economy", "coins", "gold", &title, &gold, Some(net))
+            }
+            2 => {
+                let mood = own().map(|p| p.happiness).sum::<u32>() / own().count().max(1) as u32;
+                let title = t!("hud.average_happiness");
+                let mood = format!("{mood}%");
+                figure("open:wellbeing", "happy", "mind", title, &mood, None)
+            }
+            _ => String::new(),
+        }
     }
     /// Everything that floats over the map.
     pub fn tools(&self) {
@@ -333,8 +319,8 @@ impl App {
         // One short line, only when a click does something unusual.
         let hint = match self.layer {
             _ if self.planning() => t!("hud.choose_another_place_change"),
+            1 if self.group.is_some() => t!("hud.choose_one_towns"),
             1 if self.goods.is_some() => t!("hud.what_each_province_gains"),
-            3 if self.group.is_some() => t!("hud.choose_one_towns"),
             _ => "",
         };
         html("hint", hint);
@@ -446,6 +432,9 @@ impl App {
     /// The governments that matter now: at war, bound by a treaty, asking for something, run by
     /// a person or hostile. The diplomacy screen lists all of them.
     fn ribbon(&self) -> String {
+        if self.layer != 0 {
+            return String::new();
+        }
         let g = &self.g;
         let a = g.region;
         let d = &g.diplomacy;
@@ -523,7 +512,8 @@ impl App {
             }
             // Only the ties that some land on the map has.
             TROOPS => {
-                let held: Vec<usize> = self.g.provinces.iter().map(|p| self.tie(p.owner)).collect();
+                let owners = self.g.provinces.iter().map(|p| p.owner);
+                let held: Vec<usize> = owners.map(|b| self.footing(b)).collect();
                 choices += &ties_key(|k| held.contains(&k))
             }
             1 => {
@@ -573,7 +563,8 @@ impl App {
         s += "</nav>";
         s
     }
-    /// The one button for what needs doing next: answer a deal, or run the clock.
+    /// The one button for what needs doing next: run the clock, or answer a deal in the
+    /// Political view.
     fn action(&self) -> String {
         let g = &self.g;
         let (class, act, k, label) = if g.victory.finished() {
@@ -583,7 +574,7 @@ impl App {
                 "trophy",
                 t!("hud.see_result").into(),
             )
-        } else if self.asked() > 0 {
+        } else if self.layer == 0 && self.asked() > 0 {
             (
                 "ask",
                 "open:proposals",
@@ -635,11 +626,11 @@ impl App {
             .map(|k| (self.selected + k) % n)
             .find(|&i| self.g.owns(i) && self.g.camps[i].idle() > 0)
     }
-    /// What the player may have overlooked, then the news.
+    /// What the player may have overlooked in the economy, then the news.
     fn notes_view(&self) -> String {
         let g = &self.g;
         let mut s = String::new();
-        let own = || (0..self.w.places.len()).filter(|&i| g.owns(i));
+        let own = || (0..self.w.places.len()).filter(|&i| self.layer == 1 && g.owns(i));
         if let Some(i) = own().find(|&i| g.forecast_stock(&self.w, i, 0) < 0) {
             write!(
                 s,
@@ -720,7 +711,7 @@ impl App {
             self.handle("marketplace", 0., 0., 0.)
         } else if let Some(i) = e.place {
             // News of a battle lead to the troops.
-            if self.layer == 3 && matches!(e.icon.as_str(), "swords" | "shield") {
+            if self.layer != TROOPS && matches!(e.icon.as_str(), "swords" | "shield") {
                 self.mode(TROOPS)
             }
             self.pick(i, true)

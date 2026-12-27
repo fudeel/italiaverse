@@ -1,6 +1,6 @@
-//! The weather lens: the sky over every province, what it does to each kind of troops and the
-//! forecast for the next day. The rules are in `src/weather.rs`.
-use super::{art::icon, *};
+//! The weather lens: the sky over every province and the forecast for the next day. What the
+//! sky does to each kind of troops is in the Troops view. The rules are in `src/weather.rs`.
+use super::{art::icon, ui::button, *};
 use crate::{
     camp::FOOT,
     weather::{SLOT, WEATHERS, Weather},
@@ -57,7 +57,7 @@ fn effect(change: i64, good: bool) -> String {
     }
 }
 impl App {
-    /// The panel of a province: its weather now, what that means for troops, and the forecast.
+    /// The panel of a province: its weather now and the forecast.
     pub fn skies(&self, i: usize) -> String {
         let g = &self.g;
         let sky = g.weather(i, g.now);
@@ -114,7 +114,13 @@ impl App {
                 }
             )
         }
-        s += &format!("<h3>{}</h3>", t!("sky.what_does_troops"));
+        s
+    }
+    /// What the weather of a province does to the troops there, a page of the Army tab.
+    pub fn elements(&self, i: usize) -> String {
+        let g = &self.g;
+        let sky = g.weather(i, g.now);
+        let mut s = format!("<h3>{} · {}</h3>", t!("sky.what_does_troops"), sky.name());
         if sky.fair() {
             s += &format!(
                 "<p class='tip'>{}</p>",
@@ -169,6 +175,6 @@ impl App {
             )
             .unwrap()
         }
-        s
+        s + &button("tab:3", "swords", t!("word.back"), "secondary")
     }
 }

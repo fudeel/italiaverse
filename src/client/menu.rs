@@ -261,17 +261,6 @@ impl App {
             let cmd = format!("sortie:{j}:{a}");
             s += &row("swords", &cmd, &label, &note, "attack", true)
         }
-        if city {
-            let cmd = format!("quick:relations:{i}");
-            s += &row(
-                "deal",
-                &cmd,
-                t!("word.diplomacy"),
-                REGIONS[victim],
-                "",
-                true,
-            )
-        }
         s
     }
     fn nearest_garrison(&self, a: usize) -> Option<usize> {
@@ -283,7 +272,7 @@ impl App {
     /// The buildings of an intersection that the view of now is about.
     fn sites_here(&self, a: usize) -> Vec<Site> {
         let mut sites = self.g.sites_at(&self.w, a);
-        sites.retain(|s| self.layer != TROOPS || s.military());
+        sites.retain(|&s| self.concerns(s));
         sites
     }
     fn manage(&self, area: usize, site: Site, action: SiteAction) -> String {

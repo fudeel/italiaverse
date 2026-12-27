@@ -1,6 +1,6 @@
 //! What the pointer rests on. Troops show the road to where they are going, buildings what
 //! they make. The bridge sends the key of a marker and places the note beside the pointer.
-use super::{command::caption, works::Building, *};
+use super::{command::caption, hud::TROOPS, works::Building, *};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Peek {
@@ -138,7 +138,7 @@ impl App {
             }
             Peek::City(i) => {
                 let owner = REGIONS[g.provinces[i].owner];
-                let detail = if self.sight.troops(self.w.depot(i)) {
+                let detail = if self.layer == TROOPS && self.sight.troops(self.w.depot(i)) {
                     let men = number(g.provinces[i].troops as i64);
                     format!("{owner} · {}", t!("barracks.troops", men))
                 } else {

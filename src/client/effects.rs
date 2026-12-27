@@ -2,9 +2,11 @@
 //! where armies fight, very happy towns celebrate with yachts, balloons and fireworks, and districts full of
 //! army works sit under smog. The textures come from the renderer in `models.rs`. The markup
 //! depends only on slow state, never on the minute, so the browser keeps every animation
-//! running between updates.
+//! running between updates. Each view gets its own part of it: the Weather view the sky, the
+//! Happiness view the feasts, the Troops view the battles, and Region and Troops the smog.
 use super::{
     App, attr, html,
+    hud::TROOPS,
     map::{PALETTE, path},
 };
 use crate::areas::contains;
@@ -138,8 +140,8 @@ impl App {
             },
         );
     }
-    /// The attacker's color marks occupied areas. In the Region view all the land behind a
-    /// moving border has the color of whoever holds it.
+    /// The attacker's color marks occupied areas in the Troops view. In the Region view all the
+    /// land behind a moving border has the color of whoever holds it.
     pub fn occupation(&self) {
         let mut occupied = String::new();
         if self.layer == 3 {
@@ -149,7 +151,7 @@ impl App {
                 write!(occupied,r##"<path class="gain" d="{d}" clip-path="url(#c{p})" fill="{}" fill-rule="evenodd"/>"##,PALETTE[r]).unwrap()
             }
         }
-        for s in &self.g.sieges {
+        for s in self.g.sieges.iter().filter(|_| self.layer == TROOPS) {
             let hue = PALETTE[s.region];
             let p = s.province;
             for &a in &s.path[..s.taken] {
@@ -166,7 +168,8 @@ impl App {
         html("occupied", &occupied)
     }
     /// Rebuild the occupied areas, scenery and weather. Unchanged markup is left in place.
-    /// The flat map says the same with signs that stand still, without fire and smoke.
+    /// The flat map says the same with signs that stand still, without fire and smoke. Its
+    /// weather is in the badges of the Weather view.
     pub fn atmosphere(&self) {
         attr("map", "data-fx", if self.effects { "on" } else { "off" });
         self.weather_clock();
@@ -178,35 +181,16 @@ impl App {
             write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
         };
         // The game's weather. The scene draws clouds, rain and snow over every local area of
-        // a province, the flat map one sprite at its seat.
+        // a province.
         let mut showers = String::new();
-        for i in 0..self.w.places.len() {
+        let skies = self.layer == 4 && self.solid;
+        for i in (0..self.w.places.len()).filter(|_| skies) {
             let (x, y) = self.at(i);
             let sky = self.g.weather(i, self.g.now);
-            if !self.shows(self.w.depot(i)) {
-                continue;
-            }
-            // Gray clouds are for the scene. The flat map only warns of bad weather.
-            if sky == Weather::Clear || sky == Weather::Cloudy && !self.solid {
+            if sky == Weather::Clear || !self.shows(self.w.depot(i)) {
                 continue;
             }
             let kind = super::sky::ICONS[sky as usize];
-            if !self.solid {
-                let sign = format!(
-                    r##"<g class="sign" data-sky="{kind}"><circle r="11"/><use class="ico" href="#i-{kind}" x="-7.5" y="-7.5" width="15" height="15"/></g>"##
-                );
-                // It stands beside the picture of a capital, or beside what a view shows above
-                // the other towns. An army carries it on the corner of its own sign.
-                let picture =
-                    self.layer == 3 && (self.w.places[i].capital() || self.g.is_capital(i));
-                let aside = match self.layer {
-                    super::TROOPS if self.g.provinces[i].troops > 0 => (25., -44.),
-                    _ if picture => (-58., -20.),
-                    _ => (-36., -20.),
-                };
-                beside(&mut showers, (x, y), aside, &sign);
-                continue;
-            }
             for &a in &self.w.places[i].areas {
                 let ((x, y), size) = (self.spot(a), self.w.areas[a].radius().clamp(4., 14.));
                 write!(showers,r#"<g data-sky="{kind}" data-size="{size:.1}" transform="translate({x:.1} {y:.1})"/>"#).unwrap()
@@ -234,7 +218,7 @@ impl App {
             let seat = self.at(i);
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;
-            if p.happiness >= FESTIVE {
+            if self.layer == 2 && p.happiness >= FESTIVE {
                 // One sign tells it on the flat map.
                 if self.solid || p.happiness < JUBILANT {
                     beside(
@@ -286,7 +270,7 @@ impl App {
                 }
             }
             let industry = self.industry(i);
-            if industry >= SMOGGY {
+            if matches!(self.layer, 3 | TROOPS) && industry >= SMOGGY {
                 let heavy = industry >= CHOKING;
                 beside(
                     &mut scenery,
@@ -313,7 +297,11 @@ impl App {
             }
         }
         // Smoke rises where armies fight and where they passed.
-        let fires = if self.solid { &self.g.sieges[..] } else { &[] };
+        let fires = if self.solid && self.layer == TROOPS {
+            &self.g.sieges[..]
+        } else {
+            &[]
+        };
         for (n, s) in fires.iter().enumerate() {
             for &a in &s.path[..s.taken] {
                 let (x, y) = self.spot(a);

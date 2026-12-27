@@ -112,7 +112,11 @@ impl App {
                 (0, t!("word.goods")),
                 (1, t!("word.trade")),
                 (2, t!("ui.budget")),
-            ] {
+                (LABOR, t!("word.workers")),
+            ]
+            .into_iter()
+            .filter(|&(j, _)| own || j != LABOR)
+            {
                 write!(
                     s,
                     "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
@@ -128,16 +132,9 @@ impl App {
             s += "</nav>"
         }
         let mut body = String::new();
-        if self.layer == 0 {
-            body += &format!(
-                "<div class='line goods-head'><h3>{}</h3></div>",
-                t!("ui.makes_every_day")
-            );
-            body += &self.town_output(i)
-        }
         // Everything on its way here that the player can look at or stop.
         for o in g.orders.iter().filter(|o| {
-            matches!(self.layer, 0 | TROOPS)
+            self.layer == hud::view_of(o.kind)
                 && (o.to == i || o.from == i && o.region == r)
                 && (o.region == r || own)
         }) {
@@ -160,7 +157,7 @@ impl App {
         for siege in g
             .sieges
             .iter()
-            .filter(|s| s.province == i && matches!(self.layer, 0 | 3 | TROOPS))
+            .filter(|s| s.province == i && self.layer == TROOPS)
         {
             let (title, detail) = self.siege_text(siege);
             body += &link(
@@ -175,11 +172,15 @@ impl App {
                 },
             )
         }
-        if g.camps[i].disrupted_until > g.now {
+        let offline = match self.layer {
+            1 => Some(t!("ui.production_offline")),
+            3 | TROOPS => Some(t!("ui.fortifications_offline")),
+            _ => None,
+        };
+        if let Some(offline) = offline.filter(|_| g.camps[i].disrupted_until > g.now) {
             write!(
                 body,
-                "<p class='missing'>{} · {}</p>",
-                t!("ui.production_fortifications_offline"),
+                "<p class='missing'>{offline} · {}</p>",
                 t!("ui.repairs", duration(g.camps[i].disrupted_until - g.now))
             )
             .unwrap()
@@ -189,10 +190,11 @@ impl App {
             1 if self.tracking.is_some() => body += &self.fleet_panel(),
             1 if self.economy_tab == 0 => body += &self.goods_panel(),
             1 if self.economy_tab == 1 => body += &self.trade_panel(),
+            1 if self.economy_tab == LABOR && own => body += &self.labor(),
             1 => {
                 for (k, v) in [
                     (t!("word.taxes"), g.province_taxes(i)),
-                    (t!("ui.troops_buildings"), -g.province_upkeep(i)),
+                    (t!("ui.upkeep"), -g.province_upkeep(i)),
                     (t!("works.every_day"), g.province_income(i)),
                 ] {
                     body += &pair(k, t!("treaty.gold", format_args!("{:+}", v)))
@@ -200,7 +202,7 @@ impl App {
                 body += &gauge(t!("word.jobs"), p.jobs);
                 body += &gauge(t!("word.wealth"), p.wealth);
                 if own {
-                    body += &self.budget()
+                    body += &pair(t!("happiness.tax_rate"), format!("{}%", p.taxes))
                 }
             }
             4 => body += &self.skies(i),
@@ -226,22 +228,13 @@ impl App {
         .unwrap();
         html("panel", &s);
     }
-    /// A foreign town in the Region view: what stands there and how to win it over.
+    /// A foreign town in the Region view: what stands there.
     fn foreign_town(&self) -> String {
         let i = self.selected;
-        let mut s = self.outlook_note(i);
-        s += &link(
-            "mode:5",
-            "swords",
-            t!("ui.defenders_and_attack"),
-            t!("ui.in_troops_view"),
-            "",
-        );
-        if self.sight.lit(self.w.depot(i)) {
-            s += &format!("<h3>{}</h3>", t!("barracks.buildings"));
-            s += &self.estate(i)
+        if !self.sight.lit(self.w.depot(i)) {
+            return format!("<p class='tip'>{}</p>", t!("ui.buildings_out_sight"));
         }
-        s + &format!("<h3>{}</h3>", t!("ui.win_over")) + &self.politics_panel()
+        format!("<h3>{}</h3>", t!("barracks.buildings")) + &self.estate(i)
     }
     /// A foreign town among the troops: what defends it and who can take it.
     fn rival_panel(&self) -> String {
@@ -314,19 +307,19 @@ impl App {
     }
     /// Who lets the player look into a foreign province, or how to see more of it.
     fn outlook_note(&self, i: usize) -> String {
-        use crate::sight::{SHOWS_BUILDINGS, SHOWS_TROOPS, View};
+        use crate::sight::{SHOWS_TROOPS, View};
         let g = &self.g;
         let sight = self.sight.view(self.w.depot(i));
         let friends = g.insight(i, g.region);
         let near = sight > friends;
         let tip = match (sight, friends) {
-            (View::Troops, _) if near => t!("ui.troops_or_buildings_nearby").into(),
+            (View::Troops, _) if near => t!("ui.troops_or_buildings_nearby"),
             (View::Troops, _) if g.reputation(i, g.region) >= SHOWS_TROOPS => {
-                t!("ui.people_here_help_you").into()
+                t!("ui.people_here_help_you")
             }
             (View::Troops, _) => return String::new(),
-            (View::Buildings, _) => t!("ui.people_here_help_you_2", SHOWS_TROOPS),
-            (View::Dark, _) => t!("ui.out_sight_bring_troops", SHOWS_BUILDINGS, SHOWS_TROOPS),
+            (View::Buildings, _) => t!("ui.people_here_help_you_2"),
+            (View::Dark, _) => t!("ui.out_sight_bring_troops"),
         };
         format!("<p class='tip'>{tip}</p>")
     }
@@ -367,7 +360,7 @@ impl App {
             }
         }
         if g.has_port(i) {
-            let ready = g.raze_plan(&self.w, i).is_ok();
+            let ready = !peaceful && g.raze_plan(&self.w, i).is_ok();
             write!(
                 s,
                 "<button class='row' data-action='building:port:{i}'>{}<div><b>{}</b><small>{}</small></div><strong>{}</strong>{}</button>",
@@ -380,6 +373,9 @@ impl App {
             .unwrap()
         }
         for j in &c.queue {
+            if peaceful && !j.task.construction() {
+                continue;
+            }
             s += &pair(&j.task.label(c, g.scale), t!("time.left", duration(j.left)))
         }
         if s.is_empty() {

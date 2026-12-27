@@ -20,7 +20,7 @@ mod field;
 mod flat;
 use crate::catalog::{good, some_good};
 use crate::field::*;
-use field::PEOPLE;
+use field::{LABOR, PEOPLE};
 use hud::TROOPS;
 mod happiness;
 mod hud;
@@ -606,8 +606,8 @@ impl App {
         if changes
             || orders
             || ok
-            || redraw && matches!(self.layer, 3 | TROOPS)
-            || self.layer == 1 && self.goods.is_some() && fresh
+            || redraw && matches!(self.layer, 1 | 3 | TROOPS)
+            || self.layer == 1 && fresh
             || sky
         {
             self.land();
@@ -619,7 +619,7 @@ impl App {
             || !self.g.network.spies.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
-            || self.layer == 1 && self.economy_tab < 2
+            || self.layer == 1 && self.economy_tab != 2
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
             || fresh
@@ -649,6 +649,10 @@ impl App {
         self.tracking = None;
         self.weekly = false;
         self.choosing = false;
+        // Nobody sends the workers of others to work.
+        if self.economy_tab == LABOR && !self.g.owns(id) {
+            self.economy_tab = 0
+        }
         if self.economy_tab == 0 {
             self.market_good = self.goods.unwrap_or(self.g.product(&self.w, id))
         }
@@ -844,11 +848,7 @@ impl App {
                 "b" => self.open("research"),
                 "w" => self.open("rankings"),
                 "v" => self.open("victory"),
-                "a" if matches!(self.layer, 3 | TROOPS)
-                    && self.dialog.is_empty()
-                    && self.controls_source() =>
-                {
-                    self.layer = TROOPS;
+                "a" if self.layer == TROOPS && self.dialog.is_empty() && self.controls_source() => {
                     self.choose_force(self.available_units());
                     self.redraw()
                 }
@@ -898,9 +898,9 @@ impl App {
             "home" => self.pick(self.g.home(&self.w), true),
             "idle" => {
                 if let Some(i) = self.idle_town() {
-                    self.layer = 3;
+                    self.layer = 1;
+                    self.economy_tab = LABOR;
                     self.pick(i, true);
-                    self.tab = 2;
                     self.redraw()
                 }
             }
@@ -1010,7 +1010,8 @@ impl App {
                 match self.dialog.as_str() {
                     "economy" => self.economy_tab = 2,
                     // These lists lead to the orders that change them.
-                    "peace" | "wellbeing" => self.mode(2),
+                    "peace" => self.mode(0),
+                    "wellbeing" => self.mode(2),
                     _ => {}
                 }
                 self.pick(id, true)

@@ -174,6 +174,12 @@ send("mode:1");
 const signs=markup.get("labels").match(/<g class="town worksite"[^>]*>/g)||[];
 assert.ok(signs.length > 0, "no production sites near Rome");
 for (const sign of signs) assert.match(sign,/data-action="building:worksite:\d+" data-drop="pick:\d+" data-peek="worksite:\d+"/);
+// They belong to the economy, so no other view has them.
+for (const mode of [0,2,3,4,5]) {
+  send("mode:"+mode);
+  assert.doesNotMatch(markup.get("labels"),/worksite/);
+}
+send("mode:1");
 assert.doesNotMatch(markup.get("labels"),/NaN|Infinity/);
 send("mode:3");
 assert.equal(attributes.get("stage.data-growing"),"false");

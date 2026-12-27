@@ -68,7 +68,7 @@ impl App {
             &serde_json::to_string(&sites).unwrap(),
         )
     }
-    /// A sign over every production site in sight. The Region view keeps to the own land.
+    /// A sign over every production site in sight.
     pub fn worksite_markers(&self, s: &mut String) {
         let z = self.scale;
         if z < SITES || self.tracking.is_some() || self.placing.is_some() {
@@ -76,23 +76,15 @@ impl App {
         }
         for (i, (k, sites)) in self.worksites.iter().enumerate() {
             let own = self.g.owns(i);
-            if self.layer != 1 && !own {
-                continue;
-            }
             let waits = self.g.setup_left(i) > 0;
             for &j in sites.iter().filter(|&&j| self.shows(self.w.comuni[j].area)) {
                 let (x, y): Point = self.project(self.w.comuni[j].label);
                 // In 3D the sign floats over the buildings of the site.
                 let lift = if self.solid { -9. - 2.6 * z } else { 0. };
-                let action = if self.layer == 1 {
-                    format!("building:worksite:{j}")
-                } else {
-                    format!("pick:{i}")
-                };
                 let hue = if own { "#ffcf77" } else { "#a7c7ed" };
                 write!(
                     s,
-                    r##"<g class="town worksite" data-action="{action}" data-drop="pick:{i}" data-peek="worksite:{j}" data-waits="{waits}" transform="translate({x} {y}) scale({}) translate(0 {lift})"><circle r="10" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-{}" x="-6.5" y="-6.5" width="13" height="13"/></g>"##,
+                    r##"<g class="town worksite" data-action="building:worksite:{j}" data-drop="pick:{i}" data-peek="worksite:{j}" data-waits="{waits}" transform="translate({x} {y}) scale({}) translate(0 {lift})"><circle r="10" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><use class="good" href="#i-{}" x="-6.5" y="-6.5" width="13" height="13"/></g>"##,
                     1. / z,
                     art::GOOD_ICONS[*k]
                 )

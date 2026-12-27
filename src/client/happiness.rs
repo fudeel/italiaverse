@@ -1,31 +1,28 @@
 //! The Happiness view. Everything that changes the mood of a province is ordered here: taxes,
-//! jobs, services, the welfare policy and the capital at home, and the reputation of the player
-//! abroad.
+//! jobs, services, the welfare policy and the capital. Abroad it only tells how people feel.
 use super::{
     art::icon,
-    ui::{button, link, pair},
+    ui::{button, link},
     *,
 };
 use crate::{
     capital, catalog,
     economy::{program, supply_cost},
     politics::Card,
-    reputation::{resistance_pct, siege_pct},
-    sight::{SHOWS_BUILDINGS, SHOWS_TROOPS},
 };
 use std::fmt::Write;
 
 /// One order as a button: what it does, what it costs and why it cannot be given now.
-struct Deed<'a> {
-    action: String,
-    icon: &'a str,
-    title: &'a str,
-    effect: String,
-    cost: String,
-    blocked: Option<String>,
+pub struct Deed<'a> {
+    pub action: String,
+    pub icon: &'a str,
+    pub title: &'a str,
+    pub effect: String,
+    pub cost: String,
+    pub blocked: Option<String>,
 }
 impl Deed<'_> {
-    fn draw(self) -> String {
+    pub fn draw(self) -> String {
         format!(
             "<button type='button' class='deed' data-action='{}' {}>{}<span><b>{}</b><small>{}</small>{}</span><strong>{}</strong></button>",
             self.action,
@@ -60,15 +57,6 @@ fn settled(symbol: &str, title: &str, effect: &str) -> String {
         icon("star")
     )
 }
-/// "12% faster", "8% slower" or nothing at 100%.
-fn shift(pct: i64, more: &str, less: &str) -> Option<String> {
-    match pct - 100 {
-        0 => None,
-        d if d > 0 => Some(format!("{d}% {more}")),
-        d => Some(format!("{}% {less}", -d)),
-    }
-}
-
 impl App {
     pub fn happiness_panel(&self) -> String {
         let mut s = self.mood() + &self.reasons();
@@ -92,8 +80,6 @@ impl App {
                 t!("dialogs.unhappiest_provinces"),
                 "secondary",
             )
-        } else {
-            s += &self.courtship()
         }
         s
     }
@@ -133,8 +119,8 @@ impl App {
         let mut s = String::from("<div class='reasons'>");
         for (k, v) in [
             (t!("happiness.basics"), 30),
-            (t!("happiness.jobs"), (p.jobs / 2) as i32),
-            (t!("happiness.wealth"), (p.wealth / 3) as i32),
+            (&t!("word.lower", t!("word.jobs")), (p.jobs / 2) as i32),
+            (&t!("word.lower", t!("word.wealth")), (p.wealth / 3) as i32),
             (t!("happiness.taxes"), -(p.taxes as i32)),
             (t!("happiness.fountains"), if p.civic.water { 8 } else { 0 }),
             (t!("happiness.welfare"), g.mods(p.owner).happiness as i32),
@@ -375,150 +361,5 @@ impl App {
             blocked: g.capital_check(i).err(),
         }
         .draw()
-    }
-    /// What the people of a foreign province think of the player, and how to change it.
-    fn courtship(&self) -> String {
-        let g = &self.g;
-        let (i, r) = (self.selected, g.region);
-        let owner = g.provinces[i].owner;
-        let value = g.reputation(i, r);
-        let joins = g.rules.threshold;
-        let mut steps = vec![
-            (
-                SHOWS_BUILDINGS + 1,
-                t!("happiness.shows_you_its_buildings"),
-                "eye",
-            ),
-            (SHOWS_TROOPS, t!("happiness.shows_you_its_troops"), "swords"),
-        ];
-        steps.retain(|s| s.0 < joins);
-        steps.push((joins, t!("happiness.joins_you_without_war"), "flag"));
-        let mut s = format!(
-            "<h3>{}</h3><section class='esteem'><div class='line'><b>{}</b><strong>{value}%</strong></div><div class='ladder'><i style='width:{value}%'></i>",
-            t!("happiness.reputation_here"),
-            match value {
-                0..15 => t!("happiness.they_distrust_you"),
-                15..40 => t!("happiness.they_barely_know_you"),
-                40..70 => t!("happiness.they_like_you"),
-                _ => t!("happiness.they_love_you"),
-            }
-        );
-        for (at, ..) in &steps {
-            write!(s, "<u style='left:{at}%'></u>").unwrap()
-        }
-        s += "</div><div class='steps'>";
-        for (at, what, symbol) in &steps {
-            write!(
-                s,
-                "<span class='{}'>{}<b>{at}%</b> {what}</span>",
-                if value >= *at { "reached" } else { "" },
-                icon(symbol)
-            )
-            .unwrap()
-        }
-        s += "</div>";
-        // The same percentages the battle and the siege use.
-        let effects: Vec<String> = [
-            shift(
-                siege_pct(value),
-                t!("happiness.slower_conquer"),
-                t!("happiness.faster_conquer"),
-            ),
-            shift(
-                resistance_pct(value),
-                t!("happiness.stronger_defense"),
-                t!("happiness.weaker_defense"),
-            ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if !effects.is_empty() {
-            write!(
-                s,
-                "<small>{}</small>",
-                t!("happiness.now", effects.join(" · "))
-            )
-            .unwrap()
-        }
-        s += &format!(
-            "</section><h3>{}</h3><div class='deeds'>",
-            t!("happiness.win_them_over")
-        );
-        for (key, k) in [
-            ("talk", Mission::Diplomacy),
-            ("ad", Mission::Propaganda),
-            ("aid", Mission::Aid),
-        ] {
-            let (gold, power) = k.cost(0);
-            let purse = &g.regions[r];
-            s += &Deed {
-                action: format!("order:{key}"),
-                icon: k.icon(),
-                title: k.title(),
-                effect: format!(
-                    "{}{}",
-                    t!("treaty.gold", gold),
-                    if power > 0 {
-                        format!(" · {}", t!("treaty.influence", power))
-                    } else {
-                        String::new()
-                    }
-                ),
-                cost: format!("+{}%", g.mission_gain(i, r, k)),
-                blocked: (purse.gold < gold || purse.power < power)
-                    .then(|| t!("happiness.not_enough_gold_or").into()),
-            }
-            .draw()
-        }
-        s += "</div>";
-        let heard = g.propaganda_pct(i);
-        if heard < 100 {
-            write!(
-                s,
-                "<p class='tip'>{}</p>",
-                if g.is_capital(i) {
-                    t!("happiness.their_capital", 100 - heard)
-                } else {
-                    t!("happiness.shelter", 100 - heard)
-                }
-            )
-            .unwrap()
-        }
-        if !g.partners(r, owner) {
-            s += &button(
-                "open:espionage",
-                "search",
-                t!("council.send_spy"),
-                "secondary",
-            );
-            s += &self.spy_reports()
-        }
-        s + &button(
-            "open:peace",
-            "flag",
-            t!("dialogs.who_likes_you_most"),
-            "secondary",
-        )
-    }
-    /// The way from the other views to the orders in this one.
-    pub fn mood_link(&self, title: &str, detail: &str, tail: &str) -> String {
-        link(
-            &format!("services:{}", self.selected),
-            "happy",
-            title,
-            detail,
-            tail,
-        )
-    }
-    /// The numbers of the Budget tab. The orders behind them are in the Happiness view.
-    pub fn budget(&self) -> String {
-        let p = &self.g.provinces[self.selected];
-        pair(t!("happiness.tax_rate"), format!("{}%", p.taxes))
-            + &self.mood_link(
-                t!("happiness.taxes_jobs_services"),
-                t!("happiness.happiness_view"),
-                "",
-            )
     }
 }

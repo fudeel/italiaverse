@@ -714,10 +714,6 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 [data-view="2d"] #overlay:not(:empty),[data-view="2d"] #campaign-menu::backdrop{backdrop-filter:none}
 [data-view="2d"] :is(#atlas,#weather) *{animation:none}
 [data-view="2d"] :is(#labels,#movement,#scenery) ellipse:not(.ring),[data-view="2d"] .flag{display:none}
-.sign circle{fill:#0d2438;stroke:#d9ecfa;stroke-width:1.5}
-#showers .sign .ico{width:15px;height:15px;color:#7fc0ff}#showers .sign[data-sky=storm] .ico{color:#c9b6ff}#showers .sign:is([data-sky=fog],[data-sky=snow]) .ico{color:#fff}
-/* The Weather view has a sign over every town already. Far out they would cover the land. */
-body[data-mode="4"] .sign,#stage:not([data-detail="1"],[data-detail="2"]) .sign{display:none}
 
 /* The top bar. What floats over the map is styled in hud.css. */
 :root{--head:56px;--ring:#d4b06c;--steel:#5f82a3;--glass:#081627ee}

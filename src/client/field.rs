@@ -1,4 +1,6 @@
 use super::*;
+/// The Economy tab of the workers.
+pub const LABOR: usize = 3;
 pub const PEOPLE: [&str; 6] = ["farmer", "logger", "mason", "worker", "ship", "worker"];
 impl App {
     pub fn reset_selection(&mut self) {
@@ -65,7 +67,7 @@ impl App {
             self.qty = n;
             self.group = Some(r)
         }
-        self.tab = 2;
+        self.economy_tab = LABOR;
         true
     }
     /// A click on a town: where selected troops or workers go, else the town to look at.
@@ -74,7 +76,7 @@ impl App {
             return self.command(self.w.depot(i));
         }
         self.aim = None;
-        if self.layer != 3 || self.selected == i || self.group.is_none() {
+        if self.layer != 1 || self.selected == i || self.group.is_none() {
             self.pick(i, false);
             return;
         }
@@ -103,7 +105,13 @@ impl App {
         self.redraw()
     }
     pub fn interact(&mut self, key: &str, i: usize, _x: f32, _y: f32) {
-        if !matches!(self.layer, 3 | TROOPS) {
+        // Workers are sent around in the Economy view, soldiers in the Troops view.
+        let view = match key {
+            "clear" => self.layer,
+            "hands" | "group" | "more" | "fewer" | "whole" => 1,
+            _ => TROOPS,
+        };
+        if self.layer != view {
             return;
         }
         if key == "soldiers" || key == "hands" {
@@ -111,7 +119,6 @@ impl App {
             if !self.g.owns(i) && (key == "hands" || count(army) == 0) {
                 return;
             }
-            self.layer = if key == "hands" { 3 } else { TROOPS };
             if key == "soldiers" {
                 // A click on another army while reviewing an order sends that army instead.
                 let target = self.target;
@@ -122,8 +129,7 @@ impl App {
                 }
             } else {
                 self.pick(i, false);
-                self.tab = 2;
-                self.reset_selection();
+                self.economy_tab = LABOR;
                 if self.g.camps[i].idle() > 0 {
                     self.group_select(IDLE);
                 }
@@ -152,8 +158,8 @@ impl App {
                 "group" => {
                     if self.group == Some(i) {
                         self.reset_selection()
-                    } else if !self.group_select(i) {
-                        self.tab = 2
+                    } else {
+                        self.group_select(i);
                     }
                 }
                 "more" | "fewer" | "whole" => {
@@ -174,7 +180,7 @@ impl App {
     /// Troops or workers dragged onto the map take the order at the drop.
     pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
         self.aim = None;
-        if !matches!(self.layer, 3 | TROOPS) {
+        if !matches!(self.layer, 1 | TROOPS) {
             return;
         }
         let Some((origin, target)) = data.split_once('|') else {

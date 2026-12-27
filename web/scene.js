@@ -18,8 +18,10 @@ function viewState(stage) {
   const pitch=Number(stage.dataset.pitch);
   const yaw=Number(stage.dataset.bearing)*rad;
   return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),left:x,top:y,
-    fx:el("map").dataset.fx==="on",sky:stage.dataset.sky!=="off",follow:stage.dataset.follow==="true",
-    natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode};
+    fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
+    natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode,
+    // Clouds, rain, snow and fog are drawn in the Weather view only.
+    sky:document.body.dataset.mode==="4"&&stage.dataset.sky!=="off"};
 }
 
 // Pieces keep a readable size far out and grow gently as the camera comes closer.
@@ -168,8 +170,6 @@ function renderer(gl,meshes,image,quality) {
     };
     for(const list of [yards,homes])for(const a of list)
       if((a.lift||0)<=zoom&&!claims.dark(a.x,a.z)&&nearer((a.x*c-a.z*s-left)*zoom,((a.x*s+a.z*c)*pitch-top-a.y*lean)*zoom,models.tall(a.type)*zoom*.8,a.room*zoom))best=a;
-    for(const a of items)
-      if(a.key==="mworks"&&nearer(a.x,a.y,72*a.size,44*a.size))best={key:"works"};
     // A house stands for its whole town.
     const town=best&&/^town:/.test(best.key)&&places.towns[best.key.slice(5)];
     return town?{key:best.key,x:town.x,z:town.z,room:town.r}:best;
@@ -190,11 +190,13 @@ function renderer(gl,meshes,image,quality) {
       air=mist(view,el);
       claims.update();
       outlines(view);
-      if(works!==canvas.dataset.sites) {
-        works=canvas.dataset.sites;
+      // Farms, mines and plants stand on the map of the Economy view.
+      const goods=view.strategic==="1"&&canvas.dataset.sites||"[]";
+      if(works!==goods) {
+        works=goods;
         wild?.free();
         // Woods and fields make room for the sites of the provinces.
-        const sites=industry(JSON.parse(works||"[]"),places,map,clear);
+        const sites=industry(JSON.parse(works),places,map,clear);
         const cells=new Set(sites.flatMap(s=>[-1,0,1].flatMap(i=>[-1,0,1].map(j=>(Math.round(s.x/4)+i)+","+(Math.round(s.z/4)+j)))));
         const open=a=>!cells.has(Math.round(a.x/4)+","+Math.round(a.z/4))||a.smoke||sites.every(s=>Math.hypot(a.x-s.x,a.z-s.z)>3.2);
         const all=trees.filter(open).concat(sites);

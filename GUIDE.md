@@ -25,9 +25,9 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Region** and select a province you own. Its panel has **Build** and **Workers**. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. The following practice steps are independent of the capture example below.
+Stay on **Region** and select a province you own. Its panel lists its buildings and what you can build. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
 
-1. Choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
+1. Open **Economy** and choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
 3. Open **Troops**, choose **Army** and queue infantry and artillery. Production buildings operate independently while construction and hiring continue. Each building processes up to five orders in sequence, sharing its queue with unit research. The builders share one queue. The town hall hires workers up to a total of 24. Click the cross on a pending order to cancel it and reclaim its cost, subject to storage limits.
 4. To send newly trained troops to the frontier, click **Rally point** and select Rieti. New troops begin a normal reinforcement march upon completion. Selecting Roma again keeps them home. A full destination leaves the new troops at home. Losing either province clears the route.
@@ -74,7 +74,7 @@ Troops march by road between local areas. Each province splits into three to six
 
 ## 3. Win a province without fighting
 
-1. Start with fresh Lazio. Choose **Happiness** (5) and click **Terni**, north of Roma.
+1. Start with fresh Lazio. Choose **Political** (3) and click **Terni**, north of Roma.
 2. **Your reputation here** reads **53%**. Under **Win them over**, select **Diplomatic mission**, which adds 31%. Umbria's opinion contributes four points. The starting treasury covers the fee of 40 gold and 15 influence.
 3. Skip to arrival. Your reputation is now **84%**. Send **Propaganda** and skip again. At **100%** Terni joins Lazio with all 7 defenders preserved. No battle occurred.
 4. For a tougher test choose a prosperous province, or a capital, and send more missions.
@@ -285,11 +285,11 @@ Each number below is a percentage of a clear day. A column moves at the pace of 
 
 In fog, storms and snow infantry, armor and artillery see only the place where they stand, and amphibians one intersection ahead instead of two. Rangers always see two, and one ranger is enough for the whole army. Research adds to these numbers. Garrisons fight from shelter, so the weather never changes their defense. The time on the attack card, its odds and **Just enough to win** already use the weather on arrival.
 
-To try it, open **Weather**, find a province where rain is due and compare the attack card of an artillery force with one of rangers. **All-weather training** costs 350 gold and 14 influence at research level 2, and **Amphibious engineering** 500 gold and 22 influence at level 3.
+The Army tab of a province in the Troops view has the same numbers for the sky over it, under **Troops and weather**. To try it, open **Weather**, find a province where rain is due and compare the attack card of an artillery force with one of rangers. **All-weather training** costs 350 gold and 14 influence at research level 2, and **Amphibious engineering** 500 gold and 22 influence at level 3.
 
-Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. The **3D weather** switch hides clouds, rain, snow and fog, and the layers button beside the zoom controls hides every effect and animation. The rules stay. With reduced motion set in the operating system the effects stay still.
+Provinces at 85 happiness or more celebrate with party balloons and fireworks, which glow brightest at night. From 92 a hot-air balloon rises and coastal towns moor yachts and motor cruisers offshore. A province whose army buildings add up to four levels or more gets a factory with smoking chimneys beside the town. Eight levels or more cover it in smog. Battles raise dark smoke, flames and muzzle flashes, and occupied areas smoulder. Each of these belongs to a view: the feasts to Happiness, the factory and the smog to Region and Troops, the battles to Troops, and clouds, rain, snow and fog to Weather, where the **3D weather** switch hides them. The layers button beside the zoom controls hides every effect and animation. The rules stay. With reduced motion set in the operating system the effects stay still.
 
-With the **3D / 2D** switch on **2D** the same things are said by signs that stand still. A celebrating province has one sign, balloons from 85 happiness and a hot-air balloon from 92. A province full of army buildings has the factory without smoke, a battle has crossed swords on the attacking army, and rain, storms, fog and snow have a small round sign beside the town. **Weather** beside the switch hides those round signs.
+With the **3D / 2D** switch on **2D** the same things are said by signs that stand still. A celebrating province has one sign, balloons from 85 happiness and a hot-air balloon from 92. A province full of army buildings has the factory without smoke, and a battle has crossed swords on the attacking army. The weather is the round sign over every town in the Weather view.
 
 The light follows the campaign clock from dawn to night, when towns light their windows. Snow lies on high ground from November to March, whatever falls that day. Clouds over the sea, sailing boats, gulls, cars and chimney smoke are decoration only and never stand for anything in the game.
 

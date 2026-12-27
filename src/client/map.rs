@@ -1,5 +1,10 @@
 use super::{
-    App, art, attr, command::Source, flat, good, ground, html, hud::TROOPS, models, works::Building,
+    App, art, attr,
+    command::Source,
+    flat, good, ground, html,
+    hud::{self, TROOPS},
+    models,
+    works::Building,
 };
 use crate::camp::{Army, MODELS, SCHOOL, count, main_unit};
 use crate::{
@@ -435,7 +440,12 @@ impl App {
             let color = match self.layer {
                 // Troops want to know whose land it is, not what people there think.
                 0 | TROOPS if self.layer == TROOPS || self.lens == 1 => {
-                    let (_, label, color) = super::hud::all_ties()[self.tie(p.owner)];
+                    let tie = if self.layer == TROOPS {
+                        self.footing(p.owner)
+                    } else {
+                        self.tie(p.owner)
+                    };
+                    let (_, label, color) = hud::all_ties()[tie];
                     write!(title, " · {label}").unwrap();
                     color
                 }
@@ -480,8 +490,9 @@ impl App {
             write!(s, r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
         }
         html("provinces", &s);
+        // Troops may cross these areas.
         let mut rights = String::new();
-        if self.layer != 2 {
+        if self.layer == TROOPS {
             for p in &self.g.diplomacy.passage {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
                     let i = self.w.areas[p.area].province;
@@ -605,10 +616,8 @@ impl App {
     pub fn select_border(&self) {
         let i = self.selected;
         let mut s = String::new();
-        if matches!(self.layer, 3 | TROOPS)
-            && self.dialog.is_empty()
-            && (self.group.is_some() || crate::camp::count(self.force) > 0)
-        {
+        // Troops are only selected in their own view, and workers in Economy.
+        if self.dialog.is_empty() && (self.group.is_some() || count(self.force) > 0) {
             let reach = self.g.reachable(&self.w, i);
             for (j, &open) in reach.iter().enumerate() {
                 if j == i {
@@ -670,7 +679,7 @@ impl App {
         let home = self.g.home(&self.w);
         let z = self.scale;
         let mut occupied: Vec<(f32, f32, f32, f32)> = vec![];
-        if matches!(self.layer, 0 | TROOPS) {
+        if self.layer == TROOPS {
             for siege in &self.g.sieges {
                 let (x, y) = self.spot(siege.area());
                 occupied.push((x * z, y * z - 14., 124., 90.));
@@ -735,12 +744,11 @@ impl App {
             } else {
                 ""
             };
-            let peek = if self.layer == TROOPS {
-                format!(r#"data-peek="city:{i}" data-orders="true""#)
-            } else if lit {
-                format!(r#"data-peek="town:{i}""#)
-            } else {
-                String::new()
+            let peek = match self.layer {
+                TROOPS => format!(r#"data-peek="city:{i}" data-orders="true""#),
+                0 => format!(r#"data-peek="city:{i}""#),
+                _ if lit => format!(r#"data-peek="town:{i}""#),
+                _ => String::new(),
             };
             let group = format!(
                 r#"<g class="town{class}" data-action="pick:{i}" data-drop="pick:{i}" {peek} transform="translate({x} {y}) scale({k})">"#
@@ -807,14 +815,15 @@ impl App {
             ));
             names += &group;
             if model {
-                let key = if self.layer == 0 {
-                    settlement(p)
+                let (key, action) = if self.layer == 0 {
+                    (settlement(p), "pick")
                 } else {
                     // What the province makes, or the good that the view compares.
                     let good = self.goods.unwrap_or_else(|| self.g.product(&self.w, i));
-                    ["farm", "forest", "quarry"].get(good).unwrap_or(&"works")
+                    let key = ["farm", "forest", "quarry"].get(good);
+                    (*key.unwrap_or(&"works"), "building:town")
                 };
-                write!(names, r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="building:town:{i}"/>"##, 46.*size, 15.*size).unwrap();
+                write!(names, r##"<ellipse rx="{}" ry="{}" fill="#0c223d" opacity=".55" stroke="{own}"/><use href="#m{key}" transform="scale({size})" class="model" data-action="{action}:{i}"/>"##, 46.*size, 15.*size).unwrap();
             } else {
                 write!(
                     names,
@@ -855,19 +864,36 @@ impl App {
                 .unwrap();
             }
             names += "</g>";
+            if self.layer == 1 && self.g.owns(i) && (z >= 2.6 || main) && tracked.is_none() {
+                self.idle_marker(&mut names, &mut occupied, i)
+            }
         }
         self.districts(occupied);
         if self.layer == 1 {
             // Under the names, so that every number stays readable.
             self.road_markers(&mut markers);
             self.worksite_markers(&mut markers);
-            self.port_markers(&mut markers);
             self.depot_markers(&mut names)
         } else if self.layer == TROOPS {
             self.road_markers(&mut markers);
             self.port_markers(&mut markers)
         }
         html("labels", &(markers + &names + &camps))
+    }
+    /// Workers of a town without a job, below its name. They can be dragged to another town.
+    fn idle_marker(&self, s: &mut String, occupied: &mut Vec<(f32, f32, f32, f32)>, i: usize) {
+        let n = self.g.camps[i].idle();
+        let (x, y) = self.nameplate(i);
+        let (tx, ty) = (x * self.scale, y * self.scale + 43.);
+        let crowded = |&(a, b, w, h): &(f32, f32, f32, f32)| {
+            (a - tx).abs() < (w + 66.) * 0.5 && (b - ty).abs() < (h + 20.) * 0.5
+        };
+        if n == 0 || i != self.selected && occupied.iter().any(crowded) {
+            return;
+        }
+        occupied.push((tx, ty, 66., 24.));
+        let title = t!("map.choose_idle_workers", self.w.places[i].city());
+        write!(s, r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({}) translate(0 43)"><title>{title}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-21 5) scale(.24)"/><text x="9" class="unitcount" y="4">{}</text></g>"##, 1. / self.scale, t!("barracks.idle", n)).unwrap()
     }
     /// The armies at rest, each on its own town, above its name. They come first, so that names
     /// give way to them. Returns the towns with troops on the map.
@@ -1030,13 +1056,6 @@ impl App {
                 true
             }
         };
-        // A battle timer occupies screen space even when a garrison moves.
-        if self.layer == 3 {
-            for siege in &self.g.sieges {
-                let (x, y) = self.spot(siege.area());
-                fits(x, y - 14. / z, 124. / z, 90. / z, true);
-            }
-        }
         let home = self.g.home(&self.w);
         let mut order: Vec<usize> = (0..self.w.places.len()).collect();
         order.sort_by_key(|&i| {
@@ -1155,57 +1174,47 @@ impl App {
                 let dy = if town { -scale * 42. } else { 0. };
                 s += &super::sky::badge(self.g.weather(i, self.g.now), dy)
             }
-            s += "</g>";
-            if self.layer == 3
-                && self.g.owns(i)
-                && draw
-                && (z >= 2.6 || self.selected == i && self.show)
-                && self.g.camps[i].idle() > 0
-                && fits(x, y + 31. * k, 66. * k, 24. * k, main)
-            {
-                let n = self.g.camps[i].idle();
-                write!(s, r##"<g class="town" data-drop="pick:{i}" data-drag="hands:{i}" data-action="hands:{i}" transform="translate({x} {y}) scale({k}) translate(0 32)"><title>{}</title><rect x="-32" y="-9" width="64" height="19" rx="5" fill="#203932" stroke="#d4e4ae"/><use href="#mworker" transform="translate(-19 5) scale(.24)"/><text x="7" class="unitcount" y="4">{}</text></g>"##, t!("map.choose_idle_workers", city), t!("barracks.idle", n)).unwrap()
-            }
+            s += "</g>"
         }
         for b in &mut occupied {
             *b = (b.0 * z, b.1 * z, b.2 * z, b.3 * z)
         }
         self.districts(occupied);
         if self.layer == 3 || self.placing.is_some() {
-            self.road_markers(&mut s);
-            self.worksite_markers(&mut s);
+            self.road_markers(&mut s)
+        }
+        if self.layer == 3 {
             self.port_markers(&mut s);
             self.depot_markers(&mut s)
         }
         html("labels", &s)
     }
+    /// Whatever is on its way, in the view it belongs to: goods and workers in Economy, envoys
+    /// in Political and all that fights in Troops.
     pub fn movement(&self) {
         let mut s = String::new();
         let mut lines = String::new();
         if self.layer == 1 {
             self.freight_map(&mut lines, &mut s);
-            self.delivery_markers(&mut lines, &mut s)
-        }
-        if self.layer == 3 {
+            self.delivery_markers(&mut lines, &mut s);
             for a in &self.g.parties {
                 self.party_marker(&mut s, a)
             }
         }
-        for o in &self.g.orders {
-            // Armies and envoys are always in sight, except on the trade map. The Region view
-            // is about towns and buildings. There only an attack on the player shows.
-            if self.layer != 1 && (self.layer != 3 || !o.kind.armed() || self.threatens(o)) {
-                self.column_marker(&mut s, o)
-            }
+        for o in self
+            .g
+            .orders
+            .iter()
+            .filter(|o| self.layer == hud::view_of(o.kind))
+        {
+            self.column_marker(&mut s, o)
         }
-        if self.layer != 1 {
+        if self.layer == TROOPS {
             for siege in &self.g.sieges {
                 self.siege_marker(&mut s, siege)
             }
             for raid in &self.g.harbors.raids {
-                if self.layer != 3 || raid.defender == self.g.region {
-                    self.raid_marker(&mut s, raid)
-                }
+                self.raid_marker(&mut s, raid)
             }
             self.raze_markers(&mut s)
         }
@@ -1633,16 +1642,20 @@ impl App {
             let own = self.g.owns(area.province);
             let selected = self.node == Some(a);
             let city = self.show && self.node.is_none() && self.selected == area.province;
-            // The Region view leaves them to the view of the troops.
-            let troops = n.filter(|_| self.layer != 3).map_or(0, |n| count(n.army));
-            let guests: Vec<_> = self.g.guests_at(&self.w, a).collect();
-            let camped = self.layer != 3 && (troops > 0 || !guests.is_empty());
-            let warehouse = n.is_some_and(|n| n.warehouse);
-            let camp = &self.g.camps[area.province];
-            // Among the troops only what attacks or defends stands on the map.
+            // Troops stand in their own view alone. Region has everything that can be built.
             let war = self.layer == TROOPS;
+            let region = self.layer == 3;
+            let troops = n.filter(|_| war).map_or(0, |n| count(n.army));
+            let guests: Vec<_> = if war {
+                self.g.guests_at(&self.w, a).collect()
+            } else {
+                vec![]
+            };
+            let camped = troops > 0 || !guests.is_empty();
+            let camp = &self.g.camps[area.province];
             let mut sites = self.g.sites_at(&self.w, a).into_iter().enumerate();
-            let first = sites.find(|(_, site)| !war || site.military());
+            let first = sites.find(|&(_, site)| self.concerns(site));
+            let job = (war || region) && n.is_some_and(|n| n.job.is_some());
             let manage = first.is_some() && self.g.controls_site(&self.w, a);
             let plot = camp.sites.iter().position(|&site| site == Some(a));
             let placing = self.placing.is_some();
@@ -1653,16 +1666,12 @@ impl App {
             if placing && !own {
                 continue;
             }
-            let occupied = warehouse && !war
-                || first.is_some()
-                || plot.is_some()
-                || camped
-                || n.is_some_and(|n| n.job.is_some() || n.barricade || n.trap);
+            let occupied = first.is_some() || (war || region) && plot.is_some() || camped || job;
             // An empty intersection is only a place to go to. It shows once troops are selected.
             let empty = if war {
                 armed && z > 1.3
             } else {
-                city || z >= 2.8 || own && z > 1.3
+                region && (city || z >= 2.8 || own && z > 1.3)
             };
             if !(placing || occupied || selected || empty) {
                 continue;
@@ -1678,7 +1687,7 @@ impl App {
                 } else {
                     "#ff9182"
                 }
-            } else if manage || warehouse {
+            } else if manage {
                 "#65f6c6"
             } else {
                 "#a7c7ed"
@@ -1693,9 +1702,9 @@ impl App {
             // Buildings show their model. An empty crossing shows that it is free.
             let badge = if placing {
                 if valid { "+" } else { "×" }
-            } else if n.is_some_and(|n| n.job.is_some()) {
+            } else if job {
                 "…"
-            } else if first.is_none() && !war && (z > 3. || city) && own {
+            } else if first.is_none() && region && (z > 3. || city) && own {
                 "+"
             } else {
                 ""
@@ -1733,7 +1742,7 @@ impl App {
                 };
                 write!(s, r##"<g {open} data-peek='site:{a}:{n}' transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
             }
-            if n.is_some_and(|n| n.job.is_some()) {
+            if job {
                 *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##
             }
             if camped {

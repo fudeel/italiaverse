@@ -37,7 +37,7 @@ impl App {
         }
     }
     pub fn begin_placement(&mut self, id: &str) {
-        if !matches!(self.layer, 1..=3 | TROOPS) || !self.g.owns(self.selected) {
+        if !matches!(self.layer, 2 | 3 | TROOPS) || !self.g.owns(self.selected) {
             return;
         }
         let (model, name) = match id {
@@ -129,7 +129,7 @@ impl App {
                     return self.command(id);
                 }
                 let target = self.target;
-                if cmd == "inspect-node" && !matches!(self.layer, 1 | 3 | TROOPS) {
+                if cmd == "inspect-node" && !matches!(self.layer, 3 | TROOPS) {
                     self.layer = 3;
                 }
                 self.pick(i, false);
@@ -198,8 +198,8 @@ impl App {
                         self.tab = 3
                     }
                     "workers" => {
-                        self.layer = 3;
-                        self.tab = 2
+                        self.layer = 1;
+                        self.economy_tab = LABOR
                     }
                     "troops" => {
                         self.layer = TROOPS;

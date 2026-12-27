@@ -348,7 +348,7 @@ try {
     el("terrain").setAttribute("aria-pressed",natural);
   });
   // Rain, snow, fog and clouds cost a small device the most, so they have a switch of their own
-  // and the browser remembers it. On the flat map it shows and hides the signs of the weather.
+  // in the Weather view and the browser remembers it.
   const SKY="Garibaldi-weather",sky=el("sky-toggle");
   const showSky=on=>{
     stage.dataset.sky=on?"on":"off";
@@ -360,13 +360,11 @@ try {
   sky.addEventListener("click",()=>{
     const on=stage.dataset.sky==="off";
     showSky(on);
-    notify(view==="2d"?on?t("play.weather_signs_on"):t("play.weather_signs_off"):on?t("play.3d_weather"):t("play.3d_weather_off_still"));
+    notify(on?t("play.3d_weather"):t("play.3d_weather_off_still"));
     try{localStorage.setItem(SKY,on?"on":"off")}catch{}
   });
   const showView=()=>{
     for(const b of el("view-switch").querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.view===view);
-    sky.querySelector("span").textContent=view==="2d"?t("play.weather"):t("play.3d_weather_2");
-    sky.title=view==="2d"?t("play.weather_signs"):t("play.rain_snow_fog_clouds");
   };
   showView();
   el("view-switch").addEventListener("click",e=>{
@@ -648,7 +646,7 @@ try {
   let peeked="",hushed=null;
   // A building of the 3D scene. It has no marker, so the scene finds it by its place.
   function building(e){
-    if(!/^[01]$/.test(body.dataset.mode)||placing()||!map.contains(e.target)||e.target.closest(".town"))return null;
+    if(body.dataset.mode!=="1"||placing()||!map.contains(e.target)||e.target.closest(".town"))return null;
     const box=stage.getBoundingClientRect();
     const found=scene?.locate(e.clientX-box.left,e.clientY-box.top,pointer==="touch"?18:9);
     if(!found||found.key.includes(":"))return found;

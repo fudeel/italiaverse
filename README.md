@@ -180,16 +180,16 @@ The first victory stops the clock. An administrator in the simulation can keep t
 
 ### The six map views
 
-The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Press 1 to 6 to switch. Your selection stays.
+The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Every view shows its own subject and nothing of the others: on the map, in the top bar and in the panel of a province. Press 1 to 6 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
-| 1 · Region | Cities, buildings, warehouses, workers and the borders of every region | Click Roma and build a barracks. |
-| 2 · Troops | Armies, treaties, attack and defense, with the army buildings, barricades, traps and ports | Click a troop marker, then click a city or an intersection. |
-| 3 · Political | Opinion of your rule and treaties | Click a foreign province and choose **Make a deal**. |
-| 4 · Economy | Wealth, goods and shipments | Select Roma, choose Food and check tonight's demand. |
-| 5 · Happiness | Taxes, services, welfare and your capital at home, your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
-| 6 · Weather | The sky over every province, the next 24 hours and what they do to each kind of troops | Click a province you want to attack and wait for a clear day. |
+| 1 · Region | Cities, intersections, all buildings and the borders of every region | Click Roma and build a barracks. |
+| 2 · Troops | Armies, who is friend and foe, attack and defense, the army buildings, barricades, traps and ports, and what the weather does to each kind of troops | Click a troop marker, then click a city or an intersection. |
+| 3 · Political | Opinion of your rule, treaties, envoys and your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
+| 4 · Economy | Wealth, goods, production sites, shipments and workers | Select Roma, choose Food and check tonight's demand. |
+| 5 · Happiness | How people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
+| 6 · Weather | The sky over every province and the next 24 hours, with clouds, rain, snow and fog on the 3D map | Click a province you want to attack and wait for a clear day. |
 
 ### Line of sight
 
@@ -254,7 +254,7 @@ A port goes to whoever takes its city. Lazio has its port in Latina, because Rom
 
 ![The campaign screen as Lazio: balances along the top, the main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar shows your balances and the date. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. Governments you are at war with, have a treaty with or owe an answer appear as crests under the date. Small chips point at what needs you, such as idle workers or a hungry province. Click one to go there.
+The top bar shows the date and what you have of the subject of the view: provinces and tokens in Region, soldiers in Troops, influence in Political, gold in Economy and the average happiness in Happiness. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
 
 ### Government
 
@@ -343,7 +343,7 @@ Open **Economy** and select one of your provinces. The headline says which good 
 | Silicon | 72 a day | locked |
 | Gold bullion | 48 a day | locked |
 
-New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers from the **Army** panel still add to food, wood and stone.
+New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers, in the **Workers** tab of the Economy view, still add to food, wood and stone.
 
 Below the headline, **Profit and loss a day** lists what the province makes, uses, gains and has in stock of every good. A good that loses shows for how many days its stock lasts. The card in the bottom right corner of the map adds up your whole region. Click a good there to see the share of every province on the map, or click its title to fold it.
 
@@ -371,7 +371,7 @@ While the game opens, a loading screen names the step it is at and a bar shows h
 
 ### 3D or 2D
 
-The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is a drawn atlas that stands still: the sea grows deeper away from the coast, snow lies on the Alps, and hills, woods, fields, farms and rivers cover the land. The closer you come, the more there is to see. Every army, building, truck, ship and worker is a simple sign, troops wear the color of their region, crossed swords mark a battle and a small sign beside a town shows bad weather. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
+The **3D / 2D** switch above the map views changes how the game is drawn. It starts in 3D. In 2D the map is a drawn atlas that stands still: the sea grows deeper away from the coast, snow lies on the Alps, and hills, woods, fields, farms and rivers cover the land. The closer you come, the more there is to see. Every army, building, truck, ship and worker is a simple sign, troops wear the color of their region and crossed swords mark a battle. Nothing moves by itself and no 3D world is loaded, so the game starts sooner and runs on weaker phones, tablets and computers. The rules, the orders and the five views are the same. You can switch at any time, the browser remembers the choice, and the website then keeps a still picture in place of its flight over Italy.
 
 ### Weather and life on the map
 
@@ -379,7 +379,7 @@ Every province has its own weather: clear, rain, storm, fog or snow. It changes 
 
 Games in **real time** can have the **real weather** instead: the sky of each province is the one over its capital city in Italy at this hour, and the forecast is the real one. Whoever creates a private game switches it on, and administrators do it for a public game, at the start or later. The server asks MET Norway for the forecast every three hours, once for all games, so it has to reach the internet. It is the forecast of a weather model hour by hour, not a measurement, so a passing shower can be missing. Without a forecast the simulated weather goes on and the Weather view says so.
 
-The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. Provinces with many army buildings get a smoking factory, then smog. Battles fill the sky with smoke and flames. The **3D weather** switch above the map views hides clouds, rain, snow and fog, which makes the map lighter for phones and tablets. In 2D the same switch is called **Weather** and hides the weather signs. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off.
+The happiest provinces celebrate with party balloons and fireworks, and the very happiest add a hot-air balloon and yachts off the coast. The Happiness view shows this. Provinces with many army buildings get a smoking factory, then smog, in Region and Troops. Battles fill the sky with smoke and flames in Troops. Clouds, rain, snow and fog are on the 3D map of the Weather view, and the **3D weather** switch there hides them, which makes the map lighter for phones and tablets. The browser remembers it, and the weather still counts for your troops. The layers button beside the zoom controls turns every effect and animation off.
 
 [GUIDE.md](GUIDE.md) has step-by-step walkthroughs, the exact rules and admin experiments.
 
@@ -407,7 +407,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | 3D / 2D switch | Draw the game as a 3D world or as a drawn map with simple signs. |
 | Full screen button | Turn full screen on or off. The browser remembers it. See [Full screen](#full-screen). |
 | Red X, on phones and tablets | Close the screen, always at the top left. |
-| 3D weather switch, Weather in 2D | Show or hide clouds, rain, snow and fog on the map, or their signs in 2D. |
+| 3D weather switch in the Weather view | Show or hide clouds, rain, snow and fog on the 3D map. |
 | Eye button | Show the map buttons: all effects and animation, natural colors, zoom and fit Italy. |
 | Compass or Shift + drag | Rotate horizontally and tilt vertically in 3D. Middle-button drag works too. |
 | Q, E and R | Turn left, turn right or restore north and the default elevation in 3D. |

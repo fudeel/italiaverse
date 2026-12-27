@@ -373,7 +373,6 @@ try {
   assert.equal(completed.network.regions[1].invested,250);
   send("mode:0");
   const spyTarget=reset.provinces.findIndex(p=>p.owner===11);
-  send("mode:3");
   send("pick:"+spyTarget);
   assert.match(html.get("panel"),/Send spy/);
   assert.deepEqual(completed.camps[spyTarget].army,[0,0,0,0,0]);
@@ -482,12 +481,17 @@ try {
     send("orders:"+node);
     assert.equal(html.get("orders"),"");
     const camera=attrs.get("atlas.viewBox");
-    send("tab:2");assert.match(html.get("panel"),/Hire worker/);
-    // The army has a view of its own. Neither view shows what belongs to the other.
-    assert.doesNotMatch(html.get("panel"),/data-action='tab:[03]'/);
-    assert.doesNotMatch(html.get("labels"),/soldiers:/);
+    // The Region view builds. Workers are in the Economy view and the army in its own.
+    assert.doesNotMatch(html.get("panel"),/data-action="(tab|hire|train)/);
+    send("mode:1");send("economy_tab:3");
+    assert.match(html.get("panel"),/Hire worker/);
+    assert.equal(action("hire").Queue[1],"Hire");
+    // Nobody hires for others.
+    send("pick:"+foreign);
+    assert.doesNotMatch(html.get("panel"),/economy_tab:3|Hire worker/);
+    send("pick:"+aosta);
     send("mode:5");
-    assert.doesNotMatch(html.get("panel"),/data-action='tab:[12]'/);
+    assert.doesNotMatch(html.get("panel"),/data-action="hire/);
     assert.ok(html.get("labels").includes('data-action="soldiers:'+aosta+'"'));
     send("tab:0");assert.match(html.get("panel"),/Train \+1/);
     send("tab:3");assert.match(html.get("panel"),/Infantry/);
@@ -617,8 +621,8 @@ try {
       parties:[{from:aosta,to:own.to,region:marching.region,amount:2,start:marching.now,end:marching.now+90}]}));
     assert.match(html.get("peek"),/<small>[^<]+ · .+ left/);
     assert.match(html.get("route"),/tracked-path.+endpoint/);
-    // Workers walk in the Region view.
-    send("mode:3");
+    // Workers walk in the Economy view.
+    send("mode:1");
     const crewKey=html.get("movement").match(/data-peek="(crew:[^"]+)"/)[1];
     send("peek:"+crewKey);
     assert.match(html.get("peek"),/Going to .+2 workers · 1h 30m left/);
@@ -633,27 +637,54 @@ try {
     const mine=JSON.parse(attrs.get("world.data-sites")).find(s=>objects.comuni.geometries[s[3]].properties.prov_acr==="AO")[3];
     const crew=marching.camps[aosta];
     const food=((36+12*(crew.assigned[0]+2*crew.fishing))*24).toLocaleString("en-US");
-    for(const mode of ["mode:0","mode:1"]) {
-      send(mode);
-      for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["site:"+depot+":0","spaces free"]]) {
-        send("peek:"+key);
-        assert.ok(html.get("peek").includes(made),key);
-        send("building:"+key);
-        assert.equal(attrs.get("game.data-inspector"),"units");
-        assert.ok(html.get("panel").includes(made),key);
-      }
-      send("pick:"+aosta);
-      send("economy_tab:0");send("goods:0");
-      assert.ok(html.get("panel").includes("+"+food));
-      // A mine names its municipality and leads to the choice of goods for the whole province.
-      send(mode);send("deselect");
-      send("peek:worksite:"+mine);
-      assert.match(html.get("peek"),/Gold mine in .+\+48/s);
-      send("building:worksite:"+mine);
-      assert.match(html.get("panel"),/<h1>Aosta<\/h1>.*Aosta is developing/s);
+    send("mode:1");
+    for(const [key,made] of [["town:"+aosta,"+"+food],["farms:"+aosta,"+"+food],["site:"+depot+":0","spaces free"]]) {
+      send("peek:"+key);
+      assert.ok(html.get("peek").includes(made),key);
+      send("building:"+key);
+      assert.equal(attrs.get("game.data-inspector"),"units");
+      assert.ok(html.get("panel").includes(made),key);
     }
+    send("pick:"+aosta);
+    send("economy_tab:0");send("goods:0");
+    assert.ok(html.get("panel").includes("+"+food));
+    // A mine names its municipality and leads to the choice of goods for the whole province.
+    send("mode:1");send("deselect");
+    send("peek:worksite:"+mine);
+    assert.match(html.get("peek"),/Gold mine in .+\+48/s);
+    send("building:worksite:"+mine);
+    assert.match(html.get("panel"),/<h1>Aosta<\/h1>.*Aosta is developing/s);
+    // In the Region view a warehouse is a building. What lies in it is economy.
+    send("mode:3");send("building:site:"+depot+":0");
+    assert.match(html.get("panel"),/Warehouse/);
+    assert.doesNotMatch(html.get("panel"),/spaces free|Open warehouse/);
     send("peek:nothing:1");
     assert.equal(html.get("peek"),"");
+    // Every view shows its own subject and nothing of the others: on the map, around it and in
+    // the panel of a province. This world has some of everything.
+    const world=structuredClone(marching);
+    world.camps[aosta].workers+=2;
+    world.orders.push({...own,id:9001,kind:"Diplomacy",army:[0,0,0,0,0],men:0,trip:null,from:aosta,to:foreign});
+    world.parties=[{from:aosta,to:own.to,region:marching.region,amount:2,start:marching.now,end:marching.now+90}];
+    world.diplomacy.proposals.push({id:9002,from:11,offer:{to:marching.region},at:marching.now,until:marching.now+900});
+    send("state:"+JSON.stringify(world));
+    const subjects={
+      3:/plots free|place:barricade|yield (land|tokens)/,
+      5:/(soldiers|station):\d|Train \+|yield troops|["']tab:[37]/,
+      0:/class='leader|yield (influence|war|calm)|relation-card|open:proposals|Diplomacy</,
+      1:/hands:\d|crew:|worksite|yield gold|economy_tab|lens-goods|todo/,
+      2:/class='mood'|yield mind|taxform|deeds/,
+      4:/skybadge|sky-now|class='forecast'/,
+    };
+    const around=["labels","movement","showers","scenery","bar","ribbon","action","notes","balance","lens","panel"];
+    for(const mode of [3,5,0,1,2,4]) {
+      send("mode:"+mode);send("pick:"+aosta);
+      const seen=around.map(id=>html.get(id)||"").join();
+      assert.equal(seen.includes('data-action="column:'+column+'"'),mode===5,"the column in view "+mode);
+      for(const [view,mark] of Object.entries(subjects))
+        assert.equal(seen.match(mark)?.[0]!==undefined,+view===mode,"view "+mode+": "+seen.match(mark)?.[0]+" of view "+view);
+    }
+    send("state:"+JSON.stringify(marching));
     send("mode:5");
     send("column:"+column);
     assert.equal(attrs.get("game.data-inspector"),"units");

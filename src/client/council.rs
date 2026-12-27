@@ -1,11 +1,15 @@
-//! Public approval is local. State visits and trade agreements affect entire governments.
+//! Public approval is local. State visits and trade agreements affect entire governments. The
+//! Political view also wins over the people of a foreign province.
 use super::{
     art::{crest, icon},
+    happiness::Deed,
     ui::button,
     *,
 };
 use crate::{
     diplomacy::{self, Policy},
+    reputation::{resistance_pct, siege_pct},
+    sight::{SHOWS_BUILDINGS, SHOWS_TROOPS},
     treaty::Accord,
 };
 use std::fmt::Write;
@@ -31,6 +35,15 @@ pub fn mood(v: i16) -> &'static str {
 pub fn score(v: i16) -> String {
     format!("<b class='rating {}'>{v:+}</b>", tone(v))
 }
+/// "12% faster", "8% slower" or nothing at 100%.
+fn shift(pct: i64, more: &str, less: &str) -> Option<String> {
+    match pct - 100 {
+        0 => None,
+        d if d > 0 => Some(format!("{d}% {more}")),
+        d => Some(format!("{}% {less}", -d)),
+    }
+}
+
 impl App {
     pub fn politics_panel(&self) -> String {
         let g = &self.g;
@@ -39,14 +52,13 @@ impl App {
         let p = &g.provinces[i];
         let v = g.approval(i, r);
         let mut s = format!(
-            "<section class='relation-card political-summary'><b class='{}'>{} {v:+}</b><small>{}</small></section>",
+            "<section class='relation-card political-summary'><b class='{}'>{} {v:+}</b></section>",
             tone(v),
             if p.owner == r {
                 mood(v)
             } else {
                 diplomacy::stance(v)
-            },
-            t!("council.happy", p.happiness)
+            }
         );
         let coalition = if g.membership(r).is_some() {
             t!("council.manage_coalition")
@@ -63,20 +75,6 @@ impl App {
             );
             return s;
         }
-        s += &self.mood_link(
-            t!("council.win_people_over"),
-            &t!("council.they_join_you_at", g.rules.threshold),
-            &format!("{}%", g.reputation(i, r)),
-        );
-        if !g.partners(r, p.owner) {
-            s += &button(
-                "open:espionage",
-                "search",
-                t!("council.send_spy"),
-                "secondary",
-            );
-            s += &self.spy_reports()
-        }
         s += "<div class='political-links'>";
         s += &button(
             &format!("peer:{}", p.owner),
@@ -90,8 +88,132 @@ impl App {
             t!("council.make_deal"),
             "secondary",
         );
+        s + "</div>" + &self.courtship()
+    }
+    /// What the people of a foreign province think of the player, and how to change it.
+    fn courtship(&self) -> String {
+        let g = &self.g;
+        let (i, r) = (self.selected, g.region);
+        let owner = g.provinces[i].owner;
+        let value = g.reputation(i, r);
+        let joins = g.rules.threshold;
+        let mut steps = vec![
+            (
+                SHOWS_BUILDINGS + 1,
+                t!("happiness.shows_you_its_buildings"),
+                "eye",
+            ),
+            (SHOWS_TROOPS, t!("happiness.shows_you_its_troops"), "swords"),
+        ];
+        steps.retain(|s| s.0 < joins);
+        steps.push((joins, t!("happiness.joins_you_without_war"), "flag"));
+        let mut s = format!(
+            "<h3>{}</h3><section class='esteem'><div class='line'><b>{}</b><strong>{value}%</strong></div><div class='ladder'><i style='width:{value}%'></i>",
+            t!("happiness.reputation_here"),
+            match value {
+                0..15 => t!("happiness.they_distrust_you"),
+                15..40 => t!("happiness.they_barely_know_you"),
+                40..70 => t!("happiness.they_like_you"),
+                _ => t!("happiness.they_love_you"),
+            }
+        );
+        for (at, ..) in &steps {
+            write!(s, "<u style='left:{at}%'></u>").unwrap()
+        }
+        s += "</div><div class='steps'>";
+        for (at, what, symbol) in &steps {
+            write!(
+                s,
+                "<span class='{}'>{}<b>{at}%</b> {what}</span>",
+                if value >= *at { "reached" } else { "" },
+                icon(symbol)
+            )
+            .unwrap()
+        }
         s += "</div>";
-        s
+        // The same percentages the battle and the siege use.
+        let effects: Vec<String> = [
+            shift(
+                siege_pct(value),
+                t!("happiness.slower_conquer"),
+                t!("happiness.faster_conquer"),
+            ),
+            shift(
+                resistance_pct(value),
+                t!("happiness.stronger_defense"),
+                t!("happiness.weaker_defense"),
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !effects.is_empty() {
+            write!(
+                s,
+                "<small>{}</small>",
+                t!("happiness.now", effects.join(" · "))
+            )
+            .unwrap()
+        }
+        s += &format!(
+            "</section><h3>{}</h3><div class='deeds'>",
+            t!("happiness.win_them_over")
+        );
+        for (key, k) in [
+            ("talk", Mission::Diplomacy),
+            ("ad", Mission::Propaganda),
+            ("aid", Mission::Aid),
+        ] {
+            let (gold, power) = k.cost(0);
+            let purse = &g.regions[r];
+            s += &Deed {
+                action: format!("order:{key}"),
+                icon: k.icon(),
+                title: k.title(),
+                effect: format!(
+                    "{}{}",
+                    t!("treaty.gold", gold),
+                    if power > 0 {
+                        format!(" · {}", t!("treaty.influence", power))
+                    } else {
+                        String::new()
+                    }
+                ),
+                cost: format!("+{}%", g.mission_gain(i, r, k)),
+                blocked: (purse.gold < gold || purse.power < power)
+                    .then(|| t!("happiness.not_enough_gold_or").into()),
+            }
+            .draw()
+        }
+        s += "</div>";
+        let heard = g.propaganda_pct(i);
+        if heard < 100 {
+            write!(
+                s,
+                "<p class='tip'>{}</p>",
+                if g.is_capital(i) {
+                    t!("happiness.their_capital", 100 - heard)
+                } else {
+                    t!("happiness.shelter", 100 - heard)
+                }
+            )
+            .unwrap()
+        }
+        if !g.partners(r, owner) {
+            s += &button(
+                "open:espionage",
+                "search",
+                t!("council.send_spy"),
+                "secondary",
+            );
+            s += &self.spy_reports()
+        }
+        s + &button(
+            "open:peace",
+            "flag",
+            t!("dialogs.who_likes_you_most"),
+            "secondary",
+        )
     }
     fn trade_state(&self, b: usize) -> &'static str {
         let d = &self.g.diplomacy;

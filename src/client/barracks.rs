@@ -1,4 +1,5 @@
-//! The province panel: buildings, army, workers and city life, one tab each.
+//! The province panel: what stands there in the Region view, the army and its buildings in the
+//! Troops view, and the workers in the Economy view.
 use super::{art::icon, ui::button, *};
 use crate::passage::Travel;
 use std::fmt::Write;
@@ -130,39 +131,30 @@ impl App {
         }
         self.redraw()
     }
-    /// Sites, training details and rally points belong to the tab that opened them.
+    /// Sites, training details, rally points and the weather belong to the tab that opened them.
     fn desk(&self) -> usize {
         match self.tab {
+            _ if self.layer == 1 => 2,
             4 | 5 => 1,
-            0 | 6 => 3,
+            0 | 6 | 7 => 3,
             n => n,
         }
     }
+    /// The tabs of the Troops view. The Region view only builds.
     pub fn army_tabs(&self) -> String {
+        if self.layer != TROOPS {
+            return String::new();
+        }
         let c = &self.g.camps[self.selected];
-        let mut s = self.balances() + "<div class='camptabs'>";
-        // Troops and workers have a view each. Both build.
-        let desks = if self.layer == TROOPS {
-            [
-                (3, t!("research.branch_army")),
-                (1, t!("barracks.war_buildings")),
-            ]
-        } else {
-            [(1, t!("barracks.build")), (2, t!("word.workers"))]
-        };
-        for (i, k) in desks {
+        let mut s = String::from("<div class='camptabs'>");
+        for (i, k) in [
+            (3, t!("research.branch_army")),
+            (1, t!("barracks.war_buildings")),
+        ] {
             let busy = c.queue.iter().any(|j| desk(j.task) == i);
-            let idle = i == 2 && c.idle() > 0;
             s += &action(
                 &format!("tab:{i}"),
-                &format!(
-                    "{k}{}",
-                    if busy || idle {
-                        "<i class='dot'></i>"
-                    } else {
-                        ""
-                    }
-                ),
+                &format!("{k}{}", if busy { "<i class='dot'></i>" } else { "" }),
                 if self.desk() == i { "active" } else { "" },
                 false,
             )
@@ -173,12 +165,20 @@ impl App {
         let queue = self.queue();
         let body = match self.tab {
             0 | 3 => self.army(),
-            2 => self.workers(),
             4 | 5 => self.site(),
             6 => self.rally_points(),
+            7 => self.elements(self.selected),
             _ => self.build(),
         };
         format!("<div class='tabbody'>{queue}{body}</div>")
+    }
+    /// The Workers tab of the Economy view.
+    pub fn labor(&self) -> String {
+        format!(
+            "<div class='tabbody'>{}{}</div>",
+            self.queue(),
+            self.workers()
+        )
     }
     /// Work under way on this tab.
     fn queue(&self) -> String {
@@ -569,6 +569,16 @@ impl App {
             icon("right")
         )
         .unwrap();
+        let sky = g.weather(id, g.now);
+        write!(
+            s,
+            "<button class='rally-point' data-action='tab:7'>{}<span>{}</span><b>{}</b>{}</button>",
+            icon(super::sky::ICONS[sky as usize]),
+            t!("sky.troops_and_weather"),
+            sky.name(),
+            icon("right")
+        )
+        .unwrap();
         s
     }
     fn build(&self) -> String {
@@ -681,14 +691,6 @@ impl App {
             );
             s += &button("remove", "close", t!("barracks.demolish"), "danger");
             return s + "</div>";
-        }
-        if b.kind.unit().is_some() && self.layer != TROOPS {
-            s += &button(
-                &format!("quick:train:{}", self.selected),
-                "swords",
-                t!("menu.train"),
-                "primary",
-            )
         }
         if let Some(u) = b.kind.unit().filter(|_| self.layer == TROOPS) {
             s += &self.offer(

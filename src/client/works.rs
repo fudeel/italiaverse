@@ -20,8 +20,6 @@ pub enum Building {
     Town(usize),
     /// The fields around a town.
     Farms(usize),
-    /// The army buildings of an industrial district.
-    Works(usize),
     /// A farm, a logging camp, a mine or a plant in one municipality.
     Worksite(usize),
     /// A structure at an intersection, by its place in the list there.
@@ -48,6 +46,16 @@ fn product(symbol: &str, name: &str, value: &str, note: &str) -> String {
 }
 
 impl App {
+    /// Whether the view on the map is about a building: Region about everything that can be
+    /// built, Troops about what attacks or defends and Economy about what trades.
+    pub fn concerns(&self, site: Site) -> bool {
+        match self.layer {
+            3 => true,
+            TROOPS => site.military(),
+            1 => matches!(site, Site::Market | Site::Warehouse),
+            _ => false,
+        }
+    }
     pub fn building(&self, key: &str) -> Option<Building> {
         let mut parts = key.split(':');
         let kind = parts.next()?;
@@ -56,7 +64,6 @@ impl App {
         match kind {
             "town" if town => Some(Building::Town(id)),
             "farms" if town => Some(Building::Farms(id)),
-            "works" if town => Some(Building::Works(id)),
             "port" if town && self.w.places[id].harbor.is_some() => Some(Building::Port(id)),
             "worksite" if id < self.w.comuni.len() => Some(Building::Worksite(id)),
             "site" if self.w.junction(id) || self.w.town(id) => {
@@ -74,7 +81,7 @@ impl App {
         self.open("");
         self.deselect();
         self.selected = match b {
-            Building::Town(i) | Building::Farms(i) | Building::Works(i) | Building::Port(i) => i,
+            Building::Town(i) | Building::Farms(i) | Building::Port(i) => i,
             Building::Worksite(j) => self.w.comuni[j].province,
             Building::Site(a, _) => self.w.areas[a].province,
         };
@@ -102,7 +109,6 @@ impl App {
         Some(match b {
             Building::Town(i) => ("bank", city(i).into(), daily(i)),
             Building::Farms(i) => ("food", t!("works.farms", city(i)), daily(i)),
-            Building::Works(i) => ("shield", t!("works.army_works", city(i)), land(i).into()),
             Building::Port(i) => ("anchor", t!("harbor.port_of", city(i)), land(i).into()),
             Building::Worksite(j) => {
                 let c = &self.w.comuni[j];
@@ -133,12 +139,6 @@ impl App {
             Building::Town(i) => return self.town_output(i),
             Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),
-            Building::Works(i) => {
-                let c = &self.g.camps[i];
-                (0..PLOTS)
-                    .filter_map(|slot| Some(self.structure(i, Site::Plot(slot, c.plots[slot]?))))
-                    .collect()
-            }
             Building::Worksite(j) => {
                 let i = self.w.comuni[j].province;
                 let k = self.g.product(&self.w, i);
@@ -150,12 +150,17 @@ impl App {
                 product(&icon(GOOD_ICONS[k]), good(k), &rate, &note)
             }
             Building::Site(a, n) => match self.g.sites_at(&self.w, a).get(n) {
-                Some(Site::Warehouse) if !self.g.owns(self.w.areas[a].province) => product(
-                    &icon("layers"),
-                    t!("works.storage"),
-                    t!("word.goods"),
-                    t!("works.trucks"),
-                ),
+                // What lies in it is for the Economy view, and only for its owner.
+                Some(Site::Warehouse)
+                    if self.layer != 1 || !self.g.owns(self.w.areas[a].province) =>
+                {
+                    product(
+                        &icon("layers"),
+                        t!("works.storage"),
+                        t!("word.goods"),
+                        t!("works.trucks"),
+                    )
+                }
                 Some(Site::Warehouse) => {
                     let room = number(self.g.storage_room(a));
                     product(
@@ -238,13 +243,17 @@ impl App {
                 }
             },
             Site::Market => {
-                product(&icon("jobs"), t!("word.jobs"), "+18", t!("happiness.jobs"))
-                    + &product(
-                        &icon("coins"),
-                        t!("word.wealth"),
-                        "+14",
-                        t!("happiness.wealth"),
-                    )
+                product(
+                    &icon("jobs"),
+                    t!("word.jobs"),
+                    "+18",
+                    &t!("word.lower", t!("word.jobs")),
+                ) + &product(
+                    &icon("coins"),
+                    t!("word.wealth"),
+                    "+14",
+                    &t!("word.lower", t!("word.wealth")),
+                )
             }
             Site::Fountains => product(
                 &icon("happy"),
@@ -282,15 +291,10 @@ impl App {
                 "people",
                 t!("works.send_workers"),
             )),
-            Building::Works(i) if g.owns(i) => Some((
-                format!("quick:build:{i}"),
-                "shield",
-                t!("works.open_army_works"),
-            )),
-            Building::Site(a, _) if g.holds_town(&self.w, a) => {
+            Building::Site(a, _) if self.layer == 1 && g.holds_town(&self.w, a) => {
                 Some((self.site_link(a), "layers", t!("works.open_warehouse")))
             }
-            Building::Site(a, n) if g.controls_site(&self.w, a) => {
+            Building::Site(a, n) if self.layer != 1 && g.controls_site(&self.w, a) => {
                 let cmd = match g.sites_at(&self.w, a).get(n) {
                     Some(Site::Plot(slot, _)) => format!("site-details:{a}:{slot}"),
                     _ => format!("inspect-node:{a}"),
@@ -320,7 +324,7 @@ impl App {
         };
         let mut s = product(&icon("anchor"), t!("works.port"), state, note);
         // Other governments keep the number of their ships to themselves.
-        if self.g.owns(i) && self.g.has_port(i) {
+        if self.layer == TROOPS && self.g.owns(i) && self.g.has_port(i) {
             let ships = t!("word.of", port.map_or(0, |p| p.ships), MAX_SHIPS);
             let key = barracks::model("siegeship");
             s += &product(
@@ -346,12 +350,15 @@ impl App {
         }
         s
     }
-    /// What the player can do with a port: build it and its ships, or bring it down.
+    /// What the player can do with a port: build it, and in the Troops view also build and send
+    /// its ships, or bring it down.
     fn port_work(&self, i: usize) -> String {
         if self.g.owns(i) {
             self.own_port(i)
-        } else {
+        } else if self.layer == TROOPS {
             self.foreign_port(i)
+        } else {
+            String::new()
         }
     }
     fn harbor_button(&self, action: Action, symbol: &str, label: &str, class: &str) -> String {
@@ -404,7 +411,8 @@ impl App {
                 t!("region.under_construction"),
                 duration(j.end - g.now)
             ),
-            None => t!("count.siege_ships", ships as usize),
+            None if self.layer == TROOPS => t!("count.siege_ships", ships as usize),
+            None => t!("works.no_enemy_lands").into(),
         };
         format!(
             "<div class='structure'>{}<div><b>{}</b><small>{detail}</small></div><button class='tiny fill' data-action='building:port:{i}'>{}</button></div>",
@@ -415,8 +423,9 @@ impl App {
     }
     fn own_port(&self, i: usize) -> String {
         let g = &self.g;
+        let war = self.layer == TROOPS;
         let mut s = String::new();
-        if let Some(x) = g.port(i).and_then(|p| p.raze) {
+        if let Some(x) = g.port(i).and_then(|p| p.raze).filter(|_| war) {
             write!(
                 s,
                 "<p class='shortage'><b>{}</b> {}</p>",
@@ -425,7 +434,7 @@ impl App {
             )
             .unwrap()
         }
-        for x in g.harbors.raids.iter().filter(|x| x.to == i) {
+        for x in g.harbors.raids.iter().filter(|x| war && x.to == i) {
             write!(
                 s,
                 "<p class='shortage'><b>{}</b> {}</p>",
@@ -454,8 +463,13 @@ impl App {
                 )
             )
             .unwrap()
-        } else {
-            s += &self.harbor_offer(i, if g.has_port(i) { "siege_ship" } else { "port" })
+        } else if !g.has_port(i) {
+            s += &self.harbor_offer(i, "port")
+        } else if war {
+            s += &self.harbor_offer(i, "siege_ship")
+        }
+        if !war {
+            return s;
         }
         for x in g.harbors.raids.iter().filter(|x| x.from == i) {
             if x.region == g.region {

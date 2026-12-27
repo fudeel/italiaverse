@@ -416,10 +416,10 @@ impl App {
     }
     pub fn select_column(&mut self, id: u32) {
         let Some(o) = self.g.order(id) else { return };
-        let to = o.to;
+        let (to, view) = (o.to, hud::view_of(o.kind));
         self.open("");
         self.deselect();
-        self.layer = TROOPS;
+        self.layer = view;
         self.selected = to;
         self.column = Some(id);
         self.redraw()

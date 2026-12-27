@@ -70,9 +70,28 @@ The icons are the crest of `web/kit.js` on the blue of the website. Run `node te
 
 Run `cargo test --locked --test connections`. It opens eight connections at once and fails on the first burst with the release. On 26 December 2026 the page of a game was opened in a new browser right after a start of the host, 24 times with each build: 2 loads hung before the fix and none after it. All 231 Rust tests, formatting and the nine Node checks passed.
 
+### One subject for each view
+
+A view shows its own subject and nothing of the others, on the map, around it and in the panel of a province. Keep it that way for anything new: ask which view it belongs to, and leave it out of the rest.
+
+| View | Map | Top bar and chips | Panel |
+| --- | --- | --- | --- |
+| Region | Cities, every intersection, all buildings, works under way, borders | Provinces, tokens | Buildings |
+| Troops | Garrisons, columns, sieges, raids, military buildings, ports, passage, occupied land, battle smoke | Soldiers | Army, attack and defense, weather for troops |
+| Political | Opinion or treaties, envoys | Influence, wars, opening peace, crests, proposals | Opinion, reputation, missions, spies |
+| Economy | Goods, production sites, trucks, warehouses, market halls, workers | Gold, balance, hungry provinces, idle workers | Goods, trade, budget, workers |
+| Happiness | Happiness, feasts | Average happiness | Mood, taxes, services, capital |
+| Weather | Sky, clouds, rain, snow, fog, the 3D weather switch | Nothing | Sky and forecast |
+
+The buttons of the big screens, the clock and the news are the same everywhere. `strategic_labels`, `labels`, `movement` and `road_markers` in `src/client/map.rs` draw by `App::layer`, `App::concerns` in `src/client/works.rs` says which buildings a view is about, and `view_of` in `src/client/hud.rs` gives an order on its way to Troops or Political. `atmosphere` in `src/client/effects.rs` does the same for weather, feasts, smog and smoke, and `web/scene.js` draws the production sites only in Economy and the sky only in Weather. `App::yields` fills the top bar. `App::footing` colors the Troops map without trade pacts and embargoes.
+
+Workers moved from Region to a fourth tab of Economy, `LABOR` in `src/client/field.rs`. Reputation, missions and spies moved from Happiness to Political, `courtship` in `src/client/council.rs`. What the weather does to troops moved from Weather to the Army tab, `elements` in `src/client/sky.rs`.
+
+`tests/victory_view.mjs` puts some of everything into one world and fails when a view shows a mark of another one. On 27 December 2026 all 273 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the nine Node checks passed. In headless Chrome in Italian, as Toscana at war with Umbria, all six views were read in 3D, in 2D and in a phone-sized window, with the panels of own and foreign provinces.
+
 ### Troops view, orders of a place and chains
 
-**Troops** is view 5 in the code, `TROOPS` in `src/client/hud.rs`, and the second button. It colors the land by treaties like Political and shows garrisons, stations, columns, sieges, ports and every building with `Site::military`. `strategic_labels` in `src/client/map.rs` puts each garrison on its own city, above the name, before it places any name. Empty intersections show only while troops are selected, because only then can somebody go there. **Region** keeps cities, all buildings and warehouses and shows no troops, apart from attacks on the player. `army_tabs` in `src/client/barracks.rs` splits the tabs of a province in the same way. `App::front` opens Troops for anything that leads to an army.
+**Troops** is view 5 in the code, `TROOPS` in `src/client/hud.rs`, and the second button. It colors the land by treaties like Political and shows garrisons, stations, columns, sieges, ports and every building with `Site::military`. `strategic_labels` in `src/client/map.rs` puts each garrison on its own city, above the name, before it places any name. Empty intersections show only while troops are selected, because only then can somebody go there. **Region** keeps cities and all buildings and shows no troops. `army_tabs` in `src/client/barracks.rs` has the tabs of the Troops view. `App::front` opens Troops for anything that leads to an army.
 
 `src/chain.rs` holds the orders that follow one another. `Order::then` and `Siege::then` list the steps, at most `MAX_STEPS`, and `Command::Then` and `Command::ThenSiege` replace the whole list. When a column arrives or a siege is won, `Game::go_on` sends the same men on, under the same order id, so the selection in the browser follows them. Each step is checked when the troops set out for it: the road, the price, passage and, for an attack, who holds the place and `hostility_check`. A step that is not an attack never starts a war. Troops that cannot go on stay, and only their owner reads why. `Halt`, `Redirect` and `Recall` clear the list, and `view` in `src/lobby.rs` hides it from other governments. Both fields have serde defaults, so `SAVE_VERSION` stays 12.
 
@@ -98,7 +117,7 @@ Run `node tests/loading.mjs` for the bar and the failed start. On 26 December 20
 
 `data-peek` on a marker names what the pointer rests on: `column:id`, `siege:province`, `crew:from:to`, `army:area` or a building. `web/bridge.js` sends the key once when it changes and keeps the note beside the pointer, off the road it talks about. `App::peek_note` in `src/client/peek.rs` writes the note and `peek_route` in `src/client/roads.rs` draws the road into `#route`, where the preview of an order goes first.
 
-`Building` in `src/client/works.rs` names what can be clicked on the Political and Economy maps: `town`, `farms`, `works`, `worksite` and `site`. The numbers come from the functions the host uses at midnight. The houses, fields and mines of the 3D scene have no SVG marker. `web/scatter.js` gives them a `key`, and `locate` in `web/scene.js` finds the one drawn nearest to the pointer. Without WebGL the labels and the markers of the Economy map open the same cards.
+`Building` in `src/client/works.rs` names what has a card of its own: `town`, `farms` and `worksite` in the Economy view, and `site` and `port` wherever they show. The numbers come from the functions the host uses at midnight. The houses, fields and mines of the 3D scene have no SVG marker. `web/scatter.js` gives them a `key`, and `locate` in `web/scene.js` finds the one drawn nearest to the pointer. Without WebGL the labels and the markers of the Economy map open the same cards.
 
 ### Line of sight and the Region view
 
@@ -158,7 +177,7 @@ The same day this was joined with the live public game, the closing buttons, ful
 
 Every picture on the map and in the panels is a `<use>` of an id such as `mcannon` or `rig2-5`. `map::dress` fills `#figures`, `#base` and `#puffs` with the renderings of `src/client/models.rs` or with the signs of `src/client/flat.rs`, under the same ids, so nothing else has to know the view. A new model needs a sign of the same name, and `tests/map_view.mjs` fails without it. Each sign carries its own ink, because a copy inherits nothing from the place of its original. Troop signs take the color of their region from `--hue`.
 
-`App::solid` tells the views apart in Rust and `data-view` on the body in CSS. In 2D `atmosphere` in `src/client/effects.rs` writes still signs in place of clouds, fireworks, smog, smoke and flames, and "The 2D view" in `web/style.css` leaves out blending, blur, shadows and animation. `#sky-toggle` serves both views with the same stored choice. `web/stage.js` keeps the still picture on the website for a player who chose 2D.
+`App::solid` tells the views apart in Rust and `data-view` on the body in CSS. In 2D `atmosphere` in `src/client/effects.rs` writes still signs in place of fireworks, smog, smoke and flames, and "The 2D view" in `web/style.css` leaves out blending, blur, shadows and animation. `#sky-toggle` belongs to the 3D map of the Weather view. `web/stage.js` keeps the still picture on the website for a player who chose 2D.
 
 On 25 December 2026 all 210 Rust tests, formatting and the seven Node checks passed. Clippy passed on native and WASM apart from `chunks_exact_to_as_chunks` in `src/comuni.rs`, a lint of Rust 1.99 on older code. In headless Chrome, as Lazio at war with Umbria and Abruzzo, all views were read in 2D, with panels, research and a phone-sized window in Italian, then changed to 3D and back and reloaded. With the processor slowed down four times the game opened in 2.3 seconds in 2D and 14 in 3D, after 7 and 19 MB of downloads.
 
@@ -170,7 +189,7 @@ On 25 December 2026 all 210 Rust tests, formatting and the seven Node checks pas
 
 `troopsAt` in `web/bridge.js` finds the troops under the pointer or within `REACH` pixels of it, from the marker and from the figures of the scene (`extent` in `web/scene.js`). It serves the note, the click and the start of a drag. The marker gets the class `near`, and the scene draws an outline and a brighter ring in `GLOW` from `web/models.js`. Own troops carry the class `ours`. Names, sites and buttons under the pointer come before troops nearby, and with troops selected only a direct hit counts, so an order goes to the place that was clicked.
 
-The **3D weather** switch is `#sky-toggle` in `web/index.html`. It sets `data-sky` on the stage and `Garibaldi-weather` in the browser's storage. `web/life.js` then draws no clouds, rain, snow or fog, and the shadows of clouds stop too. The old effects button is now called **All effects and animation**.
+The **3D weather** switch is `#sky-toggle` in `web/index.html`, and `web/hud.css` shows it in the Weather view only. It sets `data-sky` on the stage and `Garibaldi-weather` in the browser's storage. `web/life.js` then draws no clouds, rain, snow or fog, and the shadows of clouds stop too. The old effects button is now called **All effects and animation**.
 
 New texts for a translation are the switch and its two messages in `web/index.html` and `web/bridge.js`, and the name and messages of the effects button in `src/client/hud.rs` and `src/client/mod.rs`.
 
@@ -186,7 +205,7 @@ Run `cargo test --locked --test frontier` for the borders. `tests/map_view.mjs` 
 
 `Force` keeps soldiers on foot and vehicles apart, because vehicles gain up to `SHOCK` percent against troops on foot, for attackers and garrisons alike. A masked garrison publishes its total and the part of its vehicles, so a player's forecast equals the host's. A siege with `Siege::waiting()` has beaten the garrison without a soldier on foot. It has no end time, `next_event` skips it, and the first infantry or rangers to join start the occupation. `keep_foot` saves one soldier of a mixed army that wins.
 
-The Weather view is `src/client/sky.rs`. `atmosphere` in `src/client/effects.rs` writes one marker per local area into `#showers`, and `shower` in `web/life.js` draws fog, clouds, rain, snow and lightning there. The flat map shows one sprite per province.
+The Weather view is `src/client/sky.rs`. `atmosphere` in `src/client/effects.rs` writes one marker per local area into `#showers`, and `shower` in `web/life.js` draws fog, clouds, rain, snow and lightning there. Both only work in the Weather view. The flat map has the badge over every town.
 
 Run `cargo test --locked --test weather` for these rules. On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign a force of vehicles from Rieti beat the garrison of L'Aquila and waited, infantry and rangers joined it, and the city fell twelve hours later. A ranger was queued in Roma, an attack on Teramo in the rain showed its delay, and the Weather view was read in 3D, on the flat map and in a phone-sized window. Over a year of twelve climates the sky is clear 57 to 67% of the time.
 

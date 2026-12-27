@@ -295,6 +295,8 @@ body[data-mode]{--accent:#f0c987}
 #view-switch button[aria-pressed=true]{background:#2a8a68;color:#fff}
 #sky-toggle{height:36px;padding:0 12px 0 10px;gap:8px;border-radius:14px;background:var(--glass);border:1px solid #ffffff1c;box-shadow:var(--plate);font:650 12px DM;color:#deebf6}
 #sky-toggle svg{width:20px;height:20px}
+/* The clouds, the rain and the snow of the 3D map belong to the Weather view. */
+body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 #full:not([hidden]){display:flex;width:40px;height:36px;border-radius:14px;background:var(--glass);border:1px solid #ffffff1c;box-shadow:var(--plate);color:#deebf6}
 #full svg{width:19px;height:19px}
 #full[aria-pressed=true]{color:var(--ring)}

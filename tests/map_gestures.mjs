@@ -167,11 +167,11 @@ assert.ok(lit.has("near"));
 el("map").listeners.pointerleave();
 assert.equal(sent.pop(),"peek:");
 assert.ok(!lit.has("near"));
-// Buildings of the scene answer in the political and economic views only.
+// Buildings of the scene answer in the Economy view only.
 land.closest=k=>["[data-action]","[data-drop]","#provinces [data-action]"].includes(k)?land:null;
 land.querySelector=()=>null;
 const click=()=>{pointer("pointerdown",150);pointer("pointerup",150);pointer("click",150)};
-for (const [mode,key,reply] of [["0","worksite:3","worksite:3"],["1","farms","farms:7"],["3","worksite:3",null]]) {
+for (const [mode,key,reply] of [["1","worksite:3","worksite:3"],["1","farms","farms:7"],["0","worksite:3",null],["3","worksite:3",null]]) {
   body.dataset.mode=mode;
   spot={key};
   sent.length=marks.length=0;
