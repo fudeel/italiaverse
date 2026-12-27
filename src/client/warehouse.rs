@@ -486,8 +486,14 @@ impl App {
             let key = format!("site:{a}:0");
             // On the land side of the city, across from its harbor.
             let east = self.harbor_spot(i).is_some_and(|h| h.0 > x);
-            let side = if east { -54 } else { 54 };
-            write!(s, r##"<g class="town" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({})"><g transform="translate({side} 2)"><rect class="hit" x="-17" y="-28" width="34" height="36"/><use href="#mwarehouse" class="model" transform="scale(.45)"/></g></g>"##, 1./self.scale).unwrap()
+            let beside = if east { -54 } else { 54 };
+            let side = self.built_side(a);
+            let class = if self.building == Some(super::works::Building::Site(a, 0)) {
+                " chosen"
+            } else {
+                ""
+            };
+            write!(s, r##"<g class="town{class}" data-side="{side}" data-action="building:{key}" data-peek="{key}" data-depot="{i}" transform="translate({x} {y}) scale({}) translate({beside} 2)"><rect class="hit" x="-17" y="-28" width="34" height="36"/><rect class="halo" x="-26" y="-36" width="52" height="50" rx="12"/><use href="#mwarehouse" class="model" transform="scale(.45)"/></g>"##, 1./self.scale).unwrap()
         }
     }
 }

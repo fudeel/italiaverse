@@ -110,9 +110,40 @@ impl Game {
         }
         open
     }
+    /// The way of troops who move to their own people or to friends. It stays on the land of both,
+    /// and at sea between their ports, however long that takes. None if no road there leads to it.
+    pub(crate) fn friendly_way(
+        &self,
+        w: &World,
+        r: usize,
+        from: usize,
+        to: usize,
+        open: &[bool],
+    ) -> Option<Trip> {
+        let friendly = |owner: usize| owner == r || self.friends(owner, r);
+        if !friendly(self.area_owner(w, to)) && !friendly(self.military_owner(w, to)) {
+            return None;
+        }
+        let land = |a: usize| {
+            [from, to].contains(&a)
+                || w.ground(a) == Ground::Sea
+                || friendly(self.military_owner(w, a))
+        };
+        let areas: Vec<bool> = (0..open.len()).map(|a| open[a] && land(a)).collect();
+        w.path_within(from, to, &areas)
+    }
     /// Best road itinerary between two province seats and the closed areas it still needs.
     pub fn route(&self, w: &World, from: usize, to: usize, travel: Travel) -> (Trip, Vec<usize>) {
-        w.path(w.depot(from), w.depot(to), &self.open_areas(w, travel))
+        let (a, b, open) = (w.depot(from), w.depot(to), self.open_areas(w, travel));
+        if let Travel::Troops {
+            region,
+            target: None,
+        } = travel
+            && let Some(trip) = self.friendly_way(w, region, a, b, &open)
+        {
+            return (trip, vec![]);
+        }
+        w.path(a, b, &open)
     }
     pub fn passable(
         &self,

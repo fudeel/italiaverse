@@ -103,7 +103,7 @@ impl App {
         self.command(to);
         self.redraw()
     }
-    pub fn interact(&mut self, key: &str, i: usize, _x: f32, _y: f32) {
+    pub fn interact(&mut self, key: &str, i: usize) {
         if !matches!(self.layer, 3 | TROOPS) {
             return;
         }
@@ -171,43 +171,5 @@ impl App {
             }
         }
         self.redraw()
-    }
-    /// Troops or workers dragged onto the map take the order at the drop.
-    pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
-        self.aim = None;
-        if !matches!(self.layer, 3 | TROOPS) {
-            return;
-        }
-        let Some((origin, target)) = data.split_once('|') else {
-            return;
-        };
-        let parts = |s: &str| {
-            s.split_once(':')
-                .and_then(|(_, n)| n.parse::<usize>().ok())
-                .unwrap_or_default()
-        };
-        let n = parts(origin);
-        let j = parts(target);
-        match origin.split(':').next().unwrap() {
-            "station" => {
-                if self.node != Some(n) || count(self.force) == 0 {
-                    self.deselect();
-                    self.select_action("station", "", n);
-                }
-            }
-            "column" => {
-                if self.column != Some(n as u32) {
-                    self.select_column(n as u32)
-                }
-                // Whoever drags a column wants it there now.
-                self.steering = true
-            }
-            key => self.interact(key, n, x, y),
-        }
-        if target.starts_with("node:") {
-            self.command(j)
-        } else if target.starts_with("pick:") {
-            self.destination(j)
-        }
     }
 }

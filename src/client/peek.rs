@@ -73,10 +73,11 @@ impl App {
             Peek::Crossing(_) => return ("crossing", t!("region.intersection")),
             Peek::Building(_) => return ("building", t!("peek.building")),
         };
-        if owner == Some(g.region) {
-            ("ours", t!("peek.your_troops"))
-        } else {
-            ("theirs", t!("peek.their_troops"))
+        match owner.map_or("", |r| self.side(r)) {
+            "ours" => ("ours", t!("peek.your_troops")),
+            "friend" => ("friend", t!("peek.friendly_troops")),
+            "foe" => ("foe", t!("peek.enemy_troops")),
+            _ => ("theirs", t!("peek.their_troops")),
         }
     }
     pub fn crew(&self, from: usize, to: usize) -> Option<&Party> {

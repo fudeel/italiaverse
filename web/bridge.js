@@ -335,7 +335,7 @@ try {
     if(key==="t"&&el("terrain").offsetWidth)return el("terrain").click();
     if(["Escape","Enter"," ","+","=","-","Home","1","2","3","4","5","6","a","b","c","d","f","g","h","n","l","m","s","v","w","?","q","e","r"].includes(key)){e.preventDefault();send("key:"+key);}
   });
-  const map=el("map"),stage=el("stage"),ghost=el("dragghost"),box=el("box");
+  const map=el("map"),stage=el("stage");
   // Borders move step by step while land changes hands. Rust says when they have arrived.
   let growing=0;
   new MutationObserver(()=>{
@@ -448,7 +448,7 @@ try {
     const hit=document.elementFromPoint(e.clientX,e.clientY);
     const direct=hit?.closest("[data-drop]");
     if(!map.contains(hit)||direct?.classList.contains("town"))return direct;
-    if(body.dataset.armed || /^(soldiers|unit|station|column):/.test(drag?.type||""))return nearest(e)?.element||direct;
+    if(body.dataset.armed)return nearest(e)?.element||direct;
     return direct;
   }
   const touches=new Map();
@@ -469,6 +469,35 @@ try {
     sheet.style.top=clamp(y-30,innerHeight-sheet.offsetHeight)+"px";
     sheet.querySelector(".orders button:not(:disabled)")?.focus({preventScroll:true});
   }
+  // The views of the region and of the troops. Nothing on their map answers a click: a long press
+  // selects, and it chooses where the selected troops go.
+  const firm=()=>/^[35]$/.test(body.dataset.mode);
+  // What a long press at this point sends once its ring is full. Selected troops get the orders of
+  // the place. A marker names its own answer in `data-hold`, and in the firm views anything else
+  // does what a click does in the others.
+  function wish(e){
+    const target=troopsAt(e)||e.target,marker=target.closest("[data-hold]");
+    if(!firm())return marker?.dataset.hold;
+    const drop=body.dataset.armed&&!marker?.closest('#movement [data-side="ours"]')&&landing(e)?.dataset.drop;
+    if(drop)return "orders:"+drop;
+    // The answer closest to the pointer counts, a building before its intersection.
+    const action=target.closest("[data-action]");
+    return marker&&(!action||action.contains(marker))?marker.dataset.hold:action?.dataset.action;
+  }
+  function grant(key,e){
+    if(key.startsWith("orders:"))return orders(key.slice(7),e.clientX,e.clientY);
+    drawer();
+    send(key);
+    settle(key);
+  }
+  // On a small window the panel lies over the map. It opens for a place and closes for an order.
+  function settle(key,fromPanel=false){
+    if(!narrow.matches)return;
+    if(body.dataset.inspector!=="open")drawer();
+    else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|attack-now|move-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
+    else if(/^(cancel-placement$|home$|yard$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
+  }
+  // Fills the ring under a pressed pointer, then calls `done`. Moving or letting go stops it.
   function startHold(e,done){
     if(!sheet.hidden || el("overlay").firstChild || menu.open)return;
     const x=e.clientX,y=e.clientY;
@@ -480,8 +509,8 @@ try {
     ring.querySelector("circle").animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:delay,fill:"forwards"});
     hold=setTimeout(()=>{
       if(!drag||drag.id!==e.pointerId||moved)return cancelHold();
-      moved=true;release();cancelHold();
-      done(x,y);
+      moved=true;release();
+      done();
     },delay);
   }
   map.addEventListener("pointerleave",cancelHold);
@@ -540,12 +569,11 @@ try {
   }
   function release(){
     if(scheduled){cancelAnimationFrame(scheduled);cameraFrame()}
-    if(drag?.aim)send("aim:");
     drag=null;
     delete stage.dataset.orbit;
-    ghost.style.display=box.style.display="none";
-    document.querySelectorAll(".landing").forEach(n=>n.classList.remove("landing"));
   }
+  // Whether this press only closed the list of orders.
+  let shut=false;
   document.addEventListener("pointerdown",e=>{
     // A touch stops a map that still runs on, and does nothing else.
     const caught=gliding;
@@ -555,7 +583,8 @@ try {
     cancelHold();
     peek();
     // A press on the map beside the orders only closes them.
-    if(!sheet.hidden&&!sheet.contains(e.target)){
+    shut=!sheet.hidden&&!sheet.contains(e.target);
+    if(shut){
       sheet.hidden=true;
       if(map.contains(e.target)){moved=true;return}
     }
@@ -576,22 +605,19 @@ try {
       (map.contains(e.target) && (e.shiftKey || e.button===1)));
     if(e.button!==0&&!(orbit&&e.button===1))return;
     moved=!!caught&&map.contains(e.target);
-    // Inside a group of figures a drag starts with the troops, not with the land behind them.
-    const camp=e.pointerType==="mouse"?troopsAt(e,0):null;
-    const token=e.target.closest("[data-drag]")||(camp?.matches("[data-drag]")?camp:camp?.querySelector("[data-drag]"));
-    if(!stage.contains(e.target)&&!token)return;
+    if(!stage.contains(e.target))return;
     if(orbit){e.preventDefault();stage.dataset.orbit="true"}
-    const type=orbit?"orbit":placing()&&map.contains(e.target)?"site":token&&!token.disabled?token.dataset.drag:map.contains(e.target)?"pan":null;
+    const type=orbit?"orbit":!map.contains(e.target)?null:placing()?"site":"pan";
     if(type)drag={type,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
     if(type&&!orbit&&map.contains(e.target)&&touches.size<2){
       // A building goes up where the finger or the mouse stays until the ring is full.
       if(placing()){showSite(e);if(snapped)startHold(e,place);return;}
-      const target=landing(e);
-      if(target&&(body.dataset.armed || target.dataset.orders==="true"))startHold(e,(x,y)=>orders(target.dataset.drop,x,y));
+      const key=!caught&&wish(e);
+      if(key)startHold(e,()=>grant(key,e));
     }
   });
-  // Troops light up under the pointer and a little before it reaches them. A click then selects
-  // them, so nobody has to hit the small figures themselves.
+  // Troops light up under the pointer and a little before it reaches them. A long press then
+  // selects them, so nobody has to hit the small figures themselves.
   const TROOPS=["army","column","siege","raid"].map(k=>`.town[data-peek^="${k}:"]`).join();
   const REACH=22;
   let camps=null,near=null;
@@ -621,7 +647,7 @@ try {
     }
     return best;
   }
-  // Whatever a click would select lights up: troops, a building, a city or an intersection,
+  // Whatever a press would select lights up: troops, a building, a city or an intersection,
   // each in a color of its own.
   function light(marker){
     if(near===marker)return;
@@ -697,7 +723,8 @@ try {
     if(!drag)return hover(e);
     if(e.pointerId!==drag.id)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    if(!moved&&Math.hypot(dx,dy)<5)return;
+    // A finger never rests quite still.
+    if(!moved&&Math.hypot(dx,dy)<(e.pointerType==="touch"?10:5))return;
     cancelHold();moved=true;drag.x=e.clientX;drag.y=e.clientY;
     if(drag.type==="orbit"){
       turn+=dx*.48;tilt+=dy*.28;
@@ -707,22 +734,9 @@ try {
       slide(dx,dy);
       return showSite(e);
     }
-    if(drag.type==="pan"){
-      right+=dx;down+=dy;
-      if(e.pointerType==="touch")trail.push({x:e.clientX,y:e.clientY,time:performance.now()});
-      return follow();
-    }
-    const workers=/^(group|hands)/.test(drag.type);
-    ghost.textContent=workers?t("play.send_workers"):t("play.send_troops");
-    ghost.style.cssText="display:block;left:"+(e.clientX+12)+"px;top:"+(e.clientY+12)+"px";
-    const target=landing(e);
-    document.querySelectorAll(".landing").forEach(n=>{if(n!==target)n.classList.remove("landing")});
-    target?.classList.add("landing");
-    // Troops preview the best permitted road to the province under the pointer.
-    if(/^(soldiers|unit|station|column)/.test(drag.type)){
-      const aim=target?.dataset.drop||"";
-      if(aim!==drag.aim){drag.aim=aim;send("aim:"+drag.type+"|"+aim);}
-    }
+    right+=dx;down+=dy;
+    if(e.pointerType==="touch")trail.push({x:e.clientX,y:e.clientY,time:performance.now()});
+    follow();
   });
   window.addEventListener("pointerup",e=>{
     cancelHold();touches.delete(e.pointerId);
@@ -737,11 +751,6 @@ try {
       moved=true;
       return release();
     }
-    if(moved&&drag.type!=="pan"&&drag.type!=="orbit"){
-      const dest=landing(e);
-      if(dest)send("drop:"+drag.type+"|"+dest.dataset.drop,...point(e));
-      else notify(t("play.drop_province_or_work"));
-    }
     const swiped=drag.type==="pan"&&moved;
     release();
     if(swiped)glide();
@@ -752,15 +761,12 @@ try {
     send("wheel",e.clientX-rect.left,e.clientY-rect.top,e.deltaY);
     drift();
   },{passive:false});
-  // A right click sends the selected troops, or opens the orders of the place. The native
-  // long-press menu stays closed, because holding a finger opens these orders.
+  // A right click lets go, one thing at a time like Escape: the list of orders, the order in
+  // review, then the selection. The native long-press menu stays closed.
   map.addEventListener("contextmenu",e=>{
     e.preventDefault();
-    if(pointer==="touch"||placing())return;
-    const target=nearest(e)?.element||landing(e);
-    if(!target)return;
-    if(body.dataset.armed)send("command:"+target.dataset.drop);
-    else orders(target.dataset.drop,e.clientX,e.clientY);
+    cancelHold();
+    if(pointer!=="touch"&&!shut)send("key:Escape");
   });
   document.addEventListener("click",e=>{
     if (portal && e.target.closest("[data-portal]")) {
@@ -773,6 +779,12 @@ try {
     let action=e.target.closest("[data-action]");
     if(map.contains(e.target)){
       if(placing())return;
+      if(firm()&&e.detail){
+        // The press was too short. Say what it takes, where something would have answered.
+        const key=e.target.closest(".town")||troopsAt(e)||body.dataset.armed?wish(e):null;
+        if(key)notify(t(body.dataset.armed?"play.hold_to_order":"play.hold_to_select"));
+        return;
+      }
       const camp=e.target.closest(TROOPS)?null:troopsAt(e);
       const found=camp?null:building(e);
       scene?.mark(found,true);
@@ -784,7 +796,6 @@ try {
         return;
       }
       if(camp)action=camp.querySelector('[data-action^="station:"]')||camp;
-      if(body.dataset.armed&&(!action||action.dataset.action.startsWith("pick:")))action=landing(e)||action;
     }
     if(e.target.closest("[data-close-orders]")){sheet.hidden=true;return}
     if(action&&!action.disabled){
@@ -797,11 +808,7 @@ try {
       const fromPanel=el("panel").contains(action);
       if(!fromPanel&&!el("dock").contains(action))drawer();
       send(key,...point(e));
-      if(narrow.matches){
-        if(body.dataset.inspector!=="open")drawer();
-        else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|attack-now|move-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
-        else if(/^(cancel-placement$|home$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
-      }
+      settle(key,fromPanel);
     }
     else if(e.target===el("overlay"))send("key:Escape");
     else if(map.contains(e.target)){drawer();send("deselect")}

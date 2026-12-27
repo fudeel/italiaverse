@@ -18,7 +18,8 @@ layout(location=5) in float lift;
 uniform bool placed;
 uniform bool secret;    // buildings and fields leave the map where nobody sees them
 uniform bool shadow;
-uniform vec2 nudge;     // the outline of troops under the pointer is drawn around them, in pixels
+uniform bool outline;   // figures all in their hue, drawn around the real ones
+uniform vec2 nudge;     // how far beside them, in pixels
 out vec3 at;
 out float height;
 flat out vec4 paint;
@@ -72,6 +73,7 @@ void main() {
         float beat = sin(time*9.+hue.w*40.)*smoothstep(-.35,.25,sin(time*.8+hue.w*30.));
         v.yz = hub.yz+spin(v.yz-hub.yz,sign(hub.z)*(.12+.62*beat));
     }
+    if(outline) paint.rgb = hue.rgb;
     if(joint>0 && joint<5 || joint==15 || joint==19) v.y += abs(sin(pose.z))*walk*2.2;
     height = v.y;
     seed = hue.w;
@@ -102,14 +104,14 @@ flat in float cold;
 flat in float gloom;
 uniform bool shadow;
 uniform bool hidden;
-uniform vec4 halo;
+uniform bool outline;
 uniform float winter;
 uniform float leafy;
 uniform float tall;
 out vec4 color;
 void main() {
     if(shadow) return;
-    if(halo.a>0.) { color=halo; return; }
+    if(outline) { color=vec4(paint.rgb,1.); return; }
     if(hidden) { color=vec4(mix(paint.rgb,vec3(.72,.95,1.),.6),.42); return; }
     vec3 n = normalize(cross(dFdx(at),dFdy(at)));
     if(dot(n.yz,slope)<0.) n = -n;
@@ -127,8 +129,9 @@ void main() {
     color = vec4(gloomy(rgb,gloom),1.);
 }`;
 
-// The light around what lies under the pointer: the player's troops, those of others, a building.
-export const GLOW={ours:[1,.90,.42],theirs:[1,.52,.44],place:[.42,.85,1]};
+// The outline by side: the player's own, friends and enemies. Under the pointer there are also the
+// troops of everybody else, and buildings without a side. The same colors are in style.css.
+export const GLOW={ours:[.20,.90,.44],friend:[.24,.58,1],foe:[1,.25,.24],other:[.93,.96,1],place:[.42,.85,1]};
 export function color(hex) {
   const v=parseInt((hex||"#d9e4ea").slice(1),16);
   return [(v>>16)/255,(v>>8&255)/255,(v&255)/255];

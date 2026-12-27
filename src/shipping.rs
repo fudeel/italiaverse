@@ -38,6 +38,11 @@ impl World {
             self.search(from, to, open, DETOUR)
         }
     }
+    /// Fastest itinerary that never leaves these areas, if there is one.
+    pub fn path_within(&self, from: usize, to: usize, areas: &[bool]) -> Option<Trip> {
+        let (trip, left) = self.search(from, to, areas, TOLL);
+        left.is_empty().then_some(trip)
+    }
     fn search(&self, from: usize, to: usize, open: &[bool], toll: i64) -> (Trip, Vec<usize>) {
         let closed = |i: usize| !open.is_empty() && !open[i];
         let mut cost = vec![i64::MAX; self.areas.len()];
