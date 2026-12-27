@@ -56,6 +56,9 @@ impl Game {
     /// Let a new campaign begin at a date. Its days end at midnight in Italy.
     pub fn begin(&mut self, date: i64) {
         self.now = date.rem_euclid(DAY);
+        if self.peace.until > 0 {
+            self.peace.until += self.now - self.began
+        }
         self.epoch = date - self.now;
         self.began = self.now;
         for c in &mut self.camps {

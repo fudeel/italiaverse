@@ -62,7 +62,7 @@ pub(super) fn create(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
     let title = rooms::title(v)?;
     let invite = (v["shared"] == true).then(rooms::code);
     let rate = if v["real"] == true { REAL } else { 60 };
-    let mut g = Game::new(w, r);
+    let mut g = Game::with(w, r, &Setup::default()).map_err(Error::invalid)?;
     g.report = rooms::real_weather(v, rate)?;
     g.seat(r, &u.name, true).map_err(Error::invalid)?;
     let tx = transaction(db)?;

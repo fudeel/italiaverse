@@ -5,6 +5,7 @@ use crate::{
     catalog::{Development, Stock},
     game::{Game, MAX_FUNDS, Rules, START_ARMY, START_WORKERS, check_rules},
     geo::{REGIONS, World},
+    peace::{MAX_PEACE, PEACE_DAYS},
     steward::MAX_GOODS,
     victory::Path,
 };
@@ -31,6 +32,8 @@ pub struct Setup {
     pub focus: Option<Path>,
     /// Days until the best score wins.
     pub season: i64,
+    /// Days of peace at the start. Zero is a campaign without them.
+    pub peace: i64,
 }
 impl Default for Setup {
     fn default() -> Self {
@@ -47,6 +50,7 @@ impl Default for Setup {
             rules: Rules::default(),
             focus: None,
             season: 365,
+            peace: PEACE_DAYS,
         }
     }
 }
@@ -84,6 +88,10 @@ impl Setup {
         within(
             (7..=3650).contains(&self.season),
             t!("setup.season_lasts_7_3"),
+        )?;
+        within(
+            (0..=MAX_PEACE).contains(&self.peace),
+            t!("setup.peace_lasts_0_365"),
         )?;
         check_rules(&self.rules)
     }

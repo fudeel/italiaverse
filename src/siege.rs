@@ -10,6 +10,7 @@ use crate::{
     game::{Game, MAX_MEN, Order, number},
     geo::{REGIONS, World},
     passage::Travel,
+    peace::MORE_PCT,
     shipping::Trip,
 };
 use serde::{Deserialize, Serialize};
@@ -160,11 +161,16 @@ impl Game {
         } else {
             0
         };
-        Some(
-            fight
-                + w.invasion(entry).len() as i64
-                    * adjusted(crate::catalog::CONQUEST.area_minutes, pct),
-        )
+        let area = adjusted(crate::catalog::CONQUEST.area_minutes, pct);
+        let fight = self.delayed(region, when, fight, MORE_PCT);
+        let areas = w.invasion(entry).len();
+        Some(fight + self.occupying(region, when + fight, area, areas))
+    }
+    /// Minutes to occupy some areas one after another from a moment on.
+    pub(crate) fn occupying(&self, region: usize, when: i64, area: i64, areas: usize) -> i64 {
+        (0..areas).fold(0, |spent, _| {
+            spent + self.delayed(region, when + spent, area, MORE_PCT)
+        })
     }
     /// The siege a government lays to a province, if any.
     pub fn siege(&self, province: usize, region: usize) -> Option<&Siege> {
@@ -180,16 +186,16 @@ impl Game {
             s.until = self.now;
             return;
         }
-        s.until = self.now
-            + if s.fighting {
-                let b = self.battle(s.region, s.province, s.army);
-                adjusted(
-                    fight_minutes(b.attack, b.defense, self.scale),
-                    s.duration_pct,
-                )
-            } else {
-                s.occupation()
-            };
+        let time = if s.fighting {
+            let b = self.battle(s.region, s.province, s.army);
+            adjusted(
+                fight_minutes(b.attack, b.defense, self.scale),
+                s.duration_pct,
+            )
+        } else {
+            s.occupation()
+        };
+        s.until = self.now + self.delayed(s.region, self.now, time, MORE_PCT);
     }
     /// Combat or occupation hurts the province and the name of the attacker once per battle.
     fn scar(&mut self, province: usize, attacker: usize) {

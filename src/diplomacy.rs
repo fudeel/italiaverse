@@ -1,6 +1,6 @@
 //! Directional opinion. The first index is always the observer, the second the subject.
 use crate::{
-    game::{Game, Mission},
+    game::{Command, Game, Mission},
     geo::{REGIONS, World},
 };
 use serde::{Deserialize, Serialize};
@@ -293,7 +293,11 @@ impl Game {
     pub(crate) fn foreign_policy(&mut self, b: usize, k: Policy) -> Result<(), String> {
         self.policy_check(b, k)?;
         let a = self.region;
+        let loss = self.breaks_neutrality(&Command::ForeignPolicy(b, k));
         self.pay(k.cost())?;
+        if let Some(why) = loss {
+            self.lose_neutrality(a, why)
+        }
 
         let pair = (a.min(b), a.max(b));
         match k {

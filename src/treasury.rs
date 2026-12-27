@@ -55,7 +55,8 @@ impl Game {
             ..p.clone()
         }
         .revenue(self.scale);
-        revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100
+        let full = revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100;
+        full * self.vigor(p.owner, self.closing()) / 100
     }
     /// Garrison upkeep of a province with its owner's policies.
     pub fn province_upkeep(&self, i: usize) -> i64 {
@@ -67,7 +68,7 @@ impl Game {
             }
             Scale::Legacy => p.troops as i64 / 500,
         };
-        base * (100 + m.upkeep) / 100
+        base * (100 + m.upkeep) / 100 * self.appetite(p.owner) / 100
     }
     pub fn province_income(&self, i: usize) -> i64 {
         self.province_taxes(i) - self.province_upkeep(i)
@@ -91,8 +92,8 @@ impl Game {
                 .filter(|n| n.occupier == Some(r))
                 .map(|n| i64::from(crate::camp::count(n.army)))
                 .sum();
-            l.upkeep +=
-                away * crate::catalog::item("upkeep").gold * (100 + self.mods(r).upkeep) / 100;
+            let gold = away * crate::catalog::item("upkeep").gold;
+            l.upkeep += gold * (100 + self.mods(r).upkeep) / 100 * self.appetite(r) / 100;
         }
         for t in &self.treasury.tributes {
             if t.to == r {
@@ -104,12 +105,20 @@ impl Game {
         }
         l
     }
+    /// Influence a region gains at the next midnight.
+    pub fn influence_income(&self, r: usize) -> i64 {
+        self.influence_with(r, self.mods(r).influence)
+    }
+    /// The same with another bonus from the policies.
+    pub fn influence_with(&self, r: usize, bonus: i64) -> i64 {
+        (self.rules.influence_daily + bonus) * self.vigor(r, self.closing()) / 100
+    }
     /// The midnight budget of every region, then the end of lapsed tributes.
     pub(crate) fn settle_treasury(&mut self) {
         for r in 0..20 {
             let gold = self.regions[r].gold + self.income(r);
             let limit = self.trade.gold_limit(r);
-            let influence = self.rules.influence_daily + self.mods(r).influence;
+            let influence = self.influence_income(r);
             let region = &mut self.regions[r];
             region.gold = gold.clamp(0, limit);
             region.power = (region.power + influence).clamp(0, MAX_FUNDS)

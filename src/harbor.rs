@@ -173,11 +173,12 @@ impl Game {
         let owner = self.provinces[i].owner;
         self.has_port(i)
             && (owner == r
+                || self.neutral(owner).is_some_and(|n| n.open)
                 || self.partners(r, owner)
                 || self.diplomacy.open_borders(owner, r) && !self.diplomacy.at_war(owner, r))
     }
-    /// The harbor troops cannot use on their route, by province, and why. No permission to pass
-    /// changes that.
+    /// The neutral country or the harbor that stops troops on their route, by province, and why.
+    /// No permission to pass changes that.
     pub fn harbor_block(
         &self,
         w: &World,
@@ -185,6 +186,9 @@ impl Game {
         t: &Trip,
         closed: &[usize],
     ) -> Option<(usize, String)> {
+        if let Some(wall) = self.neutral_block(w, closed) {
+            return Some(wall);
+        }
         let k = t
             .stops
             .iter()

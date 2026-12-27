@@ -2,6 +2,7 @@ use versalis::{
     camp::count,
     game::{Command, Game, Rules},
     geo::World,
+    peace::PEACE_DAYS,
     setup::Setup,
     victory::Path,
 };
@@ -13,10 +14,14 @@ fn world() -> World {
 #[test]
 fn a_new_campaign_uses_the_default_setup() {
     let w = world();
-    assert_eq!(
-        Game::new(&w, 11),
-        Game::with(&w, 11, &Setup::default()).unwrap()
-    );
+    // The rules alone start without weather and without the opening peace.
+    let setup = Setup {
+        peace: 0,
+        ..Default::default()
+    };
+    assert_eq!(Game::new(&w, 11), Game::with(&w, 11, &setup).unwrap());
+    let g = Game::with(&w, 11, &Setup::default()).unwrap();
+    assert_eq!(g.peace_left(), Some(PEACE_DAYS * 1440));
 }
 
 #[test]
@@ -35,6 +40,7 @@ fn an_administrator_decides_what_every_region_starts_with() {
         },
         focus: Some(Path::Commerce),
         season: 30,
+        peace: 12,
     };
     let mut g = Game::with(&w, 0, &setup).unwrap();
     for r in 0..20 {
@@ -53,6 +59,7 @@ fn an_administrator_decides_what_every_region_starts_with() {
     }
     assert_eq!(g.rules.travel_pct, 50);
     assert_eq!(g.victory.focus, Some(Path::Commerce));
+    assert_eq!(g.peace_left(), Some(12 * 1440));
     // The campaign is a valid one: it saves, loads and runs over its first midnights.
     let text = serde_json::to_string(&g).unwrap();
     let mut loaded: Game = serde_json::from_str(&text).unwrap();
@@ -95,6 +102,8 @@ fn setups_outside_the_limits_are_refused() {
     refuse(|s| s.workers = 25);
     refuse(|s| s.workers = 0);
     refuse(|s| s.season = 6);
+    refuse(|s| s.peace = -1);
+    refuse(|s| s.peace = 366);
     refuse(|s| s.rules.threshold = 0);
     assert!(Game::with(&w, 20, &Setup::default()).is_err());
 }

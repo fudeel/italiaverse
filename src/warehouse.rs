@@ -80,17 +80,14 @@ impl Game {
     }
     /// What a province makes of a good in a full day: its workers and its production sites.
     pub fn made(&self, w: &World, i: usize, k: usize) -> i64 {
-        let town = if k < 3 {
-            self.camps[i].hourly(k, self.scale) * 24
-        } else {
-            0
-        };
+        let town = if k < 3 { self.crafted(i, k) * 24 } else { 0 };
         town + self.produced(w, i, k)
     }
     /// What its people and troops use of a good at midnight.
     pub fn used(&self, i: usize, k: usize) -> i64 {
-        let needs = self.provinces[i].needs(i, self.scale);
-        needs.get(k).copied().unwrap_or(0)
+        let p = &self.provinces[i];
+        let needs = p.needs(i, self.scale);
+        needs.get(k).copied().unwrap_or(0) * self.appetite(p.owner) / 100
     }
     /// What a province gains or loses of a good in a full day.
     pub fn daily_net(&self, w: &World, i: usize, k: usize) -> i64 {

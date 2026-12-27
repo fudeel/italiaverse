@@ -1,5 +1,5 @@
 //! Player-managed coalitions. The first member leads. Departures promote the next member.
-use crate::{game::Game, geo::REGIONS, network::Result};
+use crate::{game::Game, geo::REGIONS, network::Result, neutrality::Loss};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -89,6 +89,7 @@ impl Game {
                     applications: vec![],
                     invites: vec![],
                 });
+                self.lose_neutrality(r, Loss::Coalition);
                 return Ok(());
             }
             Apply(id)
@@ -177,6 +178,7 @@ impl Game {
                 c.invites.clear();
                 c.applications.clear()
             }
+            self.lose_neutrality(candidate, Loss::Coalition)
         }
         self.whisper("flag", message, None, &[leader, candidate]);
         Ok(())

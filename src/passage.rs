@@ -67,13 +67,19 @@ impl Game {
             Travel::Cargo { region, partner } => ([region, partner], None),
         };
         let d = &self.diplomacy;
-        // Open borders and alliances open a whole land. Troops also cross enemy land at war.
+        // Open borders and alliances open a whole land. Troops also cross enemy land at war. A
+        // neutral country opens its roads to everybody or to nobody.
         let welcome: Vec<bool> = (0..20)
             .map(|owner| {
                 guests.contains(&owner)
-                    || guests.iter().any(|&g| self.partners(g, owner))
-                    || guests.iter().any(|&g| d.open_borders(owner, g))
-                    || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
+                    || self.neutral(owner).map_or_else(
+                        || {
+                            guests.iter().any(|&g| self.partners(g, owner))
+                                || guests.iter().any(|&g| d.open_borders(owner, g))
+                                || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
+                        },
+                        |n| n.open,
+                    )
             })
             .collect();
         let mut open: Vec<bool> = w
@@ -121,7 +127,7 @@ impl Game {
         } else {
             let sea = match travel {
                 Travel::Troops { region, .. } => self.harbor_block(w, region, &trip, &closed),
-                Travel::Cargo { .. } => None,
+                Travel::Cargo { .. } => self.neutral_block(w, &closed),
             };
             Err(sea.map_or_else(
                 || {
@@ -212,6 +218,9 @@ impl Game {
         let guest = self.region;
         if owner >= 20 || owner == guest || !self.active_region(owner) {
             return Err(t!("diplomacy.choose_another_active_government").into());
+        }
+        if self.neutral(owner).is_some() {
+            return Err(t!("neutrality.roads_same_for_all", REGIONS[owner]));
         }
         if areas.is_empty() || areas.len() > MAX_PASSAGE {
             return Err(t!("passage.request_1_local_areas", MAX_PASSAGE));

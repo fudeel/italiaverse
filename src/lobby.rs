@@ -82,6 +82,9 @@ impl Game {
         self.forget_messages(region);
         self.leave_market(region);
         self.remove_membership(region);
+        // The computer keeps no neutrality. The next player may choose it again.
+        self.neutrals
+            .retain(|n| n.region != region || n.lost.is_some());
         self.network.spies.retain(|m| m.region != region);
         for n in self
             .network

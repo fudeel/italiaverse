@@ -9,6 +9,7 @@ use crate::{
     camp::{Army, BRANCHES},
     game::Game,
     geo::{Point, World, distance, project},
+    peace::SLOW_PCT,
     shipping::Trip,
     sight::{LOOKOUT, STANDARD},
 };
@@ -346,7 +347,7 @@ impl Game {
     pub fn journey(&self, w: &World, region: usize, trip: &Trip, army: Army, done: f32) -> i64 {
         let fair = self.march_time(region, self.rules.marching(trip), army);
         let done = f64::from(done);
-        if self.climate == 0 || done > 0.999 {
+        if self.climate == 0 && !self.penalized(region, self.now) || done > 0.999 {
             return fair;
         }
         let total = (*trip.elapsed.last().unwrap()).max(1);
@@ -360,9 +361,14 @@ impl Game {
             while covered < end {
                 let clock = self.now * 100 + spent;
                 let sky = self.weather_on(w, stops[1], clock.div_euclid(100));
-                let pace = if ferry { sky.sailing() } else { sky.pace(army) };
+                let mut pace = if ferry { sky.sailing() } else { sky.pace(army) };
+                let mut left = slot - (clock + self.epoch * 100).rem_euclid(slot);
+                // Whoever broke the opening peace is slow until it is over.
+                if self.penalized(region, clock.div_euclid(100)) {
+                    pace = pace * SLOW_PCT / 100;
+                    left = left.min(self.peace.until * 100 - clock)
+                }
                 let need = ((end - covered) * pace + 99) / 100;
-                let left = slot - (clock + self.epoch * 100).rem_euclid(slot);
                 if need <= left {
                     covered = end;
                     spent += need

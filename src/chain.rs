@@ -150,7 +150,8 @@ impl Game {
         let mut end = s.until.max(self.now);
         // The areas behind the one they are at take as long as they do now.
         let rest = s.path.len() - s.taken;
-        end += s.occupation() * (rest - usize::from(!s.fighting)) as i64;
+        let rest = rest - usize::from(!s.fighting);
+        end += self.occupying(s.region, end, s.occupation(), rest);
         self.after(w, s.region, s.army, end, &s.then, |g| {
             g.provinces[s.province].owner = s.region;
             to
@@ -175,7 +176,11 @@ impl Game {
                 continue;
             }
             let (trip, closed) = game.next_road(w, here, step.to);
-            let attack = step.attack && game.military_owner(w, step.to) != r;
+            let owner = game.military_owner(w, step.to);
+            let attack = step.attack && owner != r;
+            if attack && game.breaks_peace(r, owner) {
+                game.breach(r)
+            }
             game.now += game.journey(w, r, &trip, army, 0.);
             let end = game.now;
             let entry = trip.stops.last().copied();

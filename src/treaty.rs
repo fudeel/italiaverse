@@ -71,6 +71,9 @@ impl War {
     pub fn involves(&self, a: usize, b: usize) -> bool {
         (self.attacker, self.defender) == (a, b) || (self.attacker, self.defender) == (b, a)
     }
+    pub fn concerns(&self, r: usize) -> bool {
+        self.attacker == r || self.defender == r
+    }
     /// War score seen from one side.
     pub fn score_for(&self, r: usize) -> i16 {
         if r == self.attacker {
@@ -323,6 +326,12 @@ impl Game {
         if self.partners(a, b) {
             return Err(t!("treaty.leave_coalition_before_attacking").into());
         }
+        if self.neutral(b).is_some() {
+            return Err(t!("neutrality.cannot_be_attacked", REGIONS[b]));
+        }
+        if self.neutral(a).is_some() {
+            return Err(t!("neutrality.you_are_neutral").into());
+        }
         if self.diplomacy.at_war(a, b) {
             return Ok(());
         }
@@ -405,6 +414,7 @@ impl Game {
                 &[a, b, c],
             );
         }
+        self.break_peace(a);
     }
     /// A formal declaration: the same reactions as an attack, without marching.
     pub(crate) fn declare(&mut self, w: &World, b: usize) -> Result<(), String> {
@@ -562,6 +572,14 @@ impl Game {
         }
         if !war && peace {
             return Err(t!("treaty.you_not_at_war").into());
+        }
+        // The roads of a neutral country are the same for everybody.
+        let shared = [from, to].into_iter().find(|&r| {
+            self.neutral(r).is_some()
+                && (o.pledges.contains(&Pledge::Access) || r == to && !o.passage.is_empty())
+        });
+        if let Some(r) = shared {
+            return Err(t!("neutrality.roads_same_for_all", REGIONS[r]));
         }
         for (i, p) in o.pledges.iter().enumerate() {
             if o.pledges[..i].contains(p) {
@@ -747,6 +765,12 @@ impl Game {
     /// Carry out an accepted deal.
     fn seal(&mut self, w: &World, from: usize, o: &Offer) {
         let to = o.to;
+        // Whoever helps from now on is not neutral any longer.
+        for (r, why) in [from, to].map(|r| (r, self.deal_breaks_neutrality(r, from, o))) {
+            if let Some(why) = why {
+                self.lose_neutrality(r, why)
+            }
+        }
         // Peace first, so besiegers go home before any province changes hands.
         let accord_end = (self.now / 1440 + 1 + ACCORD_DAYS) * 1440;
         for &p in &o.pledges {

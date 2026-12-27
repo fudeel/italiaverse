@@ -4,6 +4,7 @@ use crate::{
     catalog::good,
     game::{Game, MAX_MEN, Mission, Scale, number},
     geo::World,
+    neutrality::Loss,
     passage::Travel,
     shipping::Trip,
     weather::Weather,
@@ -345,10 +346,9 @@ impl Camp {
             }
         }
     }
-    fn advance(&mut self, dt: i64, harvest: [i64; 3], inbound: [i64; 3], scale: Scale) {
+    fn advance(&mut self, dt: i64, harvest: [i64; 3], inbound: [i64; 3]) {
         for (i, incoming) in inbound.into_iter().enumerate() {
-            self.stores[i] = (self.stores[i] + dt * self.hourly(i, scale) / 12 + harvest[i])
-                .min((MAX_STOCK - incoming) * 5)
+            self.stores[i] = (self.stores[i] + harvest[i]).min((MAX_STOCK - incoming) * 5)
         }
         let mut busy = [false; PLOTS + 2];
         for job in &mut self.queue {
@@ -491,6 +491,11 @@ impl Force {
     }
     pub fn total(self) -> u64 {
         self.foot + self.vehicles
+    }
+    /// The same army with only part of its strength, in percent.
+    pub fn tired(self, vigor: i64) -> Self {
+        let [foot, vehicles] = [self.foot, self.vehicles].map(|v| v * vigor as u64 / 100);
+        Self { foot, vehicles }
     }
     /// Points against an enemy. Vehicles gain up to `SHOCK` percent.
     pub fn against(self, enemy: Self) -> u64 {
@@ -668,6 +673,8 @@ impl Game {
         self.check_treaties(w)?;
         self.check_politics(w)?;
         self.check_treasury()?;
+        self.check_peace()?;
+        self.check_neutrals()?;
         self.check_players()?;
         self.check_messages()?;
         self.check_routes(w)?;
@@ -691,7 +698,15 @@ impl Game {
             vehicles: vehicles.min(total),
         }
     }
+    /// What a garrison has left at a minute if its government broke the opening peace.
+    fn garrison_on(&self, i: usize, when: i64) -> Force {
+        self.garrison(i)
+            .tired(self.vigor(self.provinces[i].owner, when))
+    }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
+        self.defense_on(i, attacker, self.now)
+    }
+    fn defense_on(&self, i: usize, attacker: Army, when: i64) -> u32 {
         let p = &self.provinces[i];
         let bonus = self.camps[i]
             .fort(self.scale)
@@ -699,14 +714,19 @@ impl Game {
         let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
         // The share on foot, whoever attacks and whatever the weather.
         let enemy = Force::new(attacker, [1; 3], [100; BRANCHES]);
-        ((self.garrison(i).against(enemy) + bonus as u64) * self.rules.defense_pct as u64 / 100
+        ((self.garrison_on(i, when).against(enemy) + bonus as u64) * self.rules.defense_pct as u64
+            / 100
             * doctrine
             / 100) as u32
     }
     /// Attack strength against an enemy with the attacker's doctrine, out in the weather.
     pub fn attack_strength(&self, region: usize, army: Army, enemy: Force, sky: Weather) -> u32 {
+        self.attack_on(region, army, enemy, sky, self.now)
+    }
+    fn attack_on(&self, region: usize, army: Army, enemy: Force, sky: Weather, when: i64) -> u32 {
         let doctrine = (100 + self.mods(region).attack).max(0) as u64;
-        let force = Force::new(army, self.levels[region], sky.strength());
+        let force =
+            Force::new(army, self.levels[region], sky.strength()).tired(self.vigor(region, when));
         (force.against(enemy) / points(self.scale) * doctrine / 100) as u32
     }
     /// Both sides of a fight for the troops and barricades of a road intersection.
@@ -720,10 +740,11 @@ impl Game {
         when: i64,
     ) -> (u32, u32) {
         let holder = n.occupier.unwrap_or(self.provinces[n.province].owner);
-        let enemy = Force::new(n.army, self.levels[holder], [100; BRANCHES]);
+        let enemy = Force::new(n.army, self.levels[holder], [100; BRANCHES])
+            .tired(self.vigor(holder, when));
         let ours = Force::new(army, [1; 3], [100; BRANCHES]);
         (
-            self.attack_strength(region, army, enemy, self.weather_on(w, a, when)),
+            self.attack_on(region, army, enemy, self.weather_on(w, a, when), when),
             (enemy.against(ours) / points(self.scale)) as u32 + u32::from(n.barricade) * 15,
         )
     }
@@ -737,10 +758,11 @@ impl Game {
     }
     /// A battle for a province in the weather of the minute it begins.
     pub fn battle_at(&self, region: usize, to: usize, army: Army, when: i64) -> Battle {
-        let attack = self.attack_strength(region, army, self.garrison(to), self.weather(to, when));
+        let enemy = self.garrison_on(to, when);
+        let attack = self.attack_on(region, army, enemy, self.weather(to, when), when);
         // The people help an attacker they like and stand by the garrison against one they do not.
         let resistance = crate::reputation::resistance_pct(self.reputation(to, region)) as u64;
-        let defense = (u64::from(self.defense_at(to, army)) * resistance / 100) as u32;
+        let defense = (u64::from(self.defense_on(to, army, when)) * resistance / 100) as u32;
         let (side, losses) = if attack > defense {
             (army, count(army) as u64 * defense as u64 / attack as u64)
         } else {
@@ -1063,7 +1085,7 @@ impl Game {
     pub fn work(&mut self, w: &World, dt: i64) {
         for i in 0..self.camps.len() {
             let harvest = self.harvest(w, i, self.now - dt, self.now);
-            self.camps[i].advance(dt, harvest, self.trade.incoming(i), self.scale);
+            self.camps[i].advance(dt, harvest, self.trade.incoming(i));
             while let Some(index) = self.camps[i].queue.iter().position(|j| j.left <= 0) {
                 let c = &mut self.camps[i];
                 let j = c.queue.remove(index);
@@ -1281,6 +1303,9 @@ impl Game {
             return Err(t!("camp.civilian_missions_travel_without").into());
         }
         self.pay(self.scale.mission_cost(kind, men))?;
+        if kind == Mission::Aid && self.neutral(self.provinces[to].owner).is_none() {
+            self.lose_neutrality(self.region, Loss::Aid)
+        }
         let victim = (kind == Mission::Attack).then(|| self.provinces[to].owner);
         if victim.is_some() || !closed.is_empty() {
             self.aggression(w, self.region, victim, &closed, to)

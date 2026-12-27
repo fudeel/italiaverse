@@ -1000,7 +1000,36 @@
     "gold_influence_go_up": "Gold and influence go up to 1 billion",
     "region_starts_up_500": "A region starts with up to 500 troops of each kind",
     "region_starts_1_24": "A region starts with 1 to 24 workers",
-    "season_lasts_7_3": "A season lasts 7 to 3,650 days"
+    "season_lasts_7_3": "A season lasts 7 to 3,650 days",
+    "peace_lasts_0_365": "The opening peace lasts 0 to 365 days"
+  },
+  "neutrality": {
+    "renounced": "It gave its neutrality up",
+    "joined_coalition": "It joined a coalition",
+    "made_alliance": "It made an alliance",
+    "signed_pact": "It signed a trade pact with a country that is not neutral",
+    "gave_aid": "It helped a country that is not neutral",
+    "spy_caught": "One of its spies was caught",
+    "already_neutral": "You are neutral already",
+    "lost_for_good": "You lost your neutrality for the rest of the game",
+    "make_peace_first": "Make peace first. A country at war cannot be neutral",
+    "pays_tribute": "You still pay a tribute to {0}",
+    "not_neutral": "You are not neutral",
+    "roads_already_so": "Your roads are like that already",
+    "passage_granted": "Passage granted",
+    "declared": "{0} declared itself neutral",
+    "lost_event": "{0} lost its neutrality for the rest of the game",
+    "lets_nobody_through": "{0} is neutral and lets nobody through",
+    "roads_same_for_all": "{0} is neutral: its roads are open to everybody or to nobody",
+    "cannot_be_attacked": "{0} is neutral and cannot be attacked",
+    "you_are_neutral": "You are neutral. Give your neutrality up in Government before you attack",
+    "roads_open": "Its roads are open to all troops",
+    "roads_closed": "Its roads are closed to all troops"
+  },
+  "peace": {
+    "over": "The opening peace is over",
+    "broke": "{0} broke the opening peace",
+    "pays": "{0}% penalty on its troops, conquests and goods until the peace ends"
   },
   "messages": {
     "write_message_first": "Write a message first",

@@ -8,7 +8,6 @@ use rusqlite::types::ToSql;
 use versalis::{
     camp::{BRANCHES, unit},
     catalog::{GOODS, good, known},
-    setup::Setup,
 };
 
 const DAY: i64 = 86400;

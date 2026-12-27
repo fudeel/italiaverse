@@ -313,6 +313,12 @@ pub struct Game {
     /// Battles and occupations under way, in the order they began.
     #[serde(default)]
     pub sieges: Vec<crate::siege::Siege>,
+    /// The days without war at the start, and who broke them.
+    #[serde(default)]
+    pub peace: crate::peace::Peace,
+    /// Governments that are neutral, or were once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub neutrals: Vec<crate::neutrality::Neutral>,
     /// Ports and the siege ships at sea.
     #[serde(default)]
     pub harbors: crate::harbor::Harbors,
@@ -341,6 +347,8 @@ pub enum Command {
     ForeignPolicy(usize, crate::diplomacy::Policy),
     /// Declare war with the best casus belli available, or as a surprise.
     Declare(usize),
+    /// Become neutral, open or close the roads of a neutral country, or give neutrality up.
+    Neutrality(crate::neutrality::Action),
     /// Offer a deal. A player answers later, an AI government at once.
     Propose(crate::treaty::Offer),
     Answer(u32, bool),
@@ -490,8 +498,13 @@ fn starting_camps(w: &World, army: Army, crew: u32) -> Vec<Camp> {
 }
 
 impl Game {
+    /// The default campaign, without its weather and without its opening peace.
     pub fn new(w: &World, r: usize) -> Self {
-        Self::found(w, r, &Setup::default())
+        let setup = Setup {
+            peace: 0,
+            ..Default::default()
+        };
+        Self::found(w, r, &setup)
     }
     pub(crate) fn found(w: &World, r: usize, setup: &Setup) -> Self {
         let mut camps = starting_camps(w, setup.troops(), setup.workers);
@@ -574,6 +587,15 @@ impl Game {
             ],
             orders: vec![],
             sieges: vec![],
+            peace: crate::peace::Peace {
+                until: if setup.peace > 0 {
+                    START + setup.peace * 1440
+                } else {
+                    0
+                },
+                broken: vec![],
+            },
+            neutrals: vec![],
             harbors: Default::default(),
             unseen: vec![],
             log: vec![],
@@ -748,6 +770,7 @@ impl Game {
             }
             ForeignPolicy(other, action) => self.foreign_policy(other, action)?,
             Declare(b) => self.declare(w, b)?,
+            Neutrality(action) => self.neutrality(w, action)?,
             Propose(offer) => self.propose(w, offer)?,
             Answer(id, accept) => self.answer(w, id, accept)?,
             Retract(id) => self.retract(id)?,
@@ -816,7 +839,11 @@ impl Game {
             Reset(n) => {
                 region(n)?;
                 let last = self.climate;
-                *self = Self::new(w, n);
+                let setup = Setup {
+                    peace: (self.peace.until - self.began).max(0) / 1440,
+                    ..Default::default()
+                };
+                *self = Self::found(w, n, &setup);
                 if last != 0 {
                     self.settle_climate(last.into())
                 }
@@ -971,9 +998,11 @@ impl Game {
         while self.now < end && !self.victory.finished() {
             let night = (self.now / 1440 + 1) * 1440;
             let before = self.now;
+            let peace = self.peace.until;
             self.now = end
                 .min(night)
-                .min(self.next_event().map_or(end, |dt| before + dt));
+                .min(self.next_event().map_or(end, |dt| before + dt))
+                .min(if before < peace { peace } else { end });
             self.work(w, self.now - before);
             self.finish_field(w);
             self.finish_network(w);
@@ -990,6 +1019,9 @@ impl Game {
                 self.settle_trade(w);
                 self.province_day();
                 self.defections(w);
+            }
+            if self.now == peace {
+                self.record("flag", t!("peace.over").into(), None)
             }
             let territory_event =
                 !self.sieges.is_empty() || self.orders.first().is_some_and(|o| o.end <= self.now);

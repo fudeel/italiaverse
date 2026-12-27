@@ -179,19 +179,21 @@ impl Game {
     pub fn forecast_stock(&self, w: &World, i: usize, k: usize) -> i64 {
         let c = &self.camps[i];
         let midnight = self.now + 1440 - self.now % 1440;
-        let produced = c.hourly(k, self.scale) * (midnight - self.now) / 12
-            + self.harvest(w, i, self.now, midnight)[k];
+        let produced = self.harvest(w, i, self.now, midnight)[k];
         ((c.stores[k] + produced) / 5).min(MAX_STOCK - self.trade.incoming(i)[k])
             + self.route_balance(i, k)
-            - self.provinces[i].needs(i, self.scale)[k]
+            - self.used(i, k)
     }
     pub(crate) fn province_day(&mut self) {
         let bonus: Vec<u32> = (0..self.provinces.len())
             .map(|i| self.morale_bonus(i))
             .collect();
+        // Use the demand shown for the closing day, before jobs and wealth change.
+        let demand: Vec<_> = (0..self.provinces.len())
+            .map(|i| [0, 1, 2].map(|k| self.used(i, k)))
+            .collect();
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
-            // Use the demand shown for the closing day, before jobs and wealth change.
-            let needs = p.needs(i, self.scale);
+            let needs = demand[i];
             p.day(bonus[i]);
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;

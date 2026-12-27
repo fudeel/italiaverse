@@ -26,6 +26,7 @@ use versalis::{
     game::{Command, Game},
     geo::{REGIONS, World},
     language::{self, Language},
+    setup::Setup,
     t,
 };
 

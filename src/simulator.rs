@@ -15,6 +15,7 @@ use versalis::{
     game::{Command, Game, SAVE_VERSION, Scale},
     geo::World,
     language::{self, Language},
+    setup::Setup,
     t,
 };
 
@@ -151,7 +152,7 @@ fn today() -> i64 {
     italian((moment() / 1_000_000) as i64)
 }
 fn new(w: &World, r: usize) -> Game {
-    let mut g = Game::new(w, r);
+    let mut g = Game::with(w, r, &Setup::default()).expect("the default start is valid");
     g.begin(today());
     g
 }

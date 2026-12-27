@@ -88,8 +88,12 @@ impl Game {
     pub fn product(&self, w: &World, i: usize) -> usize {
         self.camps[i].product.unwrap_or(w.places[i].resources[0])
     }
-    /// What the sites of a province make of a good in a full day.
+    /// What the sites of a province make of a good in a full day at the pace they have now.
     pub fn produced(&self, w: &World, i: usize, k: usize) -> i64 {
+        self.output(w, i, k) * self.vigor(self.provinces[i].owner, self.now) / 100
+    }
+    /// The same at full pace.
+    fn output(&self, w: &World, i: usize, k: usize) -> i64 {
         if self.product(w, i) == k && self.camps[i].disrupted_until == 0 {
             w.yields(i, k)
         } else {
@@ -102,7 +106,11 @@ impl Game {
     }
     /// Food, wood or stone that a town makes in an hour, with its sites and with its workers.
     pub fn hourly(&self, w: &World, i: usize, k: usize) -> i64 {
-        self.camps[i].hourly(k, self.scale) + self.produced(w, i, k) / 24
+        self.crafted(i, k) + self.produced(w, i, k) / 24
+    }
+    /// What the workers and the workshops of a town make in an hour.
+    pub fn crafted(&self, i: usize, k: usize) -> i64 {
+        self.camps[i].hourly(k, self.scale) * self.vigor(self.provinces[i].owner, self.now) / 100
     }
     /// Why a province cannot turn to a good.
     pub fn production_check(&self, w: &World, i: usize, k: usize) -> Result<(), String> {
@@ -132,29 +140,36 @@ impl Game {
         );
         Ok(())
     }
-    /// The units a town has received from its sites between two moments of one day, in fifths.
+    /// The units a town has received from its sites and its workers between two moments of one
+    /// day, in fifths.
     pub(crate) fn harvest(&self, w: &World, i: usize, from: i64, to: i64) -> [i64; 3] {
-        let from = from.max(self.camps[i].product_from);
+        let r = self.provinces[i].owner;
+        let open = from.max(self.camps[i].product_from);
         // Counting from the start of the campaign keeps the sum the same in any steps.
-        [0, 1, 2].map(|k| {
-            let n = self.produced(w, i, k);
+        let sum = |n: i64, from: i64, day: i64| {
             if to > from {
-                n * to / (DAY / 5) - n * from / (DAY / 5)
+                n * self.toil(r, to) / day - n * self.toil(r, from) / day
             } else {
                 0
             }
+        };
+        [0, 1, 2].map(|k| {
+            sum(self.output(w, i, k), open, DAY * 100 / 5)
+                + sum(self.camps[i].hourly(k, self.scale), from, 60 * 100 / 5)
         })
     }
     /// Food, wood and stone reach the town while people work. Everything else is paid to the
     /// region here, for the time since the last payment.
     pub(crate) fn collect(&mut self, w: &World, i: usize) {
         let k = self.product(w, i);
+        let r = self.provinces[i].owner;
         let c = &mut self.camps[i];
         let from = c.product_from.max((self.now - 1) / DAY * DAY);
         c.product_from = c.product_from.max(self.now);
         if k >= 3 && self.now > from {
-            let v = &mut self.network.regions[self.provinces[i].owner].reserve[k];
-            let n = w.yields(i, k) * (self.now - from) / DAY;
+            let work = self.toil(r, self.now) - self.toil(r, from);
+            let v = &mut self.network.regions[r].reserve[k];
+            let n = w.yields(i, k) * work / (DAY * 100);
             *v += n.min((MAX_STOCK - *v).max(0))
         }
     }

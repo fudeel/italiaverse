@@ -1164,7 +1164,36 @@
     "gold_influence_go_up": "Oro e influenza arrivano fino a 1 miliardo",
     "region_starts_up_500": "Una regione inizia con al massimo 500 unità di ogni tipo",
     "region_starts_1_24": "Una regione inizia con un numero di lavoratori da 1 a 24",
-    "season_lasts_7_3": "Una stagione dura da 7 a 3.650 giorni"
+    "season_lasts_7_3": "Una stagione dura da 7 a 3.650 giorni",
+    "peace_lasts_0_365": "La pace iniziale dura da 0 a 365 giorni"
+  },
+  "neutrality": {
+    "renounced": "Ha rinunciato alla neutralità",
+    "joined_coalition": "È in una coalizione",
+    "made_alliance": "Ha stretto un’alleanza",
+    "signed_pact": "Ha firmato un patto commerciale con un paese non neutrale",
+    "gave_aid": "Ha aiutato un paese non neutrale",
+    "spy_caught": "Una sua spia è stata catturata",
+    "already_neutral": "Sei già neutrale",
+    "lost_for_good": "Hai perso la neutralità per il resto della partita",
+    "make_peace_first": "Prima fai la pace: un paese in guerra non può essere neutrale",
+    "pays_tribute": "Paghi ancora un tributo {0|to}",
+    "not_neutral": "Non sei neutrale",
+    "roads_already_so": "Le tue strade sono già così",
+    "passage_granted": "Passaggio concesso",
+    "declared": "{0|has} dichiarato la propria neutralità",
+    "lost_event": "{0|has} perso la neutralità per il resto della partita",
+    "lets_nobody_through": "{0}: regione neutrale, non fa passare nessuno",
+    "roads_same_for_all": "{0}: regione neutrale, le sue strade sono aperte a tutti o a nessuno",
+    "cannot_be_attacked": "{0}: regione neutrale, non può essere attaccata",
+    "you_are_neutral": "Sei neutrale: per attaccare rinuncia prima alla neutralità nel Governo",
+    "roads_open": "Le strade sono aperte a tutte le truppe",
+    "roads_closed": "Le strade sono chiuse a tutte le truppe"
+  },
+  "peace": {
+    "over": "La pace iniziale è finita",
+    "broke": "{0|has} rotto la pace iniziale",
+    "pays": "Malus del {0}% su truppe, conquiste e risorse fino alla fine della pace"
   },
   "messages": {
     "write_message_first": "Scrivi prima un messaggio",
