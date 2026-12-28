@@ -18,6 +18,8 @@ The game does not speak HTTPS. The script installs Caddy from its own package so
 
 Whether the firewall of the provider is open shows only from outside. The script writes `@ports 80 443` and waits, and the program tries both ports from the PC and answers `go` or `no` through the open connection. A refused visit counts as open, because it comes from the server itself. After the change the script visits the game through Caddy with a full check of the certificate. Any failure, and `"will retry"` in the log of Caddy, runs `back`, which restores the unit, `.env` and the Caddyfile. `IV_ACME_CA` names another certificate authority, only for tests.
 
+GitHub runs `tests/deploy.sh` through `tests/server.sh`, in a container with systemd. On the machine itself it failed now and then, because on some of them a program of GitHub named `outbound-proxy` holds port 443.
+
 On 28 December 2026, on the branch `claude/deploy-https`, `tests/deploy.sh` passed with Pebble on Ubuntu 24.04 with systemd: HTTPS for the IP, an update, a domain, a certificate that does not come from both states, and back to HTTP. The program was used on Linux in a terminal against the same kind of server through sshd, with a wrong and a right password, a closed port, a domain without the right record, wrong numbers and a dropped file. By hand also a server with the steps of the README done or half done, nginx on port 443, a Caddyfile with another website, a wrong AAAA record and a reboot. **Not tried: the real Let's Encrypt, and the program on a real Windows.**
 
 ### One thing for each intersection, one list for each building

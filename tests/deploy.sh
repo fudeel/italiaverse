@@ -2,7 +2,7 @@
 # Installs, updates, breaks and repairs a server with deploy/server.sh, and checks after each
 # step that the database is the same one. Then it turns HTTPS on and off with deploy/https.sh. It
 # changes the whole computer, so it runs only where that is wanted: on the test machines of
-# GitHub, or with IV_TEST_SERVER=yes on one to throw away.
+# GitHub, or with IV_TEST_SERVER=yes on one to throw away. tests/server.sh makes such a one.
 #
 #   sudo CI=true tests/deploy.sh Garibaldi-linux.run [PEBBLE]
 #
@@ -47,6 +47,8 @@ task() {
     [ "$code" = "$2" ] || die "${*:3} ended with $code"
 }
 port() { sed -n 's/^ExecStart=.*--port \([0-9]*\).*/\1/p' "$UNIT"; }
+# The reason that the last task gave. Another one would hide that the test checks nothing.
+said() { grep -qF -- "$1" "$WORK/log" || die "it did not say: $1"; }
 SITE=
 api() {
     curl -s -b "$WORK/cookie" -c "$WORK/cookie" -H 'Content-Type: application/json' ${2:+-d "$2"} \
@@ -141,8 +143,12 @@ update-ca-certificates >/dev/null
 visit() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$1"; }
 
 task no 1 https "$IP" "$IP"
+said "@ports 80 443"
+said "STOPPED: nothing was changed."
 same "a closed firewall changes nothing"
 task go 1 https gone.test.invalid "$IP"
+said "gone.test.invalid"
+said "STOPPED: that did not work, so the game runs again as it did before."
 sleep 2
 same "without a certificate the server is as it was"
 [ "$(visit "http://$IP:8123/admin")" = "200 " ] || die "players cannot reach the game any more"
@@ -165,6 +171,7 @@ api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/
 same "HTTPS for a domain"
 [ "$(visit "https://$IP/game?x=1")" = "302 $SITE/game?x=1" ] || die "the old address does not lead to the new one"
 task go 1 https gone.test.invalid "$IP"
+said "STOPPED: that did not work, so the game runs again as it did before."
 sleep 2
 same "a wrong domain leaves the one that works"
 
@@ -174,4 +181,5 @@ SITE=
 api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
 same "HTTPS is off again"
 task go 1 http
+said "HTTPS is not on."
 echo "Passed turning HTTPS on for an IP and a domain, updates, failures and turning it off."

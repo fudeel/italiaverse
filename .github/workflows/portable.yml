@@ -23,7 +23,8 @@ jobs:
       - run: node tests/launcher.mjs
       # The certificate authority that Let's Encrypt has for tests.
       - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
-      - run: sudo CI=true tests/deploy.sh Garibaldi-linux.run "$(go env GOPATH)/bin/pebble"
+      # In a container, because some machines of GitHub use port 443 themselves.
+      - run: tests/server.sh Garibaldi-linux.run "$(go env GOPATH)/bin/pebble"
       - uses: actions/upload-artifact@v4
         with:
           name: Garibaldi-linux-x86_64
