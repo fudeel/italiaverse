@@ -6,6 +6,7 @@ impl App {
         if !self.g.controls_site(&self.w, a) {
             return Err(t!("selection.choose_intersection_you_control").into());
         }
+        self.g.vacant(&self.w, a)?;
         let i = self.w.areas[a].province;
         if matches!(id, "market_hall" | "fountains") {
             let kind = if id == "market_hall" {

@@ -284,6 +284,13 @@ impl App {
         if let Building::Port(i) = b {
             return Some(s + &self.port_work(i));
         }
+        if let Building::Site(a, n) = b
+            && self.layer == 3
+            && g.holds_town(&self.w, a)
+            && g.sites_at(&self.w, a).get(n) == Some(&Site::Warehouse)
+        {
+            s += &self.garage(self.w.areas[a].province)
+        }
         let go = match b {
             Building::Town(i) => Some((format!("pick:{i}"), "bank", t!("works.open_town"))),
             Building::Farms(i) if g.owns(i) => Some((
@@ -318,13 +325,13 @@ impl App {
         let port = self.g.port(i);
         let (state, note) = match port {
             Some(p) if p.raze.is_some() => (t!("works.burning"), t!("works.torn_down")),
-            Some(p) if p.standing => (t!("word.open"), t!("works.no_enemy_lands")),
+            Some(p) if p.standing => (t!("works.port_open"), t!("works.no_enemy_lands")),
             Some(p) if p.ruined => (t!("works.ruins"), t!("works.enemies_can_land")),
             _ => (t!("word.none"), t!("works.enemies_can_land")),
         };
         let mut s = product(&icon("anchor"), t!("works.port"), state, note);
         // Other governments keep the number of their ships to themselves.
-        if self.layer == TROOPS && self.g.owns(i) && self.g.has_port(i) {
+        if matches!(self.layer, 3 | TROOPS) && self.g.owns(i) && self.g.has_port(i) {
             let ships = t!("word.of", port.map_or(0, |p| p.ships), MAX_SHIPS);
             let key = barracks::model("siegeship");
             s += &product(
@@ -350,8 +357,8 @@ impl App {
         }
         s
     }
-    /// What the player can do with a port: build it, and in the Troops view also build and send
-    /// its ships, or bring it down.
+    /// What the player can do with a port: build it and its ships, and in the Troops view also
+    /// send them, or bring it down.
     fn port_work(&self, i: usize) -> String {
         if self.g.owns(i) {
             self.own_port(i)
@@ -465,7 +472,8 @@ impl App {
             .unwrap()
         } else if !g.has_port(i) {
             s += &self.harbor_offer(i, "port")
-        } else if war {
+        } else if war || self.layer == 3 {
+            write!(s, "<h3>{}</h3>", t!("barracks.new_units")).unwrap();
             s += &self.harbor_offer(i, "siege_ship")
         }
         if !war {

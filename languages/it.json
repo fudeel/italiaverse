@@ -566,7 +566,8 @@
     "choose_troops": "Scegli le truppe",
     "control_changed_at_troops": "Il controllo è cambiato a {0} #{1}. Le truppe sono tornate.",
     "attack_stopped_at": "Attacco fermato a {0}",
-    "units_stationed_at": "{0} unità in posizione a {1} #{2}"
+    "units_stationed_at": "{0} unità in posizione a {1} #{2}",
+    "intersection_taken": "Qui c’è già: {0}. In un incrocio c’è posto per una cosa sola"
   },
   "kind": {
     "barracks": "Caserma",
@@ -1504,7 +1505,8 @@
     "no_troops_can_land": "Finché è in piedi nessuna truppa può sbarcare. {0}.",
     "siege_ships_can_shell": "Le navi d’assedio possono bombardarlo dal mare. Costruiscile in un tuo porto",
     "shell_from": "Bombardalo con {0} da {1}",
-    "manage": "Gestisci"
+    "manage": "Gestisci",
+    "port_open": "Aperto"
   },
   "production": {
     "common": "Beni comuni",
@@ -1869,7 +1871,9 @@
     "trains_as_fast": "Addestra {0}× più in fretta",
     "level": "Livello {0}",
     "show_map": "Mostra sulla mappa",
-    "war_buildings": "Attacco e difesa"
+    "war_buildings": "Attacco e difesa",
+    "new_units": "Crea unità",
+    "better_building": "Migliorie dell’edificio"
   },
   "dialogs": {
     "back_campaigns": "Torna alle partite",
@@ -3207,7 +3211,9 @@
     "possible_now": {
       "one": "{0} costruzione possibile ora",
       "other": "{0} costruzioni possibili ora"
-    }
+    },
+    "none_free": "Nessun incrocio è libero. Demolisci qualcosa per fare posto",
+    "one_thing": "In un incrocio c’è posto per una cosa sola. Per costruire altro devi prima liberare questo."
   },
   "guests": {
     "troops_wait_at": "{0} unità in attesa a {1}, in mano {2|to}",

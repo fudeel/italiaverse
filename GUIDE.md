@@ -25,7 +25,7 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Region** and hold a province you own until the ring is full. Its panel lists its buildings and what you can build. The green **Build** button above the map views lists every building from anywhere. Choose one and hold the intersection where it goes, or hold an intersection first and choose **Build** in its menu. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
+Stay on **Region** and hold a province you own until the ring is full. Its panel lists its buildings and what you can build. The green **Build** button above the map views lists every building from anywhere. Choose one and hold the intersection where it goes, or hold a free intersection first and choose **Build** in its menu. Each intersection has room for one thing. Hold a barracks, a motor pool or an arsenal to train its troops and upgrade it in one list. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
 
 1. Open **Economy** and choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
@@ -384,7 +384,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/menu.rs` | The orders of a place that a long press opens, for the selected troops or for what stands there |
 | `src/tutorial.rs`, `src/platform/lessons.rs` | The scenes and the goals of the tutorials, and how the host plays them, keeps them and gives the tokens. `tests/tutorial.rs` completes every one of them with the orders it teaches |
 | `src/client/coach.rs`, `web/coach.js` | The card of a tutorial with the next thing to press, and the arrow, the ring and the veil without color |
-| `src/client/yard.rs` | What can be built where: the list behind **Build** in Region, the panel of an intersection and why a building is not possible yet |
+| `src/client/yard.rs` | What can be built where: the list behind **Build** in Region, the panel of an intersection, which of them are free and why a building is not possible yet |
 | `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |
 | `src/guests.rs`, `tests/guests.rs` | Troops at places that others hold, who defends a place against whom, and who goes to war over it |

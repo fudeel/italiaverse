@@ -82,7 +82,12 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 #orders .orders small{font:550 12.5px/1.35 DM;color:#a9c0d2}
 #orders .orders small:empty{display:none}
 #orders .orders .ico{width:20px;height:20px;color:var(--ring)}
+#orders .orders h3{margin:5px 2px 0;font:700 12px DM;letter-spacing:.3px;color:var(--ring)}
+#orders .orders h3:first-child{margin-top:0}
+#orders .orders .recruit{grid-template-columns:42px minmax(0,1fr);padding-block:4px}
+#orders .orders .recruit .mini{width:42px;height:42px}
 #orders .orders .price{display:flex;flex-wrap:wrap;gap:2px 8px}
+#orders .orders .price span{display:inline-flex;gap:3px}
 #orders .orders .price .ico{width:13px;height:13px}
 #orders .orders .move{background:#116457}
 #orders .orders .move:hover:not(:disabled){background:#167d6c}
@@ -453,6 +458,8 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .output b{font:700 15px DM;color:#74efbd;white-space:nowrap}
 .output small{grid-column:1/-1;font:550 12px DM;color:#a9c0d2;white-space:nowrap}
 #game[data-inspector=units] #panel .output{margin:10px 0 0}
+#game[data-inspector=units] #panel .output small{white-space:normal}
+#game[data-inspector=units] #panel h3{margin:14px 0 2px;font-size:15px;color:#f4d58d}
 #game[data-inspector=units] #panel .duo button:only-child{flex:1}
 
 /* The note beside the pointer */

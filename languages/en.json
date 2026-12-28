@@ -411,7 +411,8 @@
     "choose_troops": "Choose troops",
     "control_changed_at_troops": "Control changed at {0} #{1}. Troops returned.",
     "attack_stopped_at": "Attack stopped at {0}",
-    "units_stationed_at": "{0} units stationed at {1} #{2}"
+    "units_stationed_at": "{0} units stationed at {1} #{2}",
+    "intersection_taken": "{0} stands here already. An intersection has room for one thing"
   },
   "kind": {
     "barracks": "Barracks",
@@ -1334,7 +1335,8 @@
     "no_troops_can_land": "No troops can land while it stands. {0}.",
     "siege_ships_can_shell": "Siege ships can shell it from the sea. Build them in a port of yours",
     "shell_from": "Shell it with {0} from {1}",
-    "manage": "Manage"
+    "manage": "Manage",
+    "port_open": "Open"
   },
   "production": {
     "common": "Common goods",
@@ -1696,7 +1698,9 @@
     "trains_as_fast": "Trains {0}× as fast",
     "level": "Level {0}",
     "show_map": "Show on map",
-    "war_buildings": "Attack and defense"
+    "war_buildings": "Attack and defense",
+    "new_units": "New units",
+    "better_building": "Upgrade the building"
   },
   "dialogs": {
     "back_campaigns": "Back to campaigns",
@@ -3025,7 +3029,9 @@
     "possible_now": {
       "one": "{0} building possible now",
       "other": "{0} buildings possible now"
-    }
+    },
+    "none_free": "No intersection is free. Demolish something to make room",
+    "one_thing": "An intersection has room for one thing. Clear this one first to build something else."
   },
   "guests": {
     "troops_wait_at": "{0} units wait at {1}, held by {2}",

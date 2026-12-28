@@ -255,9 +255,9 @@ Conquest takes time. An attack stops at the border of its target and fights the 
 
 ### Building
 
-**Region** always shows a **Build** button above the map views. It lists every building, first what you can build now and below it what is missing for the others. Choose one and its translucent preview follows the pointer. The intersections that can take it light up. Hold one until the ring is full, and the work starts there.
+**Region** always shows a **Build** button above the map views. It lists every building, first what you can build now and below it what is missing for the others. Choose one and its translucent preview follows the pointer. The intersections that can take it light up. Hold one until the ring is full, and the work starts there. **An intersection has room for one thing**: a building, a barricade, a trap, a market or a fountain. To build something else there, demolish what stands on it first.
 
-You can also start from the place. Hold an intersection of yours to open its menu, and choose **Build** there to see what it can take. The building then goes up at that intersection at once. Hold a building to upgrade it, look at it or tear it down. A single click never selects or builds anything in this view.
+You can also start from the place. Hold a free intersection of yours to open its menu, and choose **Build** there to see what it can take. The building then goes up at that intersection at once. Hold a building to upgrade it, look at it or tear it down. If it makes something, the same list makes it: troops in a barracks, motor pool or arsenal, siege ships in a port, trucks in a warehouse. A single click never selects or builds anything in this view.
 
 Buildings have an outline: green for yours, blue for those of allies and coalition partners, red for those of your enemies. All others have none. The outline grows stronger under the pointer.
 
@@ -424,7 +424,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Escape | Drop the order, then the selection. Also closes dialogs. |
 | A | Select every troop in the selected province. |
 | Hold a province or a city in Region or Troops | Show it. A single click selects nothing there. |
-| Hold an intersection or a building in Region | Open its menu, with **Build**, **Upgrade** and more. |
+| Hold an intersection or a building in Region | Open its menu, with **Build** or with **Train**, **Upgrade** and more. |
 | Hold a highlighted intersection with a building chosen | Build there. Escape, a right click or **Cancel** lets go of it. |
 | Click a province in the other views | Show it in the current view. |
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |

@@ -520,3 +520,106 @@ fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
     g.apply(&w, remove).unwrap();
     assert!(!g.network.nodes[&town].warehouse);
 }
+
+/// Everything the player can put at an intersection.
+fn works(area: usize) -> Vec<Command> {
+    use versalis::field::Project;
+    let place = |plot, kind| RoadOrder::Place { area, plot, kind };
+    let civic = |kind| RoadOrder::Civic { area, kind };
+    let build = |id: &str| RoadOrder::Build(area, id.into());
+    [
+        place(3, Kind::Barracks),
+        place(4, Kind::Tower),
+        civic(Project::Market),
+        civic(Project::Water),
+        build("barricade"),
+        build("trap"),
+    ]
+    .map(Command::Junction)
+    .into()
+}
+/// A province with room and goods for all of them, and one of its intersections.
+fn workshop() -> (World, Game, usize, usize) {
+    let (w, mut g) = setup();
+    let i = w.id("FR");
+    g.network.regions[LAZIO].completed = vec!["engineering".into(), "fortification".into()];
+    let a = junction(&w, i);
+    (w, g, i, a)
+}
+#[test]
+fn an_intersection_has_room_for_one_thing() {
+    use versalis::network::SiteAction::Demolish;
+    let (w, g, i, a) = workshop();
+    let all = works(a);
+    for (k, first) in all.iter().enumerate() {
+        let mut g = g.clone();
+        g.apply(&w, first.clone())
+            .unwrap_or_else(|e| panic!("{k}: {e}"));
+        assert!(g.busy(&w, a) && g.sites_at(&w, a).is_empty());
+        let refuse = |g: &mut Game| {
+            let before = g.clone();
+            for second in &all {
+                assert!(g.apply(&w, second.clone()).is_err(), "{k}: {second:?}");
+                assert_eq!(*g, before);
+            }
+        };
+        // Neither while the first goes up nor once it stands.
+        refuse(&mut g);
+        g.tick(&w, HOURS_48);
+        let mut g = reload(&g, &w);
+        assert!(!g.busy(&w, a));
+        let sites = g.sites_at(&w, a);
+        assert_eq!(sites.len(), 1);
+        refuse(&mut g);
+        // The other intersections and the town keep their own room.
+        let mut areas = w.places[i].areas.iter().copied();
+        let b = areas.find(|&b| w.junction(b) && b != a).unwrap();
+        assert!(g.vacant(&w, b).is_ok());
+        assert!(g.node_plan(&w, w.depot(i), "warehouse").is_ok());
+        let clear = RoadOrder::Manage {
+            area: a,
+            site: sites[0],
+            action: Demolish,
+        };
+        g.apply(&w, Command::Junction(clear)).unwrap();
+        assert!(g.vacant(&w, a).is_ok());
+        g.apply(&w, all[(k + 1) % all.len()].clone()).unwrap();
+    }
+}
+#[test]
+fn old_campaigns_keep_what_shares_an_intersection() {
+    use versalis::network::{Site, SiteAction::*};
+    let (w, mut g, i, a) = workshop();
+    let all = works(a);
+    // Before the rule all of them could stand at the same place.
+    g.apply(&w, Command::Queue(i, Task::Build(3, Kind::Barracks)))
+        .unwrap();
+    g.apply(&w, all[4].clone()).unwrap();
+    g.tick(&w, HOURS_48);
+    g.camps[i].sites[3] = Some(a);
+    g.network.nodes.get_mut(&a).unwrap().trap = true;
+    let mut g = reload(&g, &w);
+    let sites = g.sites_at(&w, a);
+    assert!(matches!(
+        sites[..],
+        [Site::Plot(3, _), Site::Barricade, Site::Trap]
+    ));
+    let manage = |site, action| {
+        Command::Junction(RoadOrder::Manage {
+            area: a,
+            site,
+            action,
+        })
+    };
+    // The barracks still work, and nothing else goes up until all of it is gone.
+    g.apply(&w, manage(sites[0], Train)).unwrap();
+    g.tick(&w, HOURS_48);
+    for &site in &sites {
+        for second in &all {
+            assert!(g.apply(&w, second.clone()).is_err());
+        }
+        g.apply(&w, manage(site, Demolish)).unwrap();
+    }
+    assert!(g.camps[i].plots[3].is_none() && g.sites_at(&w, a).is_empty());
+    g.apply(&w, all[5].clone()).unwrap();
+}

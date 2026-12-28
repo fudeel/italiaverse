@@ -167,17 +167,25 @@ try {
   send("develop:" + target);
   assert.match(html.get("panel"), /Market hall/);
   send("market");
-  const civicSite=html.get("labels").match(new RegExp('data-site="true" data-action="node:(\\d+)" data-drop="node:\\d+" data-province="'+target+'"'))[1];
-  const civicBuild = "place-at:"+civicSite;
-  const civicState=await state(action(civicBuild));
+  const openSites=()=>[...html.get("labels").matchAll(new RegExp('data-site="true" data-action="node:(\\d+)" data-drop="node:\\d+" data-province="'+target+'"','g'))].map(m=>m[1]);
+  const civicSite=openSites()[0];
+  const civicState=await state(action("place-at:"+civicSite));
   assert.equal(civicState.provinces[target].civic.sites[0],Number(civicSite));
   send("key:v");
   assert.equal(science().match(/data-action='services:(\d+)'/)[1], target);
   send("services:" + target);
   assert.match(html.get("panel"), /Public fountains/);
   send("water");
-  const waterState=await state(action(civicBuild));
-  assert.equal(waterState.provinces[target].civic.sites[1], Number(civicSite));
+  // An intersection has room for one thing, so the fountains need another one.
+  const waterSite=openSites()[0];
+  assert.ok(waterSite&&!openSites().includes(civicSite));
+  submitted=null;
+  send("place-at:"+civicSite);
+  assert.equal(submitted,null);
+  const crowded=await fetch(url+"/api/command",{method:"POST",headers,body:JSON.stringify({Junction:{Civic:{area:Number(civicSite),kind:"Water"}}})});
+  assert.equal(crowded.status,422);
+  const waterState=await state(action("place-at:"+waterSite));
+  assert.equal(waterState.provinces[target].civic.sites[1], Number(waterSite));
   await state({Advance: 720});
   let won;
   for (const [i, nights] of [2,3,4].entries()) {
@@ -762,7 +770,8 @@ try {
     assert.deepEqual(recalled.camps[aosta].army,later.camps[aosta].army);
     send("deselect");
     assert.equal(attrs.get("game.data-armed"),"");
-    // A barracks shares one junction with a barricade.
+    // In a game from before an intersection had room for one thing alone, a barracks may share one
+    // with a barricade.
     const campus=structuredClone(ready);
     const area=Number(site.slice(5));
     const camp=campus.camps[aosta];
@@ -773,7 +782,11 @@ try {
     camp.stores=[5000,5000,5000];
     send("state:"+JSON.stringify({...campus,speed:1}));
     send("mode:3");send("deselect");
-    assert.ok(html.get("labels").includes('data-drop="'+site+'" data-province="'+aosta+'" data-hold=\'orders:'+site+"'"));
+    // The marker as a whole answers only where there is room. This one answers on its shapes.
+    const marker=html.get("labels").match(new RegExp('<g[^>]+data-drop="'+site+'"[^>]*>.*?<circle class="spot"[^>]*>'))[0];
+    assert.doesNotMatch(marker.split(">")[0],/data-hold/);
+    assert.equal(marker.split("data-hold='orders:"+site+"'").length,3);
+    assert.match(html.get("labels"),/<g class="town junction[^>]+data-hold='orders:node:\d+'/);
     // A building of the player has a green outline and a list of its own. That of a stranger has
     // none, that of an ally a blue one and that of an enemy a red one.
     const barracks=()=>html.get("labels").match(new RegExp("<g[^>]+data-hold='orders:site:"+area+":0'[^>]+>"))[0];
@@ -789,14 +802,28 @@ try {
     }
     send("deselect");
     send("state:"+JSON.stringify({...campus,speed:1}));
-    // The Region view improves a barracks, the Troops view trains in it as well.
+    // One list trains in a barracks and improves it, in the Region view and in the Troops view.
+    // Nothing else can go up beside it.
     send("orders:"+site);
-    assert.doesNotMatch(html.get("orders"),/Train Infantry/);
-    assert.match(html.get("orders"),/Upgrade/);
-    assert.match(html.get("orders"),/<b>Build<\/b>/);
+    const inRegion=html.get("orders");
+    assert.match(inRegion,/Train Infantry/);
+    assert.match(inRegion,/Upgrade/);
+    assert.doesNotMatch(inRegion,/<b>Build<\/b>/);
+    assert.equal(action(inRegion.match(/data-action='(act:[^']+Train[^']*)'/)[1]).Junction.Manage.area,area);
+    // So does the page of the building.
+    send(inRegion.match(/data-action='(site-details:[^']+)'/)[1]);
+    assert.match(html.get("panel"),/data-action="train:0"/);
+    assert.match(html.get("panel"),/data-action="improve:0"/);
+    send("deselect");
     // A press on one of its buildings asks about that one.
     send("orders:site:"+area+":1");
     assert.match(html.get("orders"),/<b>Barricade<\/b>/);
+    // The panel of the intersection offers nothing to build and clears what has no page.
+    send("inspect-node:"+area);
+    assert.doesNotMatch(html.get("panel"),/data-action='site:/);
+    const clear=html.get("panel").match(/data-action="(act:[^"]+Demolish[^"]*)"/)[1].replaceAll("&quot;",'"');
+    assert.equal(action(clear).Junction.Manage.site,"Barricade");
+    send("deselect");
     // Others keep what they build to themselves. The player only looks.
     send("state:"+JSON.stringify({...campus,speed:1,provinces:campus.provinces.map((p,i)=>i===aosta?{...p,owner:2}:p)}));
     send("orders:"+site);

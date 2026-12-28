@@ -11,10 +11,19 @@ use std::fmt::Write;
 
 /// One order in the list: its icon, what it does and what to know before.
 fn row(k: &str, cmd: &str, label: &str, detail: &str, class: &str, enabled: bool) -> String {
+    picture_row(&icon(k), cmd, label, detail, class, enabled)
+}
+fn picture_row(
+    picture: &str,
+    cmd: &str,
+    label: &str,
+    detail: &str,
+    class: &str,
+    enabled: bool,
+) -> String {
     format!(
-        "<button class='{class}' data-action='{cmd}' {}>{}<span><b>{label}</b><small>{detail}</small></span></button>",
-        if enabled { "" } else { "disabled" },
-        icon(k)
+        "<button class='{class}' data-action='{cmd}' {}>{picture}<span><b>{label}</b><small>{detail}</small></span></button>",
+        if enabled { "" } else { "disabled" }
     )
 }
 
@@ -349,11 +358,19 @@ impl App {
             .filter(|&j| self.g.owns(j) && self.g.provinces[j].troops > 0)
             .min_by_key(|&j| (distance(self.at(j), spot) * 100.) as i64)
     }
-    /// The way to the list of what can be built at an intersection. Others keep theirs to
-    /// themselves, but the player may look at what stands there.
+    /// The way to the list of what can be built at a free intersection, or to the work that goes
+    /// on there. One that is taken only offers what stands there. Others keep theirs to
+    /// themselves, but the player may look at it.
     fn build_order(&self, a: usize) -> String {
         let label = t!("barracks.build");
         if self.g.controls_site(&self.w, a) {
+            if !self.g.sites_at(&self.w, a).is_empty() {
+                return String::new();
+            }
+            if self.g.busy(&self.w, a) {
+                let (cmd, label) = (format!("inspect-node:{a}"), t!("region.under_construction"));
+                return row("clock", &cmd, label, t!("menu.look_note"), "", true);
+            }
             let note = match self.openings(a) {
                 0 => t!("yard.nothing_now").into(),
                 n => t!("yard.possible_now", n),
@@ -392,7 +409,7 @@ impl App {
         sites.retain(|&s| self.concerns(s));
         sites
     }
-    fn manage(&self, area: usize, site: Site, action: SiteAction) -> String {
+    pub(super) fn manage(&self, area: usize, site: Site, action: SiteAction) -> String {
         let order = Command::Junction(RoadOrder::Manage { area, site, action });
         format!("act:{}", serde_json::to_string(&order).unwrap())
     }
@@ -418,33 +435,49 @@ impl App {
         match site {
             Site::Plot(slot, b) => {
                 name = format!("{name} · {}", t!("camp.grade", b.level));
-                let mut offer = |k: &str, action, task, label: &str| {
+                let details = format!("site-details:{a}:{slot}");
+                let offer = |picture: &str, action, task, label: &str, class: &str| {
                     let err = self.g.plan(i, task).err();
                     let ready = err.is_none();
                     let note = err.unwrap_or_else(|| self.quote_label(i, task));
-                    s += &row(k, &self.manage(a, site, action), label, &note, "", ready)
+                    let cmd = self.manage(a, site, action);
+                    picture_row(picture, &cmd, label, &note, class, ready)
                 };
-                if self.layer == TROOPS {
-                    if let Some(u) = b.kind.unit() {
+                let camp = &self.g.camps[i];
+                let mut jobs = (0..camp.queue.len())
+                    .filter(|&k| camp.queue[k].task.site() == Some(slot))
+                    .peekable();
+                removable = jobs.peek().is_none();
+                // The page of the building can finish or cancel them.
+                for k in jobs {
+                    let label = camp.queue[k].task.label(camp, self.g.scale);
+                    let left = t!("time.left", duration(camp.eta(k)));
+                    s += &row("clock", &details, &label, &left, "", true)
+                }
+                if let Some(u) = b.kind.unit() {
+                    let train = |u: usize, action, task| {
                         let label = t!("camp.train", unit(u));
-                        offer("swords", SiteAction::Train, Task::Train(slot), &label)
-                    }
+                        offer(&barracks::model(MODELS[u]), action, task, &label, "recruit")
+                    };
+                    write!(s, "<h3>{}</h3>", t!("barracks.new_units")).unwrap();
+                    s += &train(u, SiteAction::Train, Task::Train(slot));
                     if let Some(u) = b.kind.specialist()
                         && self.trains(self.g.region, u)
                     {
-                        let label = t!("camp.train", unit(u));
-                        offer("swords", SiteAction::Special, Task::Special(slot), &label)
+                        s += &train(u, SiteAction::Special, Task::Special(slot))
                     }
+                    write!(s, "<h3>{}</h3>", t!("barracks.better_building")).unwrap()
                 }
                 let label = t!("barracks.upgrade");
-                offer("star", SiteAction::Upgrade, Task::Improve(slot), label);
-                let cmd = format!("site-details:{a}:{slot}");
+                s += &offer(
+                    &icon("star"),
+                    SiteAction::Upgrade,
+                    Task::Improve(slot),
+                    label,
+                    "",
+                );
                 let note = barracks::purpose(b.kind, self.g.scale);
-                s += &row("search", &cmd, t!("selection.details"), &note, "", true);
-                removable = !self.g.camps[i]
-                    .queue
-                    .iter()
-                    .any(|j| j.task.site() == Some(slot));
+                s += &row("search", &details, t!("selection.details"), &note, "", true);
             }
             // Region leads there with its button to build.
             _ if self.layer == TROOPS => {

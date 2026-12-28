@@ -1,6 +1,6 @@
 //! Road nodes use the existing area IDs. A military outpost can be occupied independently of its province.
 use crate::{
-    camp::{Army, MAX_STOCK, count},
+    camp::{Army, MAX_STOCK, PLOTS, count},
     catalog::{Development, Item, Stock, good, item},
     coalitions::Coalition,
     game::{Game, Mission, Order},
@@ -215,6 +215,27 @@ impl Game {
         }
         sites
     }
+    /// Whether something is under construction at an intersection.
+    pub fn busy(&self, w: &World, a: usize) -> bool {
+        let i = w.areas[a].province;
+        let camp = &self.camps[i];
+        let civic = &self.provinces[i].civic;
+        let ends = [civic.market_end, civic.water_end];
+        self.network.nodes.get(&a).is_some_and(|n| n.job.is_some())
+            || (0..PLOTS).any(|k| camp.sites[k] == Some(a) && camp.building_job(k).is_some())
+            || (0..2).any(|k| civic.sites[k] == Some(a) && ends[k].is_some())
+    }
+    /// An intersection has room for one thing, a building or a trap. Campaigns from before this
+    /// rule keep what stands together at one, and nothing more goes up there.
+    pub fn vacant(&self, w: &World, a: usize) -> Result {
+        if let Some(site) = self.sites_at(w, a).first() {
+            return Err(t!("network.intersection_taken", site.name()));
+        }
+        if self.busy(w, a) {
+            return Err(t!("harbor.construction_progress").into());
+        }
+        Ok(())
+    }
     fn manage_site(&mut self, w: &World, a: usize, site: Site, action: SiteAction) -> Result {
         use crate::camp::Task;
         // The player can leave the orders of a place open while another order finishes.
@@ -277,8 +298,11 @@ impl Game {
         if stored && !self.holds_town(w, a) {
             return Err(t!("network.warehouses_stand_only_capital").into());
         }
-        if !stored && !self.controls_site(w, a) {
-            return Err(t!("network.select_road_intersection_you").into());
+        if !stored {
+            if !self.controls_site(w, a) {
+                return Err(t!("network.select_road_intersection_you").into());
+            }
+            self.vacant(w, a)?
         }
         let n = self.network.nodes.get(&a);
         if n.is_some_and(|n| n.job.is_some()) {
@@ -286,8 +310,7 @@ impl Game {
         }
         let placed = match id {
             "warehouse" => n.is_some_and(|n| n.warehouse),
-            "barricade" => n.is_some_and(|n| n.barricade),
-            "trap" => n.is_some_and(|n| n.trap),
+            "barricade" | "trap" => false,
             "truck" => match n {
                 Some(n) if n.warehouse && n.trucks >= MAX_TRUCKS => {
                     return Err(t!("network.warehouse_keeps_trucks_at", MAX_TRUCKS));
@@ -351,6 +374,7 @@ impl Game {
                 if !self.controls_site(w, *area) || *kind == crate::field::Project::Relief {
                     return Err(t!("network.select_road_intersection_you").into());
                 }
+                self.vacant(w, *area)?;
                 let i = w.areas[*area].province;
                 self.project(w, i, *kind)?;
                 self.provinces[i].civic.sites[*kind as usize] = Some(*area);
@@ -360,6 +384,7 @@ impl Game {
                 if !self.controls_site(w, *area) {
                     return Err(t!("network.select_road_intersection_you").into());
                 }
+                self.vacant(w, *area)?;
                 let i = w.areas[*area].province;
                 self.enqueue(w, i, crate::camp::Task::Build(*plot, *kind))?;
                 self.camps[i].sites[*plot] = Some(*area);

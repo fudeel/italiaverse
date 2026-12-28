@@ -1,24 +1,24 @@
 //! What can be built. The panel on the right lists it for the intersection that is selected, or
-//! for all of them. In that case the intersection follows on the map, with a long press.
+//! for all of them. In that case the intersection follows on the map, with a long press. Each has
+//! room for one thing, so the panel of one that is taken shows what stands there instead.
 use super::*;
 use crate::{
     catalog::{BUILDINGS, item},
-    network::Site,
+    network::{Site, SiteAction},
 };
 use std::fmt::Write;
 
-/// What the player can place at an intersection, by its name in the catalog, and whether every
-/// intersection can have one. The province has one plot or one site for each of the others.
-const WORKS: [(&str, bool); 9] = [
-    ("barracks", false),
-    ("motor_pool", false),
-    ("arsenal", false),
-    ("radar", false),
-    ("bunker", false),
-    ("barricade", true),
-    ("trap", true),
-    ("market_hall", false),
-    ("fountains", false),
+/// What the player can place at an intersection, by its name in the catalog.
+const WORKS: [&str; 9] = [
+    "barracks",
+    "motor_pool",
+    "arsenal",
+    "radar",
+    "bunker",
+    "barricade",
+    "trap",
+    "market_hall",
+    "fountains",
 ];
 
 /// Where the buildings of a list are for.
@@ -58,7 +58,7 @@ impl App {
             }
         })
     }
-    /// An intersection that can take a building, or why there is none. The selected province
+    /// A free intersection that can take a building, or why there is none. The selected province
     /// comes before the others.
     pub fn find_lot(&self, id: &str, lot: Lot) -> Result<usize, String> {
         let here = match lot {
@@ -66,31 +66,33 @@ impl App {
             Lot::Town(i) => i,
             Lot::Anywhere => self.selected,
         };
-        let each = WORKS.iter().any(|&(work, each)| each && work == id);
         let rest = (0..self.w.places.len()).filter(|&i| i != here && lot == Lot::Anywhere);
         let mut why = None;
         for i in std::iter::once(here)
             .chain(rest)
             .filter(|&i| self.g.owns(i))
         {
-            let areas = self.w.places[i].areas.iter().copied();
-            for a in areas.filter(|&a| self.g.controls_site(&self.w, a)) {
-                match self.placement_order(a, id) {
-                    Ok(_) => return Ok(a),
-                    Err(e) => why = why.or(Some(e)),
-                }
-                if !each {
-                    break;
-                }
+            // What a building needs is the same at all of a province.
+            let mut areas = self.w.places[i].areas.iter().copied();
+            let Some(a) = areas.find(|&a| self.free(a)) else {
+                continue;
+            };
+            match self.placement_order(a, id) {
+                Ok(_) => return Ok(a),
+                Err(e) => why = why.or(Some(e)),
             }
         }
-        Err(why.unwrap_or_else(|| t!("selection.choose_intersection_you_control").into()))
+        Err(why.unwrap_or_else(|| t!("yard.none_free").into()))
+    }
+    /// Whether the player can build at an intersection.
+    pub fn free(&self, a: usize) -> bool {
+        self.g.controls_site(&self.w, a) && self.g.vacant(&self.w, a).is_ok()
     }
     /// What can be built there: first what can start now, then the rest with what is missing.
     pub fn works(&self, lot: Lot) -> String {
         let g = &self.g;
         let (mut ready, mut blocked) = (String::new(), String::new());
-        for (id, _) in WORKS {
+        for id in WORKS {
             // They serve the people, so they are not among the troops.
             if self.layer == TROOPS && matches!(id, "market_hall" | "fountains") {
                 continue;
@@ -153,23 +155,12 @@ impl App {
     pub fn openings(&self, a: usize) -> usize {
         let works = WORKS.iter();
         works
-            .filter(|(id, _)| self.placement_order(a, id).is_ok())
+            .filter(|id| self.placement_order(a, id).is_ok())
             .count()
     }
-    /// Whether something is under construction at an intersection.
-    pub fn busy(&self, a: usize) -> bool {
-        let g = &self.g;
-        let i = self.w.areas[a].province;
-        let camp = &g.camps[i];
-        let civic = &g.provinces[i].civic;
-        let ends = [civic.market_end, civic.water_end];
-        g.network.nodes.get(&a).is_some_and(|n| n.job.is_some())
-            || (0..PLOTS).any(|k| camp.sites[k] == Some(a) && camp.building_job(k).is_some())
-            || (0..2).any(|k| civic.sites[k] == Some(a) && ends[k].is_some())
-    }
-    /// The button of the Region view. An intersection that is selected gets the building.
+    /// The button of the Region view. A free intersection that is selected gets the building.
     pub fn open_yard(&mut self) {
-        if let Some(a) = self.node.filter(|&a| self.g.controls_site(&self.w, a)) {
+        if let Some(a) = self.node.filter(|&a| self.free(a)) {
             return self.select_action("inspect-node", "", a);
         }
         self.open("");
@@ -236,22 +227,40 @@ impl App {
                 Site::Warehouse => continue,
             };
             let note = self.blueprint(id).map_or(String::new(), |b| b.2);
-            let manage = match site {
-                Site::Plot(slot, _) => format!(
-                    "<button type='button' class='tiny' data-action='manage-site:{slot}'>{}</button>",
-                    t!("works.manage")
+            // A building has a page of its own. The others only stand there.
+            let (manage, raze) = match site {
+                Site::Plot(slot, _) => (
+                    format!(
+                        "<button type='button' class='tiny' data-action='manage-site:{slot}'>{}</button>",
+                        t!("works.manage")
+                    ),
+                    String::new(),
                 ),
-                _ => String::new(),
+                _ => (String::new(), self.razing(a, site)),
             };
             write!(
                 s,
-                "<div class='structure'>{model}<div><b>{name}</b><small>{note}</small></div>{manage}</div>"
+                "<div class='structure'>{model}<div><b>{name}</b><small>{note}</small></div>{manage}</div>{raze}"
             )
             .unwrap()
         }
         s
     }
-    /// An intersection: what stands there and what can be built there.
+    /// The way to make room for something else, folded away.
+    fn razing(&self, a: usize, site: Site) -> String {
+        format!(
+            "<details class='roads'><summary>{}</summary><p class='tip'>{}</p>{}</details>",
+            t!("barracks.demolish"),
+            t!("barracks.you_get_nothing_back"),
+            ui::button(
+                &self.manage(a, site, SiteAction::Demolish),
+                "close",
+                t!("barracks.demolish"),
+                "danger"
+            )
+        )
+    }
+    /// An intersection: what stands there or, while it is free, what can be built there.
     pub fn junction_panel(&self, a: usize) -> String {
         let g = &self.g;
         let area = &self.w.areas[a];
@@ -282,7 +291,11 @@ impl App {
         if !built.is_empty() {
             write!(s, "<h3>{}</h3>{built}", t!("yard.here")).unwrap()
         }
-        s += &self.works(Lot::Crossing(a));
+        if self.free(a) {
+            s += &self.works(Lot::Crossing(a))
+        } else {
+            write!(s, "<p class='tip'>{}</p>", t!("yard.one_thing")).unwrap()
+        }
         let city = self.w.places[i].city();
         s + &ui::button(&format!("pick:{i}"), "map", city, "secondary") + "</section>"
     }

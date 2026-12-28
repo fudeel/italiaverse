@@ -1732,7 +1732,7 @@ impl App {
             let mut sites = self.g.sites_at(&self.w, a).into_iter().enumerate();
             let first = sites.find(|&(_, site)| self.concerns(site));
             let job = if region {
-                self.busy(a)
+                self.g.busy(&self.w, a)
             } else {
                 war && n.is_some_and(|n| n.job.is_some())
             };
@@ -1819,20 +1819,28 @@ impl App {
             };
             // The long press opens what can be done here, wherever that is more than to look. In
             // the Region view it always names the intersection first.
-            let hold = if manage || camped || self.layer == 3 {
+            let hold = if manage || camped || region {
                 format!("data-hold='orders:node:{a}'")
             } else {
                 String::new()
             };
-            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" {hold} {peek} transform="translate({x} {y}) scale({})">{title}<circle class="hit"/><circle class="spot" r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
-            if !placing
-                && (z >= 2.4 || city || selected || manage || war || !side.is_empty())
+            // In Region the marker as a whole answers only where there is room to build. One that
+            // is taken has the same answer on its own shapes.
+            let taken = region && (first.is_some() || job);
+            let (free, full) = if taken {
+                ("", hold.as_str())
+            } else {
+                (hold.as_str(), "")
+            };
+            write!(s, r##"<g class="town junction{class}" data-site="{valid}" data-action="node:{a}" data-drop="node:{a}" data-province="{}" {free} {peek} transform="translate({x} {y}) scale({})">{title}<circle class="hit" {full}/><circle class="spot" {full} r="{radius}" fill="#0b2238" stroke="{hue}" stroke-width="1.7"/><text y="3.3" font-size="9" fill="{hue}">{badge}</text>"##, area.province, 1./z).unwrap();
+            if (z >= 2.4 || city || selected || manage || war || !side.is_empty())
                 && let Some((n, site)) = first
             {
                 let model = site.model();
                 let offset = if camped { -30 } else { 0 };
-                // Selected troops march to the intersection, whatever stands there.
-                let open = if armed {
+                // Selected troops march to the intersection, whatever stands there. A new building
+                // finds it taken.
+                let open = if armed || placing {
                     String::new()
                 } else if self.layer == 3 {
                     // The list of this building, also where others stand at the intersection.
@@ -1840,15 +1848,20 @@ impl App {
                 } else {
                     format!("data-action='building:site:{a}:{n}' {hold}")
                 };
+                let peek = if placing {
+                    String::new()
+                } else {
+                    format!("data-peek='site:{a}:{n}'")
+                };
                 let class = if self.building == Some(Building::Site(a, n)) {
                     "chosen"
                 } else {
                     ""
                 };
-                write!(s, r##"<g class="{class}" {open} data-side="{side}" data-peek='site:{a}:{n}' transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
+                write!(s, r##"<g class="{class}" {open} data-side="{side}" {peek} transform="translate({offset} -10)"><rect class="hit" x="-17" y="-27" width="34" height="36"/><rect class="halo" x="-22" y="-32" width="44" height="46" rx="11"/><use href="#m{model}" class="model" transform="scale(.36)"/></g>"##).unwrap()
             }
             if job {
-                *s += r##"<use href="#mworker" class="model work" transform="translate(17 2) scale(.3)"/>"##
+                write!(s, r##"<use href="#mworker" {full} class="model work" transform="translate(17 2) scale(.3)"/>"##).unwrap()
             }
             if camped {
                 // They are markers of their own, apart from the building and the crossing.

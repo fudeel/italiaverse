@@ -141,21 +141,7 @@ impl App {
                 (held * 100 / room.max(1)).min(100)
             )
             .unwrap();
-            let title = match n.trucks {
-                0 => t!("warehouse.no_trucks_yet").into(),
-                all => t!("warehouse.trucks_free", g.free_trucks(&self.w, i), all),
-            };
-            let note = t!("warehouse.each_carries_units_free", TRUCK_LOAD);
-            if job.is_none() && n.trucks < MAX_TRUCKS {
-                s += &self.offer_in_town(i, "truck", fleet::vehicle(1), &title, &note)
-            } else {
-                write!(
-                    s,
-                    "<div class='structure'>{}<div><b>{title}</b><small>{note}</small></div></div>",
-                    fleet::vehicle(1)
-                )
-                .unwrap()
-            }
+            s += &self.truck_offer(i)
         } else if job.is_none() {
             s += &self.depot_offer(i)
         }
@@ -163,6 +149,34 @@ impl App {
             s += &self.job_bar(a, job)
         }
         s
+    }
+    /// The trucks of the warehouse of a town, and the next one while there is room for it and
+    /// nothing else is under way.
+    fn truck_offer(&self, i: usize) -> String {
+        let g = &self.g;
+        let Some(n) = g.warehouse(&self.w, i) else {
+            return String::new();
+        };
+        let title = match n.trucks {
+            0 => t!("warehouse.no_trucks_yet").into(),
+            all => t!("warehouse.trucks_free", g.free_trucks(&self.w, i), all),
+        };
+        let note = t!("warehouse.each_carries_units_free", TRUCK_LOAD);
+        if n.job.is_none() && n.trucks < MAX_TRUCKS {
+            return self.offer_in_town(i, "truck", fleet::vehicle(1), &title, &note);
+        }
+        format!(
+            "<div class='structure'>{}<div><b>{title}</b><small>{note}</small></div></div>",
+            fleet::vehicle(1)
+        )
+    }
+    /// What the warehouse on the map makes: the next truck, or the one under way.
+    pub fn garage(&self, i: usize) -> String {
+        let a = self.w.depot(i);
+        let job = self.g.network.nodes.get(&a).and_then(|n| n.job.as_ref());
+        let job = job.map_or(String::new(), |job| self.job_bar(a, job));
+        let title = t!("barracks.new_units");
+        format!("<h3>{title}</h3>{}{job}", self.truck_offer(i))
     }
     fn depot_offer(&self, i: usize) -> String {
         self.offer_in_town(

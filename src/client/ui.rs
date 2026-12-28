@@ -4,6 +4,8 @@ use super::{
 };
 use std::fmt::Write;
 pub fn button(action: &str, symbol: &str, label: &str, class: &str) -> String {
+    // An order for the game is JSON.
+    let action = action.replace('"', "&quot;");
     format!(
         r#"<button type="button" class="{class}" data-action="{action}" title="{label}" aria-label="{label}">{}{}</button>"#,
         icon(symbol),

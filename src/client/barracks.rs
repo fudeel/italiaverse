@@ -1,5 +1,6 @@
 //! The province panel: what stands there in the Region view, the army and its buildings in the
-//! Troops view, and the workers in the Economy view.
+//! Troops view, and the workers in the Economy view. The page of one building is the same in both:
+//! the units it trains, its upgrade and its orders under way.
 use super::{art::icon, ui::button, yard::Lot, *};
 use crate::passage::Travel;
 use std::fmt::Write;
@@ -180,11 +181,18 @@ impl App {
             self.workers()
         )
     }
-    /// Work under way on this tab.
+    /// Work under way on this tab. The page of a building shows its own.
     fn queue(&self) -> String {
         let queue = self.g.camps[self.selected].queue.iter().enumerate();
+        let page = matches!(self.tab, 4 | 5) && self.layer != 1;
         let s: String = queue
-            .filter(|(_, j)| desk(j.task) == self.desk())
+            .filter(|(_, j)| {
+                if page {
+                    j.task.site() == Some(self.plot)
+                } else {
+                    desk(j.task) == self.desk()
+                }
+            })
             .map(|(k, _)| self.job_row(k))
             .collect();
         if s.is_empty() {
@@ -662,7 +670,8 @@ impl App {
             s += &button("remove", "close", t!("barracks.demolish"), "danger");
             return s + "</div>";
         }
-        if let Some(u) = b.kind.unit().filter(|_| self.layer == TROOPS) {
+        if let Some(u) = b.kind.unit() {
+            write!(s, "<h3>{}</h3>", t!("barracks.new_units")).unwrap();
             s += &self.offer(
                 MODELS[u],
                 unit(u),
@@ -672,10 +681,11 @@ impl App {
                 &t!("barracks.train", self.g.scale.batch()[u]),
             )
         }
-        if let Some(u) = b.kind.specialist().filter(|_| self.layer == TROOPS) {
+        if let Some(u) = b.kind.specialist() {
             s += &self.specialists(u, Some(i))
         }
         if b.level < LIMIT {
+            write!(s, "<h3>{}</h3>", t!("barracks.better_building")).unwrap();
             s += &self.offer(
                 b.kind.model(),
                 &t!("barracks.level", b.level + 1),
