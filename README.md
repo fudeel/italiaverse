@@ -130,9 +130,15 @@ play.example.org {
 
 Create a file named `.env` beside `Garibaldi-linux.run`, or in the data folder if you use one, with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
 
+### Say who runs the site
+
+Players have to know who uses their data. Open **Administration → Website → Who runs the site** and enter your name or that of your company, your full postal address, the support email and who hosts the server in which country. A company or VAT number is optional. Until it is complete, every page of the administration reminds you, and a store with real money stays closed.
+
+Name, address and number then stand at the bottom of every page, the home page included, and all of it on the [privacy page](http://127.0.0.1:8080/privacy). These details are only in the database, so never write them into this repository, which is public. [Privacy and outside requests](doc/privacy.md) says what the game stores, what it asks other servers for, and what remains to be done outside the program.
+
 ### Back up and restore
 
-The server saves a copy of the database every day in `saves/backups` and keeps the last 14. It also saves one before an update changes the database. Download them to another computer from time to time. To make one yourself, press **Save a copy now** under **Administration → Server** or run `./Garibaldi-linux.run --backup`. Both work while people play.
+The server saves a copy of the database every day in `saves/backups` and keeps the last 14. It also saves one before an update changes the database, and keeps the last 5 of those. Download them to another computer from time to time. To make one yourself, press **Save a copy now** under **Administration → Server** or run `./Garibaldi-linux.run --backup`. Both work while people play.
 
 To put a copy back, stop the server first. What was there before is saved as well:
 
@@ -142,7 +148,7 @@ sudo systemctl stop garibaldi
 sudo systemctl start garibaldi
 ```
 
-The copies hold every account, token and game. The test simulation is in `saves/admin.json`.
+The copies hold every account, token and game. A copy from before somebody deleted their account brings that account back, so delete it again under **Administration → Players**. Delete copies you made by hand when you no longer need them. The test simulation is in `saves/admin.json`.
 
 ### Update the server
 

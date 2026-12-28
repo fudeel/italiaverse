@@ -254,11 +254,38 @@ details[open]>summary .icon{transform:rotate(90deg)}
 #foot span{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 #foot .brand span{font-size:1rem}
 #foot a:hover{color:var(--lagoon)}
+#foot .who{flex-basis:100%;overflow-wrap:anywhere}
 .language{min-height:38px;padding:5px 34px 5px 12px;font-size:.85rem}
 .gate .card>.language{margin-top:18px}
 .tongue{position:relative;display:flex;flex-direction:row;align-items:center;gap:6px;padding:8px;border-radius:10px;font-size:.85rem;font-weight:600;transition:background .2s}
 .tongue:is(:hover,:focus-within){background:#8fd3de29}
 .tongue .language{position:absolute;inset:0;width:100%;opacity:0}
+
+/* The notice about cookies. Whatever is at the bottom of the page moves above it. */
+body{padding-bottom:var(--notice,0px)}
+.cookies{position:fixed;right:20px;bottom:20px;z-index:50;width:min(430px,calc(100vw - 24px));display:grid;gap:12px;padding:16px 52px 16px 18px;border-radius:16px;background:#0d4a66f7;border:1px solid #8fe3ec70;box-shadow:0 14px 40px #000a;animation:pop .28s cubic-bezier(.3,1.4,.5,1)}
+.cookies p{color:var(--foam);font-size:.93rem;line-height:1.5}
+.cookies .line button{flex:1}
+.cookies>.plain{position:absolute;top:6px;right:6px;min-width:44px;min-height:44px;justify-content:center}
+
+/* The privacy policy */
+.policy{max-width:980px}
+.policy section{margin-top:44px;display:grid;gap:16px;scroll-margin-top:20px}
+.policy h3{margin-bottom:6px}
+.short{display:grid;gap:10px;font-weight:600}
+.policy dl{display:grid;gap:10px}
+.policy dt{font-size:.84rem;color:var(--mist)}
+.policy dd{overflow-wrap:anywhere}
+.data{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
+.data dl{margin-top:14px;padding-top:14px;border-top:1px solid var(--rule)}
+.missing{display:flex;align-items:center;gap:10px;color:var(--gold);font-weight:650}
+.missing+dl:not(:empty){margin-top:14px}
+.others{display:grid;gap:12px;color:var(--mist);line-height:1.6}
+.others b{color:var(--foam)}
+.stored li{display:grid;gap:3px 18px;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.1fr);padding:12px 0;border-top:1px solid var(--rule)}
+.stored li:first-child{border:0;padding-top:0}.stored li:last-child{padding-bottom:0}
+.stored div{display:grid;align-content:start}
+.stored code{font:600 .86rem/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--gold);overflow-wrap:anywhere}
 
 @keyframes rise{from{transform:translateY(22px);opacity:0}}
 @keyframes slide{from{transform:translateX(-30px);opacity:0}}
@@ -288,5 +315,7 @@ details[open]>summary .icon{transform:rotate(90deg)}
   .game,.board{padding:0}
   .board{min-height:280px}
   .hide-small{display:none!important}
+  .stored li{grid-template-columns:minmax(0,1fr)}
+  .cookies{right:12px;bottom:12px}
 }
 @media (prefers-reduced-motion:reduce){*,:before,:after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}:root{scroll-behavior:auto}}

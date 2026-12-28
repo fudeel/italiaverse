@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#063049">
+  <title>{{privacy.title}} · Garibaldi</title>
+  <link rel="icon" href="data:,">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="preload" href="/cin.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/dm.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/portal.css">
+</head>
+<body class="app">
+  <header id="mast"></header>
+  <main class="page policy">
+    <div class="page-heading"><div><h1>{{privacy.title}}</h1><p>{{privacy.updated}}</p></div></div>
+    <ul class="card short">
+      <li>{{privacy.short_ads}}</li>
+      <li>{{privacy.short_own}}</li>
+      <li>{{privacy.short_control}}</li>
+    </ul>
+    <section><h2>{{privacy.who}}</h2>
+      <div class="card" id="operator"></div>
+      <p>{{privacy.who_law}}</p></section>
+    <section><h2>{{privacy.what}}</h2>
+      <div class="data">
+        <article class="card"><h3>{{privacy.account}}</h3><p>{{privacy.account_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.account_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.account_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.account_long}}</dd></div></dl></article>
+        <article class="card"><h3>{{privacy.play}}</h3><p>{{privacy.play_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.play_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.play_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.play_long}}</dd></div></dl></article>
+        <article class="card"><h3>{{privacy.buy}}</h3><p>{{privacy.buy_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.buy_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.buy_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.buy_long}}</dd></div></dl></article>
+        <article class="card"><h3>{{privacy.log}}</h3><p>{{privacy.log_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.log_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.log_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.log_long}}</dd></div></dl></article>
+        <article class="card"><h3>{{privacy.line}}</h3><p>{{privacy.line_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.line_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.line_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.line_long}}</dd></div></dl></article>
+        <article class="card"><h3>{{privacy.mail}}</h3><p>{{privacy.mail_data}}</p>
+          <dl><div><dt>{{privacy.why}}</dt><dd>{{privacy.mail_why}}</dd></div><div><dt>{{privacy.basis}}</dt><dd>{{privacy.mail_basis}}</dd></div><div><dt>{{privacy.long}}</dt><dd>{{privacy.mail_long}}</dd></div></dl></article>
+      </div>
+      <p>{{privacy.copies}}</p></section>
+    <section><h2>{{privacy.others}}</h2>
+      <ul class="others">
+        <li><b>{{privacy.others_players}}</b> {{privacy.others_players_text}}</li>
+        <li><b>{{privacy.others_host}}</b> {{privacy.others_host_text}}</li>
+        <li><b>{{privacy.others_stripe}}</b> {{privacy.others_stripe_text}} <a class="link" href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer">{{privacy.others_stripe_link}}</a></li>
+        <li><b>{{privacy.others_weather}}</b> {{privacy.others_weather_text}}</li>
+      </ul>
+      <p>{{privacy.others_nobody}}</p></section>
+    <section id="cookies"><h2>{{privacy.cookies}}</h2>
+      <p>{{privacy.cookies_technical}}</p>
+      <ul class="card stored">
+        <li><div><code>iv_session</code> <code>__Host-iv</code></div><p>{{privacy.cookie_session}}</p><small>{{privacy.cookie_session_long}}</small></li>
+        <li><div><code>language</code></div><p>{{privacy.cookie_language}}</p><small>{{privacy.cookie_language_long}}</small></li>
+        <li><div><code>Garibaldi-view</code> <code>Garibaldi-weather</code> <code>Garibaldi-full</code></div><p>{{privacy.cookie_look}}</p><small>{{privacy.cookie_look_long}}</small></li>
+        <li><div><code>Garibaldi-cookies</code></div><p>{{privacy.cookie_notice}}</p><small>{{privacy.cookie_notice_long}}</small></li>
+        <li><div><code>iv-seat</code> <code>iv-return-game</code></div><p>{{privacy.cookie_tab}}</p><small>{{privacy.cookie_tab_long}}</small></li>
+        <li><div><code>Garibaldi-player</code></div><p>{{privacy.cookie_admin}}</p><small>{{privacy.cookie_look_long}}</small></li>
+      </ul>
+      <p>{{privacy.cookies_other}}</p>
+      <div id="choice"></div></section>
+    <section><h2>{{privacy.rights}}</h2>
+      <p>{{privacy.rights_list}}</p>
+      <p>{{privacy.rights_self}} <a class="link" href="/game/account">{{privacy.rights_account}}</a></p>
+      <p>{{privacy.rights_profile}}</p>
+      <p>{{privacy.rights_complain}} <a class="link" href="https://www.garanteprivacy.it" target="_blank" rel="noopener noreferrer">{{privacy.rights_italy}}</a> · <a class="link" href="https://www.edoeb.admin.ch" target="_blank" rel="noopener noreferrer">{{privacy.rights_swiss}}</a> · <a class="link" href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en" target="_blank" rel="noopener noreferrer">{{privacy.rights_europe}}</a></p></section>
+    <section><h2>{{privacy.young}}</h2><p>{{privacy.young_text}}</p></section>
+    <section><h2>{{privacy.news}}</h2><p>{{privacy.news_text}}</p></section>
+  </main>
+  <footer id="foot"></footer>
+  <output id="message" aria-live="polite"></output>
+  <script type="application/json" id="words">{{words}}</script>
+  <script type="module" src="/privacy.js"></script>
+</body>
+</html>

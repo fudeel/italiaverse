@@ -89,7 +89,7 @@ body.past #rail{opacity:0;pointer-events:none}
 @media (max-width:760px){
   #mast nav,#rail,.home .tongue span,.home .tools .gold .icon{display:none}
   #shade .left,#shade .right{background:linear-gradient(0deg,#03202ef2 22%,#04263680 52%,#04263600 74%)}
-  .scene .copy,.scene.right .copy{width:100%;padding:80px var(--gutter) max(34px,6svh);justify-content:flex-end;gap:15px;margin:0}
+  .scene .copy,.scene.right .copy{width:100%;padding:80px var(--gutter) calc(max(34px,6svh) + var(--notice,0px));justify-content:flex-end;gap:15px;margin:0}
   .scene h1{font-size:min(17.5vw,96px)}
   .scene.center .copy{padding-top:82px;gap:14px}
   .paths{grid-template-columns:repeat(3,1fr);gap:8px}

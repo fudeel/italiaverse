@@ -41,12 +41,25 @@ fn text(db: &Connection, name: &str) -> Result<String> {
 pub(super) fn contact(db: &Connection) -> Result<String> {
     text(db, "weather_contact")
 }
+/// Who runs the site: the name, the postal address, the number in the register of companies or
+/// for VAT, who hosts the server in which country, and who stands for them in the EU. The home
+/// page and the privacy policy show it.
+const OPERATOR: [&str; 5] = ["name", "address", "number", "host", "delegate"];
+fn operator(db: &Connection) -> Result<Value> {
+    Ok(read(db, "operator")?.unwrap_or_else(|| json!({})))
+}
+/// Whether visitors can read who is responsible for their data, and where to write.
+fn identified(db: &Connection) -> Result<bool> {
+    let o = operator(db)?;
+    let known = |k: &str| o[k].as_str().is_some_and(|s| !s.is_empty());
+    Ok(["name", "address", "host"].into_iter().all(known) && !text(db, "support")?.is_empty())
+}
 /// The part every visitor may read.
 pub(super) fn public(db: &Connection, cfg: &Config) -> Result<Value> {
     Ok(json!({
         "packs":packs(db)?,"boosts":boosts(db)?,"store":store(db,cfg)?,"signups":signups(db)?,
-        "notice":text(db,"notice")?,"terms":text(db,"terms")?,"privacy":text(db,"privacy")?,
-        "support":text(db,"support")?
+        "notice":text(db,"notice")?,"terms":text(db,"terms")?,"support":text(db,"support")?,
+        "operator":operator(db)?,"identified":identified(db)?
     }))
 }
 
@@ -65,12 +78,11 @@ fn unique<'a>(mut codes: impl Iterator<Item = &'a str>) -> bool {
 pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String> {
     let mut changed = vec![];
     if v["store"] == true && cfg.mode == "live" {
-        for (name, what) in [
-            ("terms", t!("settings.link_terms")),
-            ("privacy", t!("settings.link_privacy_policy")),
-            ("support", t!("settings.support_address")),
+        for (known, what) in [
+            (identified(db)?, t!("settings.who_runs_site")),
+            (!text(db, "terms")?.is_empty(), t!("settings.link_terms")),
         ] {
-            if text(db, name)?.is_empty() {
+            if !known {
                 return Err(Error::invalid(t!("settings.save_before_you_sell", what)));
             }
         }
@@ -95,18 +107,27 @@ pub(super) fn change(db: &Connection, cfg: &Config, v: &Value) -> Result<String>
         write(db, "notice", &json!(s))?;
         changed.push(t!("settings.announcement").into());
     }
-    let labels = [t!("settings.terms_link"), t!("settings.privacy_link")];
-    for (name, label) in ["terms", "privacy"].into_iter().zip(labels) {
-        if !v[name].is_null() {
-            let s = field(v, name)?.trim();
-            if !s.is_empty()
-                && (!s.starts_with("https://") || s.len() > 300 || s.contains(char::is_whitespace))
-            {
-                return Err(Error::invalid(t!("settings.use_full_https_address")));
-            }
-            write(db, name, &json!(s))?;
-            changed.push(label.into());
+    if !v["terms"].is_null() {
+        let s = field(v, "terms")?.trim();
+        if !s.is_empty()
+            && (!s.starts_with("https://") || s.len() > 300 || s.contains(char::is_whitespace))
+        {
+            return Err(Error::invalid(t!("settings.use_full_https_address")));
         }
+        write(db, "terms", &json!(s))?;
+        changed.push(t!("settings.terms_link").into());
+    }
+    if !v["operator"].is_null() {
+        let mut all = serde_json::Map::new();
+        for k in OPERATOR {
+            let s = field(&v["operator"], k)?.trim();
+            if s.chars().count() > 200 || s.chars().any(char::is_control) {
+                return Err(Error::invalid(t!("settings.keep_details_under_200")));
+            }
+            all.insert(k.into(), json!(s));
+        }
+        write(db, "operator", &json!(all))?;
+        changed.push(t!("settings.who_runs_site").into());
     }
     if !v["support"].is_null() {
         let empty = field(v, "support")?.trim().is_empty();

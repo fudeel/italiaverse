@@ -27,7 +27,7 @@ export const count=(key,n)=>t("count."+key,number(n));
 
 // Pages open in the language of the browser until the reader picks another one here.
 export function speak(code) {
-  document.cookie="language="+code+"; path=/; max-age=31536000; samesite=lax";
+  document.cookie="language="+code+"; path=/; max-age=31536000; samesite=lax"+(location.protocol==="https:"?"; secure":"");
   location.reload();
 }
 export function switcher(root) {

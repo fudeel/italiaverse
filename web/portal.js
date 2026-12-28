@@ -3,6 +3,7 @@ import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameDay,gameYear,game
 import {HUES,SEATS} from "./regions.js";
 import {draw,regions as shapes} from "./atlas.js";
 import {raise} from "./stage.js";
+import {consent} from "./consent.js";
 
 const main=$("#content"),path=location.pathname.replace(/\/$/,"")||"/game",params=new URLSearchParams(location.search);
 const next=params.get("next");
@@ -54,8 +55,8 @@ const secret=(label=t("pages.password"),fresh=true,name="password")=>input(label
 const profile=(u={})=>input(t("pages.player_name"),"name","text",`autocomplete="nickname" maxlength="20" placeholder="${t("portal.other_players_see")}" value="${esc(u.name||"")}"`)+
   input(t("pages.email"),"email",u.email&&!u.email.includes("@")?"text":"email",`autocomplete="email" placeholder="${t("portal.you_example_com")}" value="${esc(u.email||"")}"`);
 function accept() {
-  const links=[[t("portal.terms"),session.terms],[t("portal.privacy"),session.privacy]].filter(([,url])=>url).map(([name,url])=>`<a class="link" target="_blank" rel="noopener" href="${esc(url)}">${name}</a>`);
-  return links.length>1?t("portal.accept_both",...links):t("portal.accept_one",...links);
+  const link=(name,url)=>`<a class="link" target="_blank" rel="noopener" href="${esc(url)}">${name}</a>`;
+  return (session.terms?t("portal.accept_one",link(t("portal.terms"),session.terms))+" ":"")+t("portal.read_privacy",link(t("portal.privacy"),"/privacy"));
 }
 function auth(screen) {
   const register=screen==="register",recover=screen==="recover";
@@ -67,7 +68,7 @@ function auth(screen) {
     ${recover?input(t("pages.recovery_code"),"code","text",`autocomplete="off" placeholder="${t("portal.from_account_page")}"`):""}
     ${secret(recover?t("pages.new_password"):t("pages.password"),register||recover)}
     ${register||recover?"":`<a class="link" href="${authLink("recover")}">${t("portal.forgot_password")}</a>`}
-    ${register&&(session.terms||session.privacy)?`<small>${accept()}</small>`:""}
+    ${register?`<small>${accept()}</small>`:""}
     ${button(register?t("portal.start_playing"):recover?t("portal.reset_password_2"):t("pages.sign_in"))}</form>`}
     <p>${register||recover?`${t("portal.already_playing")} <a href="${authLink("login")}">${t("pages.sign_in")}</a>`:`${t("portal.new_here")} <a href="${authLink("register")}">${t("portal.create_account_2")}</a>`}</p>
   </section></div>`;
@@ -271,6 +272,7 @@ function account() {
     <section class="card"><div class="head"><h2>${t("pages.recovery_code")}</h2>${user.recovery?`<span class="pill live">${t("portal.saved")}</span>`:`<span class="pill hot">${t("portal.not_set")}</span>`}</div>
       <form id="recovery"><p>${user.recovery?t("portal.you_have_code_new"):t("portal.only_way_back_if")}</p>${secret(t("pages.current_password"),false,"current")}${button(user.recovery?t("portal.replace_code"):t("portal.create_code"),user.recovery?"ghost":"gold")}</form><output id="code"></output></section>
     <section class="card"><h2>${t("portal.other_devices")}</h2><form id="sessions"><p>${t("portal.sign_out_everywhere_except")}</p>${secret(t("pages.current_password"),false,"current")}${button(t("portal.sign_out_other_devices"),"ghost")}</form></section>
+    <section class="card"><h2>${t("portal.your_data")}</h2><p>${t("portal.your_data_why")}</p><br><div class="line"><button class="ghost small" id="download">${icon("down")}${t("portal.download_data")}</button><a class="link" href="/privacy">${t("pages.cookies_more")}</a></div></section>
     <section class="card"><h2>${t("portal.delete_account")}</h2><p>${t("portal.name_email_seats_go")}</p><br><button class="danger small" id="erase">${t("portal.delete_my_account")}</button></section>
     </div>`,{lead:t("portal.playing_since",date(user.created)),controls:`<button class="ghost" id="logout">${icon("out")}${t("pages.sign_out")}</button>`});
   actions("#logout",async()=>{await api("logout",{});sessionStorage.removeItem("iv-return-game");location.replace("/")});
@@ -290,6 +292,13 @@ function account() {
     user.recovery=true;
     $("#code").innerHTML=`<p>${t("portal.write_down_now_shown")}</p><br><div class="code"><code>${esc(code)}</code><button class="plain" aria-label="${t("portal.copy_code")}">${icon("copy")}</button></div>`;
     $("#code button").onclick=()=>copy(code,t("portal.copied_keep_somewhere_safe"));
+  });
+  actions("#download",async()=>{
+    const file=new Blob([JSON.stringify(await api("my-data"),null,2)],{type:"application/json"}),link=document.createElement("a");
+    link.href=URL.createObjectURL(file);
+    link.download=t("portal.data_file")+".json";
+    link.click();
+    URL.revokeObjectURL(link.href);
   });
   actions("#erase",async()=>{
     const answer=await ask(t("portal.delete_account_2"),t("portal.cannot_be_undone"),t("word.delete"),{danger:true,fields:secret(t("pages.current_password"),false,"current")});
@@ -356,4 +365,5 @@ async function start() {
   }
 }
 start().catch(e=>{main.innerHTML=`<div class="gate"><section class="card"><h1>${t("pages.did_not_work")}</h1><p>${esc(e.message)}</p><br><a class="gold" href="/game">${t("pages.my_games")}</a></section></div>`});
+consent();
 addEventListener("pageshow",e=>{if(e.persisted)location.reload()});

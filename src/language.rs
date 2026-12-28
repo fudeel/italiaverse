@@ -29,8 +29,8 @@ const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/languages.rs"
 const ENGLISH: usize = 0;
 /// Text as a key and its parts. No name or message that a person types can hold these.
 const OPEN: char = '\u{2}';
-const NEXT: char = '\u{1f}';
-const CLOSE: char = '\u{3}';
+pub const NEXT: char = '\u{1f}';
+pub const CLOSE: char = '\u{3}';
 /// Coded in place of a key, for a whole number that each language groups in its own way.
 const NUMBER: &str = "#";
 

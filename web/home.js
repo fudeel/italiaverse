@@ -2,6 +2,7 @@
 import {$,$$,t,esc,api,icon,logo,foot,tongue,message,money,number,count,play,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
+import {consent} from "./consent.js";
 
 const WAYS=[
   ["hands",t("word.diplomacy"),t("home.eight_friends_four_trade")],
@@ -155,3 +156,4 @@ async function session() {
 }
 $("#mast").innerHTML=logo("/");
 session().catch(()=>{});
+consent();

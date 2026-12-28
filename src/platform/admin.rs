@@ -565,6 +565,7 @@ fn people(
                 "UPDATE accounts SET name=?1,email=?2 WHERE id=?3",
                 params![name, email, uid],
             )?;
+            audit::rename(&tx, uid, &u.name, name)?;
             t!("admin.changed_profile").into()
         }
         "resume" => {

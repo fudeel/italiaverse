@@ -411,6 +411,14 @@ impl Room {
         }
         Ok(t!("rooms.plays", u.name, REGIONS[r]))
     }
+    /// A finished campaign keeps its result, without the name and the messages of this player.
+    fn retire(&mut self, r: usize) {
+        self.game.forget_messages(r);
+        self.game.forget_name(r);
+        for p in self.game.players.iter_mut().filter(|p| p.region == r) {
+            p.name = FORMER.into();
+        }
+    }
     /// Take an account out of a campaign, whatever its state. The oldest guest becomes the
     /// host, and a campaign without players is deleted.
     pub fn forget(mut self, db: &Connection, account: &str) -> Result<()> {
@@ -445,10 +453,7 @@ impl Room {
         }
         if let Some(r) = r {
             if self.game.victory.finished() {
-                self.game.forget_messages(r);
-                for p in self.game.players.iter_mut().filter(|p| p.region == r) {
-                    p.name = FORMER.into();
-                }
+                self.retire(r)
             } else {
                 self.game.unseat(r);
             }
@@ -567,11 +572,12 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         }
         // A finished game only disappears from the player's own list.
         if room.game.victory.finished() {
+            room.retire(me);
             room.vacate(&tx, &u.id)?;
         } else {
             room.remove(&tx, &u.id)?;
-            room.save(&tx)?;
         }
+        room.save(&tx)?;
         note(&t!("coalitions.left", u.name, REGIONS[me]))?;
         tx.commit()?;
         return Ok(json!({}));
@@ -590,7 +596,7 @@ pub(super) fn manage(db: &mut Connection, w: &World, u: &User, v: &Value) -> Res
         "rename" => room.rename(&tx, v)?,
         "invite" => room.invite(&tx, true)?,
         "revoke" => room.invite(&tx, false)?,
-        "pace" => room.set_pace(&tx, rate(v, false)?, &t!("rooms.set_by", u.name))?,
+        "pace" => room.set_pace(&tx, rate(v, false)?, &t!("rooms.set_by", REGIONS[me]))?,
         "weather" => room.set_weather(v)?,
         "close" => room.close(&tx, true)?,
         "reopen" => room.close(&tx, false)?,

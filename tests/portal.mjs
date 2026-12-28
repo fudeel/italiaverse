@@ -94,11 +94,17 @@ try {
   const old=await fetch(url+"/admin/manage",{redirect:"manual"});
   assert.deepEqual([old.status,old.headers.get("location")],[308,"/admin"]);
   // Every file that the pages, their styles and their modules name is in the executable.
-  const pages={"/":/home.js/,"/game":/portal.js/,"/game/credits":/portal.js/,"/game/account":/portal.js/,"/admin":/manage.js/};
+  const pages={"/":/home.js/,"/game":/portal.js/,"/game/credits":/portal.js/,"/game/account":/portal.js/,"/privacy":/privacy.js/,"/admin":/manage.js/};
   const files=new Set();
+  // Nothing on a page comes from another server, and nothing is stored before a sign-in or a choice.
+  const elsewhere=/<(?:script|link|img|source|iframe|video|audio)[^>]*(?:src|srcset|href)="(?:https?:)?\/\/|(?:url\(|from |import\(|fetch\(|Worker\()["'`]?(?:https?:)?\/\//;
   for(const [path,script] of Object.entries(pages)) {
-    const page=await (await fetch(url+path)).text();
+    const res=await fetch(url+path),page=await res.text();
     assert.match(page,script);
+    assert.doesNotMatch(page,elsewhere,path);
+    assert.equal(res.headers.get("set-cookie"),null,path);
+    assert.match(res.headers.get("content-security-policy"),/^default-src 'self'; /);
+    assert.doesNotMatch(res.headers.get("content-security-policy"),/\/\/|\*/);
     for(const [,name] of page.matchAll(/(?:src|href)="(\/[^"]*\.\w+)"/g))files.add(name);
   }
   for(const name of files) {
@@ -106,11 +112,12 @@ try {
     assert.equal(res.status,200,name);
     if(!/\.(css|js)$/.test(name))continue;
     const text=await res.text();
+    assert.doesNotMatch(text,elsewhere,name);
     for(const [,next] of text.matchAll(/(?:url\(|from |import\(|Worker\()["']?([./]*\/[\w/-]+\.\w+)/g))files.add(new URL(next,url+name).pathname);
   }
-  for(const name of ["/flight.js","/models.js","/kit.js","/poster.webp","/night.webp"])assert(files.has(name),name);
+  for(const name of ["/flight.js","/models.js","/kit.js","/consent.js","/poster.webp","/night.webp","/cin.ttf","/dm.ttf"])assert(files.has(name),name);
   // Each page has the texts of its scripts, in the language of the browser or the one picked before.
-  for(const [path,scripts] of Object.entries({"/":["home","kit","text"],"/game":["portal","atlas","kit","text"],"/admin":["manage","atlas","kit","text"]})) {
+  for(const [path,scripts] of Object.entries({"/":["home","consent","kit","text"],"/game":["portal","atlas","consent","kit","text"],"/privacy":["privacy","consent","kit","text"],"/admin":["manage","atlas","kit","text"]})) {
     const used=new Set();
     for(const name of scripts) {
       const code=await (await fetch(`${url}${name==="manage"?"/admin":""}/${name}.js`)).text();
@@ -556,6 +563,24 @@ try {
   await admin("demote",{user:lucia});
   await c("admin",{op:"overview"},403);
   await chief("delete-account",{current:"admin"},422);
+  // Visitors read who runs the site, once an administrator has said it.
+  const operator={name:"Example Games",address:"Via Prova 1, 6900 Lugano, Svizzera",number:"",host:"Example Hosting, Germania",delegate:""};
+  assert.deepEqual([boss.identified,boss.operator],[false,{}]);
+  await admin("save-settings",{operator:{...operator,name:"x".repeat(201)}},422);
+  await admin("save-settings",{operator:{...operator,host:undefined}},422);
+  await admin("save-settings",{operator});
+  assert.equal((await visitor("session")).identified,false,"there is no email yet");
+  await admin("save-settings",{support:"help@test.invalid"});
+  const known=await visitor("session");
+  assert.deepEqual([known.identified,known.operator,known.support],[true,operator,"help@test.invalid"]);
+  // Everybody can take their own data along, and nobody else's.
+  await visitor("my-data",undefined,401);
+  const bundle=await a("my-data"),kept=bundle.games.find(g=>g.id===id);
+  assert.deepEqual([bundle.account.name,bundle.account.email],["Giulia",credentials.email]);
+  assert.deepEqual([kept.title,kept.region,kept.messages.length],["Old friends","Lazio",3]);
+  assert.equal(kept.messages[0].text,words);
+  assert.ok(bundle.purchases.length&&bundle.tokens.length&&bundle.signed_in_devices.length&&bundle.activity.length);
+  assert.doesNotMatch(JSON.stringify(bundle),/_hash|b@test|c@test|Simone|Lucia/);
   // A deleted account leaves its games to the others and its wallet to the books.
   await c("delete-account",{current:"wrong password"},422);
   await c("delete-account",{current:credentials.password});
@@ -563,6 +588,7 @@ try {
   await c("login",{...credentials,email:"c@test.invalid"},401);
   await admin("game",game,404);
   await admin("user",{user:lucia},404);
+  assert.doesNotMatch(JSON.stringify([await admin("log"),await admin("log",{game:league.id}),await admin("game",league),await admin("game",{id})]),/Lucia/);
   await admin("user",{user:giulia});
   await admin("logout",{user:giulia});
   await a("games",undefined,401);

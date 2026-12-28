@@ -4,6 +4,8 @@ use super::*;
 use std::{fs, path::PathBuf};
 
 const DAYS_KEPT: usize = 14;
+/// Copies from before an update or a restore.
+const REASONS_KEPT: usize = 5;
 
 fn folder(cfg: &Config) -> PathBuf {
     cfg.db.with_file_name("backups")
@@ -30,10 +32,19 @@ fn write(db: &Connection, cfg: &Config, name: &str) -> Result<PathBuf> {
     fs::rename(&draft, &path).map_err(trouble)?;
     Ok(path)
 }
-/// A copy that somebody asked for. It stays until somebody deletes it.
+/// A copy for a reason, of which the newest stay. One that somebody asked for has none, and it
+/// stays until somebody deletes it.
 pub(super) fn now(db: &Connection, cfg: &Config, why: &str) -> Result<PathBuf> {
     let time = stamp(db, "%Y-%m-%d-%H%M%S")?;
-    write(db, cfg, &format!("{why}{time}"))
+    let path = write(db, cfg, &format!("{why}{time}"))?;
+    if !why.is_empty() {
+        let alike = format!("{}-{why}", stem(cfg));
+        let copies = list(cfg).into_iter().map(|c| c.0);
+        for old in copies.filter(|n| n.starts_with(&alike)).skip(REASONS_KEPT) {
+            let _ = fs::remove_file(folder(cfg).join(old));
+        }
+    }
+    Ok(path)
 }
 /// The copies in the folder, the newest first: name, size and time.
 pub(super) fn list(cfg: &Config) -> Vec<(String, u64, i64)> {
@@ -73,12 +84,13 @@ fn daily(db: &Connection, cfg: &Config) -> Result<()> {
     }
     Ok(())
 }
-/// Keep one copy a day for as long as the server runs.
+/// Keep one copy a day for as long as the server runs, without what is too old to keep.
 pub(super) fn watch(cfg: Arc<Config>) {
     let db = open(&cfg).expect("Cannot open backup database");
     std::thread::spawn(move || {
         loop {
             // The reason is on the console already, and the next hour tries again.
+            let _ = audit::prune(&db);
             let _ = daily(&db, &cfg);
             std::thread::sleep(Duration::from_secs(3600));
         }
@@ -104,4 +116,41 @@ pub(super) fn restore(db: &mut Connection, cfg: &Config, file: &str) -> Result<P
         .map_err(trouble)?;
     migrate(db)?;
     Ok(safe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_copies_that_somebody_asked_for_stay() {
+        let home = std::env::temp_dir().join(format!("iv-copies-{}", crypto::random()));
+        let cfg = Config {
+            db: home.join("test.sqlite3"),
+            public: None,
+            base: String::new(),
+            mode: "disabled",
+            secret: String::new(),
+            webhook: String::new(),
+            weather: String::new(),
+        };
+        fs::create_dir_all(folder(&cfg)).unwrap();
+        for k in 0..9 {
+            for why in ["", "before-update-", "before-restore-"] {
+                let name = format!("test-{why}2026-01-01-00000{k}.sqlite3");
+                fs::write(folder(&cfg).join(name), "old").unwrap();
+            }
+        }
+        let db = Connection::open_in_memory().unwrap();
+        now(&db, &cfg, "").unwrap();
+        now(&db, &cfg, "before-update-").unwrap();
+        let count = |why: &str| {
+            let copies = list(&cfg).into_iter().map(|c| c.0);
+            copies.filter(|n| n.contains(why)).count()
+        };
+        assert_eq!(count("before-update-"), REASONS_KEPT);
+        assert_eq!(count("before-restore-"), 9);
+        assert_eq!(count("test-2"), 10);
+        fs::remove_dir_all(home).unwrap();
+    }
 }

@@ -375,6 +375,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |
 | `src/calendar.rs`, `tests/calendar.rs` | The date and the time in Italy, summer time included, and the clock of games in real time |
+| `web/privacy.html`, `web/privacy.js`, `web/consent.js`, `src/platform/export.rs` | The privacy policy, the notice about cookies with the gate for services that need a yes, and the file with a player’s own data. `tests/consent.mjs` covers the notice, and [Privacy and outside requests](doc/privacy.md) lists every request to other servers |
 | `src/platform/weather.rs` | The forecast of MET Norway for the real weather, asked for once for all games |
 | `src/lobby.rs` | Player seats, names and the view of the world from one seat |
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |

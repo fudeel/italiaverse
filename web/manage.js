@@ -34,7 +34,7 @@ function page(title,html,{lead="",controls="",back}={}) {
   // A page that only shows new values does not come in again.
   const still=main.dataset.page===location.hash;
   main.dataset.page=location.hash;
-  main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="#${back[0]}">${icon("back")}${back[1]}</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div><div class="line">${controls}</div></div>${session.first_password&&here()!=="server"?`<p class="alarm">${icon("lock")}<span><b>${t("manage.administrator_still_has_first")}</b> ${t("manage.anyone_who_opens_page")}</span><a class="danger small" href="#server">${t("manage.change_now")}</a></p>`:""}${html}</section>`;
+  main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="#${back[0]}">${icon("back")}${back[1]}</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div><div class="line">${controls}</div></div>${session.first_password&&here()!=="server"?`<p class="alarm">${icon("lock")}<span><b>${t("manage.administrator_still_has_first")}</b> ${t("manage.anyone_who_opens_page")}</span><a class="danger small" href="#server">${t("manage.change_now")}</a></p>`:""}${session.identified||here()==="site"?"":`<p class="alarm">${icon("user")}<span><b>${t("manage.operator_missing")}</b> ${t("manage.operator_missing_why")}</span><a class="danger small" href="#site">${t("manage.operator_add")}</a></p>`}${html}</section>`;
 }
 const here=()=>location.hash.slice(1).split("/")[0];
 const log=(list,here="")=>list.length?`<ul class="log">${list.map(x=>`<li><small title="${new Date(x.at).toLocaleString(locale)}">${ago(x.at/1000)}</small><div>${esc(x.detail)}
@@ -347,7 +347,7 @@ async function store() {
   const s=await call("settings"),mode={live:t("manage.real_payments_through_stripe"),test:t("manage.stripe_test_mode_no"),local:t("manage.test_store_computer_no"),disabled:t("manage.no_payment_provider_set")}[s.mode];
   const packs=s.packs.map(p=>({...p})),boosts=s.boosts.map(b=>({...b}));
   page(t("manage.token_store"),`<div class="grid"><section class="card"><h2>${t("manage.store")}</h2><form id="open"><label class="switch"><span>${t("manage.players_can_buy_tokens")}</span><input type="checkbox" name="store" ${s.store?"checked":""} ${s.mode==="disabled"?"disabled":""}></label></form><br><p>${mode}.</p>
-      ${s.mode==="live"&&!(s.terms&&s.privacy&&s.support)?`<br><p class="note">${t("manage.add_links_first",`<a href="#site">${t("manage.website")}</a>`)}</p>`:""}
+      ${s.mode==="live"&&!(s.identified&&s.terms)?`<br><p class="note">${t("manage.add_links_first",`<a href="#site">${t("manage.website")}</a>`)}</p>`:""}
       ${s.mode==="disabled"?`<br><p class="note">${t("manage.set_stripe_keys_server")}</p>`:""}</section></div><br>
     <div class="grid"><section class="card"><div class="head"><h2>${t("manage.packs")}</h2><button class="ghost small" id="add-pack">${icon("add")}${t("word.add")}</button></div><form id="packs"><div class="offer-rows"></div>${button(t("manage.save_packs"))}</form></section>
       <section class="card"><div class="head"><h2>${t("manage.what_tokens_buy_game")}</h2><button class="ghost small" id="add-boost">${icon("add")}${t("word.add")}</button></div><form id="boosts"><div class="offer-rows"></div>${button(t("manage.save_boosts"))}</form></section></div>`);
@@ -378,13 +378,20 @@ async function store() {
 
 /* Website */
 async function site() {
-  const s=await call("settings");
-  page(t("manage.website"),`<div class="grid"><section class="card"><h2>${t("manage.announcement")}</h2><form id="notice"><label>${t("manage.shown_top_every_page")}<textarea name="notice" maxlength="160" placeholder="${t("manage.leave_empty_none")}">${esc(s.notice)}</textarea></label>${button(t("word.save"))}</form></section>
-    <section class="card"><h2>${t("manage.new_accounts")}</h2><form id="signups"><label class="switch"><span>${t("manage.anyone_can_create_account")}</span><input type="checkbox" ${s.signups?"checked":""}></label></form><br><p>${t("manage.when_off_only_you")}</p></section>
-    <section class="card"><h2>${t("manage.links")}</h2><form id="links"><label>${t("pages.terms")}<input name="terms" type="url" placeholder="https://" value="${esc(s.terms)}"></label><label>${t("manage.privacy_policy")}<input name="privacy" type="url" placeholder="https://" value="${esc(s.privacy)}"></label><label>${t("manage.support_email")}<input name="support" type="email" value="${esc(s.support)}"></label>${button(t("word.save"))}</form></section></div>`,
+  const s=await call("settings"),o=s.operator,line=(label,name,extra="")=>`<label>${label}<input name="${name}" maxlength="200" value="${esc(o[name]||"")}" ${extra}></label>`;
+  page(t("manage.website"),`<div class="grid"><section class="card"><h2>${t("manage.operator")}</h2><p>${t("manage.operator_why")}</p><br><form id="operator">${line(t("manage.operator_name"),"name","required")}${line(t("manage.operator_address"),"address","required")}
+      <label>${t("manage.support_email")}<input name="support" type="email" required value="${esc(s.support)}"></label>${line(t("pages.operator_host"),"host","required")}${line(t("manage.operator_number"),"number",'placeholder="CHE-123.456.789"')}
+      ${line(t("manage.operator_delegate"),"delegate")}<small>${t("manage.operator_delegate_why")}</small>
+      <label>${t("manage.terms_link")}<input name="terms" type="url" placeholder="https://" value="${esc(s.terms)}"></label>${button(t("word.save"))}</form></section>
+    <div class="stack"><section class="card"><h2>${t("manage.announcement")}</h2><form id="notice"><label>${t("manage.shown_top_every_page")}<textarea name="notice" maxlength="160" placeholder="${t("manage.leave_empty_none")}">${esc(s.notice)}</textarea></label>${button(t("word.save"))}</form></section>
+    <section class="card"><h2>${t("manage.new_accounts")}</h2><form id="signups"><label class="switch"><span>${t("manage.anyone_can_create_account")}</span><input type="checkbox" ${s.signups?"checked":""}></label></form><br><p>${t("manage.when_off_only_you")}</p></section></div></div>`,
     {controls:`<a class="ghost small" href="/">${icon("globe")}${t("manage.open_website")}</a>`});
   submit("#notice",async d=>{await call("save-settings",d);message(d.notice.trim()?t("manage.announcement_published"):t("manage.announcement_removed"))});
-  submit("#links",async d=>{await call("save-settings",d);message(t("manage.links_saved"))});
+  submit("#operator",async({support,terms,...operator})=>{
+    await call("save-settings",{operator,support,terms});
+    session=await api("session");
+    message(t("manage.operator_saved"));
+  });
   $("#signups input").onchange=async e=>{
     try{await call("save-settings",{signups:e.target.checked});message(e.target.checked?t("manage.anyone_can_join"):t("manage.new_accounts_closed"))}
     catch(error){e.target.checked=!e.target.checked;message(error.message)}
@@ -407,7 +414,7 @@ async function server() {
   page(t("manage.server"),`<div class="grid"><section class="card"><h2>${t("manage.password")}</h2>${session.first_password?`<p class="alarm">${icon("lock")}<span>${t("manage.you_still_have_first")}</span></p><br>`:""}
       <form id="password"><p>${t("manage.sign_in_as",`<b>${esc(own.email)}</b>`)}</p>${input(t("pages.current_password"),"current","password",'autocomplete="current-password"')}${input(t("pages.new_password"),"password","password",`autocomplete="new-password" minlength="12" placeholder="${t("pages.at_least_12")}"`)}${input(t("manage.new_password_again"),"again","password",'autocomplete="new-password" minlength="12"')}${button(t("manage.change_password"))}</form></section>
     <section class="card"><div class="head"><h2>${t("manage.database")}</h2><button class="gold small" id="backup">${icon("down")}${t("manage.save_copy_now")}</button></div>
-      <p>${t("manage.size_in",size(s.bytes),`<code>${esc(s.database)}</code>`)}</p><br><p>${t("manage.holds_every_account_token")}</p><br>
+      <p>${t("manage.size_in",size(s.bytes),`<code>${esc(s.database)}</code>`)}</p><br><p>${t("manage.holds_every_account_token")}</p><br><p>${t("manage.copies_hold_people")}</p><br>
       <div class="rows">${s.copies.slice(0,16).map(row).join("")||`<p>${t("manage.no_copies_yet")}</p>`}</div></section>
     <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section>
     <section class="card"><h2>${t("pages.real_weather")}</h2><p>${s.weather?t("manage.weather_from",gameTime(s.weather)):t("manage.weather_not_yet")}</p><br>

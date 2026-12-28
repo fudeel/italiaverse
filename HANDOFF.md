@@ -10,6 +10,18 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
+### Privacy, cookies and who runs the site
+
+`/privacy` is the privacy policy, and [doc/privacy.md](doc/privacy.md) the list of what the game stores and which servers it asks. **Whoever adds a request to another server, a cookie, a key in the storage of the browser or a new kind of personal data changes both.** `tests/portal.mjs` fails when a page names another server or sets a cookie before a sign-in. The fonts were in the program already, and there never were statistics.
+
+`web/consent.js` is the only way for something that is not technical. Its list `EXTRAS` is empty, so the notice informs and asks nothing. `doc/privacy.md` has the three steps to add a service. The notice writes its height into `--notice`, and the page keeps that much room below its words.
+
+`operator` in `src/platform/settings.rs` holds who runs the site. `identified` is true once name, address, host and support email are there. Until then every page of the administration has an alarm, and a store with live keys stays closed. The setting `privacy`, a link to a policy elsewhere, is gone. Never write the details of the operator into the repository.
+
+`audit::rename` keeps the record of changes in step with the name of an account, also inside the coded texts, and `Room::retire` takes a name out of a finished game. `audit::prune` drops entries after a year. `GET /api/my-data` in `src/platform/export.rs` gives players everything about them, so a new table with personal data needs a line there and in `erase` in `src/platform/auth.rs`.
+
+Run `node tests/consent.mjs` for the notice and `node tests/portal.mjs` for the rest. On 28 December 2026, on the branch `claude/gdpr-privacy`, all 278 Rust tests, formatting, native and WASM Clippy apart from the older lints in `src/comuni.rs` and `tests/statecraft.rs`, and the ten Node checks passed. In headless Chrome in Italian, the home page, the sign-in, the sign-up, the recovery, the administration, the privacy page, the pages of a player and a new game were opened while every request was written down: none went to another domain, and the only cookie was `iv_session`, after the sign-up. The notice was closed with the × at 1366 and 390 pixels. With an imaginary service in `EXTRAS`, the ×, **Refuse** and **Accept** were pressed and a yes was taken back. It has not been tried on a real phone yet.
+
 ### The long press, building in Region and one subject for each view, joined
 
 The three sections below, **Long press, sides and the way of troops**, **Building in the Region view** and **One subject for each view**, were written on three branches and joined on `claude/views-troops-region`. Where they met: `interact` in `src/client/field.rs` takes workers only in Economy and soldiers only in Troops, `concerns` decides which buildings a view has and `built_side` which of them have an outline, and `busy` marks work under way only in Region. The panel of an intersection no longer lists the goods in stock, because every price names what is missing.

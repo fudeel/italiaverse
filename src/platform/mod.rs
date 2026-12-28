@@ -6,6 +6,7 @@ mod backup;
 mod billing;
 mod config;
 mod crypto;
+mod export;
 mod games;
 mod rooms;
 mod settings;
@@ -315,7 +316,12 @@ fn api(
     let webhook = path == "/api/stripe/webhook";
     let get = matches!(
         path.as_str(),
-        "/api/session" | "/api/games" | "/api/public" | "/api/live" | "/api/wallet"
+        "/api/session"
+            | "/api/games"
+            | "/api/public"
+            | "/api/live"
+            | "/api/wallet"
+            | "/api/my-data"
     );
     let v = if get && req.method() == &Method::Get {
         Value::Null
@@ -406,7 +412,12 @@ fn api(
     let u = user.ok_or_else(Error::login)?;
     if matches!(
         path.as_str(),
-        "/api/checkout" | "/api/confirm" | "/api/create" | "/api/join" | "/api/invite"
+        "/api/checkout"
+            | "/api/confirm"
+            | "/api/create"
+            | "/api/join"
+            | "/api/invite"
+            | "/api/my-data"
     ) {
         limits
             .lock()
@@ -433,6 +444,7 @@ fn api(
         "/api/state" | "/api/order" | "/api/spend" => {
             games::play(db, w, &u, cfg, &path, &v, reader(req))
         }
+        "/api/my-data" => export::collect(db, w, &u),
         "/api/wallet" => billing::history(db, cfg, &u.id),
         "/api/checkout" => billing::checkout(db, cfg, &u, &v, reader(req)),
         "/api/confirm" => billing::confirm(db, cfg, &u, &v),

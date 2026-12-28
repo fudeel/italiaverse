@@ -209,6 +209,8 @@ pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<(
     for game in games {
         rooms::Room::open(tx, w, &game)?.forget(tx, id)?;
     }
+    let name: String = tx.query_row("SELECT name FROM accounts WHERE id=?1", [id], |r| r.get(0))?;
+    audit::rename(tx, id, &name, t!("lobby.former_player"))?;
     for table in ["sessions", "admins", "suspended_accounts"] {
         tx.execute(&format!("DELETE FROM {table} WHERE account_id=?1"), [id])?;
     }
@@ -262,6 +264,7 @@ pub(super) fn change(
             "UPDATE accounts SET email=?1,name=?2 WHERE id=?3",
             params![email, name(v)?, u.id],
         )?;
+        audit::rename(&tx, &u.id, &u.name, name(v)?)?;
     } else if path == "/api/delete-account" {
         if u.admin && !exists(&tx, "SELECT 1 FROM admins WHERE account_id<>?1", [&u.id])? {
             return Err(Error::invalid(t!("auth.you_only_administrator_give")));

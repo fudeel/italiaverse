@@ -143,7 +143,7 @@ fn secure<R: io::Read>(res: Response<R>, mime: &str, cache: &str) -> Response<R>
         ("Cross-Origin-Resource-Policy", "same-origin"),
         (
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
         ),
     ]
     .into_iter()
@@ -218,6 +218,10 @@ fn handle(
             let words = ["language", "forms", "word", "count", "pages", "portal"];
             return page(req, "portal", include_str!("../web/portal.html"), &words);
         }
+        "/privacy" => {
+            let words = ["language", "forms", "word", "count", "pages"];
+            return page(req, "privacy", include_str!("../web/privacy.html"), &words);
+        }
         "/admin" | "/admin/" => {
             let words = ["language", "forms", "word", "count", "pages", "manage"];
             return page(req, "manage", include_str!("../web/manage.html"), &words);
@@ -227,6 +231,8 @@ fn handle(
         "/admin/manage.css" => ("text/css", include_bytes!("../web/manage.css")),
         "/home.js" => ("text/javascript", include_bytes!("../web/home.js")),
         "/home.css" => ("text/css", include_bytes!("../web/home.css")),
+        "/privacy.js" => ("text/javascript", include_bytes!("../web/privacy.js")),
+        "/consent.js" => ("text/javascript", include_bytes!("../web/consent.js")),
         "/kit.js" => ("text/javascript", include_bytes!("../web/kit.js")),
         "/text.js" => ("text/javascript", include_bytes!("../web/text.js")),
         "/stage.js" => ("text/javascript", include_bytes!("../web/stage.js")),

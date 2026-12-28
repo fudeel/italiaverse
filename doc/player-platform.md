@@ -53,7 +53,7 @@ A new password needs at least 12 characters and signs the account out everywhere
 | Games → Players | Add a player, move one to a free region, remove one, hand over the game and manage the invite. Resources stay with the region. |
 | Games → Clock and rules | Pause, change the speed from real time to 10×, switch the real weather of a game in real time on or off, skip ahead in the others, edit the campaign rules, and continue a finished game in free play. For a public game, also change its description, its number of players and whether anyone can still join. |
 | Token store | Open or close the store, set the packs and their prices, and choose what tokens buy in a game. |
-| Website | Write an announcement for every page, open or close new accounts, and set the links to the terms, the privacy policy and the support address. |
+| Website | Say who runs the site, for the bottom of every page and the [privacy page](privacy.md), with the support email and the link to the terms. Write an announcement for every page, and open or close new accounts. |
 | Activity | Every change by an administrator, a host or Stripe, with its time and author. |
 | Server | Change your password, see where the database is, save a copy of it, check whether visitors connect with HTTPS, see when the real weather arrived and save the contact that goes with its requests. |
 
@@ -65,7 +65,7 @@ Drag to pan and pinch to zoom. Tap a province to open its full-screen controls, 
 
 ### Data and backup
 
-The default database is `saves/italia.sqlite3`. SQLite is bundled. While the server runs, copy it only with `--backup` or **Administration → Server → Save a copy now**, since a plain copy of the file can miss the newest changes. The server saves a copy every day in `backups` beside the database, keeps the last 14, and saves one before an update changes the database. `--restore FILE` puts one back while the server is stopped. The simulation keeps `admin.json` and `players.json` in `saves`. Treat the copies as private. Keep one server process per database. Access restrictions on the server directory matter because anyone able to edit local files can change accounts or balances.
+The default database is `saves/italia.sqlite3`. SQLite is bundled. While the server runs, copy it only with `--backup` or **Administration → Server → Save a copy now**, since a plain copy of the file can miss the newest changes. The server saves a copy every day in `backups` beside the database, keeps the last 14, and saves one before an update changes the database and before a restore, of which the last 5 each stay. `--restore FILE` puts one back while the server is stopped. The simulation keeps `admin.json` and `players.json` in `saves`. Treat the copies as private. Keep one server process per database. Access restrictions on the server directory matter because anyone able to edit local files can change accounts or balances.
 
 Passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,000 iterations. Only hashes of session tokens and recovery codes are stored. Sessions expire after 30 days. Changing your password revokes other sessions. Recovery revokes all old sessions. The browser sends the session cookie automatically. The server validates the owner or membership for each campaign action.
 
@@ -90,7 +90,7 @@ While a game with the real weather was open in the last day, the host asks `api.
 
 ## Stripe and tokens
 
-The host checks Stripe at startup when both keys are present and valid in form. It contacts Stripe through the system curl executable and uses hosted Checkout. An outage leaves the game available. An incomplete configuration disables purchases. With live keys the store also stays closed until an administrator saves the links to the terms and the privacy policy and a support address, then opens it under **Token store**. A failed Stripe call never switches to simulated fulfillment. Without keys the default local host offers clearly marked simulated purchases. The test, live and local ledgers are separate. Use a separate production database so simulated campaign advantages also stay in development.
+The host checks Stripe at startup when both keys are present and valid in form. It contacts Stripe through the system curl executable and uses hosted Checkout. An outage leaves the game available. An incomplete configuration disables purchases. With live keys the store also stays closed until an administrator says who runs the site and saves the link to the terms, then opens it under **Token store**. A failed Stripe call never switches to simulated fulfillment. Without keys the default local host offers clearly marked simulated purchases. The test, live and local ledgers are separate. Use a separate production database so simulated campaign advantages also stay in development.
 
 | Pack | Tokens | One-time price |
 | --- | ---: | ---: |

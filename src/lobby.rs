@@ -77,7 +77,19 @@ impl Game {
         );
         Ok(())
     }
+    /// Take the name of a player who leaves out of the news.
+    pub fn forget_name(&mut self, region: usize) {
+        let Some(name) = self.player(region).map(|s| s.name.clone()) else {
+            return;
+        };
+        let news = |name: &str| t!("lobby.took_command", name, REGIONS[region]);
+        let (old, new) = (news(&name), news(t!("lobby.former_player")));
+        for e in self.log.iter_mut().filter(|e| e.message == old) {
+            e.message.clone_from(&new)
+        }
+    }
     pub fn unseat(&mut self, region: usize) {
+        self.forget_name(region);
         self.players.retain(|s| s.region != region);
         self.forget_messages(region);
         self.leave_market(region);

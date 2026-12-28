@@ -559,7 +559,7 @@ mod tests {
     }
 
     #[test]
-    fn a_live_store_opens_only_with_its_legal_links() {
+    fn a_live_store_opens_only_with_its_operator_and_terms() {
         let db = Connection::open_in_memory().unwrap();
         migrate(&db).unwrap();
         let mut cfg = Config {
@@ -574,9 +574,12 @@ mod tests {
         let open = json!({"store":true});
         assert!(!settings::store(&db, &cfg).unwrap());
         assert!(settings::change(&db, &cfg, &open).is_err());
-        let links = json!({"terms":"https://example.org/terms","privacy":"https://example.org/privacy",
-            "support":"help@example.org"});
+        let links = json!({"terms":"https://example.org/terms","support":"help@example.org"});
         settings::change(&db, &cfg, &links).unwrap();
+        assert!(settings::change(&db, &cfg, &open).is_err());
+        let who = json!({"operator":{"name":"Ada","address":"Via Prova 1, Lugano","number":"",
+            "host":"Example, Germany","delegate":""}});
+        settings::change(&db, &cfg, &who).unwrap();
         settings::change(&db, &cfg, &open).unwrap();
         assert!(settings::store(&db, &cfg).unwrap());
         // Without keys there is no store, but gifts still have a wallet to go to.
@@ -585,6 +588,7 @@ mod tests {
         assert_eq!(cfg.wallet(), "live");
         for bad in [
             json!({"terms":"javascript:alert(1)"}),
+            json!({"operator":{"name":"Ada"}}),
             json!({"packs":[]}),
             json!({"packs":[{"code":"a","coins":0,"cents":199}]}),
             json!({"packs":[{"code":"a","coins":5,"cents":10}]}),

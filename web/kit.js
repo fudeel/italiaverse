@@ -74,9 +74,13 @@ export function tongue(root) {
   switcher(box);
   root.prepend(box);
 }
-// Links that an administrator can set, with the source of the map.
-export const foot=s=>`${logo("/","seal")}<span>${[[t("pages.terms"),s.terms],[t("pages.privacy"),s.privacy],[t("pages.support"),s.support]].filter(([,url])=>url)
-  .map(([name,url])=>`<a href="${esc(url.includes("@")&&!url.includes(":")?"mailto:"+url:url)}">${name}</a>`).join("")}<small>${t("pages.map_data")}</small></span>`;
+// Who runs the site and the links, with the source of the map.
+export function foot(s) {
+  const o=s.operator,who=[o.name,o.address,o.number].filter(Boolean).map(esc).join(" · ");
+  const links=[[t("pages.terms"),s.terms],[t("pages.privacy"),"/privacy"],[t("pages.cookies"),"/privacy#cookies"],[t("pages.support"),s.support&&"mailto:"+s.support]];
+  return `${logo("/","seal")}<span>${links.filter(([,url])=>url).map(([name,url])=>`<a href="${esc(url)}">${name}</a>`).join("")}<small>${t("pages.map_data")}</small></span>
+    ${who?`<small class="who">${t("pages.run_by",who)}</small>`:""}`;
+}
 
 let timer;
 export function message(text) {
