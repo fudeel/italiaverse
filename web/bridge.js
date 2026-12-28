@@ -20,7 +20,7 @@ const portal = location.pathname === "/game/play";
 document.body.classList.toggle("live-game",portal);
 const params = new URLSearchParams(location.search), campaign = params.get("id");
 // A tutorial instead of a game. Its scene belongs to the account, and it ends with a card.
-let lesson = params.get("lesson"), over = false;
+let lesson = params.get("lesson"), over = false, sent = false;
 const menu = el("campaign-menu");
 let wallet, balance = 0;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
@@ -57,6 +57,7 @@ async function request(body, extra) {
     return;
   }
   busy = true;
+  sent = !!body;
   try {
     const response = portal ? await fetch(lesson?"/api/lesson":extra?"/api/spend":body?"/api/order":"/api/state", {
       method:"POST",headers:{"Content-Type":"application/json"},
@@ -86,6 +87,7 @@ async function request(body, extra) {
     }
     if (!response.ok) return notify(result);
     if (!body && !extra && !news?.done && (drag || adrift || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
+    sent = false;
     if (news) {
       send("lesson:"+JSON.stringify(news));
       over = news.done;
@@ -100,7 +102,7 @@ async function request(body, extra) {
     else notify(t("play.connection_interrupted_check_game"));
   }
   finally {
-    busy = false;
+    busy = sent = false;
     if (pending) {
       const next=pending;
       pending=undefined;
@@ -331,7 +333,7 @@ try {
   }
   el("panel-close").onclick=()=>{drawer();send("deselect")};
   narrow.addEventListener("change",()=>drawer());
-  if(lesson)startCoach(send,narrow);
+  if(lesson)startCoach(send,narrow,()=>sent||!!pending);
   // Another tutorial, or the same one again, in the page that is already open.
   async function learn(code){
     drawer();

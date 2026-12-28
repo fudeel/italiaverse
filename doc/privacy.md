@@ -33,6 +33,7 @@ The notice then asks everybody again, with two buttons that look alike. The serv
 | Name, email, hash of the password and of the recovery code | Account, contract | Until the account is deleted |
 | Sign-ins | Account, contract | 30 days |
 | Region, orders, last visit, messages, deals | Games, contract | Until the player leaves the game or deletes the account. The last 30 messages of a conversation |
+| Tutorials opened and completed, with the time | Games, contract | Until the account is deleted. The scene of one that was left half way, 30 days |
 | Purchases and movements of tokens | Contract, accounting duties | Ten years, without name and email after the account is deleted |
 | Record of changes, `audit` | Legitimate interest in security | 365 days. Names of deleted accounts are replaced at once |
 | IP address | Legitimate interest in security | In memory only, to limit attempts to sign in |

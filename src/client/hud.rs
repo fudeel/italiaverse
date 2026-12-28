@@ -338,7 +338,7 @@ impl App {
         attr("game", "data-armed", &armed);
     }
     /// Deals and requests that wait for the player's answer.
-    fn asked(&self) -> usize {
+    pub fn asked(&self) -> usize {
         let r = self.g.region;
         self.g
             .diplomacy

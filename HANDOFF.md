@@ -10,6 +10,18 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
+### Tutorials
+
+`src/tutorial.rs` has the eight lessons. `scene` makes a campaign in Umbria that is like any other, `goals` lists the steps as tests on the state of that campaign, and `pace` is the speed of the clock: 0 while the player has to act, fast at a goal that takes time. `reached` only counts on, so what was reached stays reached. Nothing in the rules knows that a campaign is a lesson.
+
+`src/platform/lessons.rs` plays them. `GET /api/lessons` has the cards of the dashboard, and `POST /api/lesson` takes `{lesson, start?, command?}`. `start` is `open` for a page that opens and `again` for a new scene. Without it a scene that is gone answers 404, and `web/bridge.js` returns to the dashboard. An account has one open scene at a time, in the table `lessons`, and `prune` drops the ones that nobody continued for 30 days. **The host alone decides which goals are met.** `billing::reward` writes the tokens as an adjustment whose id is made of the account, the lesson and the wallet, so nobody gets them twice, also with two requests at once. How many is `lesson` in `data/prices.json`.
+
+`src/client/coach.rs` draws the card. `cues` turns the state of the page into a list of selectors, from the last press of a step back to its first, and `web/coach.js` points at the first one that is on the screen. So a player who opens something else is led back without a script of steps. **Whoever renames an action or moves a button that a lesson uses changes its cue there.** `astray` handles a wrong view and an open screen, `no_list` a list of orders in the way. On a small screen `door` in `web/coach.js` points at the button that opens a closed panel. The veil takes no presses, so nobody is locked in, and `uncover` moves the map when a card lies over the target. While an order is on its way to the host the arrow disappears, so nothing invites to press twice on a slow connection.
+
+To add a lesson, add it to `Lesson` and `LESSONS`, give it a scene, goals and cues, write its texts in the section `tutorial` of every language and complete it in `tests/tutorial.rs`. Its icon has to be in `web/kit.js`.
+
+Run `cargo test --locked --test tutorial` and `node tests/portal.mjs`, which checks the rights, the goals, the gift that comes once, two answers at the same moment and the export. On 28 December 2026 all 327 Rust tests, formatting, native and WASM Clippy and the ten Node checks passed. In headless Chrome a script that pressed only what the arrow pointed at completed all eight lessons in 2D at 1366×768 and 390×844 and in 3D at 1440×900, and some of them on a phone on its side, on a tablet, in English and with half a second of delay on every answer. Not tried on real phones.
+
 ### Privacy, cookies and who runs the site
 
 `/privacy` is the privacy policy, and [doc/privacy.md](doc/privacy.md) the list of what the game stores and which servers it asks. **Whoever adds a request to another server, a cookie, a key in the storage of the browser or a new kind of personal data changes both.** `tests/portal.mjs` fails when a page names another server or sets a cookie before a sign-in. The fonts were in the program already, and there never were statistics.
@@ -421,7 +433,7 @@ Players create private games only: `games::create` ignores everything about publ
 
 `src/simulator.rs` is the test simulation at `/admin/game-simulation`, on a thread of its own, so a long jump does not hold up the players. Whoever has a region in it is `host` and controls the clock. In the client `App::host` is the opposite of `App::portal`, so no page can say any more that somebody else paused the simulation. A region without an open browser is free in the lobby.
 
-`MIGRATIONS` in `src/platform/mod.rs` lists the files of `migrations/` in order, and `user_version` counts how many a database has. Add the next one as `004_….sql`, to that list and to `TABLES` in `scripts/export-postgres.py`. `prepare` saves a copy before it applies one. `src/platform/backup.rs` writes copies with `VACUUM INTO`, which is safe while the game runs.
+`MIGRATIONS` in `src/platform/mod.rs` lists the files of `migrations/` in order, and `user_version` counts how many a database has. Add the next one as `005_….sql`, to that list and to `TABLES` in `scripts/export-postgres.py`. `prepare` saves a copy before it applies one. `src/platform/backup.rs` writes copies with `VACUUM INTO`, which is safe while the game runs.
 
 `scripts/package-linux.py` builds `Garibaldi-linux.run`, a static musl executable with Zig as the C compiler, on any system. The cryptography in `src/platform/crypto.rs` is written in Rust now, because libcrypto and BCrypt stood in the way of a static file. A test checks a hash that an earlier version made. The commands `--password`, `--backup`, `--restore`, `--admin` and `--service` are in `src/main.rs`. `HELP` there lists them.
 

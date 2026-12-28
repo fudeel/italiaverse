@@ -305,8 +305,9 @@ The light follows the campaign clock from dawn to night, when towns light their 
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.
 
-10. **Administration** — Open `/admin`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods, once with a positive and once with a negative number. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
-11. **Public games** — Open **Games → New public game**, choose a slow speed, 5,000 gold and a season of 30 days, and open it. Sign in as a player in a second browser profile, find it under **Public games** and join. The region has the resources you chose, and its page offers no clock, invite or rename. Close new places under **Clock and rules** and check that a third player cannot join.
+10. **Tutorials** — Open `/game` with a new account. Eight small cards stand above the games. Open one and press only what the arrow points at until it ends: the account has 5 tokens more. Play it again: no more tokens. During a tutorial open another view or another screen, and the arrow leads back. Drag the map away and press **Show me where**.
+11. **Administration** — Open `/admin`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods, once with a positive and once with a negative number. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
+12. **Public games** — Open **Games → New public game**, choose a slow speed, 5,000 gold and a season of 30 days, and open it. Sign in as a player in a second browser profile, find it under **Public games** and join. The region has the resources you chose, and its page offers no clock, invite or rename. Close new places under **Clock and rules** and check that a third player cannot join.
 
 ## 5. Build, test and package
 
@@ -381,6 +382,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/client/hud.rs` | Top bar, main screens, crests, map views, speed and Play, notifications and the lobby |
 | `src/client/command.rs` | Selecting armies, columns and sieges, the order card, and the orders for a place on the map |
 | `src/client/menu.rs` | The orders of a place that a long press opens, for the selected troops or for what stands there |
+| `src/tutorial.rs`, `src/platform/lessons.rs` | The scenes and the goals of the tutorials, and how the host plays them, keeps them and gives the tokens. `tests/tutorial.rs` completes every one of them with the orders it teaches |
+| `src/client/coach.rs`, `web/coach.js` | The card of a tutorial with the next thing to press, and the arrow, the ring and the veil without color |
 | `src/client/yard.rs` | What can be built where: the list behind **Build** in Region, the panel of an intersection and why a building is not possible yet |
 | `src/client/peek.rs`, `src/client/works.rs` | The note beside the pointer, and what each building on the map makes |
 | `src/orders.rs`, `tests/orders.rs` | Stopping, undoing, redirecting and recalling anything on the road, gathering troops and lifting sieges |

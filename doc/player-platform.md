@@ -98,7 +98,7 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 | Reserve | 300 | €4.99 |
 | Vault | 700 | €9.99 |
 
-50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the packs and boosts under **Administration → Token store**. The defaults are in `data/prices.json`. Clients submit a product code. Prices and amounts come from the server.
+50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the packs and boosts under **Administration → Token store**. The defaults are in `data/prices.json`. Each of the eight tutorials on the dashboard gives 5 tokens the first time that a player completes it, so an account gets 40 at most. The number is `lesson` in the same file. Clients submit a product code. Prices and amounts come from the server.
 
 1. For a local Stripe test, set a test secret key and use the webhook secret printed by `stripe listen --forward-to http://127.0.0.1:8080/api/stripe/webhook`. Use the default 127.0.0.1 address in the browser so the return URL has the same cookie. The Stripe CLI is optional and used only when testing Stripe webhooks locally.
 2. For live Checkout, set the public HTTPS origin, register `/api/stripe/webhook` in Stripe for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`, and supply the matching live key and endpoint secret. The host requires HTTPS configuration for live mode.

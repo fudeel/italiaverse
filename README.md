@@ -178,6 +178,12 @@ powershell -ExecutionPolicy Bypass -File update.ps1
 
 ## How to play
 
+### Tutorials
+
+New players find eight short tutorials above the games on the [dashboard](http://127.0.0.1:8080/game): building, training troops, attacking, the economy, trade, happiness, government and diplomacy. Each one is a small scene in Umbria of about a minute. An arrow points at the next thing to press while everything else loses its color, and a card says why. The clock stands still while the player thinks and runs fast while there is something to wait for. Nobody has to play them, and every one can be played again.
+
+A completed tutorial gives **5 tokens** to the account, once. The cards move below the games when all eight are done.
+
 ### Winning a campaign
 
 Press **V** or select the gold trophy for the nine victory paths. Each shows your progress and the actions you can take. The [victory matrix](doc/victory-matrix.md) gives exact targets and two peaceful openings. You can win without expanding beyond your starting borders. All paths are active by default. In the simulation, before starting the clock, an administrator can use **Victory rules** to choose a single objective, and a public game can be opened with one. Unification always counts.
@@ -508,6 +514,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] An opening peace whose length the creator chooses, with a penalty for whoever breaks it, and neutral countries.
 - [x] Trained spies with five missions and a risk of being caught, and a research branch for espionage and counter-espionage.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
+- [x] Eight optional tutorials with arrows on the real screens, each with tokens as a gift.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.
 - [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens, the store and the server.

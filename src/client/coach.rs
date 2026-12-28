@@ -236,6 +236,11 @@ impl App {
     fn elsewhere(&self, v: &mut Cues, i: usize) -> bool {
         let there = self.show && self.selected == i && self.node.is_none();
         if !there {
+            // In 3D the model of a city opens the card of the city first.
+            if self.building == Some(works::Building::Town(i)) {
+                let at = format!("#panel [data-action='pick:{i}']");
+                v.press(&at, t!("works.open_town"))
+            }
             let at = format!("#labels [data-action='pick:{i}']");
             v.say(&at, &t!("tutorial.click_city", self.w.places[i].city()))
         }
@@ -361,7 +366,11 @@ impl App {
                     "#overlay [data-action$=':1'][data-action^='answer:']",
                     t!("treaties.accept"),
                 );
-                v.press("[data-action='open:proposals']", t!("dialogs.proposals"));
+                v.press(
+                    "#overlay [data-action='open:proposals']",
+                    &t!("treaties.answer", self.asked()),
+                );
+                v.press("[data-action='open:proposals']", t!("hud.answer_proposal"));
                 if self.dialog != "diplomacy" && !self.dialog.is_empty() {
                     self.astray(&mut v, self.layer);
                 }

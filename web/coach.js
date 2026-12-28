@@ -6,7 +6,8 @@ const el=id=>document.getElementById(id);
 // Below this many pixels an arrow does not fit above its target.
 const ABOVE=92;
 
-export function startCoach(send,narrow){
+// `waiting` tells whether an order is on its way to the host.
+export function startCoach(send,narrow,waiting){
   const card=el("coach"),veil=el("coach-veil"),mark=el("coach-mark"),arrow=el("coach-arrow");
   const map=el("map"),panel=el("panel"),body=document.body;
   let target=null,held=null,cue=null,place=-1,sought="",tries=0,looked=0;
@@ -134,6 +135,12 @@ export function startCoach(send,narrow){
   }
   let drawn="";
   function draw(){
+    // The answer to an order brings the next step. Until then nothing invites to press again.
+    if(card.toggleAttribute("data-sent",waiting())){
+      for(const e of [mark,arrow])e.toggleAttribute("hidden",true);
+      drawn="";
+      return;
+    }
     const g=target?.isConnected&&held;
     const step=card.dataset.card==="step",offer=cue?.hasAttribute("data-offer");
     let hole=null,aim=null,tip=null;

@@ -74,6 +74,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The five `spy_*` entries set mission fees and travel times, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
 | `surplus_price` | Gold for one unit of each good that computer governments sell at midnight. 0 keeps a good off the market. |
+| `lesson` | Tokens in the account of a player who completes a tutorial, once for each. 0 gives none. |
 | `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. On the market, players set their own prices. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |

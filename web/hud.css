@@ -977,6 +977,7 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
 #coach .why{color:#b9c8d4;font-size:13px}
 #coach .cue{display:none;align-items:center;gap:9px;margin-top:10px;padding:9px 11px;border-radius:11px;background:#ffd76a;color:#221805;font-weight:700}
 #coach .cue.on{display:flex}
+#coach[data-sent] .cue{visibility:hidden}
 #coach .cue .ico{flex:none;width:18px;height:18px;color:inherit}
 #coach .cue[data-offer],#coach .cue.wait{background:#ffffff14;color:#f2f7fb}
 #coach .wait i{flex:none;width:16px;height:16px;border:2.5px solid #ffffff33;border-top-color:#ffd76a;border-radius:50%;animation:coach-wait 1s linear infinite}
