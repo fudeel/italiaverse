@@ -305,7 +305,7 @@ The light follows the campaign clock from dawn to night, when towns light their 
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.
 
-10. **Administration** — Open `/admin`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
+10. **Administration** — Open `/admin`. Give a player tokens and take some back, then read the reason in the player's token history. Open a game, click a province on the map and change its owner, troops and buildings, then its region's gold and goods, once with a positive and once with a negative number. Send a gift and a message and read both in History in the game. Pause the clock and skip a day. Every change appears under **Activity**.
 11. **Public games** — Open **Games → New public game**, choose a slow speed, 5,000 gold and a season of 30 days, and open it. Sign in as a player in a second browser profile, find it under **Public games** and join. The region has the resources you chose, and its page offers no clock, invite or rename. Close new places under **Clock and rules** and check that a third player cannot join.
 
 ## 5. Build, test and package
@@ -357,7 +357,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `web/home.html`, `web/home.js`, `web/home.css` | Landing page: seven scenes over one flight |
 | `web/flight.js`, `web/stage.js` | The 3D flight over Italy and the region picker of a new game, in a worker where the browser allows it |
 | `web/portal.js`, `web/portal.css` | The players' pages: games, tokens, account and the page of a game. The stylesheet also carries the look of the other two |
-| `web/manage.js`, `web/manage.css` | Administration pages |
+| `web/manage.js`, `web/manage.css`, `web/edit.js` | Administration pages, and the order that the world editor makes of the typed changes. `tests/portal.mjs` sends such orders to a host |
 | `web/kit.js`, `web/atlas.js`, `web/regions.js` | Icons, requests, messages and dialogs, the flat maps, and the colors and capitals of the regions, shared by all three |
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |

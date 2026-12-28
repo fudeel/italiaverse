@@ -9,6 +9,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {randomBytes} from "node:crypto";
+import {order} from "../web/edit.js";
 
 const dir=mkdtempSync(join(tmpdir(),"iv-accounts-"));
 const exe=process.platform==="win32"?"Garibaldi.exe":"Garibaldi";
@@ -326,6 +327,20 @@ try {
   await admin("world",{...game,order:{Gift:[[3],{gold:223}]}});
   assert.equal((await read(c,game.id)).regions[3].gold,8000);
   await admin("world",{...game,order:{Notice:[[3],"Hello <b>"]}},422);
+  // The editor of the page: a number is added or taken away, never below what is allowed, and the rest stays.
+  const edit=async(kind,at,...fields)=>{
+    const now=async()=>{const all=await admin("game",game);return kind?all.provinces[at].estate:all.regions[at].holdings};
+    const before=await now();
+    await admin("world",{...game,order:order(kind,at,structuredClone(before),fields)});
+    return [before,await now()];
+  };
+  const typed=(name,value,min=0,max=1e9)=>({name,type:"number",value,dataset:{min:String(min),max:String(max)}});
+  let [was,is]=await edit(false,3,typed("gold","500"),typed("tokens","-5"),typed("reserve.4","250"),typed("levels.0","1",1,3));
+  assert.deepEqual(is,{...was,gold:was.gold+500,tokens:was.tokens-5,reserve:was.reserve.with(4,was.reserve[4]+250),levels:was.levels.with(0,was.levels[0]+1)});
+  [was,is]=await edit(false,3,typed("gold","-2500"),typed("tokens","-900"));
+  assert.deepEqual(is,{...was,gold:was.gold-2500,tokens:0});
+  [was,is]=await edit(true,town,typed("army.0","-8"),typed("happiness","-100",0,100),typed("workers","2",0,24),{name:"water",type:"checkbox",checked:true},{name:"plots.5",type:"select-one",value:"Tower:2"});
+  assert.deepEqual(is,{...was,army:was.army.with(0,12),happiness:0,workers:was.workers+2,water:true,plots:was.plots.with(5,{kind:"Tower",level:2})});
   const ahead=(await read(c,game.id)).now+1440;
   await admin("skip",{...game,hours:24});
   assert.ok((await read(c,game.id)).now>=ahead);

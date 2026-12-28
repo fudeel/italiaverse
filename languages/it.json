@@ -2891,6 +2891,7 @@
     "day_2": "Al giorno",
     "click_province": "Clicca su una provincia",
     "what_edit": "Cosa modificare",
+    "add_or_take": "Scrivi quanto aggiungere, per esempio 500, o quanto togliere, per esempio -500. I campi vuoti restano come sono.",
     "which_one": "Quale",
     "empty": "Vuoto",
     "population": "Popolazione",

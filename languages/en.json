@@ -2709,6 +2709,7 @@
     "day_2": "A day",
     "click_province": "Click a province",
     "what_edit": "What to edit",
+    "add_or_take": "Type how much to add, such as 500, or how much to take away, such as -500. Empty fields stay as they are.",
     "which_one": "Which one",
     "empty": "Empty",
     "population": "Population",

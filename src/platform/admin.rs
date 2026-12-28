@@ -207,7 +207,7 @@ fn world(db: &Connection, w: &World, room: &Room) -> Result<Value> {
         "id":room.id,"title":room.title,"owner":room.owner,"invite":room.invite,"closed":room.closed,
         "finished":g.victory.finished(),"result":g.victory.result.as_ref().map(|c|c.summary()),
         "minute":g.date(g.now),"weather":g.report.is_some(),"pace":rooms::pace(room.rate),"rules":g.rules,
-        "focus":g.victory.focus,"deadline":g.date(g.victory.deadline),
+        "population":g.scale.population_limit(),"focus":g.victory.focus,"deadline":g.date(g.victory.deadline),
         "live":games::featured(db)?.as_ref()==Some(&room.id),"listing":room.listing.as_ref().map(|l|json!({"about":l.about,"places":l.places,"boosts":l.boosts,"joining":l.joining})),
         "players":room.players(db)?,"free":room.free(db)?,"regions":regions,"provinces":provinces,
         "events":g.log.iter().take(20).map(|e|json!({"at":g.date(e.at),"text":e.message,"icon":e.icon})).collect::<Vec<_>>(),

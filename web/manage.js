@@ -2,6 +2,7 @@
 import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameTime,ago,dayLength,pacing,real,weatherSwitch,switcher,icon,crest,logo,message,ask,api,submit,actions,copy,input,button} from "/kit.js";
 import {HUES} from "/regions.js";
 import {draw} from "/atlas.js";
+import {after,order} from "/admin/edit.js";
 
 const main=$("#content"),call=(op,data={})=>api("admin",{op,...data});
 let session,choices,visit=0;
@@ -253,7 +254,7 @@ async function game(id,part="world") {
 }
 
 // The world of a game: pick a province on the map or a region in the table, change any value.
-// Only the fields that were touched are sent, on top of what the game holds at that moment.
+// A number is added to what the game holds at that moment. What nobody touched stays as it is.
 function world(g,again,player) {
   const root=$("#part"),to=`<label>${t("manage.for")}<select name="to"><option value="all">${t("manage.everyone")}</option><option value="players">${t("manage.all_players")}</option>${regions(-1)}</select></label>`;
   root.innerHTML=`<div class="world"><section class="card board" id="board"><div class="board-info"><span class="pill" id="label"></span></div></section><section class="card" id="editor"></section></div>
@@ -272,7 +273,7 @@ function world(g,again,player) {
   $("#board").onclick=e=>{const i=under(e);if(i>=0)choose("province",i)};
   rest();
   $$("tr[data-region]").forEach(tr=>{tr.onclick=()=>{choose("region",+tr.dataset.region);$("#editor").scrollIntoView({block:"nearest",behavior:"smooth"})};tr.onkeydown=e=>{if(e.key==="Enter")tr.onclick()}});
-  const num=(name,key,value,min,max)=>`<label>${name}<input name="${key}" type="number" required min="${min}" max="${max}" value="${value}"></label>`;
+  const num=(name,key,now,min,max=1e9)=>`<label>${name}<input name="${key}" type="number" min="-1000000000" max="1000000000" placeholder="+ / −" data-now="${now}" data-min="${min}" data-max="${max}"><small>${number(now)}</small></label>`;
   const yes=(name,key,on,off=false)=>`<label><input type="checkbox" name="${key}" ${on?"checked":""} ${off?"disabled":""}>${name}</label>`;
   function edit() {
     const box=$("#editor"),prov=open.kind==="province",at=open.at;
@@ -283,8 +284,8 @@ function world(g,again,player) {
     if(prov) {
       const {estate:e,harbor}=g.provinces[at];
       const plot=(b,i)=>`<label>${t("manage.plot",i+1)}<select name="plots.${i}"><option value="">${t("manage.empty")}</option>${choices.kinds.map(k=>[1,2,3].map(n=>`<option value="${k.id}:${n}" ${b?.kind===k.id&&b.level===n?"selected":""}>${k.name} ${n}</option>`).join("")).join("")}</select></label>`;
-      fields=`<fieldset><legend>${t("word.government")}</legend><div class="fields"><label>${t("manage.owner")}<select name="owner">${regions(e.owner)}</select></label>${num(t("manage.population"),"population",e.population,1,"")}${num(t("manage.percent",t("word.happiness")),"happiness",e.happiness,0,100)}${num(t("manage.percent",t("word.jobs")),"jobs",e.jobs,0,100)}${num(t("manage.percent",t("word.wealth")),"wealth",e.wealth,0,100)}${num(t("manage.percent",t("word.taxes")),"taxes",e.taxes,0,100)}</div></fieldset>
-        <fieldset><legend>${t("manage.garrison")}</legend><div class="fields">${choices.units.map((name,i)=>num(name,"army."+i,e.army[i],0,"")).join("")}</div></fieldset>
+      fields=`<fieldset><legend>${t("word.government")}</legend><div class="fields"><label>${t("manage.owner")}<select name="owner">${regions(e.owner)}</select></label>${num(t("manage.population"),"population",e.population,1,g.population)}${num(t("manage.percent",t("word.happiness")),"happiness",e.happiness,0,100)}${num(t("manage.percent",t("word.jobs")),"jobs",e.jobs,0,100)}${num(t("manage.percent",t("word.wealth")),"wealth",e.wealth,0,100)}${num(t("manage.percent",t("word.taxes")),"taxes",e.taxes,0,100)}</div></fieldset>
+        <fieldset><legend>${t("manage.garrison")}</legend><div class="fields">${choices.units.map((name,i)=>num(name,"army."+i,e.army[i],0,1e7)).join("")}</div></fieldset>
         <fieldset><legend>${t("manage.town")}</legend><div class="fields">${num(t("word.workers"),"workers",e.workers,0,24)}${choices.goods.slice(0,3).map((name,i)=>num(name,"stores."+i,e.stores[i],0,9999)).join("")}${num(t("manage.trucks"),"trucks",e.trucks,0,10)}${harbor?num(t("manage.siege_ships"),"ships",e.ships,0,5):""}</div>
           <div class="checks">${yes(t("manage.market"),"market",e.market)}${yes(t("manage.fountains"),"water",e.water)}${yes(t("manage.warehouse"),"warehouse",e.warehouse)}${harbor?yes(t("manage.port"),"port",e.port):""}</div></fieldset>
         <fieldset><legend>${t("manage.buildings")}</legend><div class="fields wide">${e.plots.map(plot).join("")}</div></fieldset>`;
@@ -296,11 +297,13 @@ function world(g,again,player) {
         <fieldset><legend>${t("manage.troop_levels")}</legend><div class="fields">${h.levels.map((v,i)=>num(choices.units[i],"levels."+i,v,1,3)).join("")}</div></fieldset>
         <fieldset><legend>${t("word.research")}</legend><div class="checks">${choices.research.map(t=>`<label><input type="checkbox" name="research" value="${t.id}" ${h.research.includes(t.id)?"checked":""}>${esc(t.name)}</label>`).join("")}</div></fieldset>`;
     }
-    box.innerHTML=head+`<form id="world">${fields}<div role="alert" class="error"></div>${foot}</form>`;
-    const form=$("#world"),status=$(".save small",form),touched=()=>$$("input,select",form).filter(f=>f.type==="checkbox"?f.checked!==f.defaultChecked:f.localName==="select"?![...f.options].find(o=>o.selected).defaultSelected&&!(f.value===""&&![...f.options].some(o=>o.defaultSelected)):f.value!==f.defaultValue);
+    box.innerHTML=head+`<form id="world"><p>${t("manage.add_or_take")}</p>${fields}<div role="alert" class="error"></div>${foot}</form>`;
+    const form=$("#world"),status=$(".save small",form),touched=()=>$$("input,select",form).filter(f=>f.type==="checkbox"?f.checked!==f.defaultChecked:f.type==="number"?+f.value!==0:![...f.options].find(o=>o.selected).defaultSelected&&!(f.value===""&&![...f.options].some(o=>o.defaultSelected)));
     const review=()=>{
       const list=touched();
       $$("input,select",form).forEach(f=>f.classList.toggle("changed",list.includes(f)));
+      // The value there is now, and the one that the change makes of it.
+      $$("[data-now]",form).forEach(f=>{const {now,min,max}=f.dataset;f.nextSibling.textContent=number(now)+(list.includes(f)?" → "+number(after(+now,+f.value,+min,+max)):"")});
       status.textContent=list.length?count("changes",list.length):t("manage.no_changes_yet");
       $("[type=submit]",form).disabled=!list.length;
     };
@@ -313,19 +316,15 @@ function world(g,again,player) {
       }
       review();
     };
+    // Digits and the minus only: a browser reads 1.000 as one, and nothing at all from +500.
+    form.addEventListener("beforeinput",e=>{if(e.target.type==="number"&&e.inputType==="insertText"&&/[^\d-]/.test(e.data))e.preventDefault()});
     review();
     actions("[data-tab]",({tab})=>choose(tab,tab==="region"?owners[at]??at:g.regions[at]?.capital??0),box);
     $("#which").onchange=e=>choose(open.kind,+e.target.value);
     $("#undo").onclick=()=>edit();
     submit(form,async()=>{
       const list=touched(),fresh=await call("game",{id:g.id}),value=prov?fresh.provinces[at].estate:fresh.regions[at].holdings;
-      for(const f of list) {
-        const [key,i]=f.name.split("."),v=f.name==="research"?null:f.type==="checkbox"?f.checked:key==="plots"?(f.value?{kind:f.value.split(":")[0],level:+f.value.split(":")[1]}:null):Math.trunc(+f.value);
-        if(f.name==="research")value.research=$$("[name=research]:checked",form).map(x=>x.value);
-        else if(i===undefined)value[key]=v;
-        else value[key][i]=v;
-      }
-      await call("world",{id:g.id,order:{[prov?t("word.province"):t("word.region")]:[at,value]}});
+      await call("world",{id:g.id,order:order(prov,at,value,list,$$("[name=research]:checked",form).map(x=>x.value))});
       await again(t("manage.saved",prov?g.provinces[at].name:session.regions[at]));
     });
   }

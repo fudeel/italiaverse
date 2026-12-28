@@ -223,6 +223,7 @@ fn handle(
             return page(req, "manage", include_str!("../web/manage.html"), &words);
         }
         "/admin/manage.js" => ("text/javascript", include_bytes!("../web/manage.js")),
+        "/admin/edit.js" => ("text/javascript", include_bytes!("../web/edit.js")),
         "/admin/manage.css" => ("text/css", include_bytes!("../web/manage.css")),
         "/home.js" => ("text/javascript", include_bytes!("../web/home.js")),
         "/home.css" => ("text/css", include_bytes!("../web/home.css")),
