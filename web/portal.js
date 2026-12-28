@@ -7,7 +7,8 @@ import {consent} from "./consent.js";
 
 const main=$("#content"),path=location.pathname.replace(/\/$/,"")||"/game",params=new URLSearchParams(location.search);
 const next=params.get("next");
-const destination=/^\/(?:(?:game(?:\/(?:play|account|new|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin)$/.test(next)?next:"/game";
+// Where a sign-up or a sign-in leads. A new private game is not on the list, so it opens My games instead.
+const destination=/^\/(?:(?:game(?:\/(?:play|account|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin)$/.test(next)?next:"/game";
 const authLink=screen=>"/game/"+screen+(destination==="/game"?"":"?next="+encodeURIComponent(destination));
 let session,user;
 main.innerHTML=`<div class="loading">${crest("wait")}</div>`;
@@ -91,6 +92,8 @@ function auth(screen) {
 /* My games: the public ones first, with the live one on top, then the private ones */
 async function dashboard() {
   const [games,open,school]=await Promise.all([api("games"),api("public"),api("lessons")]),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
+  // The next page starts with the region that was picked on the home page.
+  const pick=params.has("region")?"region="+Number(params.get("region")):"";
   const live=open.find(g=>g.live)?.id,star=g=>g.id===live?`<span class="pill warm">${icon("star")}${t("pages.live")}</span>`:"";
   const card=g=>`<article class="card game ${g.id===live?"first":""}">
     <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?t("word.open"):t("word.play")}: ${esc(g.title)}"><span class="badges"><span class="line">${state(g)}${star(g)}</span>${g.players>1?`<span class="pill">${icon("people")}${g.online?t("portal.online_of",g.online,g.players):count("players",g.players)}</span>`:""}</span></a>
@@ -99,7 +102,7 @@ async function dashboard() {
     <div class="line">${g.closed?"":`<a class="gold small" href="${play(g.id)}">${g.finished?icon("trophy")+t("portal.see_result"):icon("play")+t("word.play")}</a>`}
       <a class="ghost small" href="/game/manage?id=${g.id}">${icon("gear")}${t("portal.manage")}</a></div></div></article>`;
   const offer=g=>{
-    const to=`/game/join?game=${g.id}`,about=[g.pace?pacing(g.pace):"",g.weather?t("pages.real_weather"):"",g.boosts?"":t("portal.no_tokens")].filter(Boolean).join(" · ");
+    const to=`/game/join?game=${g.id}${pick&&"&"+pick}`,about=[g.pace?pacing(g.pace):"",g.weather?t("pages.real_weather"):"",g.boosts?"":t("portal.no_tokens")].filter(Boolean).join(" · ");
     return `<article class="card game ${g.live?"first":""}">
     <${g.open?`a href="${to}"`:"div"} class="sea" data-map="${g.id}" aria-label="${esc(g.title)}"><span class="badges"><span class="line">${state(g)}${star(g)}</span></span></${g.open?"a":"div"}>
     <div class="game-body"><div><h3>${esc(g.title)}</h3>${g.about?`<p>${esc(g.about)}</p>`:""}<small>${about}</small></div>
@@ -113,7 +116,7 @@ async function dashboard() {
     <div class="lessons">${lessons.map(l=>`<a class="lesson ${l.done?"done":""} ${l===next?"next":""}" href="/game/play?lesson=${l.code}"><i>${icon(l.icon)}</i><span><b>${esc(l.title)}</b><small>${esc(l.line)}</small></span><em>${l.done?icon("check")+t("portal.lesson_done"):icon("token")+t("portal.lesson_tokens",tokens)}</em></a>`).join("")}</div></section>`;
   page(active.length?t("pages.my_games"):t("portal.choose_game"),`${next?tutorials:""}<h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>
     ${common.length?`<div class="games">${common.map(g=>g.mine?card(g):offer(g)).join("")}</div>`:`<p class="empty">${t("portal.no_public_games_right")}</p>`}
-    <div class="head private"><h2 class="section-title">${icon("lock")}${t("portal.private_games")}</h2><div class="line"><a class="ghost small" href="/game/join">${icon("people")}${t("portal.join_code")}</a><a class="${common.length?"ghost":"gold"} small" href="/game/new">${icon("add")}${t("portal.new_private_game")}</a></div></div>
+    <div class="head private"><h2 class="section-title">${icon("lock")}${t("portal.private_games")}</h2><div class="line"><a class="ghost small" href="/game/join">${icon("people")}${t("portal.join_code")}</a><a class="${common.length?"ghost":"gold"} small" href="/game/new${pick&&"?"+pick}">${icon("add")}${t("portal.new_private_game")}</a></div></div>
     ${own.length?`<div class="games">${own.map(card).join("")}</div>`:`<p>${t("portal.alone_or_friends_you")}</p>`}
     ${next?"":tutorials}
     ${old.length?`<details><summary class="section-title">${icon("arrow")}${t("portal.archived",old.length)}</summary><div class="rows card">${old.map(g=>`<div class="row">${dot(g.region)}<div class="grow"><b>${esc(g.title)}</b><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)}</small></div><button class="ghost small" data-restore="${g.id}">${t("portal.restore")}</button></div>`).join("")}</div></details>`:""}`,

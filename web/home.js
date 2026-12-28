@@ -17,7 +17,7 @@ const WAYS=[
 ];
 const body=document.body,scenes=$$(".scene"),names=[t("home.italy"),t("word.regions"),t("word.economy"),t("home.army"),t("home.sea"),t("home.friends"),t("word.victory")];
 // `game` is the live game: the public one that new players join from this page. Null without one.
-let region=11,regions=[],provinces,game=null;
+let region=11,regions=[],provinces,game=null,user=null;
 
 body.classList.add("ready");
 $("h1").innerHTML=$$("h1 span").map((word,k)=>`<span aria-hidden="true">${[...word.textContent].map((c,i)=>`<i style="--i:${i+k*6}">${c}</i>`).join("")}</span>`).join("");
@@ -40,7 +40,9 @@ function show(next) {
   world.send({region});
   if(game&&(game.joined||!game.free.length))return;
   $("#region-play").innerHTML=icon("play")+esc(t("home.play_as",name));
-  $("#region-play").href=game?`/game/join?game=${game.id}&region=${region}`:"/game/new?region="+region;
+  // Whoever is not signed in finds the pick on My games afterwards. A player goes on into the live game.
+  const pick=`?${game?`game=${game.id}&`:""}region=${region}`;
+  $("#region-play").href=user?(game?"/game/join":"/game")+pick:"/game/register?next="+encodeURIComponent("/game"+pick);
 }
 $$("[data-step]").forEach(b=>b.onclick=()=>{
   const by=Number(b.dataset.step);
@@ -49,10 +51,10 @@ $$("[data-step]").forEach(b=>b.onclick=()=>{
   if(game?.free.length)while(!free(next))next+=by;
   show(next);
 });
-// The next page takes the region without another question, after the sign-in if there has to be one.
-$("#region-play").onclick=()=>{if(game?.free.length)sessionStorage.setItem("iv-seat",game.id+":"+region)};
+// The next page takes the region without another question, unless there has to be a sign-in first.
+$("#region-play").onclick=()=>{if(user&&game?.free.length)sessionStorage.setItem("iv-seat",game.id+":"+region)};
 
-// Everything on the page that leads into the live game.
+// The live game: its name at the top, and its regions in the chapter with the map.
 function offer() {
   const full=!game.free.length&&!game.joined,seats=t("word.of",number(game.players),count("players",game.places));
   const pill=game.pace?`<span class="pill live">${t("pages.live")}</span>`:`<span class="pill cool">${icon("pause")}${t("word.paused")}</span>`;
@@ -63,14 +65,9 @@ function offer() {
   $("#pick").hidden=game.joined||full;
   if(game.joined)$("#region-title").textContent=t("home.your_region");
   if(game.joined||full) {
-    $("#region-play").href=game.joined?play(game.id):"/game";
+    $("#region-play").href=game.joined?play(game.id):user?"/game":"/game/register";
     $("#region-play").innerHTML=game.joined?icon("play")+t("home.keep_playing"):icon("globe")+t("home.other_games");
   }
-  $$("[data-play]").forEach(a=>{
-    a.href=game.joined?play(game.id):full?"/game":"#region";
-    a.innerHTML=full?icon("globe")+t("home.other_games"):icon("play")+(game.joined?t("home.keep_playing"):t("home.pick_region"));
-  });
-  $("#look").href="#economy";
   for(let i=0;i<20&&!full&&!game.joined&&!free(region);i++)region=(region+1)%20;
 }
 
@@ -142,11 +139,13 @@ async function session() {
   const [s,live]=await Promise.all([api("session"),api("live").catch(()=>null)]);
   regions=s.regions;
   game=live;
-  const home=s.user?"/game":"/game/register";
+  user=s.user;
+  // Every Play leads to My games, with the sign-up on the way for new players.
+  const home=user?"/game":"/game/register";
   $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.tokens")}</a>`:""}</nav>
-    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="${game?"#region":home}">${t("word.play")}</a>`}</div>`;
+    <div class="tools">${user?`<a class="gold small" href="${home}">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="${home}">${t("word.play")}</a>`}</div>`;
+  $$("[data-play]").forEach(a=>{a.href=home;if(user)a.innerHTML=icon("play")+t("pages.my_games")});
   if(game)offer();
-  else $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+t("pages.my_games")});
   show(region);
   if(s.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(s.notice)}</p>`);
   $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${t("pages.tokens")}</span><small>${money(q.cents)}</small></a>`).join("");

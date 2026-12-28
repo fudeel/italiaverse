@@ -38,7 +38,9 @@ If port 8080 is busy, the default local launcher selects a free port. Use the ad
 
 **Public games** are opened by administrators under **Administration → Games → New public game**. The administrator sets the speed, from a game day in real time to one in 2.4 minutes, whether a game in real time has the real weather, the gold, influence, tokens, goods, troops and workers every region starts with, the rules, the way to win, the length of the season, the days of peace at its start, the number of players and whether tokens can be spent. Every player finds the game at the top of **My games** and joins by choosing a free region.
 
-**The live game** is the one public game that the home page offers to new players. They pick one of its free regions on the map, create an account and are in, with everybody else. An administrator chooses it with **Make it live** on the page of a public game under **Administration → Games**, or with the switch **Live game** while opening one. Without a live game the home page starts private games.
+**The live game** is the one public game that the home page offers to new players. They pick one of its free regions on the map and create an account. **My games** then opens with the live game on top, and the region is already chosen there. An administrator chooses it with **Make it live** on the page of a public game under **Administration → Games**, or with the switch **Live game** while opening one.
+
+**Play now** on the home page always leads to **My games**, after the sign-up for new players. Signing in does too. Nobody starts a private game on the way in: that takes **New private game** on that page. Links to one game, such as an invite, still open that game after the sign-up.
 
 **Linux** — Run `./Garibaldi-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
 

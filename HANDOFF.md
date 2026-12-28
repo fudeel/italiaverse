@@ -441,11 +441,17 @@ One public game is the live one: the setting `live` holds its id, so there is no
 
 `GET /api/live` answers everybody, also without a session: null, or what `/api/public` says about the game plus `free`, the regions to take, and `region`, the one of the reader. It never names players. It reads the game with `Room::load`, which does not advance the clock, so visitors cost no simulation and write nothing. `Room::open` is `load` and `advance`. Rows of `/api/public` have `owners` for the map on a card and `live`, and come sorted.
 
-`offer` in `web/home.js` turns the home page into the entrance of that game: every **Play** leads to the chapter with the map, the arrows flip past taken regions, and the button goes to `/game/join?game=…&region=…`. The click also writes `iv-seat` into `sessionStorage`. `join` in `web/portal.js` takes the region at once when it finds that, after the sign-up if there was one, and otherwise shows the picker, so a link from somebody else can never seat a player. Without a live game the page works as before and starts a private game.
+`offer` in `web/home.js` puts that game on the home page: its name at the top, and its regions in the chapter with the map, where the arrows flip past the taken ones.
+
+Every **Play** on the home page leads to **My games**, for new players through the sign-up. The button under the map does the same for whoever is not signed in and takes the pick along, as `/game?game=…&region=…` in `next`. `dashboard` in `web/portal.js` hands `region` on to its links, so the picker of a public game or of a new private one opens on it. A player who is signed in already goes from that button to `/game/join?game=…&region=…`. That click also writes `iv-seat` into `sessionStorage`, and `join` takes the region at once when it finds that. Otherwise it shows the picker, so a link from somebody else can never seat a player.
+
+`destination` in `web/portal.js` lists where a sign-up or a sign-in may lead. `/game/new` is not on it, so an old link to a new private game opens **My games** as well. Invites, links to a public game and the page of a running game are on it and work as before.
 
 `dashboard` in `web/portal.js` shows **Public games** first, the ones of the player as well as the ones to join, with the live one across the whole row (`.first` in `web/portal.css`), and **Private games** below with small buttons for a new one and for a code. **New campaign** on the victory screen leads there too.
 
 `tests/portal.mjs` covers the setting, the rights, the public answer and what happens when the game closes or is deleted. On 26 December 2026 all 230 Rust tests, formatting, native Clippy apart from older lints, and the eight Node checks passed. In headless Chrome, in Italian, an administrator opened a live game, and a new player picked a region on the home page, signed up and was in the game with that region, on a desktop and in a phone-sized window. A region that somebody else took in the meantime, a full game, a paused one and no live game were looked at too.
+
+On 28 December 2026, on the branch `claude/sign-up-to-my-games`, all Rust tests, formatting and the ten Node checks passed. `tests/portal.mjs` now fails when the home page names `/game/new` or a sign-up may lead there. In headless Chrome, in Italian, new players signed up from **Play now**, from a picked region with and without a live game, from an old link to a new game, from an invite and from a link to a public game. A player signed in, and picked a region of the live game while signed in. A region that somebody else took during the sign-up, a full game, the administrator and a phone-sized window were looked at too. It has not been tried on a real phone.
 
 ### Public games, the simulation and one Linux file
 
