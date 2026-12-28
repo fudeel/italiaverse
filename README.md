@@ -59,13 +59,14 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build off
 
 ### Put it on the server with a double-click
 
-`Garibaldi-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, and updates it later. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
+`Garibaldi-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, updates it later, and turns HTTPS on. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
 
 1. It shows the IP address from the last time. Press Enter to keep it, or type another one.
 2. The first time, it offers to remember this PC. With yes, only the first start asks for the root password.
-3. Type the root password of the server when it asks. It goes straight to the `ssh` of Windows, and nothing stores it.
+3. A menu asks what to do. Press Enter to install the game or update it, or type a number for [HTTPS](#turn-https-on).
+4. Type the root password of the server when it asks. It goes straight to the `ssh` of Windows, and nothing stores it.
 
-It then puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `Garibaldi-linux.run` on the program.
+An update puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `Garibaldi-linux.run` on the program. That skips the menu.
 
 The software and the data are in two folders on the server:
 
@@ -118,9 +119,25 @@ sudo systemctl enable --now garibaldi
 
 `sudo systemctl status garibaldi` shows whether it runs, and `sudo systemctl restart garibaldi` restarts it. Add `--port 80` after `--online` to leave the port out of the address.
 
-### Use your own domain with HTTPS
+### Turn HTTPS on
 
-Without HTTPS, passwords travel readable over the internet. Point your domain at the server, install [Caddy](https://caddyserver.com/docs/install), which gets the certificate by itself, and write this in `/etc/caddy/Caddyfile`:
+Without HTTPS, passwords travel readable over the internet, and browsers call the page not secure. Start `Garibaldi-deploy.exe` and choose from its menu:
+
+| Number | What it does |
+| --- | --- |
+| **2** | HTTPS for the IP address of the server, such as `https://203.0.113.7`. You need nothing else |
+| **3** | HTTPS for your own domain, such as `https://play.example.org`. Choose it again to change the domain |
+| **4** | Back to plain HTTP |
+
+For a domain, first open its DNS settings where you bought it and make one record of type A with the IP address of the server. Delete other records of type A or AAAA for the same name. The program checks this and says what is missing.
+
+The program installs [Caddy](https://caddyserver.com) on the server. It gets a free certificate from Let's Encrypt and renews it. One for an IP lasts about six days, so a server that is off for longer shows a warning in the browser until Caddy has renewed it. Players need TCP ports 80 and 443. If the firewall of your provider blocks them, the program says so before it changes anything. The game is away for a few seconds. If no certificate comes, the server goes back to how it was.
+
+Afterwards the game answers only at the new address, and everyone signs in there once more. When you move from the IP to a domain, links to the IP lead to the domain. Updates keep HTTPS. A server where you did the steps below by hand works too, as long as its Caddyfile has nothing but the game.
+
+### Turn HTTPS on by hand
+
+Point your domain at the server, install [Caddy](https://caddyserver.com/docs/install), which gets the certificate by itself, and write this in `/etc/caddy/Caddyfile`:
 
 ```
 play.example.org {

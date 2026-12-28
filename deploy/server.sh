@@ -5,8 +5,9 @@
 #   /var/lib/garibaldi   the database, its copies, the test simulation and .env, never deleted
 # A version that does not start is taken back, with the database as it was.
 #
-#   server.sh FOLDER [KEY]   FOLDER is for temporary files. A game.run in it is installed
-#                            instead of the newest one from GitHub. KEY may sign in from now on.
+#   server.sh FOLDER [KEY] [TASK]   FOLDER is for temporary files. A game.run in it is installed
+#                                   instead of the newest one from GitHub. KEY may sign in from
+#                                   now on. Any TASK other than update is in https.sh.
 set -euo pipefail
 export LC_ALL=C
 # A lost connection must not stop the work half way.
@@ -14,6 +15,7 @@ trap '' HUP PIPE
 
 WORK=$1
 KEY=${2:-}
+TASK=${3:-update}
 APP=/opt/garibaldi
 GAME=$APP/Garibaldi-linux.run
 DATA=/var/lib/garibaldi
@@ -44,6 +46,41 @@ answer() {
     [[ $line == HTTP/* ]]
 }
 used() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
+alive() { ! systemctl is-failed --quiet garibaldi && [ "$(systemctl show -p NRestarts --value garibaldi)" = 0 ]; }
+# What the unit tells the game, apart from what every unit does.
+options() {
+    local words i
+    OPTIONS=()
+    read -ra words <<<"$(sed -n 's/^ExecStart=//p' "$UNIT")"
+    for ((i = 1; i < ${#words[@]}; i++)); do
+        case ${words[i]} in
+            --no-open) ;;
+            --data) i=$((i + 1)) ;;
+            *) OPTIONS+=("${words[i]}") ;;
+        esac
+    done
+}
+# Start the game with these options and wait until it answers on PORT.
+launch() {
+    runuser -u garibaldi -- "$GAME" --service --data "$DATA" "${OPTIONS[@]}" >"$UNIT"
+    systemctl daemon-reload
+    systemctl enable garibaldi 2>/dev/null
+    RAN=1
+    SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl restart garibaldi
+    for _ in {1..60}; do
+        if answer || ! alive; then break; fi
+        sleep .5
+    done
+    sleep 2
+    answer
+    alive
+}
+# The last lines, for the program on the PC.
+finish() {
+    if journalctl -u garibaldi --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
+    say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null | tail -n 1 || :)"
+}
 
 [ "$(id -u)" = 0 ] || fail "sign in as root."
 [ "$(uname -m)" = x86_64 ] || fail "the game needs a 64-bit Intel or AMD server, and this one is $(uname -m)."
@@ -60,6 +97,11 @@ if [[ $KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ garibaldi-deploy$ ]]; then
         printf '\n%s\n' "$KEY" >>/root/.ssh/authorized_keys
         say "This PC can deploy without the password from now on."
     fi
+fi
+
+if [ "$TASK" != update ]; then
+    . "$(dirname "$0")/https.sh"
+    exit 0
 fi
 
 # Everything that can go wrong with the new version comes before the game stops.
@@ -97,14 +139,7 @@ OPTIONS=()
 HOMES=("$APP" /root)
 if [ -e "$UNIT" ]; then
     grep -q '^ExecStart=.*Garibaldi' "$UNIT" || fail "$UNIT belongs to something else."
-    read -ra words <<<"$(sed -n 's/^ExecStart=//p' "$UNIT")"
-    for ((i = 1; i < ${#words[@]}; i++)); do
-        case ${words[i]} in
-            --no-open) ;;
-            --data) i=$((i + 1)) ;;
-            *) OPTIONS+=("${words[i]}") ;;
-        esac
-    done
+    options
     HOMES=("$(sed -n 's/^WorkingDirectory=//p' "$UNIT")" "${HOMES[@]}")
 fi
 # Copies of the game that somebody started by hand.
@@ -213,20 +248,7 @@ PORT=8080
 for ((i = 0; i < ${#OPTIONS[@]}; i++)); do
     if [ "${OPTIONS[i]}" = --port ]; then PORT=${OPTIONS[i + 1]}; fi
 done
-runuser -u garibaldi -- "$GAME" --service --data "$DATA" "${OPTIONS[@]}" >"$UNIT"
-systemctl daemon-reload
-systemctl enable garibaldi 2>/dev/null
-RAN=1
-SINCE=$(date '+%Y-%m-%d %H:%M:%S')
-systemctl restart garibaldi
-alive() { ! systemctl is-failed --quiet garibaldi && [ "$(systemctl show -p NRestarts --value garibaldi)" = 0 ]; }
-for _ in {1..60}; do
-    if answer || ! alive; then break; fi
-    sleep .5
-done
-sleep 2
-answer
-alive
+launch
 trap - EXIT
 
 # The new version runs. Now the old software can go.
@@ -245,5 +267,4 @@ if [ -n "$MOVED" ] && [ -e "$DATA/.env" ] && [ "$MOVED" != "$DATA" ]; then rm -f
 find "$DATA/before-deploy" -mindepth 1 -maxdepth 1 -type d | sort | head -n -10 | xargs -r -d '\n' rm -r
 say "Removed the old software"
 say "$VERSION is running and starts with the server"
-if journalctl -u garibaldi --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
-say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null || :)"
+finish

@@ -336,7 +336,7 @@ If port 8080 is busy, stop the previous host before starting another instance. F
 
 `python scripts/package-linux.py` builds `Garibaldi-linux.run`, the one file for Linux servers, on any system.
 
-`cargo build --release` in the folder `deploy` builds `Garibaldi-deploy.exe`, which puts the game on a server. Set `IV_DEPLOY_SERVER` to an address to have it filled in the first time. `tests/deploy.sh` checks `deploy/server.sh` on a real system with systemd. It installs the game on the computer it runs on, so use one to throw away.
+`cargo build --release` in the folder `deploy` builds `Garibaldi-deploy.exe`, which puts the game on a server and turns HTTPS on. Set `IV_DEPLOY_SERVER` to an address to have it filled in the first time. `tests/deploy.sh` checks `deploy/server.sh` on a real system with systemd, and `deploy/https.sh` as well if it gets the program Pebble, a certificate authority for tests. It installs the game on the computer it runs on, so use one to throw away.
 
 Run `cargo test --locked --test language` after changing a text. It finds texts that a language misses, texts that nothing shows and keys without a text.
 
@@ -349,7 +349,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
 | `src/platform/rooms.rs` | The page of one game: standings, news, clock, invites and players |
 | `languages/`, `src/language.rs`, `web/text.js`, `build.rs` | Every text that people read, one file per language, how Rust and the pages find them, and the script that puts the files into the program. `tests/language.rs` and `tests/text.mjs` check them |
-| `deploy/`, `tests/deploy.sh` | The program for Windows that puts the game on a server, the script it runs there, and a test of the script. `.github/workflows/portable.yml` publishes the releases it installs |
+| `deploy/`, `tests/deploy.sh` | The program for Windows that puts the game on a server and turns HTTPS on, the two scripts it runs there, and a test of the scripts. `.github/workflows/portable.yml` publishes the releases it installs |
 | `src/setup.rs`, `tests/setup.rs` | What every region of a new game starts with, its rules, goal and season, and the limits for them |
 | `src/simulator.rs` | The test simulation of the administrators, on a thread of its own |
 | `src/platform/backup.rs` | Copies of the database: daily, before an update, on request, and putting one back |

@@ -13,6 +13,8 @@ A browser that opens Garibaldi talks to the server of the game and to nobody els
 | The server | `api.met.no` | Every three hours, while a game with the real weather is open | The address of the server, the version of the game, the contact of the administrator and 122 fixed places. Nothing about players |
 | The server | `api.stripe.com` | Only with Stripe keys: at startup, at a purchase and at a refund | The number of the order, the product and the price. No name and no email |
 | `Garibaldi-deploy.exe` | `github.com` | An administrator updates the server | Nothing about players |
+| `Garibaldi-deploy.exe` | `dl.cloudsmith.io` and the servers of Ubuntu or Debian | An administrator turns HTTPS on and Caddy is not there yet | Nothing about players |
+| Caddy on the server | Let's Encrypt | HTTPS is on: at the start and at every renewal | The domain or the IP of the server, which also become part of public lists of certificates. Nothing about players |
 
 ## Cookies and storage
 
@@ -44,7 +46,7 @@ The notice then asks everybody again, with two buttons that look alike. The serv
 ## What the program cannot do
 
 - **Details of the operator.** Enter them under **Administration → Website**. Swiss law asks for name, postal address and email when something is offered online. The Italian duty to show the *partita IVA* on the home page is for those who have an Italian one. With a Swiss company or VAT number, show that.
-- **HTTPS.** Without it, passwords and emails travel readable. See [Use your own domain with HTTPS](../README.md#use-your-own-domain-with-https).
+- **HTTPS.** Without it, passwords and emails travel readable. See [Turn HTTPS on](../README.md#turn-https-on).
 - **A representative in the EU.** Article 27 of the GDPR asks for one when somebody outside the EU offers something to people there and does it more than occasionally. It is a person or a company in an EU country, appointed in writing.
 - **A contract with whoever hosts the server** about processing data on your behalf. Most hosts offer one in the customer account.
 - **A breach.** Tell the authority within 72 hours, and the players if the risk for them is high.

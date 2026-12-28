@@ -1,9 +1,13 @@
 #!/bin/bash
 # Installs, updates, breaks and repairs a server with deploy/server.sh, and checks after each
-# step that the database is the same one. It changes the whole computer, so it runs only where
-# that is wanted: on the test machines of GitHub, or with IV_TEST_SERVER=yes on one to throw away.
+# step that the database is the same one. Then it turns HTTPS on and off with deploy/https.sh. It
+# changes the whole computer, so it runs only where that is wanted: on the test machines of
+# GitHub, or with IV_TEST_SERVER=yes on one to throw away.
 #
-#   sudo CI=true tests/deploy.sh Garibaldi-linux.run
+#   sudo CI=true tests/deploy.sh Garibaldi-linux.run [PEBBLE]
+#
+# PEBBLE is the certificate authority for tests of Let's Encrypt. Without it HTTPS is left out:
+#   go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
 set -euo pipefail
 [ "${CI:-}" = true ] || [ "${IV_TEST_SERVER:-}" = yes ] || {
     echo "This test installs a server on this computer. Read its first lines."
@@ -11,6 +15,7 @@ set -euo pipefail
 }
 cd "$(dirname "$0")/.."
 GAME=$(realpath "$1")
+PEBBLE=${2:+$(realpath "$2")}
 WORK=$(mktemp -d)
 DATA=/var/lib/garibaldi
 UNIT=/etc/systemd/system/garibaldi.service
@@ -32,10 +37,20 @@ deploy() {
     sed 's/^/    /' "$WORK/log"
     [ "$code" = "$3" ] || die "$1 ended with $code"
 }
+# Another task of the script. The answer to the question about the ports comes first.
+task() {
+    rm -rf "$WORK/task"
+    mkdir "$WORK/task"
+    echo "$1" | IV_ACME_CA=https://localhost:14000/dir bash deploy/server.sh "$WORK/task" "" "${@:3}" \
+        >"$WORK/log" 2>&1 && code=0 || code=$?
+    sed 's/^/    /' "$WORK/log"
+    [ "$code" = "$2" ] || die "${*:3} ended with $code"
+}
 port() { sed -n 's/^ExecStart=.*--port \([0-9]*\).*/\1/p' "$UNIT"; }
+SITE=
 api() {
     curl -s -b "$WORK/cookie" -c "$WORK/cookie" -H 'Content-Type: application/json' ${2:+-d "$2"} \
-        "http://127.0.0.1:$(port)/api/$1"
+        "${SITE:-http://127.0.0.1:$(port)}/api/$1"
 }
 # The account and the game made at the start are still there, and the old session still works.
 same() {
@@ -99,3 +114,64 @@ systemctl restart garibaldi
 sleep 2
 same "after a restart"
 echo "Passed moving the database, updates, broken versions, deleted software and restarts."
+[ -n "$PEBBLE" ] || exit 0
+
+echo "HTTPS, with Pebble in the place of Let's Encrypt"
+IP=$(hostname -I | cut -d' ' -f1)
+echo "$IP play.test.invalid" >>/etc/hosts
+TRUSTED=/usr/local/share/ca-certificates
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+    -keyout "$WORK/pebble.key" -out "$TRUSTED/garibaldi-pebble.crt" 2>/dev/null
+cat >"$WORK/pebble.json" <<END
+{"pebble": {
+    "listenAddress": "127.0.0.1:14000", "managementListenAddress": "127.0.0.1:15000",
+    "certificate": "$TRUSTED/garibaldi-pebble.crt", "privateKey": "$WORK/pebble.key",
+    "httpPort": 80, "tlsPort": 443,
+    "profiles": {
+        "default": {"description": "90 days", "validityPeriod": 7776000},
+        "shortlived": {"description": "6 days", "validityPeriod": 518400}
+    }
+}}
+END
+PEBBLE_VA_NOSLEEP=1 "$PEBBLE" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1 &
+trap 'kill %1' EXIT
+sleep 2
+curl -sk -o "$TRUSTED/garibaldi-test.crt" https://localhost:15000/roots/0 || die "Pebble does not answer"
+update-ca-certificates >/dev/null
+visit() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$1"; }
+
+task no 1 https "$IP" "$IP"
+same "a closed firewall changes nothing"
+task go 1 https gone.test.invalid "$IP"
+sleep 2
+same "without a certificate the server is as it was"
+[ "$(visit "http://$IP:8123/admin")" = "200 " ] || die "players cannot reach the game any more"
+
+task go 0 https "$IP" "$IP"
+grep -q "^@done 8123 https://$IP\$" "$WORK/log" || die "no result for the program on the PC"
+SITE=https://$IP
+api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
+same "HTTPS for the IP"
+[ "$(visit "http://$IP/admin")" = "308 https://$IP/admin" ] || die "http does not lead to https"
+[ "$(visit "http://$IP:8123/admin")" = "000 " ] || die "the game is still open without HTTPS"
+
+printf ' ' | cat "$GAME" - >"$WORK/newer"
+deploy with-https "$WORK/newer" 0
+same "an update keeps HTTPS"
+
+task go 0 https play.test.invalid "$IP"
+SITE=https://play.test.invalid
+api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
+same "HTTPS for a domain"
+[ "$(visit "https://$IP/game?x=1")" = "302 $SITE/game?x=1" ] || die "the old address does not lead to the new one"
+task go 1 https gone.test.invalid "$IP"
+sleep 2
+same "a wrong domain leaves the one that works"
+
+task go 0 http
+SITE=
+[ "$(port)" = 80 ] || die "plain HTTP is not on port 80"
+api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
+same "HTTPS is off again"
+task go 1 http
+echo "Passed turning HTTPS on for an IP and a domain, updates, failures and turning it off."
