@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {copyFileSync,existsSync,mkdtempSync,readdirSync,rmSync} from "node:fs";
+import {copyFileSync,existsSync,mkdtempSync,readdirSync,readFileSync,rmSync} from "node:fs";
 import {createServer as web,get} from "node:http";
 import {createServer} from "node:net";
 import {tmpdir} from "node:os";
@@ -11,6 +11,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import {randomBytes} from "node:crypto";
 import {order} from "../web/edit.js";
 
+const kit=readFileSync(new URL("../web/kit.js",import.meta.url),"utf8");
 const dir=mkdtempSync(join(tmpdir(),"iv-accounts-"));
 const exe=process.platform==="win32"?"Garibaldi.exe":"Garibaldi";
 const file=join(dir,exe);
@@ -573,12 +574,54 @@ try {
   await admin("save-settings",{support:"help@test.invalid"});
   const known=await visitor("session");
   assert.deepEqual([known.identified,known.operator,known.support],[true,operator,"help@test.invalid"]);
+  // Every tutorial gives its tokens once. The server follows the scene and the page only shows it.
+  await visitor("lessons",undefined,401);
+  await visitor("lesson",{lesson:"diplomacy",start:"open"},401);
+  const school=await a("lessons"),purse=(await a("wallet")).balance;
+  assert.deepEqual([school.tokens,school.lessons.length,school.lessons.filter(l=>l.done).length],[5,8,0]);
+  assert.ok(school.lessons.every(l=>l.title&&l.line&&kit.includes(l.icon+":\"")),"every card has its words and its icon");
+  await a("lesson",{lesson:"cheating",start:"open"},404);
+  await a("lesson",{lesson:"diplomacy"},404);
+  const pact={Propose:{to:8,pledges:["Pact"]}},yes={Answer:[0,true]};
+  const learn=(more,status)=>a("lesson",{lesson:"diplomacy",...more},status);
+  let step=await learn({start:"open"});
+  assert.deepEqual([step.lesson.goal,step.lesson.fresh,step.lesson.done],[0,true,false]);
+  // Nobody says how far they are, and the orders of an administrator are none for a player.
+  step=await learn({goal:2,done:true});
+  assert.deepEqual([step.lesson.goal,step.lesson.fresh],[0,false]);
+  await learn({command:{Advance:600}},403);
+  await learn({command:{Rush:[53,99]}},422);
+  assert.equal((await learn({command:pact})).lesson.goal,1);
+  step=await learn({start:"open"});
+  assert.deepEqual([step.lesson.goal,step.lesson.fresh],[1,false],"a page that opens again goes on");
+  step=await learn({command:yes});
+  assert.deepEqual([step.lesson.done,step.lesson.gift,step.lesson.next,step.balance],[true,5,"build",purse+5]);
+  await learn({},404);
+  // Again for the fun of it: no more tokens.
+  await learn({start:"again"});
+  await learn({command:pact});
+  step=await learn({command:yes});
+  assert.deepEqual([step.lesson.done,step.lesson.gift,step.balance],[true,0,purse+5]);
+  // Another tutorial takes the place of the one that is open. What was completed stays.
+  await learn({start:"open"});
+  await a("lesson",{lesson:"trade",start:"open"});
+  await learn({},404);
+  assert.deepEqual((await a("lessons")).lessons.filter(l=>l.done).map(l=>l.code),["diplomacy"]);
+  // Two answers at the same time are still one gift.
+  await b("lesson",{lesson:"diplomacy",start:"open"});
+  const saved=(await b("wallet")).balance;
+  await b("lesson",{lesson:"diplomacy",command:pact});
+  const both=await Promise.allSettled([1,2].map(()=>b("lesson",{lesson:"diplomacy",command:yes})));
+  assert.equal(both.filter(r=>r.status==="fulfilled").length,1);
+  assert.equal((await b("wallet")).balance,saved+5);
   // Everybody can take their own data along, and nobody else's.
   await visitor("my-data",undefined,401);
   const bundle=await a("my-data"),kept=bundle.games.find(g=>g.id===id);
   assert.deepEqual([bundle.account.name,bundle.account.email],["Giulia",credentials.email]);
   assert.deepEqual([kept.title,kept.region,kept.messages.length],["Old friends","Lazio",3]);
   assert.equal(kept.messages[0].text,words);
+  assert.deepEqual(bundle.tutorials.map(l=>[l.lesson,l.steps_done,!!l.completed]),[["diplomacy",0,true],["trade",0,false]]);
+  assert.ok(bundle.tokens.some(l=>l.amount===5&&l.description==="Tutorial completed: Diplomacy"));
   assert.ok(bundle.purchases.length&&bundle.tokens.length&&bundle.signed_in_devices.length&&bundle.activity.length);
   assert.doesNotMatch(JSON.stringify(bundle),/_hash|b@test|c@test|Simone|Lucia/);
   // A deleted account leaves its games to the others and its wallet to the books.

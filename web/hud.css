@@ -943,3 +943,73 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
 .row.neutrality .ico:first-child{width:26px;height:26px;color:#9fb6ca}
 .row.neutrality.on{background:#14383c;border-color:#9df2dc66}
 .row.neutrality.on .ico:first-child{color:#9df2dc}
+/* The tutorials: a card with the next step, an arrow at what to press and the rest without color. */
+#coach-veil,#coach-mark,#coach-arrow{position:fixed;left:0;top:0;pointer-events:none}
+#coach-veil{inset:0;z-index:30;opacity:0;visibility:hidden;background:#07111c78;-webkit-backdrop-filter:grayscale(.92);backdrop-filter:grayscale(.92);transition:opacity .25s,visibility .25s}
+#coach-veil.on{opacity:1;visibility:visible}
+@supports not ((backdrop-filter:grayscale(1)) or (-webkit-backdrop-filter:grayscale(1))){#coach-veil{background:#07111cb8}}
+#coach-mark{z-index:31;border:2.5px solid #ffd76a;border-radius:14px;box-shadow:0 0 0 3px #0b1824b3,0 0 22px 4px #ffd76a8c,inset 0 0 12px #ffd76a4d}
+#coach-mark.round{border-radius:50%}
+#coach-mark:after{content:"";position:absolute;inset:-2px;border-radius:inherit;animation:coach-ring 1.4s ease-out infinite}
+#coach-arrow{z-index:33;width:60px;height:84px;margin:-84px 0 0 -30px;overflow:visible;filter:drop-shadow(0 4px 9px #000a)}
+#coach-arrow path{fill:#ffd76a;stroke:#3a2606;stroke-width:2.6;stroke-linejoin:round;animation:coach-nod .85s ease-in-out infinite alternate}
+#coach-arrow.below{margin-top:0}
+#coach-arrow.below path{animation-name:coach-nod-up}
+#coach-mark[hidden],#coach-arrow[hidden]{display:none}
+@keyframes coach-ring{from{box-shadow:0 0 0 0 #ffd76ae6}to{box-shadow:0 0 0 15px #ffd76a00}}
+@keyframes coach-wait{to{transform:rotate(1turn)}}
+@keyframes coach-nod{to{transform:translateY(-11px)}}
+@keyframes coach-nod-up{from{transform:scaleY(-1)}to{transform:translateY(11px) scaleY(-1)}}
+#coach{position:fixed;left:0;top:0;z-index:32;width:min(348px,calc(100vw - 16px));padding:13px 16px 12px;border:1px solid #ffd76a99;border-radius:16px;background:#0f1f2dfa;color:#f2f7fb;box-shadow:0 14px 40px #0009;font:500 14px/1.45 DM;transition:transform .28s cubic-bezier(.3,.8,.3,1)}
+#coach:empty{display:none}
+#coach header{display:grid;grid-template-columns:1fr auto;align-items:center}
+#coach header small{grid-column:1;color:#ffd76a;font:750 10px DM;letter-spacing:1.5px;text-transform:uppercase}
+#coach header b{grid-column:1;font:700 15px DM}
+#coach .quit{grid-area:1/2/3/3;display:grid;place-items:center;width:34px;height:34px;margin:-3px -7px 0 0;border-radius:10px;color:#a9bccb}
+#coach .quit:hover{background:#ffffff14;color:#fff}
+#coach .quit .ico{width:17px;height:17px}
+#coach .steps{display:flex;gap:5px;margin:9px 0 11px}
+#coach .steps i{flex:1;height:4px;border-radius:4px;background:#ffffff24}
+#coach .steps .done{background:#6fd39a}
+#coach .steps .now{background:#ffd76a}
+#coach h2{margin:0 0 3px;font:700 17px/1.25 DM}
+#coach p{margin:0}
+#coach .why{color:#b9c8d4;font-size:13px}
+#coach .cue{display:none;align-items:center;gap:9px;margin-top:10px;padding:9px 11px;border-radius:11px;background:#ffd76a;color:#221805;font-weight:700}
+#coach .cue.on{display:flex}
+#coach .cue .ico{flex:none;width:18px;height:18px;color:inherit}
+#coach .cue[data-offer],#coach .cue.wait{background:#ffffff14;color:#f2f7fb}
+#coach .wait i{flex:none;width:16px;height:16px;border:2.5px solid #ffffff33;border-top-color:#ffd76a;border-radius:50%;animation:coach-wait 1s linear infinite}
+#coach footer{display:flex;gap:14px;justify-content:flex-end;margin-top:9px}
+#coach footer button{padding:3px 0;border:0;background:none;color:#a9bccb;font:600 12px DM;text-decoration:underline;text-underline-offset:3px}
+#coach footer button:hover{color:#fff}
+#coach .find{display:none;align-items:center;gap:5px;margin-right:auto;color:#ffd76a}
+#coach[data-lost] .find{display:flex}
+#coach .find .ico{width:14px;height:14px}
+#coach:not([data-card=step]){width:min(420px,calc(100vw - 24px));padding:20px 22px}
+#coach:not([data-card=step]) p{font-size:15px;line-height:1.5}
+#coach .gift{display:flex;align-items:center;gap:8px;margin-top:12px;color:#ffd76a;font-weight:700}
+#coach .gift .ico{width:22px;height:22px;color:inherit}
+#coach .won{margin:12px 0;padding:12px 14px;border-radius:13px;background:#ffd76a1f;font-size:15px}
+#coach .won strong{font:800 26px DM}
+#coach .primary{width:100%;margin-top:16px}
+#coach .duo{display:grid;gap:9px;margin-top:4px}
+#coach .duo a{padding:10px;border:1px solid #ffffff2e;border-radius:11px;color:#e4eef6;text-align:center;text-decoration:none;font-weight:650}
+@media (max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
+ #coach[data-card=step]{padding:9px 12px 8px;font-size:13px}
+ #coach[data-card=step] header{grid-template-columns:auto 1fr auto;column-gap:8px}
+ #coach[data-card=step] header b{grid-column:2;font-size:13px}
+ #coach[data-card=step] .quit{grid-area:1/3/2/4;height:28px}
+ #coach[data-card=step] .steps{margin:4px 0 6px}
+ #coach[data-card=step] h2{font-size:15px}
+ #coach[data-card=step] .why{font-size:12px;line-height:1.35}
+ #coach[data-card=step] .cue{margin-top:6px;padding:7px 9px}
+ #coach[data-card=step] footer{margin-top:4px}
+}
+@media (max-height:540px){
+ #coach[data-card=step]{width:300px}
+ #coach[data-card=step] .why{display:none}
+ #coach:not([data-card=step]){padding:12px 18px;max-height:calc(100dvh - 16px);overflow:auto}
+ #coach:not([data-card=step]) .primary{margin-top:10px}
+}
+@media (prefers-reduced-motion:reduce){#coach,#coach-veil{transition:none}#coach-mark:after,#coach-arrow path{animation:none}#coach-arrow.below path{transform:scaleY(-1)}}

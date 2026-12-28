@@ -65,6 +65,8 @@ pub(super) fn collect(db: &mut Connection, w: &World, u: &User) -> Result<Value>
             LEFT JOIN payments y ON y.purchase_id=p.id WHERE p.account_id=?1 ORDER BY p.created"))?,
         "tokens":list(concat!("SELECT amount,description,", time!("created"), " AS created FROM ledger WHERE account_id=?1
             UNION ALL SELECT amount,reason,", time!("created"), " FROM adjustments WHERE account_id=?1 ORDER BY 3"))?,
+        "tutorials":list(concat!("SELECT lesson,goal AS steps_done,", time!("tick_ms/1000"), " AS last_played,",
+            time!("finished"), " AS completed FROM lessons WHERE account_id=?1 ORDER BY tick_ms"))?,
         // Without who did it, which can be somebody else.
         "activity":list(concat!("SELECT action,detail,", time!("created/1000"), " AS created FROM audit
             WHERE account_id=?1 ORDER BY audit.created"))?

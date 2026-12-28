@@ -19,6 +19,7 @@ TABLES = {
     "paces": "campaign_id,pace",
     "speeds": "campaign_id,rate",
     "public_games": "campaign_id,about,places,boosts,joining",
+    "lessons": "account_id,lesson,goal,state,tick_ms,finished",
     "admins": "account_id,created",
     "settings": "name,value",
     "audit": "id,created,actor,account_id,campaign_id,action,detail",

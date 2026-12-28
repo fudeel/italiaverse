@@ -211,7 +211,7 @@ pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<(
     }
     let name: String = tx.query_row("SELECT name FROM accounts WHERE id=?1", [id], |r| r.get(0))?;
     audit::rename(tx, id, &name, t!("lobby.former_player"))?;
-    for table in ["sessions", "admins", "suspended_accounts"] {
+    for table in ["sessions", "admins", "suspended_accounts", "lessons"] {
         tx.execute(&format!("DELETE FROM {table} WHERE account_id=?1"), [id])?;
     }
     tx.execute(

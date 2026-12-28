@@ -119,6 +119,24 @@ dialog .line{justify-content:flex-end;margin-top:6px}
 #message:not(:empty){opacity:1;transform:translate(-50%,0)}
 
 /* My games */
+/* The tutorials: small cards in rows of four, and on a phone one row to swipe through. */
+.school{margin:22px 0 0}
+.school .section-title{margin:0 0 4px}
+.school .head{align-items:flex-end;margin-bottom:13px}
+.school .head p{font-size:.95rem}
+.lessons{display:grid;gap:11px;grid-template-columns:repeat(auto-fill,minmax(245px,1fr))}
+.lesson{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;padding:13px 14px;border:1px solid var(--rule);border-radius:15px;background:var(--glass);color:inherit;text-decoration:none;transition:transform .25s,border-color .25s}
+.lesson:hover{transform:translateY(-3px);border-color:#ffd57a9c}
+.lesson i{grid-row:1/3;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#ffd57a1f;color:var(--gold)}
+.lesson i .icon{width:21px;height:21px}
+.lesson b,.lesson small{display:block}
+.lesson b{line-height:1.25}
+.lesson small{margin-top:3px;line-height:1.35}
+.lesson em{justify-self:start;display:flex;align-items:center;gap:5px;margin-top:4px;color:var(--gold);font-style:normal;font-weight:700;font-size:.86rem}
+.lesson em .icon{width:15px;height:15px}
+.lesson.next{border-color:#ffd57a8c;box-shadow:0 0 0 3px #ffd57a1c}
+.lesson.done i,.lesson.done em{color:var(--leaf)}
+.lesson.done i{background:#7be0a41c}
 .games{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr))}
 .game{padding:0;overflow:hidden;display:flex;flex-direction:column;position:relative;transition:transform .3s cubic-bezier(.2,.9,.3,1),border-color .3s,box-shadow .3s}
 .game:hover{transform:translateY(-5px);border-color:#a5e6ee80;box-shadow:0 26px 54px #01121c99,inset 0 1px #d6f8fb1f}
@@ -313,6 +331,8 @@ body{padding-bottom:var(--notice,0px)}
   .page-heading .line,.private .line{width:100%}.page-heading .line>*,.private .line>*{flex:1}
   .card{padding:18px}
   .game,.board{padding:0}
+  .lessons{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(74vw,265px);overflow-x:auto;scroll-snap-type:x proximity;margin:0 calc(-1*var(--gutter));padding:4px var(--gutter) 12px;scrollbar-width:none}
+  .lesson{scroll-snap-align:center}
   .board{min-height:280px}
   .hide-small{display:none!important}
   .stored li{grid-template-columns:minmax(0,1fr)}

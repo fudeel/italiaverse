@@ -90,7 +90,7 @@ function auth(screen) {
 
 /* My games: the public ones first, with the live one on top, then the private ones */
 async function dashboard() {
-  const [games,open]=await Promise.all([api("games"),api("public")]),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
+  const [games,open,school]=await Promise.all([api("games"),api("public"),api("lessons")]),active=games.filter(g=>!g.archived),old=games.filter(g=>g.archived);
   const live=open.find(g=>g.live)?.id,star=g=>g.id===live?`<span class="pill warm">${icon("star")}${t("pages.live")}</span>`:"";
   const card=g=>`<article class="card game ${g.id===live?"first":""}">
     <a class="sea" href="${g.closed?"/game/manage?id="+g.id:play(g.id)}" data-map="${g.id}" aria-label="${g.closed?t("word.open"):t("word.play")}: ${esc(g.title)}"><span class="badges"><span class="line">${state(g)}${star(g)}</span>${g.players>1?`<span class="pill">${icon("people")}${g.online?t("portal.online_of",g.online,g.players):count("players",g.players)}</span>`:""}</span></a>
@@ -107,10 +107,15 @@ async function dashboard() {
     <div class="line">${g.open?`<a class="gold small" href="${to}">${icon("flag")}${t("portal.choose_region")}</a>`:`<span class="pill">${icon("lock")}${g.players>=g.places?t("portal.full"):t("pages.closed")}</span>`}</div></div></article>`;
   };
   const common=[...active.filter(g=>g.public).map(g=>({...g,mine:true})),...open.filter(g=>!g.joined)].sort((a,b)=>(b.id===live)-(a.id===live)),own=active.filter(g=>!g.public);
-  page(active.length?t("pages.my_games"):t("portal.choose_game"),`<h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>
+  // The tutorials stand above the games until all of them are done, then below.
+  const {lessons,tokens}=school,done=lessons.filter(l=>l.done).length,next=lessons.find(l=>!l.done);
+  const tutorials=`<section class="school"><div class="head"><div><h2 class="section-title">${icon("book")}${t("portal.learn")}</h2><p>${t("portal.learn_line",tokens)}</p></div><span class="pill ${next?"warm":"cool"}">${next?"":icon("check")}${t("portal.lessons_done",done,lessons.length)}</span></div>
+    <div class="lessons">${lessons.map(l=>`<a class="lesson ${l.done?"done":""} ${l===next?"next":""}" href="/game/play?lesson=${l.code}"><i>${icon(l.icon)}</i><span><b>${esc(l.title)}</b><small>${esc(l.line)}</small></span><em>${l.done?icon("check")+t("portal.lesson_done"):icon("token")+t("portal.lesson_tokens",tokens)}</em></a>`).join("")}</div></section>`;
+  page(active.length?t("pages.my_games"):t("portal.choose_game"),`${next?tutorials:""}<h2 class="section-title">${icon("globe")}${t("portal.public_games")}</h2>
     ${common.length?`<div class="games">${common.map(g=>g.mine?card(g):offer(g)).join("")}</div>`:`<p class="empty">${t("portal.no_public_games_right")}</p>`}
     <div class="head private"><h2 class="section-title">${icon("lock")}${t("portal.private_games")}</h2><div class="line"><a class="ghost small" href="/game/join">${icon("people")}${t("portal.join_code")}</a><a class="${common.length?"ghost":"gold"} small" href="/game/new">${icon("add")}${t("portal.new_private_game")}</a></div></div>
     ${own.length?`<div class="games">${own.map(card).join("")}</div>`:`<p>${t("portal.alone_or_friends_you")}</p>`}
+    ${next?"":tutorials}
     ${old.length?`<details><summary class="section-title">${icon("arrow")}${t("portal.archived",old.length)}</summary><div class="rows card">${old.map(g=>`<div class="row">${dot(g.region)}<div class="grow"><b>${esc(g.title)}</b><small>${esc(session.regions[g.region])} · ${gameDate(g.minute)}</small></div><button class="ghost small" data-restore="${g.id}">${t("portal.restore")}</button></div>`).join("")}</div></details>`:""}`,
     {lead:esc(t("portal.hello",user.name))});
   for(const g of [...common,...own])draw($(`[data-map="${g.id}"]`),g.owners,g.region===undefined?{whole:true}:{mine:g.region}).catch(()=>{});

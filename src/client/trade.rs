@@ -290,7 +290,7 @@ impl App {
         };
         write!(
             s,
-            "</div><form class='operations post' id='post-{}-{}'><input type='hidden' name='form' value='post'><input type='hidden' name='wanted' value='{}'><input type='hidden' name='good' value='{k}'><label>{}<input required type='number' name='qty' min='1' max='{qty}' value='{}' data-live='bid-qty'></label><label>{}<input required type='number' name='price' min='1' max='{price}' data-exact></label><label>{}<select name='coin' data-change='bid-coin'>{coins}</select></label><label>{}<select name='to' data-change='bid-to'>{readers}</select></label><button class='primary' {}>{}</button></form><p class='tip'>{}</p>",
+            "</div><form class='operations post' id='post-{}-{}-{k}'><input type='hidden' name='form' value='post'><input type='hidden' name='wanted' value='{}'><input type='hidden' name='good' value='{k}'><label>{}<input required type='number' name='qty' min='1' max='{qty}' value='{}' data-live='bid-qty'></label><label>{}<input required type='number' name='price' min='1' max='{price}' data-exact></label><label>{}<select name='coin' data-change='bid-coin'>{coins}</select></label><label>{}<select name='to' data-change='bid-to'>{readers}</select></label><button class='primary' {}>{}</button></form><p class='tip'>{}</p>",
             self.trade_side,
             self.bid.last,
             u8::from(buying),

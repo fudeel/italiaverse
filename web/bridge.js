@@ -4,6 +4,7 @@ import { startGround } from "./ground.js";
 import { holdButton } from "./hold.js";
 import * as loading from "./loading.js";
 import { fullScreen } from "./full.js";
+import { startCoach } from "./coach.js";
 import { t, number, language, switcher } from "./text.js";
 const meshes = new Map();
 const el = id => document.getElementById(id);
@@ -17,7 +18,9 @@ let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
 const portal = location.pathname === "/game/play";
 document.body.classList.toggle("live-game",portal);
-const campaign = new URLSearchParams(location.search).get("id");
+const params = new URLSearchParams(location.search), campaign = params.get("id");
+// A tutorial instead of a game. Its scene belongs to the account, and it ends with a card.
+let lesson = params.get("lesson"), over = false;
 const menu = el("campaign-menu");
 let wallet, balance = 0;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
@@ -43,20 +46,23 @@ function notify(text,time=3800) {
   timer = setTimeout(()=>el("toast").textContent="",time);
 }
 fullScreen(el("full"),el("full-hint"),notify);
-async function request(body, boost) {
+// `extra` is something to buy with tokens, or how a tutorial begins.
+async function request(body, extra) {
+  // The scene of a tutorial that ended is gone. Only another one can begin.
+  if (over && !extra) return;
   if (busy) {
-    if (boost) return false;
+    if (extra) return false;
     if (body && !pending) pending = body;
     else if (body) notify(t("play.please_wait_current_request"));
     return;
   }
   busy = true;
   try {
-    const response = portal ? await fetch(boost?"/api/spend":body?"/api/order":"/api/state", {
+    const response = portal ? await fetch(lesson?"/api/lesson":extra?"/api/spend":body?"/api/order":"/api/state", {
       method:"POST",headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({id:campaign,command:body?JSON.parse(body):undefined,...boost})
+      body: JSON.stringify({...(lesson?{lesson}:{id:campaign}),command:body?JSON.parse(body):undefined,...extra})
     }) : await fetch(body?"/api/command":"/api/game",body?{method:"POST",body,headers:{"Content-Type":"application/json","X-Player":player}}:{headers:{"X-Player":player}});
-    let result;
+    let result, news;
     if (portal) {
       if (response.status===401) return location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
       if (response.status===404) return location.replace("/game");
@@ -68,6 +74,7 @@ async function request(body, boost) {
       }
       result=data.state;
       balance=data.balance;
+      news=data.lesson;
     } else result=await response.text();
     // The simulation belongs to the administrators.
     if (!portal && response.status===403) return location.replace("/admin?next=simulation");
@@ -78,8 +85,12 @@ async function request(body, boost) {
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && !boost && (drag || adrift || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
-    if (body || previous!==result) send((body?"ok:":"state:")+result);
+    if (!body && !extra && !news?.done && (drag || adrift || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
+    if (news) {
+      send("lesson:"+JSON.stringify(news));
+      over = news.done;
+    }
+    if (body || news?.fresh || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
     if (portal && el("coin-count")) el("coin-count").textContent=balance;
     return true;
@@ -99,14 +110,15 @@ async function request(body, boost) {
 }
 function walletMenu() {
   el("coin-balance").textContent=balance;
-  el("wallet-info").textContent=wallet.mode==="local"?t("play.test_tokens_note"):wallet.mode==="test"?t("play.stripe_tokens_note"):t("play.tokens_note");
-  el("buy-coins").href="/game/credits?game="+encodeURIComponent(campaign);
+  el("wallet-info").textContent=lesson?t("tutorial.menu_note"):wallet.mode==="local"?t("play.test_tokens_note"):wallet.mode==="test"?t("play.stripe_tokens_note"):t("play.tokens_note");
+  el("buy-coins").href="/game/credits"+(lesson?"":"?game="+encodeURIComponent(campaign));
   el("buy-coins").textContent=wallet.store?t("play.get_tokens"):t("word.tokens");
   el("manage-game").href="/game/manage?id="+encodeURIComponent(campaign);
   el("manage-world").href="/admin#game/"+encodeURIComponent(campaign);
-  el("manage-world").hidden=!wallet.admin;
+  el("manage-game").hidden=!!lesson;
+  el("manage-world").hidden=!wallet.admin||!!lesson;
   el("boost-list").replaceChildren();
-  for (const boost of wallet.boosts) {
+  for (const boost of lesson?[]:wallet.boosts) {
     const button=document.createElement("button");
     const award=boost.tokens ? t("play.award_tokens",number(boost.tokens)) : boost.gold ? t("play.award_gold",number(boost.gold)) : t("play.award_influence",number(boost.power));
     button.textContent=t("play.costs",award,number(boost.cost));
@@ -214,7 +226,7 @@ try {
   if(portal){
     wallet=await fetch("/api/session").then(r=>r.json());
     if(!wallet.user) location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
-    if(!campaign) location.replace("/game");
+    if(!campaign&&!lesson) location.replace("/game");
     switcher(el("language"));
     el("leave-menu").onclick=()=>menu.close();
     menu.onclick=e=>{if(e.target===menu)menu.close()};
@@ -245,7 +257,7 @@ try {
   if(borders)send("comuni:"+borders);
   if(portal)send("portal"); resize();
   await loading.step(t("play.loading_game"),opened,2000,"3 / "+steps);
-  await request();
+  await request(undefined,lesson&&{start:"open"});
   // A painted relief stands in for the 3D world where the browser cannot draw it. It is the
   // largest file of the game, so nobody else asks for it.
   const paint=()=>{
@@ -273,7 +285,7 @@ try {
   };
   raise(true);
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !drag && !adrift && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
+  setInterval(()=>{if(!document.hidden && !over && !drag && !adrift && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
   // On a small screen the notes and the balance stand on top of the views, never over them.
   const views=el("minimap");
@@ -319,6 +331,14 @@ try {
   }
   el("panel-close").onclick=()=>{drawer();send("deselect")};
   narrow.addEventListener("change",()=>drawer());
+  if(lesson)startCoach(send,narrow);
+  // Another tutorial, or the same one again, in the page that is already open.
+  async function learn(code){
+    drawer();
+    lesson=code;
+    history.replaceState(null,"","?lesson="+encodeURIComponent(code));
+    while(await request(undefined,{start:"again"})===false&&busy)await new Promise(done=>setTimeout(done,60));
+  }
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&!sheet.hidden){e.preventDefault();sheet.hidden=true;return}
     if(e.key==="Escape"&&body.matches(".tools-open,.view-open,.province-open")&&!el("overlay").firstChild){
@@ -779,6 +799,8 @@ try {
       return;
     }
     if(moved&&e.detail){moved=false;return}
+    const course=e.target.closest("[data-lesson]");
+    if(course)return learn(course.dataset.lesson);
     let action=e.target.closest("[data-action]");
     if(map.contains(e.target)){
       if(placing())return;
@@ -808,6 +830,7 @@ try {
         orders(key.slice(7),parseFloat(sheet.style.left)-14,parseFloat(sheet.style.top)+30);
         return;
       }
+      if(el("coach").contains(action))return send(key);
       const fromPanel=el("panel").contains(action);
       if(!fromPanel&&!el("dock").contains(action))drawer();
       send(key,...point(e));

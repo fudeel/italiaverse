@@ -8,6 +8,7 @@ mod config;
 mod crypto;
 mod export;
 mod games;
+mod lessons;
 mod rooms;
 mod settings;
 mod weather;
@@ -112,10 +113,11 @@ fn exists(db: &Connection, sql: &str, params: impl rusqlite::Params) -> rusqlite
 
 /// Every step can run again on a database that already has it. The number of steps is the
 /// version of the database.
-const MIGRATIONS: [&str; 3] = [
+const MIGRATIONS: [&str; 4] = [
     include_str!("../../migrations/001_platform.sql"),
     include_str!("../../migrations/002_administration.sql"),
     include_str!("../../migrations/003_public_games.sql"),
+    include_str!("../../migrations/004_tutorials.sql"),
 ];
 fn migrate(db: &Connection) -> rusqlite::Result<()> {
     for step in MIGRATIONS {
@@ -321,6 +323,7 @@ fn api(
             | "/api/public"
             | "/api/live"
             | "/api/wallet"
+            | "/api/lessons"
             | "/api/my-data"
     );
     let v = if get && req.method() == &Method::Get {
@@ -438,6 +441,8 @@ fn api(
         "/api/manage" => rooms::manage(db, w, &u, &v),
         "/api/games" => games::list(db, w, &u),
         "/api/public" => games::public(db, &u),
+        "/api/lessons" => lessons::list(db, &u),
+        "/api/lesson" => lessons::play(db, w, &u, cfg, &v, reader(req)),
         "/api/create" => games::create(db, w, &u, &v),
         "/api/invite" | "/api/join" => games::join(db, w, &u, &v, path == "/api/join"),
         "/api/archive" => games::archive(db, &u, &v),

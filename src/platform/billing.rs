@@ -3,7 +3,11 @@
 use super::*;
 use auth::User;
 use std::{io::Write, process::Stdio};
-use versalis::{catalog::known, game::MAX_FUNDS};
+use versalis::{
+    catalog::{PRICES, known},
+    game::MAX_FUNDS,
+    tutorial::Lesson,
+};
 
 fn unavailable() -> Error {
     Error(
@@ -72,6 +76,25 @@ pub(super) fn adjust(
         params![crypto::random(), id, cfg.wallet(), amount, kind, reason, now()],
     )?;
     Ok(())
+}
+/// The tokens for a tutorial. The id is made of the account, the lesson and the wallet, so
+/// nobody gets them twice. Returns how many came in now.
+pub(super) fn reward(
+    tx: &rusqlite::Transaction,
+    cfg: &Config,
+    id: &str,
+    lesson: Lesson,
+) -> Result<i64> {
+    let tokens = PRICES.lesson;
+    let once = format!("lesson:{id}:{}:{}", lesson.code(), cfg.wallet());
+    if tokens == 0 {
+        return Ok(0);
+    }
+    let new = tx.execute(
+        "INSERT INTO adjustments(id,account_id,mode,amount,kind,reason,created) VALUES (?1,?2,?3,?4,'grant',?5,?6) ON CONFLICT DO NOTHING",
+        params![once, id, cfg.wallet(), tokens, t!("tutorial.completed", lesson.title()), now()],
+    )?;
+    Ok(tokens * new as i64)
 }
 /// Take back the tokens of a paid order once, or restore them after a dispute was won.
 fn reverse(tx: &rusqlite::Transaction, purchase: &str, kind: &str) -> Result<bool> {

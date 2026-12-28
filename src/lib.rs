@@ -39,6 +39,7 @@ pub mod sight;
 pub mod steward;
 pub mod treasury;
 pub mod treaty;
+pub mod tutorial;
 pub mod victory;
 pub mod warehouse;
 pub mod weather;

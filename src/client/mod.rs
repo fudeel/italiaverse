@@ -3,6 +3,7 @@ mod art;
 mod balance;
 mod barracks;
 mod cabinet;
+mod coach;
 mod command;
 mod council;
 mod fleet;
@@ -189,9 +190,11 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 study: String::new(),
                 notes: vec![],
                 name: t!("word.player").into(),
+                lesson: None,
             });
         } else if let Some(a) = app.as_mut() {
-            a.handle(s, x, y, z)
+            a.handle(s, x, y, z);
+            a.guide()
         }
     })
 }
@@ -298,6 +301,8 @@ struct App {
     notes: Vec<Event>,
     /// The name this browser joins an online game with.
     name: String,
+    /// The tutorial that this scene belongs to.
+    lesson: Option<coach::Coach>,
 }
 fn duration(m: i64) -> String {
     if m >= 60 {
@@ -752,6 +757,7 @@ impl App {
                 cmd,
                 "state"
                     | "ok"
+                    | "lesson"
                     | "lobby"
                     | "name"
                     | "join"
@@ -785,6 +791,9 @@ impl App {
                 }
             }
             "state" | "ok" => self.receive(data, cmd == "ok"),
+            "lesson" => self.learn(data),
+            "coach" if data == "begin" => self.begin_lesson(),
+            "coach" => self.find_lesson(),
             "lobby" => {
                 if let Ok(lobby) = serde_json::from_str::<hud::Lobby>(data) {
                     // A seat lost to another browser asks for a region again.

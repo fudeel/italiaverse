@@ -169,9 +169,15 @@ pub struct Catalog {
     /// Gold for one unit where computer governments sell their surplus. They keep what costs 0.
     #[serde(default)]
     pub surplus_price: Stock,
+    /// Tokens for a player who completes a tutorial, once for each.
+    #[serde(default = "lesson_tokens")]
+    pub lesson: i64,
     pub packs: Vec<Pack>,
     pub boosts: Vec<Boost>,
     pub items: BTreeMap<String, Item>,
+}
+fn lesson_tokens() -> i64 {
+    5
 }
 const DEFAULT_PRICES: &str = include_str!("../data/prices.json");
 const DEFAULT_TREE: &str = include_str!("../data/research.json");
@@ -248,6 +254,7 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
             && (0..=1_000_000).contains(&c.production.setup_minutes)
             && c.surplus_price.iter().all(|v| (0..=10_000).contains(v))
             && (0..=1_000_000).contains(&c.starting_tokens)
+            && (0..=1_000_000).contains(&c.lesson)
     );
     for (id, p) in &c.items {
         assert!(

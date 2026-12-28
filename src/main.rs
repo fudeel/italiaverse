@@ -257,6 +257,7 @@ fn handle(
         "/ribbons.js" => ("text/javascript", include_bytes!("../web/ribbons.js")),
         "/scatter.js" => ("text/javascript", include_bytes!("../web/scatter.js")),
         "/full.js" => ("text/javascript", include_bytes!("../web/full.js")),
+        "/coach.js" => ("text/javascript", include_bytes!("../web/coach.js")),
         "/hold.js" => ("text/javascript", include_bytes!("../web/hold.js")),
         "/loading.js" => ("text/javascript", include_bytes!("../web/loading.js")),
         "/life.js" => ("text/javascript", include_bytes!("../web/life.js")),

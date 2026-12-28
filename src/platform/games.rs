@@ -319,6 +319,15 @@ pub(super) fn refresh(db: &mut Connection, w: &World, user: Option<&str>) -> Res
     Ok(())
 }
 
+/// Carry out an order of a player, if players can give it.
+pub(super) fn command(g: &mut Game, w: &World, v: &Value) -> Result<()> {
+    let cmd: Command = serde_json::from_value(v["command"].clone())
+        .map_err(|_| Error::invalid(t!("games.invalid_command")))?;
+    if crate::admin_only(&cmd) || matches!(cmd, Command::Switch(_) | Command::Join { .. }) {
+        return Err(Error::denied());
+    }
+    g.apply(w, cmd).map_err(Error::invalid)
+}
 pub(super) fn play(
     db: &mut Connection,
     w: &World,
@@ -349,12 +358,7 @@ pub(super) fn play(
         return Err(Error::invalid(t!("games.region_can_no_longer")));
     }
     if path == "/api/order" {
-        let cmd: Command = serde_json::from_value(v["command"].clone())
-            .map_err(|_| Error::invalid(t!("games.invalid_command")))?;
-        if crate::admin_only(&cmd) || matches!(cmd, Command::Switch(_) | Command::Join { .. }) {
-            return Err(Error::denied());
-        }
-        g.apply(w, cmd).map_err(Error::invalid)?;
+        command(&mut g, w, v)?;
     } else if path == "/api/spend" {
         billing::spend(&tx, cfg, u, id, &mut g, v)?;
     }

@@ -91,6 +91,7 @@ pub(super) fn watch(cfg: Arc<Config>) {
         loop {
             // The reason is on the console already, and the next hour tries again.
             let _ = audit::prune(&db);
+            let _ = lessons::prune(&db);
             let _ = daily(&db, &cfg);
             std::thread::sleep(Duration::from_secs(3600));
         }
