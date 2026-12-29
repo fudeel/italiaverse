@@ -53,7 +53,6 @@
     "attack": {"gold":50,"per_unit":5},
     "diplomacy": {"gold":40,"power":15},
     "spy": {"gold":120,"power":4,"minutes":240},
-    "spy_secrets": {"gold":120,"power":6,"minutes":180},
     "spy_recon": {"gold":90,"power":4,"minutes":120},
     "spy_sabotage": {"gold":300,"power":20,"minutes":360},
     "spy_influence": {"gold":150,"power":8,"minutes":180},

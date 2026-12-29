@@ -18,12 +18,10 @@ A garrison guards its route. A barricade adds 15 defense and a trap removes one 
 
 ## Relations and conquest
 
-Select a foreign province in **Happiness**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. [Spies and counter-espionage](../GUIDE.md#spies-and-counter-espionage) explains training, risk and research. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+Select a foreign province in **Political**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. A spy stays there and watches the side you choose: happiness, region, politics, economy or troops. For anything more, press **Missions** and choose an assignment. [Spies and counter-espionage](../GUIDE.md#spies-and-counter-espionage) explains training, risk and research. A province can have one spy of yours that stays and one on an assignment. The effect of an assignment lasts 24 campaign hours.
 
 | Assignment | Effect |
 | --- | --- |
-| Steal secrets | Reveal completed research, campaign tokens, oil, iron and local traps. |
-| Scout troops | Report the garrison by unit type and reveal troops at road intersections. |
 | Sabotage infrastructure | Disable local production and fortifications while repairs are underway. |
 | Secret propaganda | Gain as much reputation as an open propaganda mission, and add 10 to each of your propaganda missions arriving in that province. |
 | Start a revolt | Take the province without a war from 50% reputation. A capital never revolts. |
@@ -74,7 +72,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `items` | Each key is a unique ID. Keep the existing IDs so saved orders and research links remain valid. |
 | `gold`, `power` | Treasury money and influence. Use `bullion` for gold as a material. |
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
-| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The five `spy_*` entries set mission fees and travel times, and `spy` the price and time of training a spy. |
+| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. `spy_recon` sets the fee and the way of a spy that stays in a province, the other three `spy_*` entries those of the missions, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
 | `surplus_price` | Gold for one unit of oil, iron, gold bullion, electronics and silicon that computer governments sell at midnight. 0 keeps a good off the market. The price falls to this value as their stock grows to 1,000, and it is almost twice as high when they have little. |
 | `lesson` | Tokens in the account of a player who completes a tutorial, once for each. 0 gives none. |
