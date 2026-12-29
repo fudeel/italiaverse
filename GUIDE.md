@@ -347,6 +347,12 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | Location | Responsibility |
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
+| `src/platform/config.rs`, `.env.example` | Every key and setting of the server. No other file reads a key |
+| `src/platform/members.rs`, `src/platform/google.rs`, `src/platform/firebase.rs` | Accounts at Firebase, signing in with Google, and the requests to both |
+| `src/platform/mirror.rs` | What Firestore and Firebase learn from the server, with a list of what still has to go out |
+| `src/platform/shop.rs`, `src/platform/billing.rs` | Products, prices and the webhook of Stripe, and orders, payments and wallets |
+| `src/platform/web.rs` | Requests of the server to other servers, through curl |
+| `tests/accounts.mjs`, `tests/services.mjs` | Accounts and payments from the first email to the refund, with stand-ins for Google and Stripe |
 | `src/platform/rooms.rs` | The page of one game: standings, news, clock, invites and players |
 | `languages/`, `src/language.rs`, `web/text.js`, `build.rs` | Every text that people read, one file per language, how Rust and the pages find them, and the script that puts the files into the program. `tests/language.rs` and `tests/text.mjs` check them |
 | `deploy/`, `tests/deploy.sh`, `tests/server.sh` | The program for Windows that puts the game on a server and turns HTTPS on, the two scripts it runs there, a test of the scripts, and the container it runs in. `.github/workflows/portable.yml` publishes the releases it installs |

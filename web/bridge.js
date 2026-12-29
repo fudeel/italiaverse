@@ -22,7 +22,7 @@ const params = new URLSearchParams(location.search), campaign = params.get("id")
 // A tutorial instead of a game. Its scene belongs to the account, and it ends with a card.
 let lesson = params.get("lesson"), over = false, sent = false;
 const menu = el("campaign-menu");
-let wallet, balance = 0;
+let wallet, balance = 0, counted = false;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
 // Only the isolated simulator uses a local browser token.
 const player = portal ? null : (() => {
@@ -74,7 +74,10 @@ async function request(body, extra) {
         return false;
       }
       result=data.state;
+      // A payment that took its time, or a gift, comes in while the player is here.
+      if (counted && !lesson && !body && !extra && data.balance>balance) notify(t("play.tokens_arrived",number(data.balance-balance)),8000);
       balance=data.balance;
+      counted=true;
       news=data.lesson;
     } else result=await response.text();
     // The simulation belongs to the administrators.

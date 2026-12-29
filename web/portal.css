@@ -244,7 +244,7 @@ details[open]>summary .icon{transform:rotate(90deg)}
 .gate{display:grid;place-items:center;min-height:calc(100vh - 90px);padding:20px var(--gutter) 60px}
 .gate .card{width:min(440px,100%);padding:30px;animation:rise .6s both cubic-bezier(.2,.8,.2,1)}
 .gate h1{font-size:clamp(28px,3vw,38px);margin-bottom:20px}
-.gate form+p{margin-top:20px;text-align:center}
+.gate form~p{margin-top:20px;text-align:center}.gate form~p+p{margin-top:8px}
 .gate .chosen{margin-bottom:20px}
 .gate .gold{min-height:54px}
 .gate .link{justify-self:start;font-size:.92rem}

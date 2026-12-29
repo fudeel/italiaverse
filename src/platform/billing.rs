@@ -499,6 +499,12 @@ pub(super) fn confirm(db: &mut Connection, cfg: &Config, u: &User, v: &Value) ->
     let sid:String=db.query_row("SELECT checkout FROM purchases WHERE id=?1 AND account_id=?2 AND mode=?3 AND checkout IS NOT NULL",
         params![key,u.id,cfg.mode],|r|r.get(0)).optional()?.ok_or_else(||Error::invalid(t!("billing.unknown_checkout")))?;
     let mut now = session(cfg, &sid)?;
+    // Whoever gives up after a card was refused reads that it was refused.
+    let failed = exists(
+        db,
+        "SELECT 1 FROM orders WHERE purchase_id=?1 AND status='failed'",
+        [key],
+    )?;
     if v["cancel"] == true && now["status"] == "open" {
         // Nobody can pay this order later by mistake.
         let end = format!("checkout/sessions/{sid}/expire");
@@ -511,7 +517,11 @@ pub(super) fn confirm(db: &mut Connection, cfg: &Config, u: &User, v: &Value) ->
             mark(db, key, "cancelled", "open failed expired")?;
         }
     }
-    settle(db, cfg, &now)
+    let mut result = settle(db, cfg, &now)?;
+    if failed && result["status"] == "cancelled" {
+        result["status"] = json!("failed");
+    }
+    Ok(result)
 }
 /// Ask Stripe about orders of which it never said how they ended.
 pub(super) fn chase(db: &mut Connection, cfg: &Config) -> Result<()> {

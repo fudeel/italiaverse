@@ -61,11 +61,11 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build off
 
 ### Put it on the server with a double-click
 
-`risorgimento-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, updates it later, and turns HTTPS on. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
+`risorgimento-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, updates it later, turns HTTPS on, and gives it the [keys of Firebase and Stripe](#set-the-keys-of-firebase-and-stripe). Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
 
 1. It shows the IP address from the last time. Press Enter to keep it, or type another one.
 2. The first time, it offers to remember this PC. With yes, only the first start asks for the root password.
-3. A menu asks what to do. Press Enter to install the game or update it, or type a number for [HTTPS](#turn-https-on).
+3. A menu asks what to do. Press Enter to install the game or update it, or type a number for [HTTPS](#turn-https-on) or the [keys](#set-the-keys-of-firebase-and-stripe).
 4. Type the root password of the server when it asks. It goes straight to the `ssh` of Windows, and nothing stores it.
 
 An update puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `risorgimento-linux.run` on the program. That skips the menu.
@@ -75,7 +75,7 @@ The software and the data are in two folders on the server:
 | Folder | What is in it |
 | --- | --- |
 | `/opt/risorgimento` | The software. Every update replaces it, and you can delete it at any time |
-| `/var/lib/risorgimento` | The database in `saves`, its copies, the test simulation, `.env`, and in `before-deploy` the database as it was before each of the last 10 updates. No update deletes it |
+| `/var/lib/risorgimento` | The database in `saves`, its copies, the test simulation, `.env` with all [keys](#set-the-keys-of-firebase-and-stripe), and in `before-deploy` the database as it was before each of the last 10 updates. No update deletes it |
 
 The first time, it moves the database of an earlier installation to its new folder and removes the old files. If a new version does not start, the version from before comes back with all its data.
 
@@ -150,6 +150,28 @@ play.example.org {
 ```
 
 Create a file named `.env` beside `risorgimento-linux.run`, or in the data folder if you use one, with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
+
+### Set the keys of Firebase and Stripe
+
+Without keys everything works on the server alone, and nobody can buy tokens. With the key of Firebase, players sign in with an email or with Google, get an email that confirms their address, and set a forgotten password themselves. With the key of Stripe they buy tokens. Turn HTTPS on first.
+
+**All keys are in one place:** the file `.env` in `/var/lib/risorgimento` on the server, which only the game and root can read. No page, log or release has them in it. **Never put a key into this repository, a chat or an email.** Whoever sees one can use it.
+
+1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file.
+2. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key**. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
+3. Start `risorgimento-deploy.exe` and choose **5**. Drag the JSON file onto the window, paste the secret key and type the email address for the administrator. Enter alone keeps what the server has.
+4. Delete the JSON file, or keep it where nobody else can read it.
+
+The game tries the keys before it restarts. If one does not work, the window says why and the server goes on as before. To replace a key later, do the same again and delete the old one in the console it came from.
+
+What only you can do, once:
+
+- **Firebase → Authentication → Sign-in method:** turn on **Email/Password** and **Google**.
+- **Google Cloud → APIs and services → [Credentials](https://console.cloud.google.com/apis/credentials):** open the web client and add `https://YOUR-ADDRESS/game/google` to **Authorized redirect URIs**. Until then the button of Google stays hidden. The window of step 3 says so and shows the address.
+- **Firebase → Project settings → Public-facing name:** the name that the emails show.
+- **Stripe → Products:** one product for each pack, with a one-time price. The number in the name is the number of tokens, such as `10Token`. A product with another name needs `tokens` in its metadata. Everything you change there arrives in the game by itself.
+
+The server tells Stripe by itself where to report payments. **Administration → Server → Connected services** shows whether everything answers. [The platform guide](doc/player-platform.md#accounts-at-firebase) has the details.
 
 ### Say who runs the site
 
@@ -538,6 +560,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] Eight optional tutorials with arrows on the real screens, each with tokens as a gift.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.
 - [x] Local SQLite, PostgreSQL export, token history, boosts and simulated or Stripe Checkout purchases with refunds and disputes.
+- [x] Accounts at Firebase with verified emails, new passwords by email and sign-in with Google, copied to Firestore together with the payments.
 - [x] An animated public website, a page for each game with its clock, invites and standings, and an administration for players, games, tokens, the store and the server.
 - [x] Private games for players, and public games with their own speed, starting resources and rules for administrators to open.
 - [x] Daily copies of the database, one before every update, and commands to back up, restore and change a password.

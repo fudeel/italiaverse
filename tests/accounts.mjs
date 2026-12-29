@@ -213,8 +213,9 @@ try {
   await S.report("payment_intent.payment_failed",{id:"pi_no",livemode:false,metadata:sold.asked.metadata});
   assert.equal((await anna("confirm",{order:sold.client_reference_id})).status,"failed");
   assert.equal((await anna("wallet")).pending[0].status,"failed");
-  assert.equal((await anna("confirm",{order:sold.client_reference_id,cancel:true})).status,"cancelled");
+  assert.equal((await anna("confirm",{order:sold.client_reference_id,cancel:true})).status,"failed");
   assert.equal(sold.status,"expired","nobody can pay it later");
+  assert.deepEqual((await anna("wallet")).pending,[]);
   sold=await buy(anna,one);
   assert.equal((await anna("confirm",{order:sold.client_reference_id,cancel:true})).status,"cancelled");
   await S.report("checkout.session.expired",sold);
@@ -375,6 +376,14 @@ try {
   await delay(1200);
   S.down=false;
   await until("Firebase hears of it later",()=>documents("users").find(u=>u.name==="Luca C"));
+
+  // Somebody deleted this user in the console of Firebase. The player comes back with an email.
+  S.users.delete(user("luca@new.invalid").uid);
+  await client()("login",login("Luca"),401);
+  await client()("forgot",{email:"luca@new.invalid"});
+  const [lost_]=await until("the email to Luca",()=>mails("luca@new.invalid","PASSWORD_RESET").length&&mails("luca@new.invalid","PASSWORD_RESET"));
+  S.follow(lost_.code,"back in the game 1");
+  await client()("login",{email:"luca@new.invalid",password:"back in the game 1"});
 
   /* A deleted account leaves Firebase too, and the books keep only the numbers */
   await anna("login",login("Anna"));

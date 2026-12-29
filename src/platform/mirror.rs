@@ -133,7 +133,14 @@ fn send(db: &Connection, cfg: &Config, fb: &Firebase, job: &Job) -> Result<()> {
             let email: String =
                 db.query_row("SELECT email FROM accounts WHERE id=?1", [id], |r| r.get(0))?;
             let back = cfg.public.as_ref().map(|s| format!("{s}/game/login"));
-            done(fb.forgot(&email, &job.note, back.as_deref()))
+            match fb.forgot(&email, &job.note, back.as_deref()) {
+                // Somebody deleted the user in the console of Firebase.
+                Err(e) if e.reason() == "EMAIL_NOT_FOUND" => {
+                    members::mend(db, fb, id)?;
+                    done(fb.forgot(&email, &job.note, back.as_deref()))
+                }
+                other => done(other),
+            }
         }
         _ => Ok(()),
     }

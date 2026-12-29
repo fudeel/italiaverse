@@ -20,7 +20,7 @@ The browser remembers its region in the simulation under the address you used, s
 
 ### First campaign
 
-1. Create a player account. The email is a local sign-in identifier. There is no email delivery or ownership verification. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without the code there is no self-service password reset.
+1. Create a player account. Without [Firebase](#accounts-at-firebase) the email is only a name to sign in with, and nothing is ever sent to it. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without Firebase and without the code nobody can set a forgotten password themselves.
 2. **My games** opens. To play with everybody, choose a free region of the live game on top or of any other public game. A region picked on the home page is already chosen. For a game of your own, select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
 3. The clock starts on creation, on the date and the time in Italy. With **Fast**, one simulated minute takes one real second and a full day 24 minutes. With **Real time** the game stays on the Italian clock, and a switch gives it the real weather. The host of the game can pause the clock for everyone, change to real time or run it at 2×, 5× or 10×. After a break a game in real time goes on at the current time. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
 4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
@@ -67,18 +67,43 @@ Drag to pan and pinch to zoom. Tap a province to open its full-screen controls, 
 
 The default database is `saves/italia.sqlite3`. SQLite is bundled. While the server runs, copy it only with `--backup` or **Administration → Server → Save a copy now**, since a plain copy of the file can miss the newest changes. The server saves a copy every day in `backups` beside the database, keeps the last 14, and saves one before an update changes the database and before a restore, of which the last 5 each stay. `--restore FILE` puts one back while the server is stopped. The simulation keeps `admin.json` and `players.json` in `saves`. Treat the copies as private. Keep one server process per database. Access restrictions on the server directory matter because anyone able to edit local files can change accounts or balances.
 
-Passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,000 iterations. Only hashes of session tokens and recovery codes are stored. Sessions expire after 30 days. Changing your password revokes other sessions. Recovery revokes all old sessions. The browser sends the session cookie automatically. The server validates the owner or membership for each campaign action.
+Without Firebase, passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,000 iterations. Only hashes of session tokens and recovery codes are stored. Sessions expire after 30 days. Changing your password revokes other sessions. Recovery revokes all old sessions. The browser sends the session cookie automatically. The server validates the owner or membership for each campaign action.
+
+## Accounts at Firebase
+
+With `FIREBASE_KEY` the passwords are at Firebase Authentication. The game keeps its own accounts, sessions and games, and the server alone talks to Google: no page loads anything from there, and no key ever reaches a browser. Firestore gets a copy for the owner to read. **Nothing in the game reads Firestore, so a change made there changes nothing here.** Its rules can stay closed to everybody.
+
+| Collection | A document is | What is in it |
+| --- | --- | --- |
+| `users` | the UID of a player | `name`, `email`, `emailVerified`, `createdAt`, `updatedAt` |
+| `admin` | the UID of an administrator | `uid`, `email` |
+| `payments` | the number of an order that was paid | Who paid (`uid`, `account`, `name`, `email`), for what (`product`, `price`, `tokens`, `amountCents`, `currency`, `live`), `status`, which is `paid`, `refunded` or `disputed`, the numbers at Stripe and the times |
+
+**Players from before notice nothing.** At the first start with a key everybody gets a user and a document, without an email. Sessions go on. The old hash stays until the player signs in the next time: then the same password moves to Firebase. Whoever never comes back can still use a link from an email.
+
+**Signing up** sends an email with a link, and a line on top of the pages says so until the address is confirmed. A new address has to be confirmed again. A new password signs every other device out, also one that was set with an email.
+
+**Google.** The browser goes to Google and comes back to `/game/google` with a code, which the server exchanges. An address that has an account already opens that account. If nobody ever confirmed it, its old password, recovery code and sessions end, because Google has just proved whose address it is. Whoever has only Google confirms something important by coming from there again, within ten minutes.
+
+**The administrator** begins with the user name `admin` and no address, so Firebase cannot know them. `IV_ADMIN_EMAIL` gives them one, once. The user name still works for signing in. A password under 12 characters, such as the first one, never moves to Firebase.
+
+**When Google does not answer,** open sessions and games go on. Signing up and signing in with a password wait. What Firebase has to learn is in the table `outbox` and goes out later, after ten seconds at first and six hours at most.
+
+Delete accounts here, not in the console of Firebase. A deleted account leaves Authentication, `users` and `admin`, and its payments lose the name and the email. A user who was deleted in the console comes back when the player changes something or asks for a new password. The players of a database belong to one project: the server does not start with the key of another one.
 
 ## Configuration
 
-Copy `.env.example` to `.env` next to the executable if configuration is needed. Use one key per line, with no trailing comments. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
+Copy `.env.example` to `.env` next to the executable if configuration is needed. Every key and setting is there, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. On a server, 5 in the menu of `risorgimento-deploy.exe` writes the keys. `--check` tries them and changes nothing. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
 
 | Variable | Default and purpose |
 | --- | --- |
 | `IV_DATABASE_PATH` | `saves/italia.sqlite3` relative to the executable. Use a persistent local volume for a server. |
 | `IV_PUBLIC_URL` | Blank locally. Use an HTTPS origin such as `https://play.example.org` behind a reverse proxy. |
-| `STRIPE_SECRET_KEY` | Stripe secret API key for hosted Checkout. |
-| `STRIPE_WEBHOOK_SECRET` | Signing secret for this specific Stripe endpoint. |
+| `FIREBASE_KEY` | The service account of Firebase: the name of its JSON file, or the JSON itself on one line. Blank keeps the accounts on this server alone. |
+| `IV_ADMIN_EMAIL` | The address for the first administrator, whose user name is `admin`. Used once, while they have none. |
+| `STRIPE_SECRET_KEY` | The secret or restricted key of Stripe. A live one needs `IV_PUBLIC_URL`. |
+| `STRIPE_WEBHOOK_SECRET` | Usually blank, because the server makes its own webhook. Set it only for one made by hand or for `stripe listen`. |
+| `IV_GOOGLE_URL`, `IV_STRIPE_URL` | Only for tests: where the stand-ins of `tests/services.mjs` answer. |
 | `IV_WEATHER_URL` | The [compact Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) of MET Norway. Set another address only for a mirror or a proxy with the same answers. |
 | `IV_ALLOW_DEMO_ONLINE` | False. Set to true only for simulated purchases in a trusted, unkeyed LAN test. |
 
@@ -90,20 +115,18 @@ While a game with the real weather was open in the last day, the host asks `api.
 
 ## Stripe and tokens
 
-The host checks Stripe at startup when both keys are present and valid in form. It contacts Stripe through the system curl executable and uses hosted Checkout. An outage leaves the game available. An incomplete configuration disables purchases. With live keys the store also stays closed until an administrator says who runs the site and saves the link to the terms, then opens it under **Token store**. A failed Stripe call never switches to simulated fulfillment. Without keys the default local host offers clearly marked simulated purchases. The test, live and local ledgers are separate. Use a separate production database so simulated campaign advantages also stay in development.
+**Stripe is the only source of the products, the prices and the payments.** The store shows every active product with a one-time price and a number of tokens, sorted by that number. The number is `tokens` in the metadata of the product or, without it, the one in a name such as `10Token`. A product with several prices sells at its default one. **Administration → Token store** lists what the store shows and says why a product is missing. The server asks every ten minutes, when Stripe reports a change, and once more before a purchase: whoever saw an old price reads that it changed and pays nothing.
 
-| Pack | Tokens | One-time price |
-| --- | ---: | ---: |
-| Pocket | 100 | €1.99 |
-| Reserve | 300 | €4.99 |
-| Vault | 700 | €9.99 |
+With live keys the store stays closed until the server has Firebase, an administrator says who runs the site and saves the link to the terms, and then opens it under **Token store**. A store that was open with test keys does not open by itself with live ones. Without keys the default local host offers clearly marked simulated purchases, from the packs in `data/prices.json`. A failed call to Stripe never becomes a simulated purchase. The test, live and local wallets are separate. Use a separate production database so simulated campaign advantages also stay in development.
 
-50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the packs and boosts under **Administration → Token store**. The defaults are in `data/prices.json`. Each of the eight tutorials on the dashboard gives 5 tokens the first time that a player completes it, so an account gets 40 at most. The number is `lesson` in the same file. Clients submit a product code. Prices and amounts come from the server.
+50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the boosts under **Administration → Token store**. Each of the eight tutorials on the dashboard gives 5 tokens the first time that a player completes it, so an account gets 40 at most. The number is `lesson` in `data/prices.json`.
 
-1. For a local Stripe test, set a test secret key and use the webhook secret printed by `stripe listen --forward-to http://127.0.0.1:8080/api/stripe/webhook`. Use the default 127.0.0.1 address in the browser so the return URL has the same cookie. The Stripe CLI is optional and used only when testing Stripe webhooks locally.
-2. For live Checkout, set the public HTTPS origin, register `/api/stripe/webhook` in Stripe for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`, and supply the matching live key and endpoint secret. The host requires HTTPS configuration for live mode.
-3. The host verifies webhook signatures over the raw body within five minutes. It checks the stored session ID, reference, currency, amount, payment status and live/test mode. The return page can also request confirmation from Stripe. A unique ledger constraint prevents a duplicate credit. Pending sessions are visible for a day with a manual check option.
-4. Test with Stripe test keys and verify webhooks on the deployed host before accepting money. A full refund or a dispute takes the tokens of that purchase back, also when the player already spent some, so a balance can go below zero. A dispute you win returns them. A refund from the page of a player is sent to Stripe as well. Partial refunds and spent boosts are left as they are.
+1. Only a player with a confirmed address can buy. The server checks it, not only the page.
+2. The player pays on the page of Stripe. The session and the payment carry who buys what in their metadata: the number of the order, the UID, the number of the account, name, email, whether it is confirmed, whether Google is linked, the date they joined, product, price, tokens and site. So a dispute can be answered from the dashboard of Stripe alone.
+3. The server registers its webhook at `/api/stripe/webhook` by itself, keeps the secret in the database and makes a new one when somebody deleted it. It checks the signature over the raw body within five minutes, then the session, the reference, the currency, the amount, the status and live or test mode.
+4. The tokens come in once, through whatever is first: the webhook, the page the player returns to, or a question of the server every five minutes about orders without an end. The page says **Payment complete**, **failed**, **cancelled** or that the bank takes its time, and goes on by itself when that changes. In a game a line says that new tokens came in.
+5. A full refund or a dispute takes the tokens of that purchase back, also when the player already spent some, so a balance can go below zero. A dispute you win returns them. A refund from the page of a player is sent to Stripe as well. Partial refunds and spent boosts are left as they are.
+6. Try it with a test key first, and with the card 4242 4242 4242 4242.
 
 ## Linux
 
@@ -131,4 +154,4 @@ SQLite is the runtime database in this version. The host does not connect to Sup
 
 ## Verification
 
-Run `cargo test --locked` and rebuild the portable executable. Run `node tests/map_view.mjs`, `node tests/victory_view.mjs` and `node tests/portal.mjs`. These use isolated test data. The billing unit test exercises signed fixtures, altered bodies, expired signatures, wrong totals and repeated delivery without contacting Stripe.
+Run `cargo test --locked` and rebuild the portable executable. Run `node tests/map_view.mjs`, `node tests/victory_view.mjs`, `node tests/portal.mjs` and `node tests/accounts.mjs`. These use isolated test data. The last one plays players, Firebase, Google and Stripe on this computer, with `tests/services.mjs`: the move of old accounts, sign-ups, passwords, Google, products, payments, refunds, outages and deletion. The billing unit test exercises signed fixtures, altered bodies, expired signatures, wrong totals and repeated delivery without contacting Stripe.

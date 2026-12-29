@@ -447,14 +447,14 @@ async function store(result) {
       throw e;
     }
   });
-  if(result?.status==="open"&&!result.slow)follow(result);
+  if(result?.status==="open")follow(result);
 }
 // The page asks again until the payment is through or has failed, for two minutes.
-async function follow({order}) {
+async function follow({order,slow}) {
   for(let n=0;n<40;n++) {
     await new Promise(done=>setTimeout(done,3000));
     const now=await api("confirm",{order}).catch(()=>null);
-    if(now&&(now.status!=="open"||now.slow))return store({order,...now});
+    if(now&&(now.status!=="open"||now.slow!==slow))return store({order,...now});
   }
 }
 
