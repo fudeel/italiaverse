@@ -335,9 +335,9 @@ The top bar always shows your gold and influence with what every day adds, the a
 
 ### Government
 
-Open **Government** (G). Your government rules every province of your region. The top shows what it gives you now. Pick a goal, **Get rich**, **Attack**, **Defend** or **Win friends**, check the changes and press **Apply**.
+Open **Government** (G). Your government rules every province of your region. One page has all of it: your points and the form of government at the top, a goal for each taste below, and four branches, **Propaganda**, **Economy**, **Diplomacy** and **Army**. Each branch has its policies above its talents. Whatever you tap is explained in the bar at the bottom and joins one draft. **Apply** sends it with its price, and **Undo** drops it.
 
-To decide each part yourself, click a tile below the goals. The first is the form of government and the others are its policy slots. Each form has economic, military, diplomatic and wildcard slots, and a wildcard slot takes any card. **Welfare state** is switched in the Happiness view.
+The quickest way is a goal: **Get rich**, **Attack**, **Defend** or **Win friends** fills in a form and its policies. To decide each part yourself, click the form or a policy slot. Economic policies are in Economy, diplomatic ones in Diplomacy, military ones in Army, and Propaganda has the slot that takes any policy. The form decides how many slots there are. **Welfare state** is switched in the Happiness view.
 
 | Form | Slots | Bonus |
 | --- | --- | --- |
@@ -347,15 +347,15 @@ To decide each part yourself, click a tile below the goals. The first is the for
 | Military junta | 1 economic, 2 military, 1 wildcard | +5% defense |
 | Technocracy | 2 economic, 1 military, 1 diplomatic, 1 wildcard | Needs 8 provinces |
 
-The cards change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
+The policies change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new policy, and a new form costs 60 more. After a change of form the next one waits three days. Policies can change at any time.
 
 ### Political talents
 
-**Government → Talents** has four branches: **Propaganda**, **Economy**, **Diplomacy** and **Army**. You get one point at every midnight of the game, up to 10. Tap a talent to read it and to add a point, then press **Learn**. Until then **Undo** drops the choice.
+Policies cost influence, talents cost points. You get one point at every midnight of the game, up to 10. Tap a talent in **Government** to read it and to add a point, then press **Apply**.
 
 A talent has one to three ranks, and each costs a point. A row opens when you have spent 2 points in the same branch for every row above it. An arrow leads to a talent that needs all ranks of the one above. The last talent of a branch takes 7 points, so nobody can have two of them.
 
-**Take back** clears everything. Your points go back to 0 as well, and you get one again at every midnight.
+**Take back** clears all talents. Your points go back to 0 as well, and you get one again at every midnight.
 
 ### Where influence comes from
 
@@ -368,7 +368,7 @@ A talent has one to three ranks, and each costs a point. A row opens when you ha
 | Economy | 0.15 for every population level at 100% employment and prosperity |
 | Propaganda | +1% of what the people give for every 2 campaign points in foreign provinces, up to +75% |
 | Political presence | +10% of what the people give for each policy and +5% for each government with a treaty, a pact or a coalition, up to +75% |
-| Government and policies | The bonus of the form and of the cards |
+| Government and policies | The bonus of the form and of the policies |
 | Talents | Points a day and up to +85% of what the people give |
 
 Lazio starts with about 11 a day. The numbers are in [politics.json](data/politics.json).

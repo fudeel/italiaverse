@@ -213,7 +213,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 
 ### Government, ledger and rankings
 
-1. Press **G** or the crown button for **Government**. The top names your form of government, the provinces it rules and what it gives. Choose **Get rich**: the tiles fill with a merchant republic and its four policies, and the bar at the bottom lists the changes and the influence cost. Nothing is sent until you press **Apply**, and **Undo** drops the draft. Click a tile to choose that part yourself, and click a chosen policy again to take it out. When a choice is not allowed the bar says why, and how many days of influence are missing. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
+1. Press **G** or the crown button for **Government**. The bar at the bottom lists what your government gives now. Choose **Get rich**: the form changes to a merchant republic, its four policies appear above the talents of their branches with a dashed line, and the bar lists the changes and the influence cost. Nothing is sent until you press **Apply**, and **Undo** drops the draft. Click the form or a policy to choose it yourself, and click a chosen policy again to take it out. **No slot** in a branch leads to the forms that have one. When a choice is not allowed the bar says why, and how many days of influence are missing. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
 2. Press **B** for the **Ledger**. Tonight's income and expenses add up to the net shown in the top bar. **Borrow** adds 500 gold and a loan, and the interest line grows by 10. **Repay** returns it. Drag the army pay slider to 60%: the preview shows lower upkeep and combat strength at 80%. Release the slider to apply it, then check the attack plan of any army, whose forecast now uses the lower strength.
 3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth.
 4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, and troops.
@@ -234,7 +234,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Trade league | Diplomatic | +6 gold a day per trade pact |
 | Good neighbors | Diplomatic | +15 with computer governments |
 
-To try the talents, skip a few days with **Admin → Simulation clock** and open **Government → Talents**. Tap **Street orators** three times: the row below opens and the arrow to **Political clubs** turns gold. Press **Learn**, then open **Influence** to see what the talents add. **Take back** asks first, then leaves you with 0 points until the next midnight.
+To try the talents, skip a few days with **Admin → Simulation clock** and open **Government**. Tap **Street orators** three times: the row below opens and the arrow to **Political clubs** turns gold. Choose an economic policy as well: the button now names the points and the influence, and **Apply** sends both. Then open **Influence** to see what the talents add. **Take back** asks first, then leaves you with 0 points until the next midnight.
 
 ### Deals, wars and peace
 
@@ -390,7 +390,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
-| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans |
+| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans, policies and the bar that sends the draft |
 | `src/client/research.rs`, `data/research.json` | The research screen: a tab per branch, a row per track, a column per level and the selected project |
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |

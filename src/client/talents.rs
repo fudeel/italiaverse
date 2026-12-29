@@ -1,26 +1,24 @@
-//! Two pages of the government screen. **Talents** has the branches with the points to spend:
-//! a tap reads a talent and adds a point to a draft, and nothing counts until the draft is
-//! learned. **Influence** says where the influence of a day comes from and what makes it grow.
+//! The talents of the government screen and its page about influence. A tap reads a talent and
+//! adds a point to the draft of the government in `cabinet.rs`, and nothing counts until that is
+//! applied. **Influence** says where the influence of a day comes from and what makes it grow.
 use super::{art::icon, cabinet::tags, ui::button, *};
 use crate::{
     catalog::known,
     language::decimal,
-    politics::Modifiers,
+    politics::{Form, Modifiers},
     talents::{self, POLITICS, Talent, find, learn_check, rank},
 };
 use std::fmt::Write;
 
-/// The pages of the government screen. The government itself comes first.
-pub const TALENTS: usize = 1;
-pub const INFLUENCE: usize = 2;
+/// The page about influence. The government itself comes first.
+pub const INFLUENCE: usize = 1;
 
 impl App {
     /// The buttons that change the page, with the points that wait to be spent.
     pub fn wings(&self) -> String {
         let mut s = String::from("<nav class='wings'>");
         for (k, title, badge) in [
-            (0, t!("word.government"), 0),
-            (TALENTS, t!("talents.talents"), self.points_left()),
+            (0, t!("word.government"), self.points_left()),
             (INFLUENCE, t!("word.influence"), 0),
         ] {
             write!(
@@ -47,15 +45,15 @@ impl App {
         let free = self.g.free_points(self.g.region);
         free.saturating_sub(self.learn.len())
     }
-    pub fn talents_view(&self) -> String {
+    /// The points, the form of government and the way to take all talents back.
+    pub fn points_view(&self, form: Form) -> String {
         let g = &self.g;
         let r = g.region;
-        let learned = self.drafted();
         let left = self.points_left();
-        let have = t!("talents.of_all", g.talent_points(r), POLITICS.points);
         let mut s = format!(
-            "<section class='points'><b>{left}</b><div><b>{}</b><small>{have} · {}</small></div>{}</section>",
+            "<section class='points'><b>{left}</b><div><b>{}</b><small>{} · {}</small></div>{}<button type='button' class='regime' data-action='desk:0' aria-expanded='{}'>{}<span><small>{}</small><b>{}</b></span></button></section>",
             t!("talents.to_spend", left),
+            t!("talents.of_all", g.talent_points(r), POLITICS.points),
             match g.next_point(r) {
                 Some(wait) => t!("talents.next_in", duration(wait)),
                 None => t!("talents.all_points").into(),
@@ -64,7 +62,11 @@ impl App {
                 String::new()
             } else {
                 button("unlearn", "close", t!("talents.reset"), "secondary")
-            }
+            },
+            self.desk == Some(0),
+            icon("crown"),
+            t!("cabinet.form"),
+            form.title()
         );
         if self.unlearn {
             write!(
@@ -76,15 +78,22 @@ impl App {
             )
             .unwrap()
         }
-        s += "<div class='branches'>";
+        s
+    }
+    /// The branches, each with its policies above its talents.
+    pub fn branches(&self, policies: impl Fn(usize) -> String) -> String {
+        let learned = self.drafted();
+        let left = self.points_left();
+        let mut s = String::from("<div class='branches'>");
         for (k, b) in POLITICS.branches.iter().enumerate() {
             write!(
                 s,
-                "<section class='branch b{}'><h3>{}<span>{}</span><em>{}</em></h3><div class='tree'>",
+                "<section class='branch b{}'><h3>{}<span>{}</span><em>{}</em></h3><div class='policies'>{}</div><div class='tree'>",
                 k % 4,
                 icon(&b.icon),
                 known(&b.name),
-                talents::spent(&learned, b, usize::MAX)
+                talents::spent(&learned, b, usize::MAX),
+                policies(k)
             )
             .unwrap();
             for t in &b.talents {
@@ -110,7 +119,7 @@ impl App {
             }
             s += "</div></section>"
         }
-        s + "</div>" + &self.talent_bar(&learned, left)
+        s + "</div>"
     }
     fn talent_node(&self, t: &Talent, learned: &[String], left: usize) -> String {
         let n = rank(learned, &t.id);
@@ -139,59 +148,46 @@ impl App {
             t.ranks
         )
     }
-    /// The talent that was tapped, with what it gives now and next, and the button that learns
-    /// the draft.
-    fn talent_bar(&self, learned: &[String], left: usize) -> String {
-        let mut s = String::from("<footer id='reform' class='talent-bar'>");
-        if let Some((_, t)) = find(&self.talent) {
-            let n = rank(learned, &t.id);
-            write!(
-                s,
-                "<div class='talent-card'>{}<div><b>{}</b>",
-                icon(&t.icon),
-                t!("talents.rank", known(&t.name), n, t.ranks)
-            )
-            .unwrap();
-            for (label, ranks, shown) in [
-                (t!("talents.now"), n, n > 0),
-                (t!("talents.next"), n + 1, n < t.ranks),
-            ] {
-                if shown {
-                    let mut gives = Modifiers::default();
-                    for _ in 0..ranks {
-                        gives.add(&t.gives)
-                    }
-                    write!(
-                        s,
-                        "<div class='effects'><small>{label}</small>{}</div>",
-                        tags(&Modifiers::default(), &gives)
-                    )
-                    .unwrap()
+    /// The talent that was tapped, with what it gives now and next.
+    pub fn talent_card(&self) -> String {
+        let Some((_, t)) = find(&self.talent) else {
+            return String::new();
+        };
+        let learned = self.drafted();
+        let n = rank(&learned, &t.id);
+        let mut s = format!(
+            "<div class='talent-card'>{}<div><b>{}</b>",
+            icon(&t.icon),
+            t!("talents.rank", known(&t.name), n, t.ranks)
+        );
+        for (label, ranks, shown) in [
+            (t!("talents.now"), n, n > 0),
+            (t!("talents.next"), n + 1, n < t.ranks),
+        ] {
+            if shown {
+                let mut gives = Modifiers::default();
+                for _ in 0..ranks {
+                    gives.add(&t.gives)
                 }
+                write!(
+                    s,
+                    "<div class='effects'><small>{label}</small>{}</div>",
+                    tags(&Modifiers::default(), &gives)
+                )
+                .unwrap()
             }
-            if n < t.ranks {
-                let why = learn_check(learned, &t.id).err();
-                let why = why.or((left == 0).then(|| t!("talents.no_points").into()));
-                if let Some(why) = why {
-                    write!(s, "<p class='missing'>{why}</p>").unwrap()
-                }
+        }
+        if n < t.ranks {
+            let why = learn_check(&learned, &t.id).err();
+            let none = self.points_left() == 0;
+            let why = why.or(none.then(|| t!("talents.no_points").into()));
+            if let Some(why) = why {
+                write!(s, "<p class='missing'>{why}</p>").unwrap()
             }
-            s += "</div></div>"
-        } else {
-            write!(s, "<p>{}</p>", t!("talents.hint")).unwrap()
         }
-        if !self.learn.is_empty() {
-            write!(
-                s,
-                "<div class='duo'><button type='button' class='secondary' data-action='forget'>{}</button><button type='button' class='primary' data-action='learn'>{}</button></div>",
-                t!("word.undo"),
-                t!("talents.apply", self.learn.len())
-            )
-            .unwrap()
-        }
-        s + "</footer>"
+        s + "</div></div>"
     }
-    /// Change the page, read a talent and add a point to the draft, or send it.
+    /// Change the page, read a talent and add a point to the draft, or take all talents back.
     pub fn use_talents(&mut self, cmd: &str, data: &str) {
         match cmd {
             "wing" => {
@@ -204,19 +200,20 @@ impl App {
                     self.learn.push(data.into())
                 }
                 self.unlearn = false;
+                self.desk = None;
                 self.talent = data.into()
-            }
-            "learn" if !self.learn.is_empty() => {
-                self.negotiating = true;
-                return send(Command::Talents(self.learn.clone()));
             }
             "unlearn" if data == "1" => {
                 self.negotiating = true;
                 self.learn.clear();
                 return send(Command::ResetTalents);
             }
-            "unlearn" => self.unlearn = !self.unlearn,
-            _ => self.learn.clear(),
+            // The question needs the room of the bar on a phone.
+            _ => {
+                self.unlearn = !self.unlearn;
+                self.desk = None;
+                self.talent.clear()
+            }
         }
         self.dialog_view()
     }
@@ -298,7 +295,7 @@ impl App {
                 day.policies,
             ),
             (
-                format!("wing:{TALENTS}"),
+                "wing:0".into(),
                 "star",
                 t!("talents.talents"),
                 t!("influence.talents_line").into(),

@@ -5,7 +5,11 @@
 //!
 //! The branches are in `data/politics.json`. Their effects are the same `Modifiers` that the
 //! form of government and its cards change, so every formula and every forecast has them.
-use crate::{catalog::known, game::Game, politics::Modifiers};
+use crate::{
+    catalog::known,
+    game::Game,
+    politics::{Card, Form, Modifiers, Slot},
+};
 use serde::Deserialize;
 use std::sync::LazyLock;
 
@@ -34,6 +38,10 @@ pub struct Talent {
 pub struct Branch {
     pub name: String,
     pub icon: String,
+    /// The kind of policies that the branch holds above its talents. Kinds without a branch go
+    /// to the first one.
+    #[serde(default)]
+    pub slot: Option<Slot>,
     pub talents: Vec<Talent>,
 }
 #[derive(Deserialize)]
@@ -195,6 +203,17 @@ impl Game {
         let msg = t!("talents.learned", names.join(", "));
         self.note("star", msg, None);
         Ok(())
+    }
+    /// Change the government and learn talents in one go, or do neither.
+    pub(crate) fn govern(
+        &mut self,
+        form: Form,
+        cards: Vec<Card>,
+        new: Vec<String>,
+    ) -> Result<(), String> {
+        self.talents_check(&new)?;
+        self.reform(form, cards)?;
+        self.learn_talents(new)
     }
     /// Take every talent back. The points are gone too and come back one a day.
     pub(crate) fn reset_talents(&mut self) -> Result<(), String> {

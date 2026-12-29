@@ -2,7 +2,7 @@
 use versalis::{
     game::{Command::*, Game, Mission, START},
     geo::World,
-    politics::{Card, Form},
+    politics::{Card, Form, SLOTS},
     talents::{POLITICS, find, gifts, learn_check},
 };
 const LAZIO: usize = 11;
@@ -268,6 +268,32 @@ fn propaganda_and_presence_multiply_what_the_people_give() {
     assert!(after.total >= before.total + 2);
     // A player sees the same number that the host pays.
     assert_eq!(g.view(LAZIO).influence(LAZIO), after);
+}
+
+#[test]
+fn policies_and_talents_go_together_or_not_at_all() {
+    let (w, mut g) = campaign();
+    days(&w, &mut g, 3);
+    g.regions[LAZIO].power = 10;
+    let before = g.clone();
+    let order = |cards: &[Card], n| Govern(Form::Council, cards.to_vec(), ids(&[("orators", n)]));
+    // One policy too many for the influence, then one point too many.
+    let both = [Card::TaxReform, Card::Exchange];
+    assert!(g.apply(&w, order(&both, 3)).is_err());
+    assert!(g.apply(&w, order(&both[..1], 4)).is_err());
+    assert_eq!(g, before);
+    g.apply(&w, order(&both[..1], 3)).unwrap();
+    assert_eq!(g.government(LAZIO).cards, both[..1]);
+    assert_eq!(g.free_points(LAZIO), 0);
+    assert_eq!(g.regions[LAZIO].power, 0);
+}
+
+#[test]
+fn every_kind_of_policy_has_a_branch() {
+    for kind in SLOTS {
+        let branches = POLITICS.branches.iter();
+        assert_eq!(branches.filter(|b| b.slot == Some(kind)).count(), 1);
+    }
 }
 
 #[test]

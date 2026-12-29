@@ -474,8 +474,9 @@ try {
   send("study:unit:0");assert.match(overlay(),/Level 1 of 3/);
   // One tap drafts a whole government. Nothing is sent before Apply.
   send("open:government");
-  assert.match(overlay(),/Rules (all \d+ provinces|the only province) of /);
-  assert.doesNotMatch(overlay(),/id='reform'|Welfare/);
+  assert.match(overlay(),/<small>Form of government<\/small><b>Regional council/);
+  assert.equal(overlay().match(/class='policy [a-z]+ vacant'/g).length,3);
+  assert.doesNotMatch(overlay(),/data-action='reform'|Welfare/);
   submitted=null;
   send("plan:1");
   assert.equal(submitted,null);
@@ -483,10 +484,10 @@ try {
   assert.match(overlay(),/Apply · 100 influence/);
   assert.deepEqual(action("reform").Reform,["Junta",["Shock","Blitz","TaxReform","Conscription"]]);
   send("reform-reset");
-  assert.doesNotMatch(overlay(),/id='reform'/);
+  assert.doesNotMatch(overlay(),/data-action='reform'/);
   // Taking a policy out leaves its list on the slot that is empty now.
   send("plan:1");send("desk:2");send("card:8");
-  assert.match(overlay(),/class='part wildcard vacant' data-action='desk:4' aria-expanded='true'/);
+  assert.match(overlay(),/class='policy wildcard vacant' data-action='desk:4' aria-expanded='true'/);
   assert.match(overlay(),/Apply · 90 influence/);
   send("reform-reset");
   send("desk:1");
@@ -875,7 +876,7 @@ try {
     send("state:"+JSON.stringify({...reset,speed:1}));
     send("mode:3");
   }
-  // Talents: a tap adds a point to a draft, and nothing goes to the host before Learn.
+  // Talents: a tap adds a point to the same draft, and nothing goes to the host before Apply.
   {
     const now=await state();
     const fresh=talents=>now.governments.map((v,i)=>i===now.region?{...v,talents,reset:0}:v);
@@ -883,8 +884,7 @@ try {
     send("state:"+JSON.stringify(later));
     send("open:government");
     assert.match(overlay(),/data-action='plan:0'/);
-    assert.match(overlay(),/data-action='wing:1'[^>]*>Talents<b class='badge'>4<\/b>/);
-    send("wing:1");
+    assert.match(overlay(),/data-action='wing:0'[^>]*>Government<b class='badge'>4<\/b>/);
     assert.match(overlay(),/4 of 9 points/);
     assert.equal(overlay().match(/data-action='talent:/g).length,28);
     submitted=null;
@@ -892,11 +892,17 @@ try {
     assert.equal(submitted,null);
     assert.match(overlay(),/Street orators 3\/3/);
     assert.match(overlay(),/Spend 6 points in the rows above first/);
-    assert.deepEqual(action("learn").Talents,["orators","orators","orators"]);
+    assert.deepEqual(action("reform").Talents,["orators","orators","orators"]);
+    // A policy joins them, and one order sends both.
+    send("desk:1");send("card:0");
+    assert.match(overlay(),/Apply · 3 points · 10 influence/);
+    assert.deepEqual(action("reform").Govern,["Council",["TaxReform"],["orators","orators","orators"]]);
+    send("reform-reset");
+    assert.doesNotMatch(overlay(),/data-action='reform'/);
     send("state:"+JSON.stringify({...later,governments:fresh(["orators"])}));
-    send("wing:2");
-    assert.match(overlay(),/Happy people/);
     send("wing:1");
+    assert.match(overlay(),/Happy people/);
+    send("wing:0");
     submitted=null;
     send("unlearn");
     assert.equal(submitted,null);

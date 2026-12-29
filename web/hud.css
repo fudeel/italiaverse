@@ -771,37 +771,23 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 }
 @media(max-height:360px) and (orientation:landscape){.launch{height:31px}}
 
-/* Government: the region first, then goals, then parts */
-.realm-card{display:flex;align-items:center;gap:14px;padding:4px 2px 12px}
-.realm-card .crest{width:52px}
-.realm-card div{display:grid;gap:3px}
-.realm-card b{font-size:22px;color:#f3f9ff}
-.realm-card small{font-size:13.5px;color:#a5bdd2}
-.realm-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.realm-stats>div{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;padding:10px 14px;border-radius:12px;background:#122539;border:1px solid #95bcdf2e}
-.realm-stats .ico{grid-row:span 2;width:24px;height:24px}
-.realm-stats b{font-size:20px;color:#f3f9ff;font-variant-numeric:tabular-nums}
-.realm-stats small{font-size:12px;color:#a5bdd2}
+/* Government: plans on top, a draft in the bar at the bottom */
 .effects{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
 .effect{padding:5px 11px;border-radius:99px;background:#1a3047;color:#c6d6e4;font-size:13px}
 .effect.good b{color:#6af2b8}
 .effect.bad b{color:#ff9797}
-.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.plan{display:grid;justify-items:center;align-content:start;gap:5px;padding:16px 10px 12px;border-radius:14px;background:linear-gradient(#1a344d,#102336);border:2px solid #2f4d68;text-align:center}
-#overlay .plan>.ico{width:34px;height:34px;color:var(--ring)}
-.plan b{font-size:16px;color:#f3f9ff}
-.plan small{font-size:12.5px;line-height:1.35;color:#b3c8da;min-height:2.7em}
-.plan em{font:normal 700 12px DM;color:#c7a6ff}
+.plans{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));align-items:center;gap:8px;margin-bottom:12px}
+.plans>small{margin-right:6px;font-size:13px;color:#a5bdd2}
+.plan{display:flex;justify-content:flex-start;align-items:center;gap:10px;padding:7px 12px;border-radius:11px;background:#122539;border:1px solid #2f4d68;text-align:left}
+#overlay .plan>.ico{flex:none;width:22px;height:22px;color:var(--ring)}
+.plan span{display:grid;gap:1px;min-width:0}
+.plan b{font-size:14px;color:#f3f9ff}
+.plan em{display:flex;align-items:center;gap:4px;font:normal 700 12.5px DM;color:#c7a6ff}
+#overlay .plan em .ico{width:13px;height:13px;color:#c7a6ff}
 .plan[aria-pressed=true]{border-color:var(--ring);background:linear-gradient(#2b4a69,#16304a)}
-.desk{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
-.part{--slot:var(--ring);display:grid;justify-content:stretch;justify-items:start;align-content:start;gap:3px;position:relative;text-align:left;padding:11px 12px;border-radius:12px;background:#122539;border:1px solid #95bcdf2e;border-top:3px solid var(--slot);min-height:92px}
-#overlay .part>.ico{position:absolute;right:10px;top:10px;width:17px;height:17px;color:var(--slot)}
-.part small{font-size:11.5px;color:#9db5ca}
-.part b{font-size:14px;color:#f3f9ff}
-.part span{font-size:12px;line-height:1.3;color:#a5bdd2}
-.part.vacant{border-style:dashed;border-top-style:solid;background:#0f2133}
-.part.vacant b{color:#9db5ca}
-.part[aria-expanded=true]{background:#20405d;border-color:var(--slot)}
+.options-head{display:flex;align-items:center;gap:9px}
+#overlay .options-head>.ico{flex:none;width:20px;height:20px;color:#c7a6ff}
+.options-head b{flex:1;font-size:15.5px;color:#f3f9ff}
 .options-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;margin-top:10px;padding:10px;border-radius:14px;background:#0b1b2b;border:1px solid #2b465f}
 .options-list button{--slot:#2f4d68;display:grid;justify-content:stretch;justify-items:start;align-content:start;gap:4px;text-align:left;padding:10px 12px;border-radius:10px;background:#16304680;border:1px solid #2f4d68;border-left:4px solid var(--slot)}
 .options-list b{font-size:14px;color:#f3f9ff}
@@ -820,10 +806,10 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 #reform .effects{margin:0 0 8px}
 #reform p{margin:0 0 8px}
 @media(max-width:700px){
- .realm-stats>div{grid-template-columns:1fr;padding:9px 10px}.realm-stats .ico{display:none}
- .realm-stats b{font-size:17px}
- .plans,.desk{grid-template-columns:repeat(2,minmax(0,1fr))}
- .plan{padding:12px 8px 10px}
+ .plans{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .plans>small{grid-column:1/-1}
+ .plan{flex-direction:column;gap:5px;padding:9px 2px 8px;text-align:center}
+ .plan span{justify-items:center}.plan b{font-size:12.5px}
  .options-list{grid-template-columns:1fr}
 }
 
@@ -832,28 +818,45 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
  .spy-service{flex-wrap:wrap}.spy-service button{width:100%}
 }
 
-/* Government: its pages, the talents and the sources of influence */
+/* Government: its pages, the branches and the sources of influence */
+.dialog:has(#dialog-government){width:min(1080px,100%)}
 .wings{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid #2b465f}
 .wings button{flex:0 1 auto;padding:10px 18px;border-radius:11px 11px 0 0;background:#12273b;border:1px solid #2b465f;border-bottom:0;font-size:14.5px;font-weight:700;color:#a5bdd2}
 .wings button[aria-pressed=true]{background:#1d4059;color:#f3f9ff;box-shadow:inset 0 3px 0 var(--accent)}
 .wings .badge{position:static;margin:0 0 0 7px}
-.realm-stats>button{display:grid;grid-template-columns:auto 1fr;justify-content:stretch;justify-items:start;align-items:center;gap:0 10px;padding:10px 14px;border-radius:12px;background:#122539;border:1px solid #c7a6ff66;text-align:left}
 .points{display:flex;align-items:center;gap:14px;padding:2px 2px 12px}
 .points>b{display:grid;place-items:center;min-width:54px;height:54px;padding:0 10px;border-radius:14px;background:linear-gradient(#3a2f63,#1d1a3a);border:2px solid #c7a6ff;color:#fff;font-size:24px;font-variant-numeric:tabular-nums}
 .points>div{flex:1;display:grid;gap:3px;min-width:0}
 .points>div b{font-size:17px;color:#f3f9ff}
 .points small{font-size:13px;color:#a5bdd2}
 .points button{flex:none;width:auto;padding:0 14px}
+.points .regime{display:flex;justify-content:flex-start;gap:11px;min-height:54px;padding:6px 16px 6px 13px;border-radius:14px;background:#122539;border:1px solid #c7a6ff80;text-align:left}
+#overlay .regime>.ico{flex:none;width:24px;height:24px;color:#c7a6ff}
+.regime span{display:grid;gap:2px}
+.regime small{font-size:12px}
+.regime b{font-size:15px;color:#f3f9ff}
+.points .regime[aria-expanded=true]{background:#2a2752;border-color:#c7a6ff}
 .unlearn{margin-bottom:12px;padding:12px 14px;border-radius:12px;background:#2a1420;border:1px solid #ff6b6b66}
 .unlearn p{margin:0 0 10px;color:#ffd9dc}
-.branches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.branch{--slot:#b78cf0;padding:0 8px 12px;border-radius:14px;background:radial-gradient(120% 60% at 50% 0,color-mix(in srgb,var(--slot) 26%,transparent),transparent),#0b1826;border:1px solid color-mix(in srgb,var(--slot) 45%,#1d3247)}
+.branches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 10px}
+/* The talents of all branches begin at one height, however many policies are above them. */
+.branch{display:grid;grid-row:span 3;grid-template-rows:subgrid;--slot:#b78cf0;padding:0 8px 12px;border-radius:14px;background:radial-gradient(120% 60% at 50% 0,color-mix(in srgb,var(--slot) 26%,transparent),transparent),#0b1826;border:1px solid color-mix(in srgb,var(--slot) 45%,#1d3247)}
 .branch.b1{--slot:#e8c25a}.branch.b2{--slot:#5fb8f0}.branch.b3{--slot:#e0645c}
-#overlay .branch h3{display:flex;align-items:center;gap:7px;margin:0 -8px 12px;padding:9px 11px;border-bottom:1px solid color-mix(in srgb,var(--slot) 35%,transparent);font-size:14px;color:#f3f9ff}
+#overlay .branch h3{display:flex;align-items:center;gap:7px;margin:0 -8px 10px;padding:8px 11px;border-bottom:1px solid color-mix(in srgb,var(--slot) 35%,transparent);font-size:14px;color:#f3f9ff}
 .branch h3 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #overlay .branch h3 .ico{flex:none;width:18px;height:18px;color:var(--slot)}
 .branch h3 em{font:normal 750 14px DM;color:var(--slot)}
-.tree{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:70px;justify-items:center;align-items:center;isolation:isolate}
+.policies{display:grid;align-content:start;gap:6px;padding-bottom:8px}
+.policy{display:flex;justify-content:flex-start;align-items:center;gap:9px;min-height:36px;padding:3px 10px 3px 4px;border-radius:99px;background:color-mix(in srgb,var(--slot) 20%,#0c1a29);border:1px solid var(--slot);text-align:left}
+#overlay .policy>.ico{flex:none;box-sizing:border-box;width:28px;height:28px;padding:5px;border-radius:50%;background:#07101a;color:var(--slot)}
+.policy b{min-width:0;font-size:13px;line-height:1.15;color:#f3f9ff}
+.policy.vacant,.policy.shut{background:#0c1a2980;border-style:dashed}
+.policy.vacant b{color:#c6d6e4}
+.policy.shut{border-color:#45586b}
+.policy.shut b,#overlay .policy.shut>.ico{color:#7b8fa1}
+.policy.draft{outline:2px dashed #fff;outline-offset:2px}
+.policy[aria-expanded=true]{box-shadow:0 0 0 3px #f3f9ff55}
+.tree{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:64px;justify-items:center;align-items:center;isolation:isolate}
 .talent{position:relative;z-index:1;display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:10px;background:linear-gradient(145deg,color-mix(in srgb,var(--slot) 45%,#16283a),#0c1724);border:2px solid #45586b;box-shadow:inset 0 1px #ffffff2e,0 2px 5px #0007}
 #overlay .talent .ico{width:24px;height:24px;color:#f3f9ff}
 .talent>b{position:absolute;right:-7px;bottom:-7px;padding:1px 5px;border-radius:7px;background:#07101a;border:1px solid #45586b;color:#a5bdd2;font:750 11px/1.35 DM;font-variant-numeric:tabular-nums}
@@ -864,19 +867,21 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .talent.full{border-color:#ffd36b;box-shadow:inset 0 1px #ffffff2e,0 0 11px #ffd36b66}.talent.full>b{border-color:#ffd36b;color:#ffe3a0}
 .talent.draft{outline:2px dashed #fff;outline-offset:2px}
 .talent[aria-pressed=true]{box-shadow:0 0 0 3px #f3f9ff55,0 0 12px #f3f9ff55}
-.root{position:relative;align-self:stretch;width:4px;margin:58px 0;border-radius:2px;background:#45586b}
+.root{position:relative;align-self:stretch;width:4px;margin:55px 0;border-radius:2px;background:#45586b}
 .root:after{content:"";position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);border:6px solid transparent;border-top:8px solid #45586b;border-bottom:0}
 .root.lit{background:#ffd36b}.root.lit:after{border-top-color:#ffd36b}
 /* The bar at the bottom stays above the talents that scroll below it. */
-.talent-bar{z-index:2}
+#dialog-government>#reform{z-index:2}
+#reform .effects>small{align-self:center;margin-right:4px;color:#9db5ca;font-size:12.5px}
+#reform .options-list{max-height:34dvh;overflow:auto;margin:8px 0}
 .talent-card{display:flex;gap:12px;align-items:flex-start;margin-bottom:8px}
 #overlay .talent-card>.ico{flex:none;width:30px;height:30px;margin-top:2px;color:#c7a6ff}
-.talent-card>div{flex:1;min-width:0}
+.talent-card>div{flex:1;display:flex;flex-wrap:wrap;gap:5px 26px;min-width:0}
+.talent-card>div>b,.talent-card>div>p{flex:1 0 100%}
 .talent-card b{color:#f3f9ff;font-size:15.5px}
-#overlay #reform .talent-card .effects{align-items:center;margin:5px 0 0}
+#overlay #reform .talent-card .effects{align-items:center;margin:0}
 .talent-card .effects b{font-size:13px}
-.talent-card .effects small{min-width:92px;color:#9db5ca;font-size:12.5px}
-#overlay #reform .talent-card p{margin:6px 0 0}
+#overlay #reform .talent-card p{margin:0}
 .sources{display:grid;gap:7px;margin-top:12px}
 .source{display:flex;align-items:center;gap:13px;padding:10px 14px;border-radius:12px;background:#122539;border:1px solid #95bcdf2e;text-align:left}
 #overlay .source .ico{flex:none;width:23px;height:23px;color:#c7a6ff}
@@ -887,9 +892,10 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .source.none strong{color:#7b8fa1}
 @media(max-width:700px){
  .wings button{flex:1 1 0;padding:10px 6px;min-height:44px}
- .realm-stats>button{grid-template-columns:1fr;padding:9px 10px}
- .branches{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .branch{padding:0 4px 12px}#overlay .branch h3{margin:0 -4px 10px}
+ .points{flex-wrap:wrap}
+ .points .regime{flex:1 0 100%;min-height:46px}
+ .branches{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+ .branch{margin-bottom:8px;padding:0 4px 12px}#overlay .branch h3{margin:0 -4px 10px}
 }
 
 /* Research: branch tabs, a level chart and the selected project */
