@@ -1,5 +1,5 @@
 // The home page: seven scenes of one flight. Scrolling moves the camera from one to the next.
-import {$,$$,t,esc,api,icon,logo,foot,tongue,message,money,number,count,play,calm} from "./kit.js";
+import {$,$$,t,esc,api,icon,logo,foot,tongue,message,money,number,count,noun,play,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
 import {consent} from "./consent.js";
@@ -148,7 +148,7 @@ async function session() {
   if(game)offer();
   show(region);
   if(s.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(s.notice)}</p>`);
-  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${t("pages.tokens")}</span><small>${money(q.cents)}</small></a>`).join("");
+  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${noun("tokens",q.coins)}</span><small>${money(q.cents,q.currency)}</small></a>`).join("");
   $("#tokens").hidden=!s.store;
   $("#foot").innerHTML=foot(s);
   tongue($("#mast .tools"));

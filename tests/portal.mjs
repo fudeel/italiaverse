@@ -42,7 +42,7 @@ let server,said="";
 async function start(extra={},...args){
   said="";
   server=spawn(file,["--no-open","--port",String(port),...args],{cwd:dir,windowsHide:true,env:{
-    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_WEATHER_URL:sky,...extra
+    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",FIREBASE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_WEATHER_URL:sky,...extra
   }});
   for(const s of [server.stdout,server.stderr])s.on("data",b=>said+=b);
   for(let i=0;i<120;i++){
@@ -119,7 +119,7 @@ try {
   for(const name of ["/flight.js","/models.js","/kit.js","/consent.js","/poster.webp","/night.webp","/cin.ttf","/dm.ttf"])assert(files.has(name),name);
   // The home page leads to My games and never straight into a new private game, also after a sign-up.
   for(const name of ["/","/home.js"])assert.doesNotMatch(await (await fetch(url+name)).text(),/\/game\/new/,name);
-  const leads=new RegExp((await (await fetch(url+"/portal.js")).text()).match(/destination=\/(.+)\/\.test/)[1]);
+  const leads=new RegExp((await (await fetch(url+"/portal.js")).text()).match(/leads=next=>\/(.+)\/\.test/)[1]);
   for(const [next,ok] of [["/game?game=1a&region=13",true],["/game/join?code=ABC",true],["/game/play?id=1a",true],["/game/new",false],["/game/new?region=3",false],["//other.invalid",false]])assert.equal(leads.test(next),ok,next);
   // Each page has the texts of its scripts, in the language of the browser or the one picked before.
   for(const [path,scripts] of Object.entries({"/":["home","consent","kit","text"],"/game":["portal","atlas","consent","kit","text"],"/privacy":["privacy","consent","kit","text"],"/admin":["manage","atlas","kit","text"]})) {

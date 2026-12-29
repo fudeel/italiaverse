@@ -12,6 +12,10 @@ jobs:
       IV_TEST_HOST: risorgimento-linux.run
     steps:
       - uses: actions/checkout@v4
+      # Everybody can read what this repository publishes, so no key may ever be in it.
+      - run: >-
+          ! git grep -lE -e 'BEGIN (RSA |EC )?PRIVATE KEY' -e '(sk|rk)_live_[A-Za-z0-9]{10}' -e 'whsec_[A-Za-z0-9]{10}'
+          || { echo "A key is in the files above. Take it out and replace it."; exit 1; }
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked
       - run: python3 scripts/package-linux.py
@@ -20,6 +24,7 @@ jobs:
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
+      - run: node tests/accounts.mjs
       - run: node tests/launcher.mjs
       # The certificate authority that Let's Encrypt has for tests.
       - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
@@ -48,6 +53,7 @@ jobs:
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
+      - run: node tests/accounts.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: risorgimento-windows-x86_64

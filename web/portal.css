@@ -249,7 +249,25 @@ details[open]>summary .icon{transform:rotate(90deg)}
 .gate .gold{min-height:54px}
 .gate .link{justify-self:start;font-size:.92rem}
 
+/* Signing in with Google, in the colors that Google asks for */
+.google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:50px;padding:0 18px;border-radius:14px;background:#fff;color:#1f1f1f;font-weight:600;transition:box-shadow .2s,transform .2s}
+.google:hover{box-shadow:0 10px 26px #01121c80;transform:translateY(-1px)}
+.g{width:20px;height:20px;flex:none}
+.or{display:flex;align-items:center;gap:14px;margin:18px 0;color:var(--mist);font-size:.88rem}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--rule)}
+.confirm{max-width:640px}
+.confirm h2{display:flex;align-items:center;gap:10px}
+.confirm .google{width:auto;display:inline-flex}
+.banner.mail{background:linear-gradient(90deg,#1c7f98,#2aa7ae);color:#fff;font-weight:600;flex-wrap:wrap}
+.banner.mail .plain{color:#fff;text-decoration:underline;text-underline-offset:4px}
+
 /* Token store */
+.receipt{display:flex;align-items:center;gap:18px;margin-bottom:18px;padding:20px 24px;border-radius:22px;background:#0a3b54c9;border:1px solid var(--rule);animation:rise .6s both cubic-bezier(.2,.8,.2,1)}
+.receipt i{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:50%;background:#ffffff1f}
+.receipt .icon{width:28px;height:28px;stroke-width:2.5}
+.receipt.good{border-color:#7be0a4a6;background:linear-gradient(120deg,#17624de6,#0a3b54c9)}.receipt.good i{background:var(--leaf);color:#063222}
+.receipt.bad{border-color:#ff8d75a6;background:linear-gradient(120deg,#6b2f2ee6,#0a3b54c9)}.receipt.bad i{background:var(--coral);color:#3d0f07}
+.receipt.wait i{animation:beat 2s infinite}
 .offers{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .offer{position:relative;display:grid;justify-items:center;gap:4px;padding:26px 20px 22px;border-radius:22px;background:linear-gradient(170deg,#1a6d8cd9,#0a3551ed);border:1px solid #a5e6ee3d;text-align:center;overflow:hidden;transition:transform .35s cubic-bezier(.2,1.2,.4,1),border-color .3s,box-shadow .3s}
 .offer:hover{transform:translateY(-6px);border-color:var(--gold);box-shadow:0 24px 50px #01121c99}

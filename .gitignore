@@ -7,6 +7,9 @@
 /risorgimento-linux.run
 /risorgimento-linux-arm.run
 /.env
+# The key of Firebase, under the names that people and Google give it.
+*firebase*key*.json
+*firebase-adminsdk*.json
 *.sqlite3*
 /release/
 

@@ -16,7 +16,7 @@ const children=new Set();
 function launch(...args){
   const child=spawn(file,["--no-open",...args],{cwd:dir,windowsHide:true,env:{
     ...process.env,IV_PUBLIC_URL:"",IV_DATABASE_PATH:"test.sqlite3",
-    STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:""
+    FIREBASE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:""
   }});
   children.add(child);
   child.output="";

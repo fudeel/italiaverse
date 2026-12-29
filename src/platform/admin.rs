@@ -30,6 +30,13 @@ fn daily(db: &Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<i64>> 
     }
     Ok(days)
 }
+/// The currency of the newest sale. Every product has the same one, as far as anybody can add
+/// them up.
+fn currency(db: &Connection, cfg: &Config) -> Result<String> {
+    let newest = "SELECT o.currency FROM orders o JOIN purchases p ON p.id=o.purchase_id WHERE p.mode=?1 ORDER BY p.created DESC LIMIT 1";
+    let sold = db.query_row(newest, [cfg.wallet()], |r| r.get(0));
+    Ok(sold.optional()?.unwrap_or_else(|| "eur".into()))
+}
 fn overview(db: &Connection, cfg: &Config) -> Result<Value> {
     let mode = cfg.wallet();
     let since = (now() / DAY - DAYS as i64 + 1) * DAY;
@@ -50,7 +57,7 @@ fn overview(db: &Connection, cfg: &Config) -> Result<Value> {
         "held":number(db,"SELECT (SELECT COALESCE(SUM(amount),0) FROM ledger WHERE mode=?1)+(SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE mode=?1)",&[&mode])?,
         "sales":daily(db,&format!("SELECT l.created/86400,SUM(p.cents) {paid} AND l.created>=?2 GROUP BY 1"),&[&mode,&since])?,
         "signups":daily(db,"SELECT created/86400,COUNT(*) FROM accounts WHERE created>=?1 GROUP BY 1",&[&since])?,
-        "today":now()/DAY,"log":audit::recent(db,About::default(),i64::MAX,8)?
+        "currency":currency(db,cfg)?,"today":now()/DAY,"log":audit::recent(db,About::default(),i64::MAX,8)?
     }))
 }
 const PAGE: usize = 50;
@@ -100,16 +107,17 @@ fn users(db: &Connection, cfg: &Config, v: &Value) -> Result<Value> {
 fn account(db: &Connection, cfg: &Config, id: &str) -> Result<Value> {
     let mut u = db
         .query_row(
-            "SELECT id,name,email,created,recovery_hash IS NOT NULL,
+            "SELECT a.id,name,email,created,recovery_hash IS NOT NULL,
                 EXISTS(SELECT 1 FROM suspended_accounts WHERE account_id=a.id),EXISTS(SELECT 1 FROM admins WHERE account_id=a.id),
-                (SELECT COUNT(*) FROM sessions WHERE account_id=a.id AND expires>?2)
-            FROM accounts a WHERE id=?1 AND password_hash<>''",
+                (SELECT COUNT(*) FROM sessions WHERE account_id=a.id AND expires>?2),i.uid,COALESCE(i.verified,0),i.google IS NOT NULL
+            FROM accounts a LEFT JOIN identities i ON i.account_id=a.id WHERE a.id=?1 AND password_hash<>''",
             params![id, now()],
             |r| {
                 Ok(json!({
                     "id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"email":r.get::<_,String>(2)?,
                     "created":r.get::<_,i64>(3)?,"recovery":r.get::<_,bool>(4)?,"suspended":r.get::<_,bool>(5)?,
-                    "admin":r.get::<_,bool>(6)?,"sessions":r.get::<_,usize>(7)?
+                    "admin":r.get::<_,bool>(6)?,"sessions":r.get::<_,usize>(7)?,"uid":r.get::<_,Option<String>>(8)?,
+                    "verified":r.get::<_,bool>(9)?,"google":r.get::<_,bool>(10)?
                 }))
             },
         )
@@ -132,6 +140,7 @@ fn account(db: &Connection, cfg: &Config, id: &str) -> Result<Value> {
         user: Some(id),
         ..Default::default()
     };
+    u["firebase"] = json!(cfg.firebase.is_some());
     u["games"] = json!(games);
     u["wallet"] = billing::history(db, cfg, id)?;
     u["log"] = audit::recent(db, about, i64::MAX, 12)?;
@@ -266,6 +275,30 @@ fn publish(db: &mut Connection, w: &World, actor: &User, v: &Value) -> Result<Va
     tx.commit()?;
     Ok(json!({"id":id}))
 }
+/// How the accounts of Firebase and the store of Stripe are doing, without any key.
+fn services(db: &Connection, cfg: &Config) -> Result<Value> {
+    let firebase = match &cfg.firebase {
+        Some(fb) => {
+            let (waiting, tries) = mirror::waiting(db)?;
+            let about = fb.known();
+            let nameless = "SELECT 1 FROM admins d JOIN accounts a ON a.id=d.account_id WHERE a.email NOT LIKE '%@%'";
+            json!({
+                "project":fb.project,"connected":about.is_some(),"waiting":waiting,"stuck":tries>5,
+                "google":about.is_some_and(|a|a.google.is_some()),
+                "landing":google::unknown().then(||google::landing(cfg)),"nameless":exists(db,nameless,[])?
+            })
+        }
+        None => Value::Null,
+    };
+    let stripe = if cfg.stripe() {
+        let shelf = shop::shelf();
+        json!({"mode":cfg.mode,"at":shelf.at,"odd":shelf.odd,"offers":shelf.offers.len(),
+            "webhook":shop::signature(db,cfg)?.is_some()})
+    } else {
+        Value::Null
+    };
+    Ok(json!({"firebase":firebase,"stripe":stripe}))
+}
 /// The state of the server itself, for the page that looks after it.
 fn server(db: &Connection, cfg: &Config) -> Result<Value> {
     let copies: Vec<_> = backup::list(cfg)
@@ -274,14 +307,15 @@ fn server(db: &Connection, cfg: &Config) -> Result<Value> {
         .collect();
     let path = std::path::absolute(&cfg.db).unwrap_or_else(|_| cfg.db.clone());
     Ok(json!({
-        "weather":weather::newest(),"weather_contact":settings::contact(db)?,
+        "services":services(db,cfg)?,"weather":weather::newest(),"weather_contact":settings::contact(db)?,
         "database":path.display().to_string(),"copies":copies,"address":cfg.base,"version":crate::VERSION,
         "bytes":std::fs::metadata(&cfg.db).map_or(0,|f|f.len()),"secure":cfg.public.is_some()
     }))
 }
 fn user(db: &Connection, id: &str) -> Result<User> {
     db.query_row(
-        "SELECT id,name,email,created FROM accounts WHERE id=?1 AND password_hash<>''",
+        "SELECT a.id,name,email,created,COALESCE(i.verified,0) FROM accounts a LEFT JOIN identities i ON i.account_id=a.id
+        WHERE a.id=?1 AND password_hash<>''",
         [id],
         |r| {
             Ok(User {
@@ -291,6 +325,10 @@ fn user(db: &Connection, id: &str) -> Result<User> {
                 created: r.get(3)?,
                 recovery: false,
                 admin: false,
+                verified: r.get(4)?,
+                password: true,
+                google: false,
+                fresh: false,
             })
         },
     )
@@ -298,12 +336,20 @@ fn user(db: &Connection, id: &str) -> Result<User> {
     .ok_or_else(|| Error(404, t!("admin.account_no_longer_exists").into()))
 }
 
+/// An address that is taken, in words for an administrator.
+fn used(e: Error) -> Error {
+    match e.0 {
+        409 => Error::invalid(t!("admin.email_already_registered")),
+        _ => e,
+    }
+}
 pub(super) fn manage(
     db: &mut Connection,
     w: &World,
     cfg: &Config,
     actor: &User,
     v: &Value,
+    language: &str,
 ) -> Result<Value> {
     let op = field(v, "op")?;
     match op {
@@ -332,6 +378,11 @@ pub(super) fn manage(
         "settings" => {
             let mut s = settings::public(db, cfg)?;
             (s["mode"], s["public"]) = (json!(cfg.mode), json!(cfg.public.is_some()));
+            if cfg.stripe() {
+                let shelf = shop::fresh(cfg, 5);
+                s["packs"] = json!(shelf.offers);
+                s["odd"] = json!(shelf.odd);
+            }
             return Ok(s);
         }
         "game" => {
@@ -343,12 +394,8 @@ pub(super) fn manage(
             return Ok(view);
         }
         "register" => {
-            let hash = crypto::password(field(v, "password")?)?;
-            let id = crypto::random();
+            let id = auth::register(db, cfg, v, language).map_err(used)?;
             let name = auth::name(v)?;
-            if db.execute("INSERT INTO accounts(id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING", params![id,auth::email(v)?,name,hash,now()])?==0 {
-                return Err(Error::invalid(t!("admin.email_already_registered")));
-            }
             let about = About {
                 user: Some(&id),
                 ..Default::default()
@@ -399,6 +446,16 @@ pub(super) fn manage(
     }
     if let Some(done) = campaign(db, w, actor, op, v)? {
         return Ok(done);
+    }
+    if op == "profile" {
+        let u = user(db, field(v, "user")?)?;
+        auth::profile(db, cfg, (&u.id, &u.email, &u.name), v, language).map_err(used)?;
+        let about = About {
+            user: Some(&u.id),
+            ..Default::default()
+        };
+        audit::note(db, &actor.name, about, op, t!("admin.changed_profile"))?;
+        return Ok(json!({}));
     }
     people(db, w, cfg, actor, op, v)
 }
@@ -552,22 +609,6 @@ fn people(
     let tx = transaction(db)?;
     let mut result = json!({});
     let detail = match op {
-        "profile" => {
-            let (email, name) = (auth::address(v, &u.email)?, auth::name(v)?);
-            if exists(
-                &tx,
-                "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
-                params![email, uid],
-            )? {
-                return Err(Error::invalid(t!("admin.email_already_registered")));
-            }
-            tx.execute(
-                "UPDATE accounts SET name=?1,email=?2 WHERE id=?3",
-                params![name, email, uid],
-            )?;
-            audit::rename(&tx, uid, &u.name, name)?;
-            t!("admin.changed_profile").into()
-        }
         "resume" => {
             tx.execute("DELETE FROM suspended_accounts WHERE account_id=?1", [uid])?;
             t!("admin.allowed_sign_again").into()
@@ -597,10 +638,12 @@ fn people(
                 "INSERT INTO admins(account_id,created) VALUES (?1,?2) ON CONFLICT DO NOTHING",
                 params![uid, now()],
             )?;
+            mirror::touch(&tx, "admin", uid, "")?;
             t!("admin.made_administrator").into()
         }
         "demote" => {
             tx.execute("DELETE FROM admins WHERE account_id=?1", [uid])?;
+            mirror::touch(&tx, "admin", uid, "")?;
             t!("admin.no_longer_administrator").into()
         }
         "tokens" => {
@@ -630,7 +673,8 @@ fn people(
 /// The account that a person at the command line of the server means.
 fn named(db: &Connection, who: &str) -> Result<String> {
     db.query_row(
-        "SELECT id FROM accounts WHERE email=?1 AND password_hash<>''",
+        "SELECT id FROM accounts WHERE password_hash<>'' AND
+        (email=?1 OR id=(SELECT account_id FROM user_names WHERE name=?1))",
         [who.trim().to_ascii_lowercase()],
         |r| r.get(0),
     )
@@ -644,12 +688,13 @@ pub(super) fn appoint(db: &Connection, who: &str) -> Result<()> {
         "INSERT INTO admins(account_id,created) VALUES (?1,?2) ON CONFLICT DO NOTHING",
         params![id, now()],
     )?;
+    mirror::touch(db, "admin", &id, "")?;
     console(db, &id, "promote", t!("admin.made_administrator"))
 }
 /// Give an account a new password from the command line of the server.
-pub(super) fn set_password(db: &Connection, who: &str, new: &str) -> Result<()> {
+pub(super) fn set_password(db: &Connection, cfg: &Config, who: &str, new: &str) -> Result<()> {
     let id = named(db, who)?;
-    auth::reset(db, &id, &crypto::password(new)?)?;
+    auth::reset(db, &id, &members::password(db, cfg, &id, new)?)?;
     console(db, &id, "password", t!("admin.set_new_password"))
 }
 fn console(db: &Connection, id: &str, action: &str, detail: &str) -> Result<()> {
@@ -660,7 +705,7 @@ fn console(db: &Connection, id: &str, action: &str, detail: &str) -> Result<()> 
     audit::note(db, t!("admin.server_console"), about, action, detail)
 }
 
-const FIRST: &str = "admin";
+pub(super) const FIRST: &str = "admin";
 /// Create the first administrator on a database that has none. An account that is there
 /// already keeps its password.
 pub(super) fn found(db: &Connection) -> Result<()> {

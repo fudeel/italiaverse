@@ -1,5 +1,5 @@
 // The players' own pages: games, one game, a new game, the token store and the account.
-import {$,$$,t,locale,esc,money,number,count,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,real,weatherSwitch,nonce,play,icon,crest,logo,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
+import {$,$$,t,locale,esc,money,number,count,noun,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,real,weatherSwitch,nonce,play,icon,crest,logo,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
 import {HUES,SEATS} from "./regions.js";
 import {draw,regions as shapes} from "./atlas.js";
 import {raise} from "./stage.js";
@@ -8,7 +8,8 @@ import {consent} from "./consent.js";
 const main=$("#content"),path=location.pathname.replace(/\/$/,"")||"/game",params=new URLSearchParams(location.search);
 const next=params.get("next");
 // Where a sign-up or a sign-in leads. A new private game is not on the list, so it opens My games instead.
-const destination=/^\/(?:(?:game(?:\/(?:play|account|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin)$/.test(next)?next:"/game";
+const leads=next=>/^\/(?:(?:game(?:\/(?:play|account|credits|join|manage))?|credits|account|dashboard)(?:\?[a-zA-Z0-9=&%_-]*)?|admin)$/.test(next)?next:"/game";
+const destination=leads(next);
 const authLink=screen=>"/game/"+screen+(destination==="/game"?"":"?next="+encodeURIComponent(destination));
 let session,user;
 main.innerHTML=`<div class="loading">${crest("wait")}</div>`;
@@ -26,7 +27,10 @@ function header() {
   $("#mast").innerHTML=`${logo("/")}<nav aria-label="${t("portal.main")}">${nav.map(([url,k,label])=>`<a class="${here===url?"on":""}" ${here===url?'aria-current="page"':""} href="${url}">${icon(k)}${label}</a>`).join("")}</nav>
     <div class="tools">${user?`<a class="purse" href="/game/credits" aria-label="${t("portal.tokens")}">${icon("token")}<b id="balance">${number(session.balance)}</b></a>`:
     `<a class="plain" href="${authLink("login")}">${t("pages.sign_in")}</a><a class="gold small" href="${authLink("register")}">${t("word.play")}</a>`}</div>`;
-  $(".banner")?.remove();
+  $$(".banner").forEach(b=>b.remove());
+  // Whoever has just signed up reads on every page that an email is waiting for them.
+  if(user?.unconfirmed)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner mail" role="status">${icon("mail")}<span>${esc(t("portal.account_made",user.email))}</span><button class="plain" data-mail>${t("portal.send_again")}</button></p>`);
+  actions("[data-mail]",mail);
   if(session.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(session.notice)}</p>`);
   $("#foot").innerHTML=foot(session);
   tongue($("#mast .tools"));
@@ -36,6 +40,18 @@ function page(title,html,{lead="",controls="",back=""}={}) {
   const still=!!$(".page");
   main.innerHTML=`<section class="page ${still?"still":""}"><div class="page-heading"><div>${back?`<a class="crumb" href="${back}">${icon("back")}${t("pages.my_games")}</a>`:""}<h1>${esc(title)}</h1>${lead?`<p>${lead}</p>`:""}</div>
     <div class="line">${controls}</div></div>${html}</section>`;
+}
+async function reload() {
+  session=await api("session");
+  user=session.user;
+  header();
+}
+// Another email with the link that confirms the address, unless it is confirmed by now.
+async function mail() {
+  const {verified}=await api("verify",{send:true});
+  if(verified)await reload();
+  message(verified?t("portal.email_now_verified"):t("portal.mail_sent",user.email));
+  return verified;
 }
 const dot=r=>`<i class="dot" style="background:${HUES[r]}"></i>`;
 const region=r=>`<span class="seat">${dot(r)}${esc(session.regions[r])}</span>`;
@@ -59,21 +75,29 @@ function accept() {
   const link=(name,url)=>`<a class="link" target="_blank" rel="noopener" href="${esc(url)}">${name}</a>`;
   return (session.terms?t("portal.accept_one",link(t("portal.terms"),session.terms))+" ":"")+t("portal.read_privacy",link(t("portal.privacy"),"/privacy"));
 }
-function auth(screen) {
-  const register=screen==="register",recover=screen==="recover";
+const G=`<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ea4335" d="M24 9.500c3.540 0 6.710 1.220 9.210 3.600l6.850-6.850C35.900 2.380 30.470 0 24 0 14.620 0 6.510 5.380 2.560 13.220l7.980 6.190C12.430 13.720 17.740 9.500 24 9.500z"/><path fill="#4285f4" d="M46.980 24.550c0-1.570-.150-3.090-.380-4.550H24v9.020h12.940c-.580 2.960-2.260 5.480-4.780 7.180l7.730 6c4.510-4.180 7.090-10.360 7.090-17.650z"/><path fill="#fbbc05" d="M10.530 28.590c-.480-1.450-.760-2.990-.760-4.590s.270-3.140.760-4.590l-7.980-6.190C.920 16.460 0 20.120 0 24c0 3.880.920 7.540 2.560 10.780l7.970-6.190z"/><path fill="#34a853" d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"/></svg>`;
+const google=()=>`<button class="google" type="button" data-google>${G}<span>${t("portal.google")}</span></button>`;
+const visit=async next=>{const {url}=await api("google",{op:"begin",next});location.assign(url)};
+function auth(screen,code=false) {
+  const register=screen==="register",recover=screen==="recover",mails=recover&&session.firebase&&!code;
   const title=register?t("portal.create_account"):recover?t("portal.reset_password"):t("portal.welcome_back");
   document.title=t("pages.title",title);
   const closed=register&&!session.signups;
   main.innerHTML=`<div class="gate"><section class="card"><h1>${title}</h1><div class="chosen" id="seat" hidden></div>
-    ${closed?`<p>${session.support?t("portal.write_support"):t("portal.come_back")}</p>`:`<form id="access">${register?profile():input(t("portal.email_or_user_name"),"email","text",'autocomplete="username" autocapitalize="none" spellcheck="false"')}
-    ${recover?input(t("pages.recovery_code"),"code","text",`autocomplete="off" placeholder="${t("portal.from_account_page")}"`):""}
-    ${secret(recover?t("pages.new_password"):t("pages.password"),register||recover)}
+    ${closed?`<p>${session.support?t("portal.write_support"):t("portal.come_back")}</p>`:`${session.google&&!recover?`${google()}<div class="or"><span>${t("portal.or")}</span></div>`:""}
+    <form id="access">${mails?`<p>${t("portal.forgot_mail_why")}</p>`:""}${register?profile():input(t("portal.email_or_user_name"),"email","text",'autocomplete="username" autocapitalize="none" spellcheck="false"')}
+    ${recover&&!mails?input(t("pages.recovery_code"),"code","text",`autocomplete="off" placeholder="${t("portal.from_account_page")}"`):""}
+    ${mails?"":secret(recover?t("pages.new_password"):t("pages.password"),register||recover)}
     ${register||recover?"":`<a class="link" href="${authLink("recover")}">${t("portal.forgot_password")}</a>`}
     ${register?`<small>${accept()}</small>`:""}
-    ${button(register?t("portal.start_playing"):recover?t("portal.reset_password_2"):t("pages.sign_in"))}</form>`}
+    ${button(register?t("portal.start_playing"):mails?t("portal.send_link"):recover?t("portal.reset_password_2"):t("pages.sign_in"))}</form>`}
+    ${mails?`<p><button class="link" type="button" id="code">${t("portal.have_code")}</button></p>`:""}
     <p>${register||recover?`${t("portal.already_playing")} <a href="${authLink("login")}">${t("pages.sign_in")}</a>`:`${t("portal.new_here")} <a href="${authLink("register")}">${t("portal.create_account_2")}</a>`}</p>
   </section></div>`;
   if(closed)return;
+  actions("[data-google]",()=>visit(destination));
+  if(mails)$("#code").onclick=()=>auth(screen,true);
+  if(params.has("stopped"))message(t("portal.google_stopped"));
   // Whoever comes from the home page sees the region they picked.
   const wish=new URLSearchParams(destination.split("?")[1]),r=Number(wish.get("region")??-1);
   if(wish.has("game")&&HUES[r])api("live").then(live=>{
@@ -82,11 +106,38 @@ function auth(screen) {
     $("#seat").hidden=false;
   }).catch(()=>{});
   $("#access input").focus();
-  submit("#access",async data=>{
+  submit("#access",async(data,form)=>{
+    if(mails) {
+      await api("forgot",data);
+      form.innerHTML=`<p class="gain" role="status">${t("portal.link_sent")}</p>`;
+      return;
+    }
     // An administrator lands on the dashboard, unless they were on their way somewhere.
     const {admin}=await api(screen,data);
     location.replace(admin&&destination==="/game"?"/admin":destination);
   });
+}
+/* Back from Google, with a code that only the server can use */
+async function back() {
+  const code=params.get("code"),state=params.get("state");
+  history.replaceState(null,"",path);
+  if(!code||!state)return location.replace(user?"/game/account":"/game/login?stopped");
+  main.innerHTML=`<div class="gate"><section class="card"><h1>${t("portal.google_coming")}</h1></section></div>`;
+  const go=r=>location.replace(r.admin&&leads(r.next)==="/game"?"/admin":leads(r.next));
+  const found=await call("google",{op:"finish",code,state});
+  if(!found.ticket&&!found.replaced)return go(found);
+  document.title=t("pages.title",t("portal.google_name"));
+  if(found.replaced) {
+    const {user:me}=await call("session");
+    main.innerHTML=`<div class="gate"><section class="card"><h1>${t("portal.google_replaced")}</h1><p>${esc(t("portal.google_replaced_why",me.email))}</p><br><button class="gold">${t("portal.start_playing")}</button></section></div>`;
+    $("button",main).onclick=()=>go(found);
+    return;
+  }
+  main.innerHTML=`<div class="gate"><section class="card"><h1>${t("portal.google_name")}</h1><form id="access"><p>${esc(t("portal.google_name_why",found.email))}</p>
+    ${input(t("pages.player_name"),"name","text",`autocomplete="nickname" maxlength="20" placeholder="${t("portal.other_players_see")}" value="${esc(found.name)}"`)}
+    <small>${accept()}</small>${button(t("portal.start_playing"))}</form></section></div>`;
+  $("#access input").select();
+  submit("#access",async data=>go(await call("google",{op:"register",ticket:found.ticket,...data})));
 }
 
 /* My games: the public ones first, with the live one on top, then the private ones */
@@ -273,25 +324,38 @@ async function join() {
 }
 
 /* Account */
-function account() {
-  page(t("pages.account"),`<div class="grid">
-    <section class="card"><h2>${t("pages.profile")}</h2><form id="profile">${profile(user)}${secret(t("pages.current_password"),false,"current")}${button(t("word.save"))}</form></section>
-    <section class="card"><h2>${t("pages.password")}</h2><form id="password">${secret(t("pages.current_password"),false,"current")}${secret(t("pages.new_password"))}<small>${t("portal.other_devices_signed_out")}</small>${button(t("portal.change_password"))}</form></section>
-    <section class="card"><div class="head"><h2>${t("pages.recovery_code")}</h2>${user.recovery?`<span class="pill live">${t("portal.saved")}</span>`:`<span class="pill hot">${t("portal.not_set")}</span>`}</div>
-      <form id="recovery"><p>${user.recovery?t("portal.you_have_code_new"):t("portal.only_way_back_if")}</p>${secret(t("pages.current_password"),false,"current")}${button(user.recovery?t("portal.replace_code"):t("portal.create_code"),user.recovery?"ghost":"gold")}</form><output id="code"></output></section>
-    <section class="card"><h2>${t("portal.other_devices")}</h2><form id="sessions"><p>${t("portal.sign_out_everywhere_except")}</p>${secret(t("pages.current_password"),false,"current")}${button(t("portal.sign_out_other_devices"),"ghost")}</form></section>
+async function account() {
+  if(params.has("verified")) {
+    params.delete("verified");
+    history.replaceState(null,"","/game/account");
+    if(session.firebase&&!user.verified) {
+      const {verified}=await api("verify",{});
+      if(verified)await reload();
+      message(verified?t("portal.email_now_verified"):t("portal.email_still_not"));
+    }
+    else if(user.verified)message(t("portal.email_now_verified"));
+  }
+  const now=user.password?secret(t("pages.current_password"),false,"current"):"",mails=session.firebase&&user.email.includes("@");
+  page(t("pages.account"),`${user.password||user.fresh?"":`<section class="card confirm"><h2>${t("portal.google_linked")}</h2><p>${t("portal.google_confirm")}</p><br>${google()}</section><br>`}<div class="grid">
+    <section class="card"><div class="head"><h2>${t("pages.profile")}</h2>${mails?`<span class="pill ${user.verified?"live":"hot"}">${user.verified?t("portal.email_verified"):t("portal.email_not_verified")}</span>`:""}</div><form id="profile">${profile(user)}${now}${button(t("word.save"))}</form>
+      ${mails&&!user.verified?`<br><button class="ghost small" id="mail">${icon("mail")}${t("portal.send_mail")}</button>`:""}${user.google?`<br><small class="line">${G}${t("portal.google_linked")}</small>`:""}</section>
+    <section class="card"><h2>${user.password?t("pages.password"):t("portal.set_password")}</h2><form id="password">${now}${secret(t("pages.new_password"))}<small>${user.password?t("portal.other_devices_signed_out"):t("portal.set_password_why")}</small>${button(user.password?t("portal.change_password"):t("portal.set_password"))}</form></section>
+    <section class="card"><div class="head"><h2>${t("pages.recovery_code")}</h2>${user.recovery?`<span class="pill live">${t("portal.saved")}</span>`:`<span class="pill ${mails?"":"hot"}">${t("portal.not_set")}</span>`}</div>
+      <form id="recovery"><p>${user.recovery?t("portal.you_have_code_new"):mails?t("portal.code_beside_mail"):t("portal.only_way_back_if")}</p>${now}${button(user.recovery?t("portal.replace_code"):t("portal.create_code"),user.recovery||mails?"ghost":"gold")}</form><output id="code"></output></section>
+    <section class="card"><h2>${t("portal.other_devices")}</h2><form id="sessions"><p>${t("portal.sign_out_everywhere_except")}</p>${now}${button(t("portal.sign_out_other_devices"),"ghost")}</form></section>
     <section class="card"><h2>${t("portal.your_data")}</h2><p>${t("portal.your_data_why")}</p><br><div class="line"><button class="ghost small" id="download">${icon("down")}${t("portal.download_data")}</button><a class="link" href="/privacy">${t("pages.cookies_more")}</a></div></section>
     <section class="card"><h2>${t("portal.delete_account")}</h2><p>${t("portal.name_email_seats_go")}</p><br><button class="danger small" id="erase">${t("portal.delete_my_account")}</button></section>
     </div>`,{lead:t("portal.playing_since",date(user.created)),controls:`<button class="ghost" id="logout">${icon("out")}${t("pages.sign_out")}</button>`});
+  actions("[data-google]",()=>visit("/game/account"));
+  if($("#mail"))actions("#mail",async()=>{if(await mail())account()});
   actions("#logout",async()=>{await api("logout",{});sessionStorage.removeItem("iv-return-game");location.replace("/")});
   for(const [id,url,text] of [["profile","profile",t("pages.profile_saved")],["password","password",t("portal.password_changed")],["sessions","signout-others",t("portal.other_devices_signed_out")]])
     submit("#"+id,async data=>{
+      const before=user.email;
       await api(url,data);
-      session=await api("session");
-      user=session.user;
-      header();
-      account();
-      message(text);
+      await reload();
+      await account();
+      message(user.email!==before&&session.firebase?t("portal.mail_sent",user.email):text);
     });
   submit("#recovery",async(data,form)=>{
     if(user.recovery&&!await ask(t("portal.replace_recovery_code"),t("portal.old_one_stops_working"),t("portal.replace")))return;
@@ -309,9 +373,9 @@ function account() {
     URL.revokeObjectURL(link.href);
   });
   actions("#erase",async()=>{
-    const answer=await ask(t("portal.delete_account_2"),t("portal.cannot_be_undone"),t("word.delete"),{danger:true,fields:secret(t("pages.current_password"),false,"current")});
+    const answer=await ask(t("portal.delete_account_2"),t("portal.cannot_be_undone"),t("word.delete"),{danger:true,fields:now});
     if(!answer)return;
-    await api("delete-account",answer);
+    await api("delete-account",now?answer:{});
     sessionStorage.removeItem("iv-return-game");
     location.replace("/");
   });
@@ -319,47 +383,86 @@ function account() {
 
 /* Tokens */
 const GAINS=b=>b.tokens?["token",count("tokens",b.tokens),t("portal.gain_tokens")]:b.gold?["bank",count("gold",b.gold),t("portal.gain_gold")]:["star",count("influence",b.power),t("portal.gain_influence")];
-async function store() {
-  const mode=session.mode,open=session.store,local=mode==="local";
-  const asked=params.get("game")||sessionStorage.getItem("iv-return-game")||"";
+// How a payment went, as the first thing on the page.
+function receipt(r) {
+  const [look,sign,title,why]={
+    paid:["good","check",t("portal.payment_done"),t("portal.payment_done_why",count("tokens",r.coins))],
+    failed:["bad","close",t("portal.payment_failed"),t("portal.payment_failed_why")],
+    cancelled:["","close",t("portal.payment_cancelled"),t("portal.payment_nothing_charged")],
+    expired:["","clock",t("portal.payment_expired"),t("portal.payment_nothing_charged")],
+    open:["wait","clock",r.slow?t("portal.payment_slow"):t("portal.payment_waiting"),r.slow?t("portal.payment_slow_why"):t("portal.payment_waiting_why")]
+  }[r.status]||["","back",t("portal.payment_returned"),""];
+  return `<div class="receipt ${look}" role="status"><i>${icon(sign)}</i><div><h2>${title}</h2><p>${why}</p></div></div>`;
+}
+async function store(result) {
+  const mode=session.mode,local=mode==="local";
+  const asked=params.get("game")||sessionStorage.getItem("iv-return-game")||"",order=params.get("order");
   if(params.has("game"))sessionStorage.setItem("iv-return-game",asked);
-  let note=params.has("cancelled")?t("portal.checkout_cancelled_nothing_was"):"";
-  if(params.has("order")) {
-    try{note=(await api("confirm",{order:params.get("order")})).credited?t("portal.payment_received_tokens_here"):t("portal.payment_still_its_way")}
-    catch(e){note=e.message}
-  }
-  if(params.size){history.replaceState(null,"","/game/credits");params.delete("order");params.delete("cancelled")}
-  const wallet=await api("wallet");
+  let note="";
+  if(order)try{result={order,...await api("confirm",{order,cancel:params.has("cancelled")})}}catch(e){note=e.message}
+  if(params.size){history.replaceState(null,"","/game/credits");for(const k of [...params.keys()])params.delete(k)}
+  const wallet=await api("wallet"),packs=wallet.packs,open=session.store&&packs.length>0;
   $("#balance").textContent=number(session.balance=wallet.balance);
-  const unit=p=>p.cents/p.coins,dear=Math.max(...session.packs.map(unit)),best=session.packs.reduce((a,b)=>unit(b)<unit(a)?b:a,session.packs[0]);
-  const how={local:t("portal.test_store_nothing_charged"),test:t("portal.test_store_pay_stripe"),live:t("portal.one_payment_euros_through")}[mode];
-  page(t("word.tokens"),`<section class="card"><div class="head"><div class="big-number">${icon("token")}<span id="held">${number(wallet.balance)}</span></div>
-      <a class="ghost" href="${/^[a-f0-9]{64}$/.test(asked)?play(asked):"/game"}">${icon("play")}${/^[a-f0-9]{64}$/.test(asked)?t("portal.back_game"):t("pages.my_games")}</a></div>${note?`<br><p class="gain" role="status">${esc(note)}</p>`:""}</section>
-    ${open?`<h2 class="section-title">${t("portal.get_more")}</h2><div class="offers">${session.packs.map(p=>{
+  // Stripe takes the money only from players who get our emails.
+  const mails=session.firebase&&!local;
+  if(open&&mails&&!user.verified&&user.email.includes("@")&&(await api("verify",{})).verified)await reload();
+  const locked=mails&&!user.verified;
+  const unit=p=>p.cents/p.coins,dear=Math.max(...packs.map(unit)),best=packs.reduce((a,b)=>unit(b)<unit(a)?b:a,packs[0]);
+  const how={local:t("portal.test_store_nothing_charged"),test:t("portal.test_store_pay_stripe"),live:t("portal.one_payment_through")}[mode];
+  page(t("word.tokens"),`${result?receipt(result):""}<section class="card"><div class="head"><div class="big-number">${icon("token")}<span id="held">${number(wallet.balance)}</span></div>
+      <a class="${result?.status==="paid"?"gold":"ghost"}" href="${/^[a-f0-9]{64}$/.test(asked)?play(asked):"/game"}">${icon("play")}${/^[a-f0-9]{64}$/.test(asked)?t("portal.back_game"):t("pages.my_games")}</a></div>${note?`<br><p class="gain" role="status">${esc(note)}</p>`:""}</section>
+    <h2 class="section-title">${t("portal.get_more")}</h2>
+    ${open&&locked?`<section class="card confirm"><h2>${icon("mail")}${t("portal.confirm_to_buy")}</h2>${user.email.includes("@")?`<p>${esc(t("portal.confirm_to_buy_why",user.email))}</p><br><div class="line"><button class="gold small" id="mail">${t("portal.send_mail")}</button><button class="ghost small" id="done">${t("portal.have_confirmed")}</button></div>`:
+      `<p>${t("portal.add_email_to_buy")}</p><br><a class="gold small" href="/game/account">${t("pages.account")}</a>`}</section><br>`:""}
+    ${open?`<div class="offers">${packs.map(p=>{
       const save=Math.round((1-unit(p)/dear)*100);
-      return `<div class="offer ${p===best&&save?"best":""}">${save?`<span class="pill warm">${t("portal.save",save)}</span>`:""}<i class="gem">${icon("token")}</i><b>${number(p.coins)}</b><span>${t("pages.tokens")}</span><button class="${p===best?"gold":"ghost"}" data-pack="${p.code}">${money(p.cents)}</button></div>`}).join("")}</div>
+      return `<div class="offer ${p===best&&save?"best":""}">${save?`<span class="pill warm">${t("portal.save",save)}</span>`:""}<i class="gem">${icon("token")}</i><b>${number(p.coins)}</b><span>${noun("tokens",p.coins)}</span><button class="${p===best?"gold":"ghost"}" data-pack="${esc(p.code)}" ${locked?"disabled":""}>${money(p.cents,p.currency)}</button></div>`}).join("")}</div>
       <p style="margin-top:14px">${how}${session.terms?` <a target="_blank" rel="noopener" href="${esc(session.terms)}">${t("pages.terms")}</a>`:""}</p>`:
-      `<h2 class="section-title">${t("portal.get_more")}</h2><p class="empty">${t("portal.store_closed_now_you")}</p>`}
+      `<p class="empty">${t("portal.store_closed_now_you")}</p>`}
     <h2 class="section-title">${t("portal.what_they_do")}</h2><div class="uses">${session.boosts.map(b=>{const [k,gain,why]=GAINS(b);return `<div class="use">${icon(k)}<div><b>${gain}</b><small>${count("tokens",b.cost)} · ${why}</small></div></div>`}).join("")}</div>
     <p style="margin-top:14px">${t("portal.spend_them_inside_game")}</p>
-    ${wallet.pending.length?`<h2 class="section-title">${t("portal.waiting_payment")}</h2><div class="card rows">${wallet.pending.map(p=>`<div class="row"><b class="grow">${count("tokens",p.coins)}</b><button class="ghost small" data-order="${p.id}">${t("portal.check")}</button></div>`).join("")}</div>`:""}
+    ${wallet.pending.length?`<h2 class="section-title">${t("portal.waiting_payment")}</h2><div class="card rows">${wallet.pending.map(p=>`<div class="row"><b class="grow">${count("tokens",p.coins)}</b>${p.status==="failed"?`<span class="pill hot">${t("portal.payment_failed")}</span>`:""}<button class="ghost small" data-order="${p.id}">${t("portal.check")}</button></div>`).join("")}</div>`:""}
     <h2 class="section-title">${t("portal.history")}</h2>
-    ${wallet.entries.length?`<div class="card rows">${wallet.entries.map(e=>`<div class="row"><div class="grow"><b>${esc(e.description)}</b><small>${date(e.created)}${e.campaign?" · "+esc(e.campaign):""}${e.cents?" · "+money(e.cents):""}</small></div>${e.refunded?`<span class="pill hot">${t("pages.refunded")}</span>`:""}<b class="${e.amount>0?"gain":""}">${e.amount>0?"+":""}${number(e.amount)}</b></div>`).join("")}</div>`:`<p class="empty">${t("pages.nothing_yet")}</p>`}`);
+    ${wallet.entries.length?`<div class="card rows">${wallet.entries.map(e=>`<div class="row"><div class="grow"><b>${esc(e.description)}</b><small>${date(e.created)}${e.campaign?" · "+esc(e.campaign):""}${e.cents?" · "+money(e.cents,e.currency):""}</small></div>${e.refunded?`<span class="pill hot">${t("pages.refunded")}</span>`:""}<b class="${e.amount>0?"gain":""}">${e.amount>0?"+":""}${number(e.amount)}</b></div>`).join("")}</div>`:`<p class="empty">${t("pages.nothing_yet")}</p>`}`);
+  if($("#mail"))actions("#mail",async()=>{if(await mail())await store()});
+  if($("#done"))actions("#done",async()=>{
+    if(!(await api("verify",{})).verified)return message(t("portal.email_still_not"));
+    await reload();
+    await store();
+    message(t("portal.email_now_verified"));
+  });
   actions("[data-order]",({order})=>location.href="/game/credits?order="+order);
   actions("[data-pack]",async({pack},btn)=>{
-    const p=session.packs.find(p=>p.code===pack);
-    if(!await ask(t("portal.for_money",count("tokens",p.coins),money(p.cents)),how,local?t("portal.add_tokens"):t("portal.go_checkout")))return;
+    const p=packs.find(p=>p.code===pack);
+    if(!await ask(t("portal.for_money",count("tokens",p.coins),money(p.cents,p.currency)),how,local?t("portal.add_tokens"):t("portal.go_checkout")))return;
     btn.dataset.nonce??=nonce();
-    const result=await api("checkout",{pack,nonce:btn.dataset.nonce});
-    if(result.url)location.assign(result.url);
-    else{await store();message(t("portal.added",count("tokens",p.coins)))}
+    try {
+      const bought=await api("checkout",{pack,price:p.price,nonce:btn.dataset.nonce});
+      if(bought.url)location.assign(bought.url);
+      else{await store();message(t("portal.added",count("tokens",p.coins)))}
+    }
+    catch(e) {
+      // The price has just changed at Stripe, so the page shows the new one.
+      if(e.status===409||e.status===422)await store();
+      throw e;
+    }
   });
+  if(result?.status==="open"&&!result.slow)follow(result);
+}
+// The page asks again until the payment is through or has failed, for two minutes.
+async function follow({order}) {
+  for(let n=0;n<40;n++) {
+    await new Promise(done=>setTimeout(done,3000));
+    const now=await api("confirm",{order}).catch(()=>null);
+    if(now&&(now.status!=="open"||now.slow))return store({order,...now});
+  }
 }
 
 async function start() {
   session=await api("session");
   user=session.user;
   header();
+  if(path==="/game/google")return back();
   if(/^\/game\/(login|register|recover)$/.test(path))return user?location.replace(destination):auth(path.split("/").pop());
   // An invitation shows the game first and asks for an account when it is time to sit down.
   if(!user)return location.replace("/game/"+(path==="/game/join"||path==="/game/new"?"register":"login")+"?next="+encodeURIComponent(path+location.search));

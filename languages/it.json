@@ -273,7 +273,15 @@
       "other": "{0} regioni libere"
     },
     "gold": "{0} d’oro",
-    "influence": "{0} di influenza"
+    "influence": "{0} di influenza",
+    "waiting": {
+      "one": "{0} modifica in attesa",
+      "other": "{0} modifiche in attesa"
+    },
+    "products": {
+      "one": "{0} prodotto",
+      "other": "{0} prodotti"
+    }
   },
   "time": {
     "months": "gen,feb,mar,apr,mag,giu,lug,ago,set,ott,nov,dic",
@@ -383,11 +391,11 @@
     "cover": "False identità",
     "subversion": "Sovversione",
     "informants": "Informatori",
-    "counterintelligence": "Servizio di contro\u00adspionaggio",
+    "counterintelligence": "Servizio di contro­spionaggio",
     "double_agents": "Doppi agenti",
     "branch_espionage": "Spionaggio",
     "track_operations": "Operazioni segrete",
-    "track_counter": "Contro\u00adspionaggio",
+    "track_counter": "Contro­spionaggio",
     "branch_army": "Esercito",
     "branch_industry": "Industria",
     "track_ground": "Forze di terra",
@@ -2205,7 +2213,9 @@
     "support": "indirizzo di assistenza",
     "weather_contact": "contatto per il servizio meteo",
     "who_runs_site": "i dati di chi gestisce il sito",
-    "keep_details_under_200": "Usa al massimo 200 caratteri per ogni dato."
+    "keep_details_under_200": "Usa al massimo 200 caratteri per ogni dato.",
+    "needs_firebase": "Per vendere gettoni con soldi veri serve prima la chiave di Firebase, che verifica le email di chi compra.",
+    "packs_from_stripe": "I pacchetti e i prezzi si cambiano su Stripe."
   },
   "admin": {
     "everyone": "tutti",
@@ -2284,7 +2294,12 @@
     "unknown_checkout": "Pagamento non riconosciuto.",
     "invalid_webhook_signature": "Firma del webhook non valida.",
     "reported_by_stripe": "Segnalato da Stripe",
-    "product": "risorgimento, {0} gettoni"
+    "product": "risorgimento, {0} gettoni",
+    "verify_email_first": "Per acquistare gettoni conferma prima la tua email con il link che ti abbiamo mandato."
+  },
+  "shop": {
+    "no_number_tokens": "Manca il numero di gettoni. Scrivilo nel nome, come 10Token, o nel metadato “tokens” del prodotto.",
+    "no_plain_price": "Serve un prezzo fisso, una tantum, in una valuta con i centesimi."
   },
   "auth": {
     "enter_valid_email_address": "Inserisci un indirizzo email valido.",
@@ -2296,7 +2311,13 @@
     "current_password_incorrect": "La password attuale non è corretta.",
     "address_already_use": "Questo indirizzo è già in uso.",
     "you_only_administrator_give": "Sei l’unico amministratore. Dai prima il ruolo a qualcun altro.",
-    "deleted_their_own_account": "Ha eliminato il proprio account"
+    "deleted_their_own_account": "Ha eliminato il proprio account",
+    "wait_before_next": "Hai fatto troppi tentativi. Aspetta qualche minuto e riprova.",
+    "accounts_do_not_answer": "Il servizio degli account non risponde. Riprova tra poco.",
+    "sign_in_google_again": "Per sicurezza entra di nuovo con Google e poi riprova.",
+    "save_address_first": "Prima salva il tuo indirizzo email nel profilo.",
+    "player": "Giocatore",
+    "google_did_not_work": "L’accesso con Google non è riuscito. Riprova."
   },
   "rooms": {
     "choose_clock_speed": "Scegli una velocità dell’orologio.",
@@ -2480,7 +2501,6 @@
     "never": "mai",
     "date_time": "{0}, {1}",
     "title": "{0} · risorgimento",
-    "tokens": "gettoni",
     "home": "risorgimento, pagina iniziale",
     "terms": "Condizioni",
     "privacy": "Privacy",
@@ -2692,12 +2712,8 @@
     "copied_keep_somewhere_safe": "Copiato. Conservalo in un posto sicuro.",
     "delete_account_2": "Eliminare il tuo account?",
     "cannot_be_undone": "Non si può annullare.",
-    "checkout_cancelled_nothing_was": "Pagamento annullato. Non ti è stato addebitato nulla.",
-    "payment_received_tokens_here": "Pagamento ricevuto. I tuoi gettoni sono qui.",
-    "payment_still_its_way": "Il pagamento è ancora in arrivo.",
     "test_store_nothing_charged": "Negozio di prova: non viene addebitato nulla e questi gettoni restano su questo computer.",
     "test_store_pay_stripe": "Negozio di prova: paga con una carta di prova di Stripe. Questi gettoni restano nel portafoglio di prova.",
-    "one_payment_euros_through": "Un solo pagamento in euro con Stripe, nessun abbonamento.",
     "back_game": "Torna alla partita",
     "get_more": "Prendine altri",
     "store_closed_now_you": "Il negozio è chiuso per ora. Puoi comunque spendere i gettoni che hai.",
@@ -2719,7 +2735,49 @@
     "your_data": "I tuoi dati",
     "your_data_why": "Un file con tutto quello che il server sa di te: account, partite, messaggi e acquisti.",
     "download_data": "Scarica i miei dati",
-    "data_file": "risorgimento-i-miei-dati"
+    "data_file": "risorgimento-i-miei-dati",
+    "google": "Continua con Google",
+    "or": "oppure",
+    "google_coming": "Un momento, stiamo parlando con Google.",
+    "google_stopped": "Non hai completato l’accesso con Google.",
+    "google_name": "Scegli il tuo nome",
+    "google_name_why": "Entri come {0}. Gli altri giocatori vedono solo il nome che scegli qui.",
+    "google_replaced": "Ora entri con Google",
+    "google_replaced_why": "Google ha confermato che {0} è il tuo indirizzo, che non avevi ancora verificato. Per sicurezza la password di prima non vale più. Puoi impostarne una nuova nella pagina Account.",
+    "google_linked": "Entri con Google",
+    "google_confirm": "Per cambiare questi dati conferma che sei tu.",
+    "set_password": "Imposta una password",
+    "set_password_why": "Così entri anche senza Google.",
+    "forgot_mail_why": "Scrivi la tua email e ti mandiamo un link per scegliere una nuova password.",
+    "send_link": "Mandami il link",
+    "link_sent": "Se questo account esiste, il link è in arrivo. Controlla anche lo spam.",
+    "have_code": "Ho un codice di recupero",
+    "code_beside_mail": "Un altro modo per rientrare, anche se perdi l’accesso alla tua casella email.",
+    "account_made": "Account creato! Apri il link che abbiamo mandato a {0} per confermare la tua email.",
+    "send_again": "Invia di nuovo",
+    "mail_sent": "Email inviata a {0}. Controlla anche lo spam.",
+    "email_verified": "Email confermata",
+    "email_not_verified": "Email da confermare",
+    "email_now_verified": "La tua email è confermata. Grazie!",
+    "email_still_not": "Non risulta ancora confermata. Apri il link nell’email che ti abbiamo mandato.",
+    "confirm_to_buy": "Conferma la tua email per acquistare",
+    "confirm_to_buy_why": "I gettoni restano legati al tuo account. Con un indirizzo confermato, {0}, puoi sempre recuperare l’accesso.",
+    "add_email_to_buy": "Aggiungi la tua email nella pagina Account per acquistare.",
+    "send_mail": "Mandami l’email",
+    "have_confirmed": "Ho confermato",
+    "payment_done": "Pagamento riuscito",
+    "payment_done_why": "{0} nel tuo account.",
+    "payment_failed": "Pagamento non riuscito",
+    "payment_failed_why": "La banca o la carta ha detto di no. Non ti è stato addebitato nulla: puoi riprovare.",
+    "payment_cancelled": "Pagamento annullato",
+    "payment_nothing_charged": "Non ti è stato addebitato nulla.",
+    "payment_expired": "Il pagamento è scaduto",
+    "payment_waiting": "Aspettiamo la conferma di Stripe",
+    "payment_waiting_why": "Di solito bastano pochi secondi. Puoi anche chiudere questa pagina: i gettoni arrivano da soli.",
+    "payment_slow": "La tua banca ci mette un po’",
+    "payment_slow_why": "Appena il pagamento arriva, i gettoni compaiono qui da soli.",
+    "payment_returned": "Il pagamento è stato restituito",
+    "one_payment_through": "Un solo pagamento con Stripe, nessun abbonamento."
   },
   "privacy": {
     "title": "Privacy e cookie",
@@ -3105,7 +3163,29 @@
     "operator_missing_why": "I giocatori devono sapere chi usa i loro dati e dove scrivere.",
     "operator_add": "Aggiungi",
     "terms_link": "Link alle condizioni d’uso",
-    "copies_hold_people": "Le copie salvate a mano restano finché non le cancelli, anche con i dati di chi ha eliminato l’account. Cancella quelle che non servono più."
+    "copies_hold_people": "Le copie salvate a mano restano finché non le cancelli, anche con i dati di chi ha eliminato l’account. Cancella quelle che non servono più.",
+    "selling_needs_firebase": "Serve prima la chiave di Firebase: compra solo chi ha confermato la propria email.",
+    "you_use_google": "Entri con Google. La password si imposta nella pagina Account.",
+    "signs_in_google": "entra con Google",
+    "firebase_user": "Utente Firebase: {0}",
+    "email_verified": "Email confermata",
+    "email_not_verified": "Email da confermare",
+    "change_at_stripe": "Apri Stripe",
+    "packs_come_from_stripe": "Prodotti e prezzi arrivano da Stripe. Quello che cambi lì compare qui e nel negozio da solo.",
+    "stripe_sells_nothing": "Su Stripe non c’è ancora un prodotto attivo con gettoni e prezzo.",
+    "services": "Servizi collegati",
+    "services_why": "Le chiavi stanno solo sul server, nel file .env, e qui non si vedono mai. Le cambi con risorgimento-deploy.exe.",
+    "firebase_project": "Progetto {0}",
+    "does_not_answer": "Non risponde. Il server riprova da solo.",
+    "everything_sent": "Utenti, amministratori e pagamenti sono aggiornati.",
+    "google_on": "I giocatori possono entrare con Google.",
+    "google_off": "L’accesso con Google è spento nella console di Firebase.",
+    "google_needs_address": "Google non conosce ancora questo sito, quindi il suo pulsante è nascosto. Aggiungi {0} agli URI di reindirizzamento autorizzati del client web, in {1}.",
+    "google_console": "Google Cloud",
+    "administrator_needs_email": "Un amministratore non ha ancora un indirizzo email, quindi non è su Firebase. Aggiungilo in Giocatori.",
+    "no_key": "Nessuna chiave sul server.",
+    "webhook_on": "Stripe comunica i pagamenti a questo server.",
+    "webhook_off": "Stripe non può ancora comunicare con questo server. I pagamenti vengono controllati ogni pochi minuti."
   },
   "play": {
     "tokens_note": "La tua regione li riceve subito. Gli altri giocatori lo vedono nella cronologia.",

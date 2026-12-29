@@ -1,10 +1,12 @@
 // What every page outside the map shares: the crest, icons, dates, dialogs and calls to the host.
-import {t,number,language,locale,switcher} from "./text.js";
+import {t,number,count,language,locale,switcher} from "./text.js";
 export {t,number,count,locale,switcher} from "./text.js";
+// What is counted, without the number: token or tokens.
+export const noun=(name,n)=>count(name,n).replace(/^\S+\s/,"");
 export const $=(selector,root=document)=>root.querySelector(selector);
 export const $$=(selector,root=document)=>[...root.querySelectorAll(selector)];
 export const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-export const money=(cents,digits=2)=>(cents/100).toLocaleString(locale,{style:"currency",currency:"EUR",minimumFractionDigits:digits,maximumFractionDigits:digits,useGrouping:"always"});
+export const money=(cents,currency="eur",digits=2)=>(cents/100).toLocaleString(locale,{style:"currency",currency:currency.toUpperCase(),minimumFractionDigits:digits,maximumFractionDigits:digits,useGrouping:"always"});
 const DAY={day:"numeric",month:"short"};
 export const date=s=>new Date(s*1000).toLocaleDateString(locale,{...DAY,year:"numeric"});
 const calendar=(m,parts)=>new Date(Date.UTC(2026,0,1,0,m)).toLocaleDateString(locale,{...parts,timeZone:"UTC"});

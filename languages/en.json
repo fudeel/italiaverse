@@ -118,7 +118,15 @@
       "other": "{0} free regions"
     },
     "gold": "{0} gold",
-    "influence": "{0} influence"
+    "influence": "{0} influence",
+    "waiting": {
+      "one": "{0} change waiting",
+      "other": "{0} changes waiting"
+    },
+    "products": {
+      "one": "{0} product",
+      "other": "{0} products"
+    }
   },
   "time": {
     "months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec",
@@ -2032,7 +2040,9 @@
     "support": "support address",
     "weather_contact": "contact for the weather service",
     "who_runs_site": "the details of who runs the site",
-    "keep_details_under_200": "Use at most 200 characters for each detail."
+    "keep_details_under_200": "Use at most 200 characters for each detail.",
+    "needs_firebase": "To sell tokens for real money the server first needs the key of Firebase, which verifies the email of every buyer.",
+    "packs_from_stripe": "Packs and prices are changed at Stripe."
   },
   "admin": {
     "everyone": "everyone",
@@ -2111,7 +2121,12 @@
     "unknown_checkout": "Unknown checkout.",
     "invalid_webhook_signature": "Invalid webhook signature.",
     "reported_by_stripe": "Reported by Stripe",
-    "product": "risorgimento, {0} tokens"
+    "product": "risorgimento, {0} tokens",
+    "verify_email_first": "Confirm your email with the link we sent you before you buy tokens."
+  },
+  "shop": {
+    "no_number_tokens": "The number of tokens is missing. Write it in the name, such as 10Token, or in the metadata field “tokens” of the product.",
+    "no_plain_price": "It needs one fixed, one-time price in a currency with cents."
   },
   "auth": {
     "enter_valid_email_address": "Enter a valid email address.",
@@ -2123,7 +2138,13 @@
     "current_password_incorrect": "Current password is incorrect.",
     "address_already_use": "That address is already in use.",
     "you_only_administrator_give": "You are the only administrator. Give somebody else the role first.",
-    "deleted_their_own_account": "Deleted their own account"
+    "deleted_their_own_account": "Deleted their own account",
+    "wait_before_next": "Too many attempts. Wait a few minutes and try again.",
+    "accounts_do_not_answer": "The account service does not answer. Try again in a moment.",
+    "sign_in_google_again": "To be safe, sign in with Google again and then retry.",
+    "save_address_first": "Save your email address in your profile first.",
+    "player": "Player",
+    "google_did_not_work": "Signing in with Google did not work. Try again."
   },
   "rooms": {
     "choose_clock_speed": "Choose a clock speed.",
@@ -2307,7 +2328,6 @@
     "never": "never",
     "date_time": "{0}, {1}",
     "title": "{0} · risorgimento",
-    "tokens": "tokens",
     "home": "risorgimento home",
     "terms": "Terms",
     "privacy": "Privacy",
@@ -2516,12 +2536,8 @@
     "copied_keep_somewhere_safe": "Copied. Keep it somewhere safe.",
     "delete_account_2": "Delete your account?",
     "cannot_be_undone": "This cannot be undone.",
-    "checkout_cancelled_nothing_was": "Checkout cancelled. Nothing was charged.",
-    "payment_received_tokens_here": "Payment received. Your tokens are here.",
-    "payment_still_its_way": "Your payment is still on its way.",
     "test_store_nothing_charged": "Test store: nothing is charged, and these tokens stay on this computer.",
     "test_store_pay_stripe": "Test store: pay with a Stripe test card. These tokens stay in the test wallet.",
-    "one_payment_euros_through": "One payment in euros through Stripe, no subscription.",
     "back_game": "Back to the game",
     "get_more": "Get more",
     "store_closed_now_you": "The store is closed for now. You can still spend the tokens you have.",
@@ -2543,7 +2559,49 @@
     "your_data": "Your data",
     "your_data_why": "One file with everything the server knows about you: account, games, messages and purchases.",
     "download_data": "Download my data",
-    "data_file": "risorgimento-my-data"
+    "data_file": "risorgimento-my-data",
+    "google": "Continue with Google",
+    "or": "or",
+    "google_coming": "One moment, we are talking to Google.",
+    "google_stopped": "You did not finish signing in with Google.",
+    "google_name": "Choose your name",
+    "google_name_why": "You sign in as {0}. Other players only see the name you choose here.",
+    "google_replaced": "You now sign in with Google",
+    "google_replaced_why": "Google confirmed that {0} is your address, which you had not verified yet. To be safe, the old password no longer works. You can set a new one on the Account page.",
+    "google_linked": "You sign in with Google",
+    "google_confirm": "Confirm that it is you to change these details.",
+    "set_password": "Set a password",
+    "set_password_why": "So you can sign in without Google too.",
+    "forgot_mail_why": "Enter your email and we send you a link to choose a new password.",
+    "send_link": "Send me the link",
+    "link_sent": "If this account exists, the link is on its way. Check your spam folder too.",
+    "have_code": "I have a recovery code",
+    "code_beside_mail": "Another way back in, even if you lose access to your mailbox.",
+    "account_made": "Account created! Open the link we sent to {0} to confirm your email.",
+    "send_again": "Send again",
+    "mail_sent": "Email sent to {0}. Check your spam folder too.",
+    "email_verified": "Email confirmed",
+    "email_not_verified": "Email not confirmed",
+    "email_now_verified": "Your email is confirmed. Thank you!",
+    "email_still_not": "It is not confirmed yet. Open the link in the email we sent you.",
+    "confirm_to_buy": "Confirm your email to buy",
+    "confirm_to_buy_why": "Your tokens belong to your account. With a confirmed address, {0}, you can always get back in.",
+    "add_email_to_buy": "Add your email on the Account page to buy.",
+    "send_mail": "Send me the email",
+    "have_confirmed": "I have confirmed",
+    "payment_done": "Payment complete",
+    "payment_done_why": "{0} in your account.",
+    "payment_failed": "Payment failed",
+    "payment_failed_why": "The bank or the card said no. Nothing was charged, and you can try again.",
+    "payment_cancelled": "Payment cancelled",
+    "payment_nothing_charged": "Nothing was charged.",
+    "payment_expired": "The payment expired",
+    "payment_waiting": "Waiting for Stripe to confirm",
+    "payment_waiting_why": "This usually takes a few seconds. You can also close this page: the tokens arrive on their own.",
+    "payment_slow": "Your bank takes a while",
+    "payment_slow_why": "As soon as the payment arrives, the tokens show up here on their own.",
+    "payment_returned": "The payment was returned",
+    "one_payment_through": "One payment through Stripe, no subscription."
   },
   "privacy": {
     "title": "Privacy and cookies",
@@ -2923,7 +2981,29 @@
     "operator_missing_why": "Players must know who uses their data and where to write.",
     "operator_add": "Add them",
     "terms_link": "Link to your terms",
-    "copies_hold_people": "Copies you save by hand stay until you delete them, with the data of people who have deleted their account too. Delete those you no longer need."
+    "copies_hold_people": "Copies you save by hand stay until you delete them, with the data of people who have deleted their account too. Delete those you no longer need.",
+    "selling_needs_firebase": "The key of Firebase comes first: only players with a confirmed email can buy.",
+    "you_use_google": "You sign in with Google. You can set a password on the Account page.",
+    "signs_in_google": "signs in with Google",
+    "firebase_user": "Firebase user: {0}",
+    "email_verified": "Email confirmed",
+    "email_not_verified": "Email not confirmed",
+    "change_at_stripe": "Open Stripe",
+    "packs_come_from_stripe": "Products and prices come from Stripe. What you change there shows up here and in the store on its own.",
+    "stripe_sells_nothing": "Stripe has no active product with tokens and a price yet.",
+    "services": "Connected services",
+    "services_why": "The keys are only on the server, in the file .env, and never show up here. Change them with risorgimento-deploy.exe.",
+    "firebase_project": "Project {0}",
+    "does_not_answer": "No answer. The server keeps trying.",
+    "everything_sent": "Users, administrators and payments are up to date.",
+    "google_on": "Players can sign in with Google.",
+    "google_off": "Signing in with Google is off in the Firebase console.",
+    "google_needs_address": "Google does not know this site yet, so its button is hidden. Add {0} to the authorized redirect URIs of the web client, in {1}.",
+    "google_console": "Google Cloud",
+    "administrator_needs_email": "An administrator has no email address yet, so they are not in Firebase. Add it under Players.",
+    "no_key": "No key on the server.",
+    "webhook_on": "Stripe reports payments to this server.",
+    "webhook_off": "Stripe cannot report to this server yet. Payments are checked every few minutes."
   },
   "play": {
     "tokens_note": "Your region gets them at once. Other players see it in the history.",

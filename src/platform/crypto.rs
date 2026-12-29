@@ -19,6 +19,10 @@ pub fn seed() -> u64 {
 pub fn digest(text: &str) -> String {
     hex(&Sha256::digest(text))
 }
+/// The same as the bytes, for the challenge of a sign-in with Google.
+pub fn fingerprint(text: &str) -> [u8; 32] {
+    Sha256::digest(text).into()
+}
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -34,12 +38,12 @@ pub fn equal(a: &str, b: &str) -> bool {
 }
 
 const ROUNDS: u32 = 600_000;
-/// The hash of a password that somebody chose.
-pub fn password(value: &str) -> Result<String> {
+/// Whether somebody may choose this password.
+pub fn acceptable(value: &str) -> Result<()> {
     if value.chars().count() < 12 || value.len() > 512 {
         return Err(Error(422, t!("crypto.use_at_least_12").into()));
     }
-    Ok(hash(value))
+    Ok(())
 }
 pub fn hash(value: &str) -> String {
     let salt = random();

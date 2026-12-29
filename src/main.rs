@@ -213,8 +213,8 @@ fn handle(
             return page(req, "home", include_str!("../web/home.html"), &words);
         }
         "/game" | "/game/" | "/game/new" | "/game/account" | "/game/credits" | "/game/login"
-        | "/game/register" | "/game/recover" | "/game/join" | "/game/manage" | "/dashboard"
-        | "/account" | "/credits" => {
+        | "/game/register" | "/game/recover" | "/game/google" | "/game/join" | "/game/manage"
+        | "/dashboard" | "/account" | "/credits" => {
             let words = ["language", "forms", "word", "count", "pages", "portal"];
             return page(req, "portal", include_str!("../web/portal.html"), &words);
         }
@@ -328,16 +328,13 @@ fn open_browser(base: &str) {
     if !launch || std::env::args().any(|a| a == "--no-open") {
         return;
     }
-    if let Err(e) = Process::new(if cfg!(windows) {
+    let mut browser = Process::new(if cfg!(windows) {
         "explorer.exe"
     } else {
         "xdg-open"
-    })
-    .env_remove("STRIPE_SECRET_KEY")
-    .env_remove("STRIPE_WEBHOOK_SECRET")
-    .arg(format!("{base}/"))
-    .spawn()
-    {
+    });
+    platform::hide(&mut browser);
+    if let Err(e) = browser.arg(format!("{base}/")).spawn() {
         eprintln!("Could not open the browser ({e}). Open {base}/ manually.");
     }
 }
@@ -422,6 +419,7 @@ risorgimento: the website, the games, the administration and their database in o
   risorgimento --admin EMAIL      Make an account an administrator
   risorgimento --backup           Save a copy of the database, also while the server runs
   risorgimento --restore FILE     Put a copy back. Stop the server first
+  risorgimento --check            Try the keys of Firebase and Stripe in .env
   risorgimento --service          Print a systemd service that starts the server with Linux
                                and keeps it running. Options such as --port go along
   risorgimento --version          Say which version this is
@@ -467,6 +465,9 @@ fn task() -> Option<platform::Task> {
     }
     if let Some(file) = option("--restore") {
         return Some(Task::Restore(file));
+    }
+    if flag("--check") {
+        return Some(Task::Check);
     }
     flag("--backup").then_some(Task::Backup)
 }

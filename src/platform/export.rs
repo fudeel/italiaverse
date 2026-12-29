@@ -57,12 +57,14 @@ pub(super) fn collect(db: &mut Connection, w: &World, u: &User) -> Result<Value>
         game["region"] = json!(REGIONS[r]);
     }
     let mut all = json!({
-        "account":list(concat!("SELECT id,name,email,", time!("created"), " AS created,
-            recovery_hash IS NOT NULL AS has_recovery_code FROM accounts WHERE id=?1"))?[0],
+        "account":list(concat!("SELECT a.id,a.name,a.email,n.name AS user_name,", time!("a.created"), " AS created,
+            a.recovery_hash IS NOT NULL AS has_recovery_code,i.uid AS firebase_user,i.google AS google_account,
+            i.verified AS email_verified FROM accounts a LEFT JOIN identities i ON i.account_id=a.id
+            LEFT JOIN user_names n ON n.account_id=a.id WHERE a.id=?1"))?[0],
         "signed_in_devices":list(concat!("SELECT ", time!("expires"), " AS until FROM sessions WHERE account_id=?1"))?,
-        "purchases":list(concat!("SELECT p.id,p.mode,p.coins AS tokens,p.cents AS euro_cents,p.checkout AS stripe_checkout,
-            y.intent AS stripe_payment,", time!("p.created"), " AS created FROM purchases p
-            LEFT JOIN payments y ON y.purchase_id=p.id WHERE p.account_id=?1 ORDER BY p.created"))?,
+        "purchases":list(concat!("SELECT p.id,p.mode,p.coins AS tokens,p.cents,COALESCE(o.currency,'eur') AS currency,
+            o.status,o.product AS stripe_product,p.checkout AS stripe_checkout,y.intent AS stripe_payment,", time!("p.created"), " AS created
+            FROM purchases p LEFT JOIN payments y ON y.purchase_id=p.id LEFT JOIN orders o ON o.purchase_id=p.id WHERE p.account_id=?1 ORDER BY p.created"))?,
         "tokens":list(concat!("SELECT amount,description,", time!("created"), " AS created FROM ledger WHERE account_id=?1
             UNION ALL SELECT amount,reason,", time!("created"), " FROM adjustments WHERE account_id=?1 ORDER BY 3"))?,
         "tutorials":list(concat!("SELECT lesson,goal AS steps_done,", time!("tick_ms/1000"), " AS last_played,",

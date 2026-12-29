@@ -128,12 +128,8 @@ mod tests {
         let home = std::env::temp_dir().join(format!("iv-copies-{}", crypto::random()));
         let cfg = Config {
             db: home.join("test.sqlite3"),
-            public: None,
-            base: String::new(),
             mode: "disabled",
-            secret: String::new(),
-            webhook: String::new(),
-            weather: String::new(),
+            ..Default::default()
         };
         fs::create_dir_all(folder(&cfg)).unwrap();
         for k in 0..9 {

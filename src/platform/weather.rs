@@ -88,8 +88,8 @@ fn hours(forecast: &Value) -> Vec<(i64, Weather)> {
 /// One request. Without somebody to write to, MET Norway may turn the server away when it asks
 /// too much, so an administrator can leave an address in the settings.
 fn ask(cfg: &Config, agent: &str, (lon, lat): (f32, f32)) -> Option<Value> {
-    let output = curl(cfg.weather.split(':').next()?)
-        .args(["--compressed", "--user-agent", agent])
+    let output = web::curl(cfg.weather.split(':').next()?)
+        .args(["--fail", "--compressed", "--user-agent", agent])
         .arg(format!("{}?lat={lat:.2}&lon={lon:.2}", cfg.weather))
         .stdin(std::process::Stdio::null())
         .output()

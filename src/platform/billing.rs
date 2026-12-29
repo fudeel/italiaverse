@@ -1,8 +1,8 @@
-//! Server-priced Checkout. Both the return page and signed webhook use the
-//! same settlement transaction. An order can credit its original buyer once.
+//! Buying tokens on the page of Stripe. The return page, the signed webhook and the server's own
+//! question use the same settlement transaction. An order can credit its original buyer once.
 use super::*;
 use auth::User;
-use std::{io::Write, process::Stdio};
+use shop::stripe;
 use versalis::{
     catalog::{PRICES, known},
     game::MAX_FUNDS,
@@ -27,22 +27,24 @@ pub(super) fn balance(db: &Connection, cfg: &Config, id: &str) -> Result<i64> {
 pub(super) fn history(db: &Connection, cfg: &Config, id: &str) -> Result<Value> {
     let mut stmt = db.prepare(
         "SELECT l.amount,l.description,l.created,c.title,p.cents,p.id,
-            p.id IS NOT NULL AND (SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=p.id)<0
+            p.id IS NOT NULL AND (SELECT COALESCE(SUM(amount),0) FROM adjustments WHERE purchase_id=p.id)<0,
+            COALESCE(o.currency,'eur')
         FROM ledger l LEFT JOIN campaigns c ON c.id=l.campaign_id LEFT JOIN purchases p ON p.id=l.purchase_id
-        WHERE l.account_id=?1 AND l.mode=?2
-        UNION ALL SELECT amount,reason,created,NULL,NULL,NULL,0 FROM adjustments WHERE account_id=?1 AND mode=?2
+        LEFT JOIN orders o ON o.purchase_id=p.id WHERE l.account_id=?1 AND l.mode=?2
+        UNION ALL SELECT amount,reason,created,NULL,NULL,NULL,0,'' FROM adjustments WHERE account_id=?1 AND mode=?2
         ORDER BY 3 DESC,1 LIMIT 100",
     )?;
     let entries=stmt.query_map(params![id,cfg.wallet()],|r|Ok(json!({
         "amount":r.get::<_,i64>(0)?,"description":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,
         "campaign":r.get::<_,Option<String>>(3)?,"cents":r.get::<_,Option<i64>>(4)?,
-        "purchase":r.get::<_,Option<String>>(5)?,"refunded":r.get::<_,bool>(6)?
+        "purchase":r.get::<_,Option<String>>(5)?,"refunded":r.get::<_,bool>(6)?,"currency":r.get::<_,String>(7)?
     })))?.collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut stmt=db.prepare("SELECT p.id,p.coins FROM purchases p LEFT JOIN ledger l ON l.purchase_id=p.id
-        WHERE p.account_id=?1 AND p.mode=?2 AND p.checkout IS NOT NULL AND l.id IS NULL AND p.created>?3 ORDER BY p.created DESC LIMIT 10")?;
+    let mut stmt=db.prepare("SELECT p.id,p.coins,COALESCE(o.status,'open') FROM purchases p LEFT JOIN ledger l ON l.purchase_id=p.id
+        LEFT JOIN orders o ON o.purchase_id=p.id WHERE p.account_id=?1 AND p.mode=?2 AND p.checkout IS NOT NULL AND l.id IS NULL
+        AND COALESCE(o.status,'open') IN ('open','failed') AND p.created>?3 ORDER BY p.created DESC LIMIT 10")?;
     let pending = stmt
         .query_map(params![id, cfg.wallet(), now() - 86400], |r| {
-            Ok(json!({"id":r.get::<_,String>(0)?,"coins":r.get::<_,i64>(1)?}))
+            Ok(json!({"id":r.get::<_,String>(0)?,"coins":r.get::<_,i64>(1)?,"status":r.get::<_,String>(2)?}))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(json!({"entries":entries,"pending":pending,"balance":balance(db,cfg,id)?}))
@@ -112,7 +114,7 @@ fn reverse(tx: &rusqlite::Transaction, purchase: &str, kind: &str) -> Result<boo
         "dispute" => t!("billing.payment_disputed"),
         _ => t!("billing.dispute_resolved"),
     };
-    Ok(tx.execute(
+    let changed = tx.execute(
         "INSERT INTO adjustments(id,account_id,mode,amount,kind,purchase_id,reason,created)
         SELECT ?1,account_id,mode,?2*amount,?3,purchase_id,?4,?5 FROM ledger WHERE purchase_id=?6
         ON CONFLICT(purchase_id,kind) DO NOTHING",
@@ -124,7 +126,30 @@ fn reverse(tx: &rusqlite::Transaction, purchase: &str, kind: &str) -> Result<boo
             now(),
             purchase
         ],
-    )? == 1)
+    )? == 1;
+    if changed {
+        let status = match kind {
+            "refund" => "refunded",
+            "dispute" => "disputed",
+            _ => "paid",
+        };
+        mark(tx, purchase, status, "")?;
+    }
+    Ok(changed)
+}
+/// Write down how an order went. `only` names the states that this one may replace, or any.
+fn mark(tx: &Connection, purchase: &str, status: &str, only: &str) -> Result<()> {
+    let changed = tx.execute(
+        "INSERT INTO orders(purchase_id,product,price,currency,status,updated) VALUES (?1,'','','eur',?2,?3)
+        ON CONFLICT(purchase_id) DO UPDATE SET status=excluded.status,updated=excluded.updated
+        WHERE orders.status<>excluded.status AND (?4='' OR INSTR(?4,orders.status)>0)",
+        params![purchase, status, now(), only],
+    )?;
+    // Firestore holds the money that moved, not every visit to the store.
+    if changed > 0 && matches!(status, "paid" | "refunded" | "disputed") {
+        mirror::touch(tx, "payment", purchase, "")?;
+    }
+    Ok(())
 }
 /// Refund an order in full. Stripe returns the money before the tokens leave the wallet.
 pub(super) fn refund(db: &mut Connection, cfg: &Config, purchase: &str) -> Result<i64> {
@@ -143,16 +168,14 @@ pub(super) fn refund(db: &mut Connection, cfg: &Config, purchase: &str) -> Resul
         let intent = match (intent, checkout) {
             (Some(id), _) => id,
             (None, Some(sid)) => {
-                let session = stripe(cfg, &format!("checkout/sessions/{sid}"), None)?;
+                let session = session(cfg, &sid)?;
                 reference(&session).ok_or_else(unavailable)?.to_owned()
             }
             _ => return Err(unavailable()),
         };
-        let order = (
-            format!("refund-{purchase}"),
-            format!("payment_intent={intent}"),
-        );
-        let refund = stripe(cfg, "refunds", Some((&order.0, order.1)))?;
+        let once = format!("refund-{purchase}");
+        let fields = [("payment_intent".into(), intent)];
+        let refund = stripe(cfg, "POST", "refunds", &fields, &once).map_err(refused)?;
         if !matches!(refund["status"].as_str(), Some("succeeded" | "pending")) {
             return Err(Error(502, t!("billing.stripe_did_not_accept").into()));
         }
@@ -238,55 +261,55 @@ pub(super) fn spend(
     Ok(())
 }
 
-pub(super) fn probe(cfg: &Config) {
-    match stripe(cfg, "balance", None) {
-        Ok(_) => println!("Stripe connected."),
-        Err(_) => eprintln!(
-            "Stripe probe failed. Checkout will retry on demand. No simulated credit will be issued."
+/// What a player reads when Stripe refuses something. The reason is for the console.
+fn refused(e: web::Refusal) -> Error {
+    eprintln!("Stripe refused a request: {e}");
+    unavailable()
+}
+fn session(cfg: &Config, sid: &str) -> Result<Value> {
+    stripe(cfg, "GET", &format!("checkout/sessions/{sid}"), &[], "").map_err(refused)
+}
+/// Only a player who gets our emails can buy, so a lost password never costs them their tokens.
+/// A server without Firebase cannot send any, and sells nothing for real money.
+fn reachable(db: &Connection, cfg: &Config, u: &User, language: &str) -> Result<()> {
+    if cfg.firebase.is_none() || u.verified {
+        return Ok(());
+    }
+    // They may have opened the link a moment ago.
+    if members::verify(db, cfg, u, &Value::Null, language)?["verified"] == true {
+        return Ok(());
+    }
+    Err(Error(403, t!("billing.verify_email_first").into()))
+}
+/// Who buys what, on the payment itself, so that a question of a bank finds its answer at
+/// Stripe alone.
+fn facts(
+    db: &Connection,
+    cfg: &Config,
+    u: &User,
+    key: &str,
+    o: &shop::Offer,
+) -> Result<Vec<(&'static str, String)>> {
+    let uid = members::uid(db, &u.id)?.unwrap_or_default();
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    Ok(vec![
+        ("order", key.into()),
+        ("uid", uid),
+        ("account", u.id.clone()),
+        ("username", u.name.clone()),
+        ("email", u.email.clone()),
+        (
+            "email_verified",
+            yes(u.verified || cfg.firebase.is_some()).into(),
         ),
-    }
-}
-
-/// curl uses the platform trust store. The secret never appears in the
-/// command line, URL, browser, or logs. All form fields are server-generated.
-fn stripe(cfg: &Config, path: &str, form: Option<(&str, String)>) -> Result<Value> {
-    if !cfg.stripe() {
-        return Err(unavailable());
-    }
-    let mut cmd = curl("https");
-    cmd.args(["--config", "-"])
-        .arg(format!("https://api.stripe.com/v1/{path}"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    if let Some((id, data)) = form {
-        cmd.arg("-H")
-            .arg(format!("Idempotency-Key: {id}"))
-            .arg("--data")
-            .arg(data);
-    }
-    let mut child = cmd.spawn().map_err(|_| unavailable())?;
-    let wrote = writeln!(
-        child.stdin.take().unwrap(),
-        "header = \"Authorization: Bearer {}\"",
-        cfg.secret
-    );
-    let response = child.wait_with_output().map_err(|_| unavailable())?;
-    if wrote.is_err() || !response.status.success() {
-        return Err(unavailable());
-    }
-    serde_json::from_slice(&response.stdout).map_err(|_| unavailable())
-}
-fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
+        ("google_account", yes(u.google).into()),
+        ("registered", firebase::moment(u.created)),
+        ("product", o.name.clone()),
+        ("product_id", o.code.clone()),
+        ("price_id", o.price.clone()),
+        ("tokens", o.coins.to_string()),
+        ("site", cfg.base.clone()),
+    ])
 }
 pub(super) fn checkout(
     db: &mut Connection,
@@ -299,41 +322,70 @@ pub(super) fn checkout(
         return Err(unavailable());
     }
     let key = request_id(u, cfg, v, "purchase")?;
-    let packs = settings::packs(db)?;
-    let pack = packs
-        .iter()
-        .find(|p| v["pack"] == p.code)
-        .ok_or_else(|| Error::invalid(t!("billing.unknown_pack")))?;
-    let tx = transaction(db)?;
-    tx.execute("INSERT INTO purchases(id,account_id,mode,coins,cents,created) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO NOTHING",
-        params![key,u.id,cfg.mode,pack.coins,pack.cents,now()])?;
-    if !exists(
-        &tx,
-        "SELECT 1 FROM purchases WHERE id=?1 AND coins=?2 AND cents=?3",
-        params![key, pack.coins, pack.cents],
-    )? {
-        return Err(Error(409, t!("billing.order_details_changed_start").into()));
-    }
     if cfg.mode == "local" {
+        let packs = settings::packs(db)?;
+        let pack = packs
+            .iter()
+            .find(|p| v["pack"] == p.code)
+            .ok_or_else(|| Error::invalid(t!("billing.unknown_pack")))?;
+        let tx = transaction(db)?;
+        order(&tx, cfg, u, &key, (pack.coins, pack.cents))?;
         credit(&tx, &key, "local")?;
         tx.commit()?;
-        return Ok(json!({"credited":true}));
+        return Ok(json!({"credited":true,"status":"paid","coins":pack.coins}));
     }
+    reachable(db, cfg, u, &reader.code)?;
+    // The price may have changed at Stripe since the player saw it.
+    let shelf = shop::fresh(cfg, 60);
+    let offer = shelf.offers.iter().find(|o| v["pack"] == o.code.as_str());
+    let offer = offer.ok_or_else(|| Error::invalid(t!("billing.unknown_pack")))?;
+    if v["price"] != offer.price.as_str() {
+        return Err(changed());
+    }
+    let tx = transaction(db)?;
+    order(&tx, cfg, u, &key, (offer.coins, offer.cents))?;
+    tx.execute(
+        "INSERT INTO orders(purchase_id,product,price,currency,status,updated) VALUES (?1,?2,?3,?4,'open',?5) ON CONFLICT DO NOTHING",
+        params![key, offer.code, offer.price, offer.currency, now()],
+    )?;
     tx.commit()?;
-    let success = encode(&format!("{}/game/credits?order={key}", cfg.base));
-    let cancel = encode(&format!("{}/game/credits?cancelled=1", cfg.base));
-    // Stripe shows its page in the language of the browser, and this name on it.
-    let product = t!("billing.product", pack.coins);
-    let product = reader.read(&product);
-    let form = format!(
-        "mode=payment&client_reference_id={key}&success_url={success}&cancel_url={cancel}&line_items[0][quantity]=1&line_items[0][price_data][currency]=eur&line_items[0][price_data][unit_amount]={}&line_items[0][price_data][product_data][name]={}",
-        pack.cents,
-        encode(&product)
-    );
-    let response = stripe(cfg, "checkout/sessions", Some((&key, form)))?;
+    let page = format!("{}/game/credits?order={key}", cfg.base);
+    // A language that somebody added to the game may be one that Stripe does not speak.
+    let spoken = [
+        "it", "en", "de", "fr", "es", "pt", "nl", "pl", "ro", "sl", "hr",
+    ];
+    let locale = spoken.into_iter().find(|&l| l == reader.code);
+    let locale = locale.unwrap_or("auto");
+    let mut fields: Vec<(String, String)> = [
+        ("mode", "payment".to_owned()),
+        ("client_reference_id", key.clone()),
+        ("success_url", page.clone()),
+        ("cancel_url", format!("{page}&cancelled=1")),
+        ("line_items[0][price]", offer.price.clone()),
+        ("line_items[0][quantity]", "1".into()),
+        // What the player saw is what they pay, in the same currency.
+        ("adaptive_pricing[enabled]", "false".into()),
+        ("locale", locale.into()),
+    ]
+    .map(|(k, v)| (k.to_owned(), v))
+    .into();
+    if u.email.contains('@') {
+        fields.push(("customer_email".into(), u.email.clone()));
+    }
+    let what = t!("billing.product", offer.coins);
+    let about = format!("{} · {} · {}", reader.read(&what), u.name, u.email);
+    fields.push(("payment_intent_data[description]".into(), about));
+    for (name, value) in facts(db, cfg, u, &key, offer)? {
+        fields.push((
+            format!("payment_intent_data[metadata][{name}]"),
+            value.clone(),
+        ));
+        fields.push((format!("metadata[{name}]"), value));
+    }
+    let response = stripe(cfg, "POST", "checkout/sessions", &fields, &key).map_err(refused)?;
     let url = field(&response, "url")?;
     let checkout = field(&response, "id")?;
-    if !url.starts_with("https://checkout.stripe.com/")
+    if !url.starts_with("http")
         || !checkout.starts_with("cs_")
         || !checkout
             .bytes()
@@ -349,6 +401,31 @@ pub(super) fn checkout(
         return Err(unavailable());
     }
     Ok(json!({"url":url}))
+}
+fn changed() -> Error {
+    Error(409, t!("billing.order_details_changed_start").into())
+}
+/// Write an order down. The same request twice is one order.
+fn order(
+    tx: &rusqlite::Transaction,
+    cfg: &Config,
+    u: &User,
+    key: &str,
+    (coins, cents): (i64, i64),
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO purchases(id,account_id,mode,coins,cents,created) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO NOTHING",
+        params![key, u.id, cfg.mode, coins, cents, now()],
+    )?;
+    if exists(
+        tx,
+        "SELECT 1 FROM purchases WHERE id=?1 AND coins=?2 AND cents=?3",
+        params![key, coins, cents],
+    )? {
+        Ok(())
+    } else {
+        Err(changed())
+    }
 }
 fn credit(tx: &rusqlite::Transaction, key: &str, mode: &str) -> Result<()> {
     tx.execute(
@@ -369,12 +446,10 @@ fn credit(tx: &rusqlite::Transaction, key: &str, mode: &str) -> Result<()> {
     )?;
     Ok(())
 }
+/// Bring an order to the state that Stripe describes. Tokens come in here and nowhere else.
 fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
     let tx = transaction(db)?;
-    if !cfg.stripe()
-        || session["mode"] != "payment"
-        || session["livemode"] != (cfg.mode == "live")
-        || session["currency"] != "eur"
+    if !cfg.stripe() || session["mode"] != "payment" || session["livemode"] != (cfg.mode == "live")
     {
         return Err(Error::invalid(t!("billing.unexpected_payment_details")));
     }
@@ -383,13 +458,15 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
     let cents = session["amount_total"]
         .as_i64()
         .ok_or_else(|| Error::invalid(t!("billing.missing_payment_amount")))?;
-    if !exists(
-        &tx,
-        "SELECT 1 FROM purchases WHERE id=?1 AND checkout=?2 AND cents=?3 AND mode=?4",
-        params![key, sid, cents, cfg.mode],
-    )? {
-        return Err(Error::invalid(t!("billing.unknown_payment")));
-    }
+    let coins: i64 = tx
+        .query_row(
+            "SELECT p.coins FROM purchases p LEFT JOIN orders o ON o.purchase_id=p.id
+            WHERE p.id=?1 AND p.checkout=?2 AND p.cents=?3 AND p.mode=?4 AND COALESCE(o.currency,'eur')=?5",
+            params![key, sid, cents, cfg.mode, session["currency"].as_str()],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::invalid(t!("billing.unknown_payment")))?;
     let paid = session["payment_status"] == "paid" && session["status"] == "complete";
     if paid {
         credit(&tx, key, cfg.mode)?;
@@ -399,15 +476,63 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
                 params![key, intent],
             )?;
         }
+        mark(&tx, key, "paid", "open failed cancelled expired")?;
+    } else if session["status"] == "expired" {
+        mark(&tx, key, "expired", "open failed")?;
     }
+    let status: String = tx
+        .query_row(
+            "SELECT status FROM orders WHERE purchase_id=?1",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| "open".into());
     tx.commit()?;
-    Ok(json!({"credited":paid}))
+    // Complete without the money: a bank takes its time, such as for a transfer.
+    let slow = !paid && session["status"] == "complete" && status == "open";
+    Ok(json!({"credited":paid,"status":status,"slow":slow,"coins":coins}))
 }
+/// The player is back from the page of Stripe, or gave up there.
 pub(super) fn confirm(db: &mut Connection, cfg: &Config, u: &User, v: &Value) -> Result<Value> {
+    let key = field(v, "order")?;
     let sid:String=db.query_row("SELECT checkout FROM purchases WHERE id=?1 AND account_id=?2 AND mode=?3 AND checkout IS NOT NULL",
-        params![field(v,"order")?,u.id,cfg.mode],|r|r.get(0)).optional()?.ok_or_else(||Error::invalid(t!("billing.unknown_checkout")))?;
-    let session = stripe(cfg, &format!("checkout/sessions/{sid}"), None)?;
-    settle(db, cfg, &session)
+        params![key,u.id,cfg.mode],|r|r.get(0)).optional()?.ok_or_else(||Error::invalid(t!("billing.unknown_checkout")))?;
+    let mut now = session(cfg, &sid)?;
+    if v["cancel"] == true && now["status"] == "open" {
+        // Nobody can pay this order later by mistake.
+        let end = format!("checkout/sessions/{sid}/expire");
+        now = match stripe(cfg, "POST", &end, &[], "") {
+            Ok(ended) => ended,
+            // The payment went through in the meantime.
+            Err(_) => session(cfg, &sid)?,
+        };
+        if now["status"] == "expired" {
+            mark(db, key, "cancelled", "open failed expired")?;
+        }
+    }
+    settle(db, cfg, &now)
+}
+/// Ask Stripe about orders of which it never said how they ended.
+pub(super) fn chase(db: &mut Connection, cfg: &Config) -> Result<()> {
+    let open: Vec<String> = db
+        .prepare(
+            "SELECT p.checkout FROM orders o JOIN purchases p ON p.id=o.purchase_id WHERE o.status IN ('open','failed')
+            AND p.mode=?1 AND p.checkout IS NOT NULL AND p.created BETWEEN ?2 AND ?3 ORDER BY p.created LIMIT 50",
+        )?
+        .query_map(params![cfg.mode, now() - 7 * 86400, now() - 300], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for sid in open {
+        // One order that Stripe no longer knows must not hold up the others.
+        match stripe(cfg, "GET", &format!("checkout/sessions/{sid}"), &[], "") {
+            Err(e) if e.status == 0 => break,
+            Err(e) => eprintln!("Stripe does not tell about an order: {e}"),
+            Ok(session) => {
+                settle(db, cfg, &session)?;
+            }
+        }
+    }
+    Ok(())
 }
 pub(super) fn webhook(
     db: &mut Connection,
@@ -428,7 +553,8 @@ pub(super) fn webhook(
         return Err(invalid());
     }
     let message = [t.as_bytes(), b".", bytes].concat();
-    let mac = crypto::signature(&cfg.webhook, &message);
+    let secret = shop::signature(db, cfg)?.ok_or_else(unavailable)?;
+    let mac = crypto::signature(&secret, &message);
     if !parts
         .filter_map(|s| s.strip_prefix("v1="))
         .any(|s| crypto::equal(s, &mac))
@@ -436,13 +562,41 @@ pub(super) fn webhook(
         return Err(invalid());
     }
     let event: Value = serde_json::from_slice(bytes).map_err(|_| invalid())?;
-    match event["type"].as_str() {
-        Some("checkout.session.completed" | "checkout.session.async_payment_succeeded") => {
-            settle(db, cfg, &event["data"]["object"])
+    let kind = event["type"].as_str().unwrap_or_default();
+    let object = &event["data"]["object"];
+    match kind {
+        _ if kind.starts_with("product.") || kind.starts_with("price.") => {
+            shop::stale();
+            Ok(json!({}))
         }
-        Some(kind) => reversal(db, cfg, kind, &event["data"]["object"]),
-        None => Ok(json!({})),
+        // The same Stripe account can sell other things, which are not for this server.
+        _ if kind.starts_with("checkout.session.") => {
+            let sid = object["id"].as_str();
+            if !exists(db, "SELECT 1 FROM purchases WHERE checkout=?1", [sid])? {
+                return Ok(json!({}));
+            }
+            if kind == "checkout.session.async_payment_failed" {
+                failed(db, cfg, object, &object["client_reference_id"])?;
+            }
+            settle(db, cfg, object)
+        }
+        "payment_intent.payment_failed" => {
+            failed(db, cfg, object, &object["metadata"]["order"])?;
+            Ok(json!({}))
+        }
+        _ => reversal(db, cfg, kind, object),
     }
+}
+/// A card or a bank said no. The player can still try again on the page of Stripe.
+fn failed(db: &Connection, cfg: &Config, object: &Value, order: &Value) -> Result<()> {
+    let ours = "SELECT 1 FROM purchases WHERE id=?1 AND mode=?2";
+    let Some(key) = order.as_str() else {
+        return Ok(());
+    };
+    if object["livemode"] == (cfg.mode == "live") && exists(db, ours, params![key, cfg.mode])? {
+        mark(db, key, "failed", "open")?;
+    }
+    Ok(())
 }
 /// Refunds made in the Stripe dashboard and disputes opened by a bank.
 fn reversal(db: &mut Connection, cfg: &Config, event: &str, v: &Value) -> Result<Value> {
@@ -493,13 +647,9 @@ mod tests {
         db.execute_batch("INSERT INTO accounts(id,email,name,password_hash,created) VALUES('buyer','a@example.invalid','Ada','x',1);
             INSERT INTO purchases VALUES('order','buyer','test',100,199,'cs_test_checkout',2);").unwrap();
         let mut cfg = Config {
-            db: Default::default(),
-            public: None,
-            base: String::new(),
             mode: "test",
-            secret: String::new(),
             webhook: "whsec_sample".into(),
-            weather: String::new(),
+            ..Default::default()
         };
         let mut payment = json!({"id":"cs_test_checkout","mode":"payment","livemode":false,
             "currency":"eur","client_reference_id":"order","amount_total":199,
@@ -586,13 +736,9 @@ mod tests {
         let db = Connection::open_in_memory().unwrap();
         migrate(&db).unwrap();
         let mut cfg = Config {
-            db: Default::default(),
             public: Some("https://play.example.org".into()),
-            base: String::new(),
             mode: "live",
-            secret: String::new(),
-            webhook: String::new(),
-            weather: String::new(),
+            ..Default::default()
         };
         let open = json!({"store":true});
         assert!(!settings::store(&db, &cfg).unwrap());
@@ -603,8 +749,13 @@ mod tests {
         let who = json!({"operator":{"name":"Ada","address":"Via Prova 1, Lugano","number":"",
             "host":"Example, Germany","delegate":""}});
         settings::change(&db, &cfg, &who).unwrap();
+        // Only Firebase knows whether the address of a buyer is theirs.
+        assert!(settings::change(&db, &cfg, &open).is_err());
+        cfg.firebase = Some(firebase::sample().0);
         settings::change(&db, &cfg, &open).unwrap();
         assert!(settings::store(&db, &cfg).unwrap());
+        let packs = json!({"packs":[{"code":"starter","coins":120,"cents":249}]});
+        assert!(settings::change(&db, &cfg, &packs).is_err());
         // Without keys there is no store, but gifts still have a wallet to go to.
         cfg.mode = "disabled";
         assert!(!settings::store(&db, &cfg).unwrap());
@@ -622,7 +773,6 @@ mod tests {
         ] {
             assert!(settings::change(&db, &cfg, &bad).is_err());
         }
-        let packs = json!({"packs":[{"code":"starter","coins":120,"cents":249}]});
         settings::change(&db, &cfg, &packs).unwrap();
         assert_eq!(settings::packs(&db).unwrap()[0].coins, 120);
     }

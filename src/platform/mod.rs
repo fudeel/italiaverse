@@ -7,14 +7,20 @@ mod billing;
 mod config;
 mod crypto;
 mod export;
+mod firebase;
 mod games;
+mod google;
 mod lessons;
+mod members;
+mod mirror;
 mod rooms;
 mod settings;
+mod shop;
 mod weather;
+mod web;
 
 use crate::{header, reader, respond};
-pub use config::Config;
+pub use config::{Config, hide};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{
@@ -81,23 +87,6 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str()
         .ok_or_else(|| Error::invalid(t!("word.missing", k)))
 }
-/// The curl of the system, which knows whom to trust, for a request to another server.
-fn curl(protocol: &str) -> std::process::Command {
-    #[cfg(windows)]
-    let curl = std::path::PathBuf::from(
-        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
-    )
-    .join("System32/curl.exe");
-    #[cfg(not(windows))]
-    let curl = "/usr/bin/curl";
-    let mut cmd = std::process::Command::new(curl);
-    cmd.args(["-q", "--silent", "--fail", "--max-time", "8"])
-        .args(["--connect-timeout", "3", "--proto"])
-        .arg(format!("={protocol}"))
-        .env_remove("STRIPE_SECRET_KEY")
-        .env_remove("STRIPE_WEBHOOK_SECRET");
-    cmd
-}
 fn open(cfg: &Config) -> rusqlite::Result<Connection> {
     let db = Connection::open(&cfg.db)?;
     db.busy_timeout(Duration::from_secs(5))?;
@@ -113,11 +102,12 @@ fn exists(db: &Connection, sql: &str, params: impl rusqlite::Params) -> rusqlite
 
 /// Every step can run again on a database that already has it. The number of steps is the
 /// version of the database.
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     include_str!("../../migrations/001_platform.sql"),
     include_str!("../../migrations/002_administration.sql"),
     include_str!("../../migrations/003_public_games.sql"),
     include_str!("../../migrations/004_tutorials.sql"),
+    include_str!("../../migrations/005_services.sql"),
 ];
 fn migrate(db: &Connection) -> rusqlite::Result<()> {
     for step in MIGRATIONS {
@@ -164,17 +154,64 @@ pub enum Task {
     Password(String, String),
     Backup,
     Restore(String),
+    /// Try the keys of Firebase and Stripe without starting the server.
+    Check,
+}
+/// What the keys open. The first one that opens nothing is an error.
+fn check(db: &Connection, cfg: &Config) -> std::result::Result<String, String> {
+    let mut said = vec![];
+    if let Some(fb) = &cfg.firebase {
+        let about = fb
+            .about()
+            .map_err(|e| format!("Firebase refuses the key: {e}"))?;
+        fb.storage()
+            .map_err(|e| format!("Firestore refuses the key: {e}"))?;
+        mirror::fits(db, fb)?;
+        said.push(format!("Firebase: the project {} answers.", fb.project));
+        if !about.email {
+            return Err("Firebase: turn on Email/Password under Authentication.".into());
+        }
+        if about.google.is_none() {
+            said.push("Firebase: signing in with Google is off.".into());
+        }
+    } else {
+        said.push("Firebase: no key. Accounts stay on this server.".into());
+    }
+    match cfg.mode {
+        "live" | "test" => {
+            let shelf = shop::refresh(cfg).map_err(|e| format!("Stripe refuses the key: {e}"))?;
+            let real = if cfg.mode == "live" { "real" } else { "test" };
+            let names: Vec<_> = shelf.offers.iter().map(|o| o.name.as_str()).collect();
+            said.push(format!(
+                "Stripe: {real} money, {} products for tokens: {}",
+                names.len(),
+                names.join(", ")
+            ));
+            for (name, _) in &shelf.odd {
+                said.push(format!("Stripe: the game cannot sell {name}."));
+            }
+        }
+        _ if !cfg.secret.is_empty() => {
+            return Err(
+                "Stripe: this is no key that works here. A live key needs a site with HTTPS."
+                    .into(),
+            );
+        }
+        _ => said.push("Stripe: no key. Nobody can buy tokens with money.".into()),
+    }
+    Ok(said.join("\n"))
 }
 pub fn perform(cfg: &Config, task: Task) -> std::result::Result<String, String> {
     let work = || -> Result<String> {
         let mut db = prepare(cfg)?;
         Ok(match task {
+            Task::Check => check(&db, cfg).map_err(|e| Error(500, e))?,
             Task::Appoint(who) => {
                 admin::appoint(&db, &who)?;
                 format!("{who} can now open {}/admin", cfg.base)
             }
             Task::Password(who, new) => {
-                admin::set_password(&db, &who, &new)?;
+                admin::set_password(&db, cfg, &who, &new)?;
                 format!("{who} has a new password and has to sign in again.")
             }
             Task::Backup => {
@@ -210,7 +247,7 @@ pub struct Portal {
 }
 impl Portal {
     pub fn start(config: Config, world: Arc<World>) -> Self {
-        let db = prepare(&config).unwrap_or_else(|e| panic!("Cannot open the database: {e}"));
+        let mut db = prepare(&config).unwrap_or_else(|e| panic!("Cannot open the database: {e}"));
         db.execute("DELETE FROM sessions WHERE expires<=?1", [now()])
             .unwrap();
         db.execute(
@@ -219,6 +256,16 @@ impl Portal {
         )
         .unwrap();
         admin::found(&db).expect("Cannot create the administrator");
+        if let Err(e) = members::introduce(&mut db, &config) {
+            eprintln!("IV_ADMIN_EMAIL: {e}");
+        }
+        if let Some(fb) = &config.firebase {
+            if let Err(e) = mirror::fits(&db, fb) {
+                eprintln!("{e}");
+                std::process::exit(1)
+            }
+            mirror::join(&db, fb).expect("Cannot prepare the accounts for Firebase");
+        }
         println!(
             "SQLite at {} | Payments: {}",
             config.db.display(),
@@ -232,12 +279,11 @@ impl Portal {
                 config.base
             );
         }
-        if config.stripe() {
-            billing::probe(&config);
-        }
         let config = Arc::new(config);
         backup::watch(config.clone());
         weather::watch(config.clone());
+        mirror::watch(config.clone());
+        shop::watch(config.clone());
         let (queue, rx) = mpsc::sync_channel::<Request>(64);
         let rx = Arc::new(Mutex::new(rx));
         let limits = Arc::new(Mutex::new(Limits::default()));
@@ -360,6 +406,8 @@ fn api(
             | "/api/recovery-code"
             | "/api/signout-others"
             | "/api/delete-account"
+            | "/api/forgot"
+            | "/api/google"
     ) {
         // Behind the public address every visitor arrives through the proxy, which adds who asked.
         let asked = header(req, "X-Forwarded-For").rsplit(',').next();
@@ -377,10 +425,13 @@ fn api(
                 .check(format!("email:{}", email.trim().to_ascii_lowercase()), 10)?;
         }
     }
+    let language = reader(req).code.as_str();
     match path.as_str() {
         "/api/register" | "/api/login" | "/api/recover" => {
-            return auth::sign_in(db, cfg, &path, &v, cookie);
+            return auth::sign_in(db, cfg, &path, &v, language, cookie);
         }
+        "/api/forgot" => return auth::forgot(db, cfg, &v, language),
+        "/api/google" => return google::sign_in(db, cfg, &v, header(req, "Cookie"), cookie),
         "/api/logout" => return auth::logout(db, cfg, &session, cookie),
         _ => (),
     }
@@ -389,8 +440,18 @@ fn api(
     if path == "/api/session" {
         let mut v = settings::public(db, cfg)?;
         v["user"] = json!(user.as_ref().map(
-            |u| json!({"name":u.name,"email":u.email,"created":u.created,"recovery":u.recovery})
+            |u| json!({"name":u.name,"email":u.email,"created":u.created,"recovery":u.recovery,
+                "verified":u.verified,"password":u.password,"google":u.google,"fresh":u.fresh})
         ));
+        if let Some(u) = user
+            .as_ref()
+            .filter(|u| cfg.firebase.is_some() && !u.verified)
+        {
+            v["user"]["unconfirmed"] = json!(mirror::recent(db, u)?);
+        }
+        // Whether addresses get verified, and whether the button of Google leads somewhere.
+        v["firebase"] = json!(cfg.firebase.is_some());
+        v["google"] = json!(google::ready(cfg));
         v["balance"] = json!(match &user {
             Some(u) => billing::balance(db, cfg, &u.id)?,
             None => 0,
@@ -410,13 +471,13 @@ fn api(
         if !u.admin {
             return Err(Error(403, t!("server.only_administrators_can_open").into()));
         }
-        return admin::manage(db, w, cfg, &u, &v);
+        return admin::manage(db, w, cfg, &u, &v, language);
     }
     let u = user.ok_or_else(Error::login)?;
     if matches!(
         path.as_str(),
         "/api/checkout"
-            | "/api/confirm"
+            | "/api/verify"
             | "/api/create"
             | "/api/join"
             | "/api/invite"
@@ -427,7 +488,8 @@ fn api(
             .unwrap()
             .check(format!("{path}:{}", u.id), 12)?;
     }
-    if path == "/api/manage" {
+    // The page asks again while a payment is on its way.
+    if matches!(path.as_str(), "/api/manage" | "/api/confirm") {
         let key = format!("{path}:{}", u.id);
         limits.lock().unwrap().check(key, 40)?;
     }
@@ -436,7 +498,8 @@ fn api(
         | "/api/password"
         | "/api/recovery-code"
         | "/api/signout-others"
-        | "/api/delete-account" => auth::change(db, w, &u, &session, &path, &v),
+        | "/api/delete-account" => auth::change(db, w, cfg, &u, &session, (&path, &v), language),
+        "/api/verify" => members::verify(db, cfg, &u, &v, language),
         "/api/room" => rooms::view(db, w, &u, &v),
         "/api/manage" => rooms::manage(db, w, &u, &v),
         "/api/games" => games::list(db, w, &u),
@@ -450,7 +513,15 @@ fn api(
             games::play(db, w, &u, cfg, &path, &v, reader(req))
         }
         "/api/my-data" => export::collect(db, w, &u),
-        "/api/wallet" => billing::history(db, cfg, &u.id),
+        "/api/wallet" => {
+            // The store asks for this, so it shows what Stripe sells at this moment.
+            if cfg.stripe() {
+                shop::fresh(cfg, 60);
+            }
+            let mut v = billing::history(db, cfg, &u.id)?;
+            v["packs"] = settings::offers(db, cfg)?;
+            Ok(v)
+        }
         "/api/checkout" => billing::checkout(db, cfg, &u, &v, reader(req)),
         "/api/confirm" => billing::confirm(db, cfg, &u, &v),
         _ => Err(Error(404, t!("server.unknown_endpoint").into())),

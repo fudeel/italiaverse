@@ -70,9 +70,9 @@ async function overview() {
   const tile=(label,value,more,go)=>`<${go?`a href="#${go}"`:"div"} class="tile"><span>${label}</span><b>${value}</b><small>${more}</small></${go?"a":"div"}>`;
   page(t("manage.overview"),`<section class="card row front">${icon("star")}<div class="grow"><b>${live?esc(live.title):t("manage.no_live_game")}</b><small>${live?`${t("manage.live_game")} · ${t("word.of",number(live.players),count("players",live.places))} · ${gameDate(live.minute)}`:t("manage.no_live_why")}</small></div><a class="${live?"ghost":"gold"} small" href="${live?"#game/"+live.id:"#games"}">${live?t("word.open"):t("manage.choose")}</a></section><div class="tiles">
     ${tile(t("manage.online_now"),number(o.online),t("manage.today_active",number(o.active)),"players")}${tile(t("word.players"),number(o.players),t("manage.new_this_week",number(o.joined)),"players")}
-    ${tile(t("manage.running_games"),number(o.games),t("manage.finished",number(o.finished)),"games")}${tile(t("manage.sales"),money(o.cents),count("orders",o.orders),"store")}
+    ${tile(t("manage.running_games"),number(o.games),t("manage.finished",number(o.finished)),"games")}${tile(t("manage.sales"),money(o.cents,o.currency),count("orders",o.orders),"store")}
     ${tile(t("manage.tokens_sold"),number(o.sold),t("manage.spent",number(o.spent)),"store")}${tile(t("manage.tokens_wallets"),number(o.held),mode||t("manage.ready_spend"),"players")}</div>
-    <div class="grid">${chart(t("manage.sales"),o.sales,o.today,"#c58617",v=>money(v,v%100?2:0),1000)}${chart(t("manage.new_players"),o.signups,o.today,"#1c9fb3",v=>number(v))}</div>
+    <div class="grid">${chart(t("manage.sales"),o.sales,o.today,"#c58617",v=>money(v,o.currency,v%100?2:0),1000)}${chart(t("manage.new_players"),o.signups,o.today,"#1c9fb3",v=>number(v))}</div>
     <br><section class="card"><div class="head"><h2>${t("manage.latest_changes")}</h2><a class="link" href="#log">${t("manage.see_all")}</a></div>${log(o.log)}</section>`);
   hover();
   if(!live)$(".front a").onclick=()=>{list.games.filter="public"};
@@ -115,7 +115,7 @@ async function players() {
 }
 async function player(id) {
   const u=await call("user",{user:id}),w=u.wallet;
-  const entry=e=>`<div class="row"><div class="grow"><b>${esc(e.description)}</b><small>${date(e.created)}${e.campaign?" · "+esc(e.campaign):""}${e.cents?" · "+money(e.cents):""}</small></div>${e.refunded?`<span class="pill hot">${t("pages.refunded")}</span>`:e.purchase&&e.amount>0&&e.cents?`<button class="plain" data-refund="${e.purchase}">${t("manage.refund")}</button>`:""}<b class="${e.amount>0?"gain":""}">${e.amount>0?"+":""}${number(e.amount)}</b></div>`;
+  const entry=e=>`<div class="row"><div class="grow"><b>${esc(e.description)}</b><small>${date(e.created)}${e.campaign?" · "+esc(e.campaign):""}${e.cents?" · "+money(e.cents,e.currency):""}</small></div>${e.refunded?`<span class="pill hot">${t("pages.refunded")}</span>`:e.purchase&&e.amount>0&&e.cents?`<button class="plain" data-refund="${e.purchase}">${t("manage.refund")}</button>`:""}<b class="${e.amount>0?"gain":""}">${e.amount>0?"+":""}${number(e.amount)}</b></div>`;
   page(u.name,`<div class="duo"><div class="stack">
     <section class="card"><div class="head"><h2>${t("word.tokens")}</h2><div class="big-number" style="font-size:2.2rem">${icon("token")}${number(w.balance)}</div></div>
       <form id="tokens"><div class="fields wide"><label>${t("manage.give_or_take")}<input name="amount" type="number" required placeholder="${t("manage.100_or_100_take")}" min="-1000000" max="1000000"></label><label>${t("manage.reason_shown_player")}<input name="reason" maxlength="80" placeholder="${t("manage.optional")}"></label></div>${button(t("manage.change_balance"))}</form>
@@ -123,12 +123,12 @@ async function player(id) {
     <section class="card"><div class="head"><h2>${t("manage.games")}</h2><button class="ghost small" id="create">${icon("add")}${t("manage.new_game")}</button></div><div class="rows">${u.games.map(g=>`<a class="row" href="#game/${g.id}"><div class="grow"><b>${esc(g.title)}</b><small>${gameTime(g.minute)}${g.host?" · "+t("manage.host"):""}</small></div>${region(g.region)}${g.closed||g.finished?state(g):""}</a>`).join("")||`<p>${t("manage.no_games")}</p>`}</div></section>
   </div><div class="stack">
     <section class="card"><h2>${t("pages.profile")}</h2><form id="profile">${input(t("pages.player_name"),"name","text",`maxlength="20" value="${esc(u.name)}"`)}${input(t("pages.email"),"email","email",`value="${esc(u.email)}"`)}${button(t("word.save"),"ghost")}</form></section>
-    <section class="card"><h2>${t("manage.access")}</h2><div class="stack"><small>${t("manage.joined",date(u.created))} · ${t("manage.signed_in_on",count("devices",u.sessions))}${u.recovery?" · "+t("manage.has_recovery"):""}</small><div class="line">
+    <section class="card"><h2>${t("manage.access")}</h2><div class="stack"><small>${t("manage.joined",date(u.created))} · ${t("manage.signed_in_on",count("devices",u.sessions))}${u.recovery?" · "+t("manage.has_recovery"):""}${u.google?" · "+t("manage.signs_in_google"):""}${u.uid?`<br>${t("manage.firebase_user",`<code>${esc(u.uid)}</code>`)}`:""}</small><div class="line">
       <button class="ghost small" data-op="recovery">${t("pages.recovery_code")}</button><button class="ghost small" data-op="logout">${t("manage.sign_out_everywhere")}</button>
       <button class="ghost small" data-op="${u.admin?"demote":"promote"}">${u.admin?t("manage.remove_as_administrator"):t("manage.make_administrator")}</button>
       <button class="${u.suspended?"ghost":"danger"} small" data-op="${u.suspended?"resume":"suspend"}">${u.suspended?t("manage.allow_again"):t("manage.suspend")}</button><button class="danger small" data-op="erase">${t("manage.delete_account")}</button></div></div></section>
     <section class="card"><h2>${t("manage.changes")}</h2>${log(u.log,id)}</section></div></div>`,
-    {back:["players",t("word.players")],lead:`${esc(u.email)} ${u.admin?`<span class="pill warm">${t("manage.administrator")}</span>`:""} ${u.suspended?`<span class="pill hot">${t("manage.suspended")}</span>`:""}`});
+    {back:["players",t("word.players")],lead:`${esc(u.email)} ${u.firebase&&u.email.includes("@")?`<span class="pill ${u.verified?"live":""}">${u.verified?t("manage.email_verified"):t("manage.email_not_verified")}</span> `:""}${u.admin?`<span class="pill warm">${t("manage.administrator")}</span>`:""} ${u.suspended?`<span class="pill hot">${t("manage.suspended")}</span>`:""}`});
   submit("#tokens",async d=>{await call("tokens",{user:id,amount:Math.trunc(+d.amount),reason:d.reason});await player(id);message(t("manage.balance_changed"))});
   submit("#profile",async d=>{await call("profile",{user:id,...d});await player(id);message(t("pages.profile_saved"))});
   actions("[data-refund]",async({refund})=>{
@@ -345,11 +345,16 @@ function world(g,again,player) {
 /* Token store */
 async function store() {
   const s=await call("settings"),mode={live:t("manage.real_payments_through_stripe"),test:t("manage.stripe_test_mode_no"),local:t("manage.test_store_computer_no"),disabled:t("manage.no_payment_provider_set")}[s.mode];
-  const packs=s.packs.map(p=>({...p})),boosts=s.boosts.map(b=>({...b}));
+  const packs=s.packs.map(p=>({...p})),boosts=s.boosts.map(b=>({...b})),paid=s.mode==="live"||s.mode==="test";
+  // Stripe has the only list of products, so this page shows it and never changes it.
+  const stripe="https://dashboard.stripe.com/"+(s.mode==="test"?"test/":"")+"products",shelf=paid&&`<section class="card"><div class="head"><h2>${t("manage.packs")}</h2><a class="ghost small" target="_blank" rel="noopener noreferrer" href="${stripe}">${icon("link")}${t("manage.change_at_stripe")}</a></div>
+    <p>${t("manage.packs_come_from_stripe")}</p><br><div class="rows">${packs.map(p=>`<div class="row">${icon("token")}<div class="grow"><b>${esc(p.name)}</b><small>${count("tokens",p.coins)}</small></div><b>${money(p.cents,p.currency)}</b></div>`).join("")||`<p class="note">${t("manage.stripe_sells_nothing")}</p>`}
+    ${(s.odd||[]).map(([name,why])=>`<div class="row">${icon("close")}<div class="grow"><b>${esc(name)}</b><small>${esc(why)}</small></div></div>`).join("")}</div></section>`;
   page(t("manage.token_store"),`<div class="grid"><section class="card"><h2>${t("manage.store")}</h2><form id="open"><label class="switch"><span>${t("manage.players_can_buy_tokens")}</span><input type="checkbox" name="store" ${s.store?"checked":""} ${s.mode==="disabled"?"disabled":""}></label></form><br><p>${mode}.</p>
       ${s.mode==="live"&&!(s.identified&&s.terms)?`<br><p class="note">${t("manage.add_links_first",`<a href="#site">${t("manage.website")}</a>`)}</p>`:""}
+      ${s.mode==="live"&&!session.firebase?`<br><p class="note">${t("manage.selling_needs_firebase")}</p>`:""}
       ${s.mode==="disabled"?`<br><p class="note">${t("manage.set_stripe_keys_server")}</p>`:""}</section></div><br>
-    <div class="grid"><section class="card"><div class="head"><h2>${t("manage.packs")}</h2><button class="ghost small" id="add-pack">${icon("add")}${t("word.add")}</button></div><form id="packs"><div class="offer-rows"></div>${button(t("manage.save_packs"))}</form></section>
+    <div class="grid">${shelf||`<section class="card"><div class="head"><h2>${t("manage.packs")}</h2><button class="ghost small" id="add-pack">${icon("add")}${t("word.add")}</button></div><form id="packs"><div class="offer-rows"></div>${button(t("manage.save_packs"))}</form></section>`}
       <section class="card"><div class="head"><h2>${t("manage.what_tokens_buy_game")}</h2><button class="ghost small" id="add-boost">${icon("add")}${t("word.add")}</button></div><form id="boosts"><div class="offer-rows"></div>${button(t("manage.save_boosts"))}</form></section></div>`);
   $("#open input").onchange=async e=>{
     try{await call("save-settings",{store:e.target.checked});message(e.target.checked?t("manage.store_open"):t("manage.store_closed"))}
@@ -366,13 +371,15 @@ async function store() {
     paint();
     return {keep,paint};
   };
-  packs.forEach(p=>p.price=(p.cents/100).toFixed(2));
-  const a=rows("#packs",packs,p=>`<div class="offer-row">${field(t("word.tokens"),"coins",p.coins,'type="number" min="1" max="1000000"')}${field(t("manage.price"),"price",p.price,'type="number" min="0.5" max="10000" step="0.01"')}<label>${t("manage.pack_per")}<input disabled value="${money(Math.round(p.price*1e4/p.coins)||0)}"></label>${drop}</div>`);
   boosts.forEach(b=>{b.kind=b.gold?"gold":b.power?"power":"tokens";b.amount=b[b.kind]});
   const b=rows("#boosts",boosts,b=>`<div class="offer-row five">${field(t("word.name"),"label",b.label,'maxlength="40"')}${field(t("word.tokens"),"cost",b.cost,'type="number" min="1" max="1000000"')}<label>${t("manage.gives")}<select name="kind">${[["gold",t("word.gold")],["power",t("word.influence")],["tokens",t("manage.tokens_game")]].map(([k,name])=>`<option value="${k}" ${k===b.kind?"selected":""}>${name}</option>`).join("")}</select></label>${field(t("manage.amount"),"amount",b.amount,'type="number" min="1" max="1000000"')}${drop}</div>`);
-  actions("#add-pack",()=>{a.keep();packs.push({code:fresh(packs),coins:500,price:"7.99"});a.paint()});
   actions("#add-boost",()=>{b.keep();boosts.push({code:fresh(boosts),label:t("manage.new_boost"),cost:20,kind:"gold",amount:200});b.paint()});
-  submit("#packs",async()=>{a.keep();await call("save-settings",{packs:packs.map(p=>({code:p.code,coins:+p.coins,cents:Math.round(p.price*100)}))});await store();message(t("manage.packs_saved"))});
+  if(!paid) {
+    packs.forEach(p=>p.price=(p.cents/100).toFixed(2));
+    const a=rows("#packs",packs,p=>`<div class="offer-row">${field(t("word.tokens"),"coins",p.coins,'type="number" min="1" max="1000000"')}${field(t("manage.price"),"price",p.price,'type="number" min="0.5" max="10000" step="0.01"')}<label>${t("manage.pack_per")}<input disabled value="${money(Math.round(p.price*1e4/p.coins)||0)}"></label>${drop}</div>`);
+    actions("#add-pack",()=>{a.keep();packs.push({code:fresh(packs),coins:500,price:"7.99"});a.paint()});
+    submit("#packs",async()=>{a.keep();await call("save-settings",{packs:packs.map(p=>({code:p.code,coins:+p.coins,cents:Math.round(p.price*100)}))});await store();message(t("manage.packs_saved"))});
+  }
   submit("#boosts",async()=>{b.keep();await call("save-settings",{boosts:boosts.map(b=>({code:b.code,label:b.label,cost:+b.cost,gold:0,power:0,tokens:0,[b.kind]:+b.amount}))});await store();message(t("manage.boosts_saved"))});
 }
 
@@ -409,13 +416,33 @@ async function activity() {
 }
 
 /* Server */
+// What the keys of the server open: the accounts of Firebase and the money of Stripe.
+function services({firebase:f,stripe:s}) {
+  const line=(ok,name,text)=>`<div class="row">${icon(ok?"check":"bell")}<div class="grow"><b>${name}</b><small>${text}</small></div></div>`;
+  const rows=[];
+  if(f) {
+    rows.push(line(f.connected,"Firebase",f.connected?t("manage.firebase_project",esc(f.project)):t("manage.does_not_answer")));
+    if(f.connected)rows.push(line(!f.waiting||!f.stuck,"Firestore",f.waiting?count("waiting",f.waiting):t("manage.everything_sent")));
+    if(f.landing)rows.push(line(false,"Google",t("manage.google_needs_address",`<code>${esc(f.landing)}</code>`,`<a class="link" target="_blank" rel="noopener noreferrer" href="https://console.cloud.google.com/apis/credentials?project=${encodeURIComponent(f.project)}">${t("manage.google_console")}</a>`)));
+    else if(f.connected)rows.push(line(f.google,"Google",f.google?t("manage.google_on"):t("manage.google_off")));
+    if(f.nameless)rows.push(line(false,t("manage.administrator"),t("manage.administrator_needs_email")));
+  }
+  else rows.push(line(false,"Firebase",t("manage.no_key")));
+  if(s) {
+    rows.push(line(s.at,"Stripe",s.at?`${s.mode==="live"?t("manage.real_payments_through_stripe"):t("manage.stripe_test_mode")} · ${count("products",s.offers)}`:t("manage.does_not_answer")));
+    rows.push(line(s.webhook,"Webhook",s.webhook?t("manage.webhook_on"):t("manage.webhook_off")));
+  }
+  else rows.push(line(false,"Stripe",t("manage.no_key")));
+  return `<section class="card"><h2>${t("manage.services")}</h2><div class="rows">${rows.join("")}</div><br><p>${t("manage.services_why")}</p></section>`;
+}
 async function server() {
   const s=await call("server"),own=session.user,row=c=>`<div class="row"><div class="grow"><b>${esc(c.name)}</b><small>${ago(c.at)}</small></div><small>${size(c.bytes)}</small></div>`;
   page(t("manage.server"),`<div class="grid"><section class="card"><h2>${t("manage.password")}</h2>${session.first_password?`<p class="alarm">${icon("lock")}<span>${t("manage.you_still_have_first")}</span></p><br>`:""}
-      <form id="password"><p>${t("manage.sign_in_as",`<b>${esc(own.email)}</b>`)}</p>${input(t("pages.current_password"),"current","password",'autocomplete="current-password"')}${input(t("pages.new_password"),"password","password",`autocomplete="new-password" minlength="12" placeholder="${t("pages.at_least_12")}"`)}${input(t("manage.new_password_again"),"again","password",'autocomplete="new-password" minlength="12"')}${button(t("manage.change_password"))}</form></section>
+      ${own.password?"":`<p>${t("manage.you_use_google")}</p><br><a class="ghost small" href="/game/account">${t("pages.account")}</a>`}<form id="password" ${own.password?"":"hidden"}><p>${t("manage.sign_in_as",`<b>${esc(own.email)}</b>`)}</p>${input(t("pages.current_password"),"current","password",'autocomplete="current-password"')}${input(t("pages.new_password"),"password","password",`autocomplete="new-password" minlength="12" placeholder="${t("pages.at_least_12")}"`)}${input(t("manage.new_password_again"),"again","password",'autocomplete="new-password" minlength="12"')}${button(t("manage.change_password"))}</form></section>
     <section class="card"><div class="head"><h2>${t("manage.database")}</h2><button class="gold small" id="backup">${icon("down")}${t("manage.save_copy_now")}</button></div>
       <p>${t("manage.size_in",size(s.bytes),`<code>${esc(s.database)}</code>`)}</p><br><p>${t("manage.holds_every_account_token")}</p><br><p>${t("manage.copies_hold_people")}</p><br>
       <div class="rows">${s.copies.slice(0,16).map(row).join("")||`<p>${t("manage.no_copies_yet")}</p>`}</div></section>
+    ${services(s.services)}
     <section class="card"><h2>${t("manage.address")}</h2><p>${esc(s.address)}</p><br>${s.secure?`<p>${icon("lock")} ${t("manage.visitors_connect_over_https")}</p>`:`<p class="note">${t("manage.visitors_connect_without_https")}</p>`}</section>
     <section class="card"><h2>${t("pages.real_weather")}</h2><p>${s.weather?t("manage.weather_from",gameTime(s.weather)):t("manage.weather_not_yet")}</p><br>
       <form id="sky"><label>${t("manage.weather_contact")}<input name="weather_contact" maxlength="120" placeholder="https://" value="${esc(s.weather_contact)}"></label><small>${t("manage.weather_contact_why")}</small>${button(t("word.save"))}</form></section></div>`,{lead:t("manage.version",esc(s.version))});
