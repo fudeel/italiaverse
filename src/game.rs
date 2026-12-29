@@ -104,6 +104,18 @@ pub struct Province {
     pub taxes: u32,
     pub wealth: u32,
     pub influence: [u32; 20],
+    /// How far the people trust their own government, from 0 to 100.
+    #[serde(default)]
+    pub trust: u32,
+    /// How often their government invested in counter-espionage here.
+    #[serde(default)]
+    pub guard: u32,
+    /// The days of the last meeting with the people and of the last aid.
+    #[serde(default)]
+    pub cared: [Option<i64>; 2],
+    /// Who may cross the province, apart from what the treaties say.
+    #[serde(default)]
+    pub border: crate::borders::Border,
 }
 impl Province {
     pub(crate) fn revenue(&self, scale: Scale) -> i64 {
@@ -111,14 +123,15 @@ impl Province {
             i64::from(self.population) * if scale == Scale::Units { 100_000 } else { 1 };
         residents * self.taxes as i64 * self.jobs as i64 * self.wealth as i64 / 1_000_000_000
     }
-    /// Hardship and the campaign points of a government. `Game::reputation` caps it at 100.
+    /// Hardship and the campaign points of a foreign government, less the trust of the people in
+    /// their own. `Game::reputation` caps it at 100.
     pub fn support(&self, r: usize) -> u32 {
-        ((100 - self.happiness) * 30
+        let hardship = ((100 - self.happiness) * 30
             + (100 - self.jobs) * 20
             + self.taxes * 20
             + (100 - self.wealth) * 10)
-            / 100
-            + self.influence[r]
+            / 100;
+        (hardship + self.influence[r]).saturating_sub(self.loyalty())
     }
     pub fn target(&self) -> u32 {
         self.target_with(0)
@@ -445,6 +458,10 @@ pub enum Command {
     Tax(usize, u32),
     /// One tax rate in every province of the commanding region.
     TaxRegion(u32),
+    /// Win the trust of a province of one's own, or guard it against spies.
+    Care(usize, crate::trust::Care),
+    /// Open or close the border of a province to other governments.
+    Border(crate::borders::Action),
     Send {
         from: usize,
         to: usize,
@@ -538,6 +555,10 @@ impl Game {
                     taxes: 16 + n % 21,
                     wealth: 40 + n % 51,
                     influence: [0; 20],
+                    trust: 0,
+                    guard: 0,
+                    cared: [None; 2],
+                    border: Default::default(),
                 };
                 match p.code.as_str() {
                     "RM" => {
@@ -923,6 +944,8 @@ impl Game {
                 }
                 self.note("coins", t!("game.taxes_set_every_province", v), None);
             }
+            Care(i, care) => self.care(w, i, care)?,
+            Border(action) => self.draw_border(w, action)?,
             Send {
                 from,
                 to,

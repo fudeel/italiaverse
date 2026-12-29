@@ -3,6 +3,7 @@
 pub mod language;
 
 pub mod areas;
+pub mod borders;
 pub mod calendar;
 pub mod camp;
 pub mod capital;
@@ -41,6 +42,7 @@ pub mod steward;
 pub mod talents;
 pub mod treasury;
 pub mod treaty;
+pub mod trust;
 pub mod tutorial;
 pub mod victory;
 pub mod warehouse;

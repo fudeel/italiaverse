@@ -65,17 +65,17 @@ impl App {
         } else {
             t!("council.make_coalition")
         };
+        s += "<div class='political-links'>";
         if p.owner == r {
-            s += &button("open:coalitions", "branch", coalition, "primary");
+            s += &button("open:coalitions", "branch", coalition, "secondary");
             s += &button(
                 "open:government",
                 "crown",
                 t!("word.government"),
                 "secondary",
             );
-            return s;
+            return s + "</div>" + &self.homeland();
         }
-        s += "<div class='political-links'>";
         s += &button(
             &format!("peer:{}", p.owner),
             "branch",
@@ -88,7 +88,7 @@ impl App {
             t!("council.make_deal"),
             "secondary",
         );
-        s + "</div>" + &self.courtship()
+        s + "</div>" + &self.gate_line() + &self.courtship()
     }
     /// What the people of a foreign province think of the player, and how to change it.
     fn courtship(&self) -> String {

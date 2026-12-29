@@ -689,6 +689,7 @@ impl Game {
         self.check_treasury()?;
         self.check_peace()?;
         self.check_neutrals()?;
+        self.check_homes()?;
         self.check_players()?;
         self.check_messages()?;
         self.check_routes(w)?;
@@ -863,6 +864,7 @@ impl Game {
                 self.retire_region(old);
             }
             self.provinces[i].influence = [0; 20];
+            self.provinces[i].estrange();
             self.relocate(old);
             self.camps[i].post = None;
             // The new owner has to set the sites to work again.
