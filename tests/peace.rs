@@ -55,7 +55,7 @@ fn everybody_arms_and_spies_in_peace_without_a_penalty() {
     let (w, mut g) = campaign();
     let free = Game::new(&w, LAZIO);
     let tr = w.id("TR");
-    let spy = Spy(tr, versalis::espionage::Operation::Recon);
+    let spy = PostSpy(tr, versalis::espionage::Focus::Troops);
     g.apply(&w, spy).unwrap();
     g.apply(
         &w,
