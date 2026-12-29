@@ -714,7 +714,8 @@ try {
     send("peek:nothing:1");
     assert.equal(html.get("peek"),"");
     // Every view shows its own subject and nothing of the others: on the map, around it and in
-    // the panel of a province. This world has some of everything.
+    // the panel of a province. This world has some of everything. The top bar alone always has
+    // every figure of the region, the tokens with the Store and the account.
     const world=structuredClone(marching);
     world.camps[aosta].workers+=2;
     world.orders.push({...own,id:9001,kind:"Diplomacy",army:[0,0,0,0,0],men:0,trip:null,from:aosta,to:foreign});
@@ -722,17 +723,19 @@ try {
     world.diplomacy.proposals.push({id:9002,from:11,offer:{to:marching.region},at:marching.now,until:marching.now+900});
     send("state:"+JSON.stringify(world));
     const subjects={
-      3:/plots free|place:barricade|yield (land|tokens)/,
-      5:/(soldiers|station):\d|Train \+|yield troops|["']tab:[37]/,
-      0:/class='leader|yield (influence|war|calm)|relation-card|open:proposals|Diplomacy</,
-      1:/hands:\d|crew:|worksite|yield gold|economy_tab|lens-goods|todo/,
-      2:/class='mood'|yield mind|taxform|deeds/,
+      3:/plots free|place:barricade/,
+      5:/(soldiers|station):\d|Train \+|["']tab:[37]/,
+      0:/class='leader|yield (war|calm)|relation-card|open:proposals|Diplomacy</,
+      1:/hands:\d|crew:|worksite|economy_tab|lens-goods|todo/,
+      2:/class='mood'|taxform|deeds/,
       4:/skybadge|sky-now|class='forecast'/,
     };
     const around=["labels","movement","showers","scenery","bar","ribbon","action","notes","balance","lens","panel"];
     for(const mode of [3,5,0,1,2,4]) {
       send("mode:"+mode);send("pick:"+aosta);
       const seen=around.map(id=>html.get(id)||"").join();
+      const figures=["class='realm'","yield gold","yield influence","yield mind","yield troops","class='purse'","data-portal='tokens'","id='coin-count'","data-portal='store'","data-portal='account'"];
+      assert.deepEqual(figures.filter(k=>!html.get("bar").includes(k)),[],"the bar in view "+mode);
       assert.equal(seen.includes('data-action="column:'+column+'"'),mode===5,"the column in view "+mode);
       for(const [view,mark] of Object.entries(subjects))
         assert.equal(seen.match(mark)?.[0]!==undefined,+view===mode,"view "+mode+": "+seen.match(mark)?.[0]+" of view "+view);

@@ -76,8 +76,9 @@ strong,h1,h2,h3{font-family:var(--face);margin:0;font-weight:650}
 .secondary{background:linear-gradient(#344658,#263544);border-color:#85734f}
 .danger{background:linear-gradient(#994e41,#70372f);border-color:#c69174}
 .primary:hover,.secondary:hover,.danger:hover{filter:brightness(1.2)}
-#overlay:not(:empty){position:fixed;inset:0;background:#05111e8f;display:grid;place-items:center;backdrop-filter:blur(3px);padding:14px;z-index:10}
-.dialog{width:min(475px,100%);max-height:90dvh;display:flex;flex-direction:column;box-shadow:0 10px 60px #010811bb,inset 0 0 0 3px #0004}
+/* Under the top bar, whose figures stay in sight. */
+#overlay:not(:empty){position:fixed;inset:var(--head) 0 0;background:#05111e8f;display:grid;place-items:center;backdrop-filter:blur(3px);padding:14px;z-index:10}
+.dialog{width:min(475px,100%);max-height:min(90dvh,100dvh - var(--head) - 28px);display:flex;flex-direction:column;box-shadow:0 10px 60px #010811bb,inset 0 0 0 3px #0004}
 .title{display:flex;align-items:center;padding:17px 20px;justify-content:space-between;gap:8px;border-bottom:1px solid var(--stroke)}
 .title h2{color:var(--bright);font-size:20px}
 .title button{width:28px;height:28px;flex:none}

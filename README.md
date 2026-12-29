@@ -243,7 +243,7 @@ The first victory stops the clock. An administrator in the simulation can keep t
 
 ### The six map views
 
-The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Every view shows its own subject and nothing of the others: on the map, in the top bar and in the panel of a province. Press 1 to 6 to switch. Your selection stays.
+The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Every view shows its own subject and nothing of the others, on the map and in the panel of a province. The top bar is the same in all of them. Press 1 to 6 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
@@ -331,7 +331,7 @@ A port goes to whoever takes its city. Lazio has its port in Latina, because Rom
 
 ![The campaign screen as Lazio: balances along the top, the main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar shows the date and what you have of the subject of the view: provinces and tokens in Region, soldiers in Troops, influence in Political, gold in Economy and the average happiness in Happiness. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
+The top bar always shows your gold and influence with what every day adds, the average happiness, your soldiers and, below the name of your region, its provinces. Click a figure to open its screen. The tokens stand apart in a golden frame: those of your region in this game, those of your account and the **Store** that sells them. Your name at the far right opens the account, your games, the language and **Sign out**. The website has your account in the same corner, from the home page on. On a phone the figures have a line of their own, and gold, influence and tokens stay in sight above an open screen. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
 
 ### Government
 

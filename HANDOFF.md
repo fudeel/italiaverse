@@ -10,6 +10,20 @@ Use `cargo test --locked --test victory` for the campaign scenarios. After build
 
 Version 8, below, adds governments, wars, treaties, the treasury, online seats and a new HUD. Before it, the campaign and camp gained a live WebGL 2 renderer, with save version 7, simulation commands, routing, road costs and ferry links unchanged. The WebAssembly client in `src/client/map.rs` projects every seat and area under one orthographic camera. The SVG layer supplies interactive targets, text, orders and passage information. `src/client/models.rs` sends the original triangles to the browser and renders fallback icons from the same shapes.
 
+### The top bar, the account and phones
+
+`App::header` in `src/client/hud.rs` draws the same top bar in every view: the region with its provinces, `App::yields` (gold, influence, happiness, soldiers), the clock, `App::purse` and the account. Fadilino asked for it on 29 December 2026: **the figures are always there, the tokens stand in a group of their own with the Store, and the account is one press away.** Only the wars and the opening peace still belong to the Political view. `brief` shortens a number, so the bar keeps its width with a rich region. Rust does not know the balance of the account. `purse()` in `web/bridge.js` writes it into `#coin-count` after every drawing of the bar.
+
+`web/index.html` has two windows with the class `menu`: `#campaign-menu` for the tokens and `#account-menu` for the account, the store, the games, the language and signing out. `data-portal` on a button names what it opens. On the website `person` in `web/kit.js` is the same button for the landing page and the players' pages.
+
+The words leave the bar first when a window gets narrower, never a figure. An upright phone or tablet has two rows, `--head` is their height, and the tutorials measure `#bar` themselves. Above an open screen or province a phone keeps gold, influence and tokens: the rules with `:has(#overlay:not(:empty))` in `web/hud.css`, 44 pixels in `--strip`, or in the line of the title on a phone on its side. What finds no room there wraps to a line out of sight.
+
+**Do not draw a list again while a finger moves it.** The host sends a new state every game minute, and replacing the page under a finger ends the swipe: a swipe of 300 pixels moved Research by 10 and the Economy panel by 50. `rolling()` in `web/bridge.js` leaves the page alone while a finger is down outside the map and for a quarter of a second after a list has moved. Both move by 285 pixels now. A list inside a list stops a swipe as well, so the ones in the panel open up under `(pointer:coarse)`, where buttons are at least 40 pixels high too. Fields have letters of 16 pixels, or an iPhone zooms in.
+
+The title of the landing page was wider than a phone, 496 pixels on 390, so the whole page slid sideways. A chapter there takes 118 instead of 150 hundredths of the screen on a phone.
+
+`tests/victory_view.mjs` checks the figures, the tokens, the Store and the account in every view. On 29 December 2026 all 300 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eleven Node checks passed. In headless Chrome every page of the website and thirty screens and panels of the game were measured at 390 and 360 pixels and on a phone on its side, for anything too wide, buttons too small and swipes that do not move, and the bar at ten sizes from 320 to 1440 pixels with small and with large numbers. The first steps of the eight tutorials mark the same buttons as before at both phone sizes. No tutorial was changed. **Not tried: a real phone or tablet.**
+
 ### Accounts at Firebase and payments at Stripe
 
 **Every key is read in `src/platform/config.rs` and nowhere else.** `SECRETS` there lists the names, and `hide` takes them out of the environment of every program the server starts. Fadilino wants one file that is easy to set: `risorgimento.env` in the folder of the project, in the repository without the keys. The game reads it beside the program, over a `.env`, which is the name of the file on the server. Number 5 in the menu of `risorgimento-deploy.exe` opens it in Notepad and sends the settings with a value, or, when there is no such file, opens the one of the server. `deploy/keys.sh` puts them into `/var/lib/risorgimento/.env`: they travel through the open connection, never on a command line, `--check` tries them, and any failure puts the old file back. `fields` in `deploy/server.sh` adds a line for every setting that is missing there, and a test in `deploy/` compares its names with `risorgimento.env`. `FIREBASE_KEY` with all of the JSON, from build 47, still works. `keep_private` and `update.ps1` set `--skip-worktree` for the file, and `portable.yml` stops when a key is in the repository. `firebase-key.json` was in it from `13e8c33` until build 47. Google refused that key on 29 December 2026. **The first Stripe key was sent in a chat, so it has to be replaced.**
@@ -168,18 +182,18 @@ Run `cargo test --locked --test connections`. It opens eight connections at once
 
 ### One subject for each view
 
-A view shows its own subject and nothing of the others, on the map, around it and in the panel of a province. Keep it that way for anything new: ask which view it belongs to, and leave it out of the rest.
+A view shows its own subject and nothing of the others, on the map, around it and in the panel of a province. Keep it that way for anything new: ask which view it belongs to, and leave it out of the rest. The figures of the top bar are the exception since 29 December 2026, see **The top bar, the account and phones**.
 
-| View | Map | Top bar and chips | Panel |
+| View | Map | Chips | Panel |
 | --- | --- | --- | --- |
-| Region | Cities, every intersection, all buildings, works under way, borders | Provinces, tokens | Buildings |
-| Troops | Garrisons, columns, sieges, raids, military buildings, ports, passage, occupied land, battle smoke | Soldiers | Army, attack and defense, weather for troops |
-| Political | Opinion or treaties, envoys | Influence, wars, opening peace, crests, proposals | Opinion, reputation, missions, spies |
-| Economy | Goods, production sites, trucks, warehouses, market halls, workers | Gold, balance, hungry provinces, idle workers | Goods, trade, budget, workers |
-| Happiness | Happiness, feasts | Average happiness | Mood, taxes, services, capital |
+| Region | Cities, every intersection, all buildings, works under way, borders | Nothing | Buildings |
+| Troops | Garrisons, columns, sieges, raids, military buildings, ports, passage, occupied land, battle smoke | Nothing | Army, attack and defense, weather for troops |
+| Political | Opinion or treaties, envoys | Wars and opening peace in the top bar, crests, proposals | Opinion, reputation, missions, spies |
+| Economy | Goods, production sites, trucks, warehouses, market halls, workers | Balance, hungry provinces, idle workers | Goods, trade, budget, workers |
+| Happiness | Happiness, feasts | Nothing | Mood, taxes, services, capital |
 | Weather | Sky, clouds, rain, snow, fog, the 3D weather switch | Nothing | Sky and forecast |
 
-The buttons of the big screens, the clock and the news are the same everywhere. `strategic_labels`, `labels`, `movement` and `road_markers` in `src/client/map.rs` draw by `App::layer`, `App::concerns` in `src/client/works.rs` says which buildings a view is about, and `view_of` in `src/client/hud.rs` gives an order on its way to Troops or Political. `atmosphere` in `src/client/effects.rs` does the same for weather, feasts, smog and smoke, and `web/scene.js` draws the production sites only in Economy and the sky only in Weather. `App::yields` fills the top bar. `App::footing` colors the Troops map without trade pacts and embargoes.
+The buttons of the big screens, the clock and the news are the same everywhere. `strategic_labels`, `labels`, `movement` and `road_markers` in `src/client/map.rs` draw by `App::layer`, `App::concerns` in `src/client/works.rs` says which buildings a view is about, and `view_of` in `src/client/hud.rs` gives an order on its way to Troops or Political. `atmosphere` in `src/client/effects.rs` does the same for weather, feasts, smog and smoke, and `web/scene.js` draws the production sites only in Economy and the sky only in Weather. `App::footing` colors the Troops map without trade pacts and embargoes.
 
 Workers moved from Region to a fourth tab of Economy, `LABOR` in `src/client/field.rs`. Reputation, missions and spies moved from Happiness to Political, `courtship` in `src/client/council.rs`. What the weather does to troops moved from Weather to the Army tab, `elements` in `src/client/sky.rs`.
 

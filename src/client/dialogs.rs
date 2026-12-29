@@ -58,7 +58,7 @@ impl App {
                     "<a class='secondary' href='/game'>{}</a>",
                     t!("dialogs.back_campaigns")
                 );
-                t!("hud.campaign_menu").into()
+                t!("play.game").into()
             }
             "governments" | "diplomacy" => {
                 s += &self.diplomacy_screen();

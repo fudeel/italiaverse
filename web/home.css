@@ -86,11 +86,14 @@ body.past #rail{opacity:0;pointer-events:none}
 @keyframes arrive{from{transform:scale(1.09)}}
 @keyframes letter{from{opacity:0;transform:translateY(.45em) rotate(7deg)}}
 @media (max-width:1000px){.paths{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:920px){.home #mast .brand span{display:none}}
 @media (max-width:760px){
   #mast nav,#rail,.home .tongue span,.home .tools .gold .icon{display:none}
   #shade .left,#shade .right{background:linear-gradient(0deg,#03202ef2 22%,#04263680 52%,#04263600 74%)}
   .scene .copy,.scene.right .copy{width:100%;padding:80px var(--gutter) calc(max(34px,6svh) + var(--notice,0px));justify-content:flex-end;gap:15px;margin:0}
-  .scene h1{font-size:min(17.5vw,96px)}
+  .scene{height:118svh}
+  .scene:last-of-type{height:112svh}
+  .scene h1{font-size:min(12.4vw,96px)}
   .scene.center .copy{padding-top:82px;gap:14px}
   .paths{grid-template-columns:repeat(3,1fr);gap:8px}
   .paths button{min-height:78px;font-size:.83rem;gap:5px}

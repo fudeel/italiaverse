@@ -129,7 +129,7 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
  #panel .scene{height:78px}
  #panel .scene>div{bottom:10px}
  #panel .scene h1{font-size:20px}
- #panel .scene small{letter-spacing:.7px;font-size:10px}
+ #panel .scene small{letter-spacing:.5px;font-size:11px}
  #panel .details{padding:10px 15px 32px;min-height:0;overflow-y:auto;flex:1 1 auto}
  #overlay:not(:empty),#overlay:has(.planner){position:fixed;display:flex;inset:0;width:100%;height:100dvh;z-index:10;padding:0;background:#081729}
  #overlay .dialog{width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;padding:var(--top) var(--right) env(safe-area-inset-bottom) var(--left)}
@@ -171,7 +171,8 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 
 @media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
  #panel .details{touch-action:pan-y}
- #panel .details input[type=range]{touch-action:none}
+ /* Up and down moves the panel from here too, sideways the handle. */
+ :is(#panel .details,#overlay .content) input[type=range]{touch-action:pan-y;min-height:36px}
 }
 
 /* Selection and map orders */
@@ -857,7 +858,7 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
 .lab-buy{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-top:12px}
 .lab-buy>*{margin:0}
 .lab-buy p{grid-column:1/-1}
-@media(max-width:860px){
+@media(max-width:860px) and (min-height:541px),(max-width:639px){
  /* The selected project stays in view under the chart. */
  #overlay .content:has(.lab){padding-bottom:0}
  .lab{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding-bottom:12px}
@@ -873,6 +874,16 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
  .lab-head:first-child{padding-left:6px}
  .lab-tabs{flex-wrap:nowrap}
  .lab-tabs button{flex:auto;gap:6px;padding:10px 6px;font-size:13.5px}
+}
+/* A short phone keeps more of the chart. */
+@media(max-width:639px) and (max-height:700px){
+ .lab-info{padding:9px 12px}
+ .lab-info header .mini{width:34px;height:34px}
+ .lab-info ul{margin:6px 0}
+ .lab-info li{padding:4px 10px}
+ .lab-prices{margin-top:5px}
+ .lab-price{min-height:27px}
+ .lab-buy{margin-top:7px}
 }
 
 /* Messages between players. The button starts dim and fills from left to right with the bright
@@ -951,6 +962,38 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
  #game[data-inspector=open] #panel-close{right:calc(var(--panel) - 60px)}
  #game[data-inspector=open] #panel .scene>div{left:72px;right:14px}
  .apple-full #bar{padding-left:84px}
+}
+
+/* A screen takes the whole of a phone or an upright tablet. What the player has stays above it:
+   gold, influence, happiness and the tokens. A figure without room goes to a line out of sight. */
+@media(max-width:950px),(pointer:coarse) and (max-width:1366px),(max-height:540px){
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) #bar{z-index:11;height:44px;flex-wrap:nowrap;box-shadow:none;background:#0d2032}
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) #bar :is(.realm,.calendar,.store,.person,.war,.calm){display:none}
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .yields{order:0;flex:1 1 0!important;height:36px;flex-wrap:wrap;align-items:flex-start;overflow:hidden;border:0}
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .yield{flex:none;height:36px;padding:0 7px}
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .purse{height:34px}
+ #overlay:not(:empty),#overlay:has(.planner),#panel{top:calc(var(--top) + var(--strip));height:calc(100dvh - var(--top) - var(--strip))}
+ #overlay .dialog,#panel{padding-top:0}
+ #game.province-open #panel-close{top:calc(var(--top) + var(--strip) + 15px)}
+ :root{--strip:44px}
+}
+@media(max-width:480px) and (min-height:541px){#game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .yield small{display:none}}
+/* A phone on its side has it in the line of the title. */
+@media(max-height:540px){
+ #game.province-open #panel-close{top:calc(var(--top) + 4px)}
+ #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) #bar{left:auto;top:calc(var(--top) + 6px);right:calc(6px + var(--right));max-width:calc(100% - 290px);padding:0 5px;border-radius:12px}
+ :root{--strip:0px}
+}
+
+/* Fingers get buttons of a size that they can hit, and one list to move instead of a list within
+   a list, which would stop the swipe. */
+@media(pointer:coarse) and (min-height:541px){#lens .options button{min-height:36px}}
+@media(pointer:coarse){
+ .goal-link,.chip,.tiny,.details>.tiny,.camptabs button,.economy_tab button,.segments button{min-height:40px}
+ .goal-link{padding:0 4px 0 0}
+ button.name{min-height:36px}
+ .language{font-size:16px}
+ #panel .details .workqueue,.sides .chips{max-height:none;overflow:visible}
 }
 
 /* The opening peace and the neutral countries */
