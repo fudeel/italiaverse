@@ -258,7 +258,7 @@ try {
   // Run real marketplace and coalition commands from the packaged interface.
   send("marketplace");send("goods:3");send("trade-side:2");
   assert.match(html.get("panel"),/Everyone on the market/);
-  const listed = await state(action('form:{"form":"post","wanted":"0","good":"3","qty":"7","price":"42","coin":"0","to":"0"}'));
+  const listed = await state(action('form:{"form":"post","good":"3","qty":"7","price":"42","to":"0"}'));
   assert.equal(listed.network.regions[1].reserve[3],reset.network.regions[1].reserve[3]-7);
   const lot = listed.network.commerce.listings.find(l=>l.owner===1);
   const buyer = reset.provinces.findIndex(p=>p.owner===2);
@@ -355,11 +355,20 @@ try {
   send("lens-goods:8");
   send("fold-balance");assert.equal(tiles().length,0);assert.match(html.get("balance"),/Profit and loss a day/);
   send("fold-balance");assert.equal(tiles().length,8);
-  // Towns nearby trade in one press at the price on the button, or every day from the full form.
+  // The market lists what others sell of a good, the cheapest first. A buyer only says how much.
+  send("marketplace");send("trade-side:0");send("goods:1");
+  assert.match(html.get("panel"),/<h1>Trade<\/h1>/);
+  const offers=()=>[...html.get("offers").matchAll(/data-action='(act:[^']+)'/g)].map(m=>action(m[1]).Trade);
+  const wood=ready.network.commerce.listings.filter(l=>l.good===1).sort((a,b)=>a.price.amount/a.qty-b.price.amount/b.qty);
+  assert.ok(wood.length>=10);
+  send("bid-qty:30");
+  assert.equal(offers().length,wood.length);
+  assert.deepEqual(offers()[0].Buy,{listing:wood[0].id,province:aosta,qty:30});
+  send("bid-qty:99999");
+  assert.deepEqual(offers()[0].Take,{listing:wood[0].id,province:aosta});
+  assert.deepEqual(offers().map(o=>o.Take.listing).map(id=>wood.find(l=>l.id===id)).map(l=>l.price.amount/l.qty),wood.map(l=>l.price.amount/l.qty));
+  // Towns nearby buy in one press at the price on the button, or every day from the full form.
   const nearby = () => action(html.get("town-trades").match(/data-action='(act:[^']+Exchange[^']*)'/)[1]).Exchange;
-  send("quick:market");send("trade-side:0");send("goods:1");send("bid-qty:50");
-  const once = nearby();
-  assert.deepEqual([once[0].home,once[0].good,once[0].amount,once[0].import,once[2]],[aosta,1,50,true,false]);
   send("trade-side:2");send("bid-qty:120");
   assert.deepEqual([nearby()[0].import,nearby()[0].amount],[false,150]);
   send("plan-trade:2");send("weekly:1");
@@ -638,9 +647,9 @@ try {
     send("deselect");send(node);
     assert.doesNotMatch(html.get("panel"),/site:warehouse/);
     assert.deepEqual(action("site:barricade").Junction.Build,[Number(node.slice(5)),"barricade"]);
-    send("marketplace");send("pool:3");assert.match(html.get("panel"),/aria-pressed='true' title='Oil'/);
-    assert.deepEqual(action('form:{"form":"post","wanted":"1","good":"3","qty":"7","price":"42","coin":"5","to":"3"}').Trade.Post,
-      {province:aosta,wanted:true,good:3,qty:7,price:{good:4,amount:42},audience:{Player:1}});
+    send("marketplace");send("goods:3");assert.match(html.get("panel"),/aria-pressed='true' title='Oil'/);
+    assert.deepEqual(action('form:{"form":"post","good":"3","qty":"7","price":"42","to":"3"}').Trade.Post,
+      {province:aosta,wanted:false,good:3,qty:7,price:{good:null,amount:42},audience:{Player:1}});
     // A column on the road can be selected, redirected and called back.
     const marching=await state({Junction:{March:march}});
     const column=marching.orders.at(-1).id;

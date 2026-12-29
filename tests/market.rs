@@ -65,6 +65,18 @@ fn take(w: &World, g: &mut Game, r: usize, listing: u32) -> Result<(), String> {
     let province = g.home(w);
     g.apply(w, Command::Trade(Action::Take { listing, province }))
 }
+fn buy(w: &World, g: &mut Game, r: usize, listing: u32, qty: i64) -> Result<(), String> {
+    g.region = r;
+    let province = g.home(w);
+    g.apply(
+        w,
+        Command::Trade(Action::Buy {
+            listing,
+            province,
+            qty,
+        }),
+    )
+}
 fn close(w: &World, g: &mut Game, r: usize, id: u32) -> Result<(), String> {
     g.region = r;
     g.apply(w, Command::Trade(Action::Close(id)))
@@ -368,4 +380,165 @@ fn older_campaigns_keep_their_goods_and_payments() {
     late.tick(&w, 100);
     assert!(late.network.commerce.listings.iter().all(|l| l.id != sale));
     assert_eq!(late.network.regions[LAZIO].reserve[OIL], 100);
+}
+#[test]
+fn a_buyer_takes_a_part_and_the_rest_keeps_its_price() {
+    let (w, mut g) = setup();
+    let lot = units(OIL, 90);
+    let id = post(&w, &mut g, UMBRIA, false, lot, gold(100), Audience::Market).unwrap();
+    for qty in [0, -5, 91] {
+        assert!(buy(&w, &mut g, LAZIO, id, qty).is_err());
+    }
+    // 40 of 90 units for 100 gold cost 44.4, and the buyer pays what is above a full coin.
+    buy(&w, &mut g, LAZIO, id, 40).unwrap();
+    assert_eq!((g.regions[LAZIO].gold, g.regions[UMBRIA].gold), (955, 1045));
+    assert_eq!(g.arriving(g.home(&w), OIL), 40);
+    let left = &g.network.commerce.listings[0];
+    assert_eq!((left.id, left.qty, left.price), (id, 50, gold(56)));
+    assert_eq!(left.posted, Some((90, 100)));
+    assert!((left.unit_price() - 100. / 90.).abs() < 1e-9);
+    let mut g = reload(&g, &w);
+    // A second part comes at the first price, however small it is.
+    buy(&w, &mut g, TOSCANA, id, 9).unwrap();
+    assert_eq!(g.regions[TOSCANA].gold, 990);
+    // The seller gets back what nobody bought.
+    let held = g.network.regions[UMBRIA].reserve[OIL];
+    close(&w, &mut g, UMBRIA, id).unwrap();
+    assert_eq!(g.network.regions[UMBRIA].reserve[OIL], held + 41);
+    assert!(g.network.commerce.listings.is_empty());
+    assert_eq!(g.network.commerce.loads.len(), 2);
+    // All of an offer costs exactly what it says.
+    let lot = units(IRON, 30);
+    let id = post(&w, &mut g, UMBRIA, false, lot, gold(77), Audience::Market).unwrap();
+    let before = g.regions[LAZIO].gold;
+    buy(&w, &mut g, LAZIO, id, 30).unwrap();
+    assert_eq!(g.regions[LAZIO].gold, before - 77);
+    assert!(g.network.commerce.listings.is_empty());
+    // Whoever asked for goods gets all of them at once.
+    let lot = units(IRON, 30);
+    let id = post(&w, &mut g, UMBRIA, true, lot, gold(60), Audience::Market).unwrap();
+    assert!(buy(&w, &mut g, LAZIO, id, 10).is_err());
+    take(&w, &mut g, LAZIO, id).unwrap();
+}
+#[test]
+fn the_trucks_of_the_warehouse_take_a_sale_to_its_buyer() {
+    let (w, mut g) = setup();
+    g.region = UMBRIA;
+    let base = g.home(&w);
+    let depot = w.depot(base);
+    let n = g.network.nodes.entry(depot).or_default();
+    (n.province, n.warehouse, n.trucks) = (base, true, 3);
+    let lot = units(OIL, 60);
+    let id = post(&w, &mut g, UMBRIA, false, lot, gold(60), Audience::Market).unwrap();
+    // Nothing leaves before somebody buys.
+    assert_eq!(g.free_trucks(&w, base), 3);
+    buy(&w, &mut g, LAZIO, id, 10).unwrap();
+    let load = &g.network.commerce.loads[0];
+    assert_eq!((load.base, load.trucks), (base, 1));
+    assert_eq!(g.free_trucks(&w, base), 2);
+    // The buyer does not learn how many trucks the seller has out.
+    let seen = g.view(LAZIO);
+    assert_eq!(seen.network.commerce.loads[0].trucks, 0);
+    assert_eq!(g.view(UMBRIA).network.commerce.loads[0].trucks, 1);
+    // Without a free truck the goods leave all the same.
+    g.network.nodes.get_mut(&depot).unwrap().trucks = 1;
+    buy(&w, &mut g, TOSCANA, id, 10).unwrap();
+    assert_eq!(g.network.commerce.loads[1].trucks, 0);
+    let mut g = reload(&g, &w);
+    let end = g.network.commerce.loads.iter().map(|l| l.end).max();
+    g.tick(&w, end.unwrap() - g.now);
+    assert!(g.network.commerce.loads.is_empty());
+    assert_eq!(g.free_trucks(&w, base), 1);
+}
+#[test]
+fn computer_governments_always_sell_food_wood_and_stone() {
+    let w = World::new(include_str!("../data/italy.topo.json"));
+    let mut g = Game::new(&w, LAZIO);
+    let sellers = |g: &Game, k: usize| {
+        let c = &g.network.commerce;
+        c.listings.iter().filter(|l| l.good == k).count()
+    };
+    assert!(g.network.commerce.listings.is_empty());
+    let spare = |g: &Game| -> i64 { (0..20).map(|r| g.funds(r, Some(FOOD))).sum() };
+    let before = spare(&g);
+    g.open_market(&w);
+    assert!((0..3).all(|k| sellers(&g, k) >= 10));
+    // The goods come from their towns, and nobody gets any for free.
+    let food = g
+        .network
+        .commerce
+        .listings
+        .iter()
+        .filter(|l| l.good == FOOD);
+    let offered: i64 = food.map(|l| l.qty).sum();
+    assert_eq!(spare(&g), before - offered);
+    // The market opens once. After that every midnight brings goods.
+    let once = g.clone();
+    g.open_market(&w);
+    assert_eq!(g, once);
+    let first = g.network.commerce.listings[0].clone();
+    buy(&w, &mut g, LAZIO, first.id, 1).unwrap();
+    let mut g = reload(&g, &w);
+    for day in 1..6 {
+        g.tick(&w, 1440 - g.now % 1440);
+        assert!((0..3).all(|k| sellers(&g, k) >= 10), "day {day}");
+        // An offer that somebody bought a part of is full again.
+        assert!(
+            g.network
+                .commerce
+                .listings
+                .iter()
+                .all(|l| l.posted.is_none())
+        );
+        g = reload(&g, &w);
+    }
+}
+#[test]
+fn open_offers_and_goods_on_the_road_survive_the_new_market() {
+    let (w, mut g) = setup();
+    let (iron, oil) = (units(IRON, 60), units(OIL, 20));
+    post(&w, &mut g, UMBRIA, false, iron, gold(330), Audience::Market).unwrap();
+    post(
+        &w,
+        &mut g,
+        UMBRIA,
+        false,
+        oil,
+        units(IRON, 5),
+        Audience::Market,
+    )
+    .unwrap();
+    post(
+        &w,
+        &mut g,
+        TOSCANA,
+        true,
+        iron,
+        gold(90),
+        Audience::Player(LAZIO),
+    )
+    .unwrap();
+    let sold = post(&w, &mut g, UMBRIA, false, oil, gold(50), Audience::Market).unwrap();
+    take(&w, &mut g, LAZIO, sold).unwrap();
+    // As the game saved them before.
+    let mut old: Value = serde_json::to_value(&g).unwrap();
+    let c = old["network"]["commerce"].as_object_mut().unwrap();
+    c.remove("open");
+    for l in c["loads"].as_array_mut().unwrap() {
+        let l = l.as_object_mut().unwrap();
+        assert!(l.remove("trucks").is_some() && l.remove("base").is_some());
+    }
+    assert!(!old.to_string().contains("posted"));
+    let mut now: Game = serde_json::from_value(old).unwrap();
+    now.migrate(&w).unwrap();
+    let (was, listings) = (&g.network.commerce, &now.network.commerce.listings);
+    assert_eq!(&was.listings, listings);
+    assert_eq!(was.loads.len(), now.network.commerce.loads.len());
+    now.open_market(&w);
+    let listings = &now.network.commerce.listings;
+    assert_eq!(was.listings[..], listings[..3]);
+    assert!(listings.len() > 3);
+    let mut now = reload(&now, &w);
+    arrive(&w, &mut now);
+    assert_eq!(now.network.regions[LAZIO].reserve[OIL], 120);
 }

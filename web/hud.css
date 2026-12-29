@@ -576,12 +576,28 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .tag.you{background:#e0862f;color:white}
 .decline{display:inline;padding:0;color:#f3b69e;font:inherit;text-decoration:underline}
 :is(.segments,.economy_tab) .badge{position:static;display:inline-block;margin-left:6px;background:#e0862f;color:white}
-.goods.wares{margin-bottom:4px}
-.operations.post{grid-template-columns:1fr 1fr 1.5fr}
-.operations.post :is(label:last-of-type,.primary){grid-column:1/-1;width:100%}
+.goods.wares{margin-bottom:12px}
+.wares .price .ico{width:13px;height:13px}
+/* The market: how much on top, then the offers or the form. */
+.operations.buying{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:0 0 14px}
+.operations.post{grid-template-columns:1fr 1.4fr;margin:0}
+.operations:is(.post,.buying) :is(input,select){width:100%;min-width:0;margin:0;font-size:16px}
+.operations:is(.post,.buying) select{padding-block:0}
+.operations.post>:is(.primary,.tip,details){grid-column:1/-1;width:100%}
+.operations.post>.tip{margin:0;min-height:1.4em}
+.operations.post details{margin:0}
+.operations.post+.tip{margin:8px 0 12px}
+.row.deal.offer{gap:10px}
+.row.offer>div{flex:1;min-width:0}
+.row.offer>.crest{flex:none}
+.details .row.offer strong{flex:none;text-align:right;white-space:nowrap}
+.row.offer strong .ico{display:inline-block;width:14px;height:14px;margin-left:3px;vertical-align:-2px}
+.row.offer strong small{display:block}
+.row.offer>.tiny{flex:none;display:grid;justify-items:center;gap:1px;min-width:92px;min-height:46px}
+.row.offer>.tiny small{font:600 11.5px DM;color:inherit;opacity:.85}
 .details .oprow small{display:block}
-.operations.post select{margin:0}
-.operations.post+.tip{margin:0 0 12px}
+.oprow>.ico{width:20px;height:20px;flex:none;color:#7cf7e1}
+.oprow>.ico+span{flex:1;margin-left:4px}
 .structure>.rig{width:52px;height:44px;flex:none}
 .structure .track{margin-top:7px}
 .details>.textlink{display:flex;flex-direction:row-reverse;align-items:center;gap:5px;margin:10px auto 0}

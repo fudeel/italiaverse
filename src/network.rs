@@ -739,13 +739,17 @@ impl Game {
         for a in ready {
             self.finish_site(w, a)
         }
-        if self.now % 1440 == 0 {
+        let midnight = self.now % 1440 == 0;
+        if midnight {
             for i in 0..self.camps.len() {
                 self.collect(w, i)
             }
-            self.sell_surplus()
         }
-        self.finish_commerce(w)
+        self.finish_commerce(w);
+        // Offers that nobody took have just ended, so new ones take their place at once.
+        if midnight {
+            self.sell_surplus(w, false)
+        }
     }
     pub(crate) fn check_network(&self, w: &World) -> Result {
         self.check_guests(w)?;
