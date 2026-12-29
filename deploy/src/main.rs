@@ -1,9 +1,9 @@
-//! risorgimento-deploy.exe: a double-click installs the game on the server, updates it, or turns
-//! HTTPS on for it.
+//! risorgimento-deploy.exe: a double-click installs the game on the server, updates it, turns HTTPS
+//! on for it, or gives it the keys of Firebase and Stripe.
 //!
 //! It asks for the address of the server and remembers it, and shows a menu. Then it signs in
 //! with the ssh of Windows and runs `server.sh` there, which gets the newest version from GitHub,
-//! or hands over to `https.sh`. Dropping a risorgimento-linux.run on the program installs that file
+//! or hands over to `https.sh` or `keys.sh`. Dropping a risorgimento-linux.run on the program installs that file
 //! instead, without the menu.
 //!
 //! The password goes from the keyboard straight to ssh. This program never sees it. To work
@@ -19,6 +19,7 @@ use std::{
 
 const SERVER: &str = include_str!("../server.sh");
 const HTTPS: &str = include_str!("../https.sh");
+const KEYS: &str = include_str!("../keys.sh");
 
 /// Where a server answers. The port is the one for ssh.
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +115,8 @@ enum Task {
     Https(String, Ipv4Addr),
     /// Players use plain http:// again.
     Http,
+    /// The game gets these lines for its settings, with the keys of Firebase and Stripe.
+    Keys(String),
 }
 impl Task {
     /// The words after the key on the command line of `server.sh`.
@@ -122,6 +125,15 @@ impl Task {
             Task::Update(_) => "update".into(),
             Task::Https(name, ip) => format!("https {name} {ip}"),
             Task::Http => "http".into(),
+            Task::Keys(_) => "keys".into(),
+        }
+    }
+    /// What travels to the server beside the scripts, and the name of the file for it.
+    fn load(&self) -> (&'static str, &[u8]) {
+        match self {
+            Task::Update(game) => ("game.run", game),
+            Task::Keys(lines) => ("keys", lines.as_bytes()),
+            _ => ("game.run", &[]),
         }
     }
 }
@@ -182,6 +194,75 @@ fn dns_problem(name: &str, found: &[Ipv4Addr], ip: Ipv4Addr) -> Option<String> {
          and no other record of type A or AAAA. A change can take an hour to arrive here.\n\
          Then choose this again. Nothing was changed on the server."
     ))
+}
+
+/// The service account of Firebase on one line, as the settings of the game need it. A string in
+/// JSON has no line ends of its own.
+fn read_firebase(json: &str) -> Option<String> {
+    let line = json
+        .trim_start_matches('\u{feff}')
+        .replace(['\r', '\n'], " ");
+    let line = line.trim();
+    let whole = line.starts_with('{') && line.ends_with('}');
+    let parts = ["\"service_account\"", "\"private_key\"", "\"client_email\""];
+    (whole && parts.iter().all(|p| line.contains(p)) && !line.contains(char::is_control))
+        .then(|| line.to_owned())
+}
+/// What is wrong with a key of Stripe, or the key.
+fn read_stripe(text: &str) -> Result<&str, String> {
+    let text = text.trim();
+    let plain = text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let secret = ["sk_live_", "rk_live_", "sk_test_", "rk_test_"];
+    if plain && secret.iter().any(|s| text.starts_with(s)) {
+        return Ok(text);
+    }
+    Err(if text.starts_with("pk_") {
+        "This is the publishable key, which the game does not need. Copy the secret key."
+    } else {
+        "A secret key of Stripe begins with sk_live_ or, for pretend money, with sk_test_."
+    }
+    .into())
+}
+fn read_email(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let (name, site) = text.split_once('@')?;
+    let plain = |c: char| c.is_ascii_alphanumeric() || ".-_+".contains(c);
+    (!name.is_empty() && site.contains('.') && format!("{name}{site}").chars().all(plain))
+        .then_some(text)
+}
+/// Ask for the keys. None when none of them changes.
+fn ask_keys() -> Result<Option<Task>, String> {
+    println!("The game keeps its keys on the server, all in one file. Press Enter alone for");
+    println!("everything that should stay as it is there.\n");
+    let mut lines = String::new();
+    println!("Firebase: drag the JSON file of the service account onto this window.");
+    let file = ask("File: ").unwrap_or_default();
+    // Windows puts a name with spaces in quotes, and other systems use a backslash.
+    let file = file.trim_matches(['"', '\'']);
+    if !file.is_empty() {
+        let json = fs::read_to_string(file)
+            .or_else(|_| fs::read_to_string(file.replace("\\ ", " ")))
+            .map_err(|e| format!("The file {file} cannot be read ({e})."))?;
+        let key = read_firebase(&json).ok_or(
+            "This is not the file of a service account. In the Firebase console, open Project\n\
+             settings > Service accounts and choose Generate new private key.",
+        )?;
+        lines += &format!("FIREBASE_KEY={key}\n");
+    }
+    println!("\nStripe: paste the secret key. It begins with sk_live_ and is under");
+    println!("Developers > API keys in the Stripe dashboard.");
+    let key = ask("Key: ").unwrap_or_default();
+    if !key.is_empty() {
+        lines += &format!("STRIPE_SECRET_KEY={}\n", read_stripe(&key)?);
+    }
+    println!("\nAdministrator: the email address for the account whose user name is admin.");
+    let email = ask("Email: ").unwrap_or_default();
+    if !email.is_empty() {
+        let email = read_email(&email).ok_or(format!("\"{email}\" is not an email address."))?;
+        lines += &format!("IV_ADMIN_EMAIL={email}\n");
+    }
+    println!();
+    Ok((!lines.is_empty()).then_some(Task::Keys(lines)))
 }
 
 /// Show a question and read the answer. None when there is nobody to answer.
@@ -283,20 +364,19 @@ fn report(lines: impl Iterator<Item = String>, mut ports: impl FnMut(Vec<u16>)) 
 }
 fn deploy(to: &Address, key: &str, task: &Task) -> io::Result<Result<Done, Option<i32>>> {
     // A checkout on Windows can turn the line ends of the scripts into ones bash rejects.
-    let (script, https) = (SERVER.replace('\r', ""), HTTPS.replace('\r', ""));
-    let game = match task {
-        Task::Update(game) => game.as_slice(),
-        _ => &[],
-    };
-    // The scripts and the game travel over the connection that asked for the password. After
-    // them it stays open for the answer about the ports.
+    let scripts = [SERVER, HTTPS, KEYS].map(|s| s.replace('\r', ""));
+    let (name, load) = task.load();
+    // The scripts, the game and the keys travel over the connection that asked for the password,
+    // so no list of running programs shows a key. After them it stays open for the answer about
+    // the ports.
     let remote = format!(
         "w=$(mktemp -d) && head -c {} > \"$w/server.sh\" && head -c {} > \"$w/https.sh\" && \
-         head -c {} > \"$w/game.run\" && \
+         head -c {} > \"$w/keys.sh\" && head -c {} > \"$w/{name}\" && \
          {{ bash \"$w/server.sh\" \"$w\" '{key}' {}; r=$?; rm -rf \"$w\"; exit $r; }}",
-        script.len(),
-        https.len(),
-        game.len(),
+        scripts[0].len(),
+        scripts[1].len(),
+        scripts[2].len(),
+        load.len(),
         task.words()
     );
     let mut ssh = tool("ssh");
@@ -315,9 +395,8 @@ fn deploy(to: &Address, key: &str, task: &Task) -> io::Result<Result<Done, Optio
     let mut input = child.stdin.take().unwrap();
     // After a refused password nobody reads this. The exit code says so below.
     let _ = input
-        .write_all(script.as_bytes())
-        .and_then(|()| input.write_all(https.as_bytes()))
-        .and_then(|()| input.write_all(game))
+        .write_all(scripts.concat().as_bytes())
+        .and_then(|()| input.write_all(load))
         .and_then(|()| input.flush());
     // The certificate is for this address, so the ports have to be open there.
     let (mut input, host) = match task {
@@ -414,6 +493,9 @@ fn perform(
             }
         ),
         (_, Task::Update(_)) => "The game was not updated. The lines above say why.".to_owned(),
+        (_, Task::Keys(_)) => {
+            "The game has the same keys as before. The lines above say why.".to_owned()
+        }
         _ => "The address of the game is the same as before. The lines above say why.".to_owned(),
     })?;
 
@@ -423,7 +505,13 @@ fn perform(
         (public, _) => public.to_owned(),
     };
     println!("\nDONE. The game is at {site}/ and the administration at {site}/admin");
-    if !matches!(task, Task::Update(_)) {
+    if let Task::Keys(lines) = task {
+        println!("The keys are on the server and nowhere else.");
+        if lines.contains("FIREBASE_KEY") {
+            println!("Delete the JSON file on this PC, or keep it where nobody else can read it.");
+        }
+    }
+    if matches!(task, Task::Https(..) | Task::Http) {
         println!(
             "Players use this address from now on. If it is new, everyone signs in once more."
         );
@@ -488,6 +576,7 @@ fn choose(number: &str, server: &Address) -> Result<Option<Task>, String> {
             }
             Task::Http
         }
+        "5" => return ask_keys(),
         _ => return Err(format!("\"{number}\" is not in the menu.")),
     }))
 }
@@ -548,6 +637,7 @@ fn run() -> Result<bool, String> {
         println!("  2  Turn on HTTPS without a domain, for the IP address");
         println!("  3  Turn on HTTPS for your own domain, or change the domain");
         println!("  4  Turn HTTPS off");
+        println!("  5  Set the keys of Firebase and Stripe");
         println!();
         let enter = match last {
             None => "to install or update",
@@ -671,6 +761,49 @@ mod tests {
         ] {
             assert_eq!(read_domain(wrong), None, "{wrong}");
         }
+    }
+    #[test]
+    fn reads_keys_and_refuses_the_wrong_ones() {
+        let json = "{\r\n  \"type\": \"service_account\",\r\n  \"private_key\": \"-----A\\nB\\n\",\r\n  \"client_email\": \"a@b.c\"\r\n}\r\n";
+        let line = read_firebase(json).unwrap();
+        assert!(line.starts_with('{') && line.ends_with('}') && line.lines().count() == 1);
+        assert!(
+            line.contains("A\\nB\\n"),
+            "the line ends inside the key stay"
+        );
+        for wrong in ["", "{}", "\u{7f}ELF", "{\"apiKey\": \"public\"}"] {
+            assert_eq!(read_firebase(wrong), None, "{wrong}");
+        }
+        assert_eq!(read_stripe(" sk_test_a1 "), Ok("sk_test_a1"));
+        assert!(
+            read_stripe("pk_live_a1")
+                .unwrap_err()
+                .contains("publishable")
+        );
+        for wrong in [
+            "",
+            "whsec_a1",
+            "sk_live_a b",
+            "sk_live_a\nIV_X=1",
+            "sk_live",
+        ] {
+            assert!(read_stripe(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(read_email(" a.b+c@example.org "), Some("a.b+c@example.org"));
+        for wrong in [
+            "",
+            "admin",
+            "@example.org",
+            "a@example",
+            "a b@example.org",
+            "a@b@c.d",
+        ] {
+            assert_eq!(read_email(wrong), None, "{wrong}");
+        }
+        // The keys never become words of a command.
+        let task = Task::Keys("STRIPE_SECRET_KEY=sk_test_a1\n".into());
+        assert_eq!(task.words(), "keys");
+        assert_eq!(task.load().0, "keys");
     }
     #[test]
     fn says_which_record_a_domain_needs() {

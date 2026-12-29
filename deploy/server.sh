@@ -7,7 +7,8 @@
 #
 #   server.sh FOLDER [KEY] [TASK]   FOLDER is for temporary files. A game.run in it is installed
 #                                   instead of the newest one from GitHub. KEY may sign in from
-#                                   now on. Any TASK other than update is in https.sh.
+#                                   now on. The TASK keys is in keys.sh, and any other one than
+#                                   update in https.sh.
 set -euo pipefail
 export LC_ALL=C
 # A lost connection must not stop the work half way.
@@ -189,7 +190,9 @@ fi
 
 if [ "$TASK" != update ]; then
     rename
-    . "$(dirname "$0")/https.sh"
+    script=https
+    if [ "$TASK" = keys ]; then script=keys; fi
+    . "$(dirname "$0")/$script.sh"
     exit 0
 fi
 
@@ -320,7 +323,7 @@ if [ -n "$FROM_HOME" ]; then
     MOVED=$FROM_HOME
     say "Moved the database from $SAVES to $DATA/saves"
     if [ -e "$FROM_HOME/data/prices.json" ]; then cp -a "$FROM_HOME/data" "$DATA/"; fi
-    if grep -qE '^(IV|STRIPE)_' "$FROM_HOME/.env" 2>/dev/null; then cp -a "$FROM_HOME/.env" "$DATA/"; fi
+    if grep -qE '^(IV|STRIPE|FIREBASE)_' "$FROM_HOME/.env" 2>/dev/null; then cp -a "$FROM_HOME/.env" "$DATA/"; fi
 fi
 own
 

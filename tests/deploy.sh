@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs, updates, breaks and repairs a server with deploy/server.sh, and checks after each
-# step that the database is the same one. Then it turns HTTPS on and off with deploy/https.sh. It
+# step that the database is the same one. Then it sets keys with deploy/keys.sh, for the services
+# of tests/services.mjs, and turns HTTPS on and off with deploy/https.sh. It needs Node.js. It
 # changes the whole computer, so it runs only where that is wanted: on the test machines of
 # GitHub, or with IV_TEST_SERVER=yes on one to throw away. tests/server.sh makes such a one.
 #
@@ -37,10 +38,13 @@ deploy() {
     sed 's/^/    /' "$WORK/log"
     [ "$code" = "$3" ] || die "$1 ended with $code"
 }
-# Another task of the script. The answer to the question about the ports comes first.
+# Another task of the script. The answer to the question about the ports comes first. KEYS are
+# lines that travel with it.
+KEYS=
 task() {
     rm -rf "$WORK/task"
     mkdir "$WORK/task"
+    if [ -n "$KEYS" ]; then printf '%s\n' "$KEYS" >"$WORK/task/keys"; fi
     echo "$1" | IV_ACME_CA=https://localhost:14000/dir bash deploy/server.sh "$WORK/task" "" "${@:3}" \
         >"$WORK/log" 2>&1 && code=0 || code=$?
     sed 's/^/    /' "$WORK/log"
@@ -168,6 +172,62 @@ renamed
 [ "$(port)" = 8123 ] || die "the new name changed the port"
 grep -qx "a second game" "$DATA"/found/beside-*/saves/italia.sqlite3 || die "the data of the second game are gone"
 echo "Passed moving the database, updates, broken versions, deleted software, restarts and the new name."
+
+echo "The keys of Firebase and Stripe"
+node --input-type=module -e '
+import {writeFileSync} from "node:fs";
+import {services,account} from "./tests/services.mjs";
+const S=await services(),work=process.argv[1];
+S.product("10Token",799);
+writeFileSync(work+"/account",account);
+writeFileSync(work+"/services",S.url);
+setInterval(()=>writeFileSync(work+"/users",[...S.documents.keys()].join("\n")),200);
+' "$WORK" &
+trap 'kill $(jobs -p)' EXIT
+for _ in {1..50}; do
+    [ ! -s "$WORK/services" ] || break
+    sleep .1
+done
+THERE=$(cat "$WORK/services")
+SETTINGS=$DATA/.env
+printf '# mine\nIV_GOOGLE_URL=%s\nIV_STRIPE_URL=%s/stripe\nSTRIPE_WEBHOOK_SECRET=whsec_old' "$THERE" "$THERE" >"$SETTINGS"
+chown risorgimento:risorgimento "$SETTINGS"
+cp "$SETTINGS" "$WORK/settings"
+
+KEYS='IV_DATABASE_PATH=elsewhere'
+task "" 1 keys
+said "these are no keys for the game"
+KEYS='FIREBASE_KEY={"type":"service_account"}'
+task "" 1 keys
+said "FIREBASE_KEY misses a part"
+said "STOPPED: that did not work, so the game goes on with the keys from before."
+KEYS=STRIPE_SECRET_KEY=sk_live_sample
+task "" 1 keys
+said "A live key needs a site with HTTPS."
+cmp "$SETTINGS" "$WORK/settings" || die "a wrong key changed the settings"
+same "wrong keys change nothing"
+
+KEYS="FIREBASE_KEY=$(cat "$WORK/account")
+IV_ADMIN_EMAIL=boss@test.invalid"
+task "" 0 keys
+said "Firebase: the project sample-project answers."
+grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
+! grep -q "PRIVATE KEY" "$WORK/log" || die "the key is on the screen"
+[ "$(stat -c '%a %U' "$SETTINGS")" = "600 risorgimento" ] || die "others can read the keys"
+grep -q '^# mine$' "$SETTINGS" && grep -q '^STRIPE_WEBHOOK_SECRET=whsec_old$' "$SETTINGS" || die "other settings are gone"
+sleep 1
+grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] || die "Firebase does not know the players"
+same "the key of Firebase"
+KEYS=IV_ADMIN_EMAIL=chief@test.invalid
+task "" 0 keys
+[ "$(grep -c IV_ADMIN_EMAIL "$SETTINGS")" = 1 ] && grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "one key replaced another"
+same "one key alone"
+KEYS=
+printf '  ' | cat "$GAME" - >"$WORK/newest"
+deploy with-keys "$WORK/newest" 0
+grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "an update lost the keys"
+same "an update keeps the keys"
+echo "Passed setting keys, wrong keys and an update with keys."
 [ -n "$PEBBLE" ] || exit 0
 
 echo "HTTPS, with Pebble in the place of Let's Encrypt"
@@ -188,7 +248,6 @@ cat >"$WORK/pebble.json" <<END
 }}
 END
 PEBBLE_VA_NOSLEEP=1 "$PEBBLE" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1 &
-trap 'kill %1' EXIT
 sleep 2
 curl -sk -o "$TRUSTED/risorgimento-test.crt" https://localhost:15000/roots/0 || die "Pebble does not answer"
 update-ca-certificates >/dev/null
@@ -210,6 +269,13 @@ grep -q "^@done 8123 https://$IP\$" "$WORK/log" || die "no result for the progra
 SITE=https://$IP
 api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
 same "HTTPS for the IP"
+KEYS=STRIPE_SECRET_KEY=sk_live_sample
+task "" 0 keys
+KEYS=
+said "Stripe: real money, 1 products for tokens: 10Token"
+grep -q "^@done 8123 https://$IP\$" "$WORK/log" || die "the keys changed the address"
+! grep -q STRIPE_WEBHOOK_SECRET "$SETTINGS" || die "the webhook of the old key is left"
+same "the key of Stripe"
 [ "$(visit "http://$IP/admin")" = "308 https://$IP/admin" ] || die "http does not lead to https"
 [ "$(visit "http://$IP:8123/admin")" = "000 " ] || die "the game is still open without HTTPS"
 

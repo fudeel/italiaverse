@@ -160,6 +160,10 @@ pub enum Task {
 /// What the keys open. The first one that opens nothing is an error.
 fn check(db: &Connection, cfg: &Config) -> std::result::Result<String, String> {
     let mut said = vec![];
+    let named = !cfg.admin_email.is_empty();
+    if named && auth::email(&json!({"email":cfg.admin_email})).is_err() {
+        return Err("IV_ADMIN_EMAIL is not an email address.".into());
+    }
     if let Some(fb) = &cfg.firebase {
         let about = fb
             .about()
@@ -173,6 +177,10 @@ fn check(db: &Connection, cfg: &Config) -> std::result::Result<String, String> {
         }
         if about.google.is_none() {
             said.push("Firebase: signing in with Google is off.".into());
+        }
+        let bare = "SELECT 1 FROM accounts WHERE email=?1 AND password_hash<>''";
+        if !named && exists(db, bare, [admin::FIRST]).map_err(|e| e.to_string())? {
+            said.push("Firebase: the administrator has no email address yet, so no user.".into());
         }
     } else {
         said.push("Firebase: no key. Accounts stay on this server.".into());
