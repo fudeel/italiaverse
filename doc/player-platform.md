@@ -71,7 +71,7 @@ Without Firebase, passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,00
 
 ## Accounts at Firebase
 
-With `FIREBASE_KEY` the passwords are at Firebase Authentication. The game keeps its own accounts, sessions and games, and the server alone talks to Google: no page loads anything from there, and no key ever reaches a browser. Firestore gets a copy for the owner to read. **Nothing in the game reads Firestore, so a change made there changes nothing here.** Its rules can stay closed to everybody.
+With `FIREBASE_PRIVATE_KEY` the passwords are at Firebase Authentication. The game keeps its own accounts, sessions and games, and the server alone talks to Google: no page loads anything from there, and no key ever reaches a browser. Firestore gets a copy for the owner to read. **Nothing in the game reads Firestore, so a change made there changes nothing here.** Its rules can stay closed to everybody.
 
 | Collection | A document is | What is in it |
 | --- | --- | --- |
@@ -93,13 +93,15 @@ Delete accounts here, not in the console of Firebase. A deleted account leaves A
 
 ## Configuration
 
-Copy `.env.example` to `.env` next to the executable if configuration is needed. Every key and setting is there, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. The JSON of Firebase can stand there over many lines, as its console gives it. On a server, 5 in the menu of `risorgimento-deploy.exe` opens this file in Notepad. `--check` tries them and changes nothing. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
+Every key and setting is in `risorgimento.env` next to the executable, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. The repository has this file without the keys. On a server the file is `.env` in the data folder, and 5 in the menu of `risorgimento-deploy.exe` sends the settings there. `--check` tries them and changes nothing. Environment variables override both files, and `risorgimento.env` overrides `.env`. Restart after changes. Never commit a key, and keep exports out of version control and outside public static directories.
 
 | Variable | Default and purpose |
 | --- | --- |
 | `IV_DATABASE_PATH` | `saves/italia.sqlite3` relative to the executable. Use a persistent local volume for a server. |
 | `IV_PUBLIC_URL` | Blank locally. Use an HTTPS origin such as `https://play.example.org` behind a reverse proxy. |
-| `FIREBASE_KEY` | The service account of Firebase: the name of its JSON file, or the JSON itself on one line. Blank keeps the accounts on this server alone. |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` | The project of Firebase and the address of its service account, from the JSON file of that account. |
+| `FIREBASE_PRIVATE_KEY` | Its private key, as in the JSON file. Blank keeps the accounts on this server alone. |
+| `FIREBASE_KEY` | Instead of these three: all of the JSON, or the name of its file. |
 | `IV_ADMIN_EMAIL` | The address for the first administrator, whose user name is `admin`. Used once, while they have none. |
 | `STRIPE_SECRET_KEY` | The secret or restricted key of Stripe. A live one needs `IV_PUBLIC_URL`. |
 | `STRIPE_WEBHOOK_SECRET` | Usually blank, because the server makes its own webhook. Set it only for one made by hand or for `stripe listen`. |

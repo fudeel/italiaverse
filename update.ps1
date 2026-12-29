@@ -8,6 +8,9 @@ if (Get-Process -Name risorgimento -ErrorAction SilentlyContinue) {
     throw 'The game is running. Close its console window, then run this script again.'
 }
 
+# Git leaves out the keys that somebody writes into this file, so they are never pushed.
+if (Test-Path -LiteralPath .git) { git update-index --skip-worktree risorgimento.env }
+
 Write-Host 'Building the browser client...'
 cargo build --locked --release --lib --target wasm32-unknown-unknown --target-dir target
 if ($LASTEXITCODE -ne 0) { throw 'The browser client did not build.' }

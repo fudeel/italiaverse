@@ -18,7 +18,7 @@ await once(socket,"listening");
 const {port}=socket.address();
 socket.close();
 await once(socket,"close");
-const url="http://127.0.0.1:"+port,none={FIREBASE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_ADMIN_EMAIL:"",IV_PUBLIC_URL:"",IV_DATABASE_PATH:"test.sqlite3"};
+const url="http://127.0.0.1:"+port,none={FIREBASE_KEY:"",FIREBASE_PRIVATE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_ADMIN_EMAIL:"",IV_PUBLIC_URL:"",IV_DATABASE_PATH:"test.sqlite3"};
 const keys={FIREBASE_KEY:account,IV_GOOGLE_URL:S.url,STRIPE_SECRET_KEY:"sk_test_sample",IV_STRIPE_URL:S.url+"/stripe",IV_ADMIN_EMAIL:"boss@test.invalid"};
 let server,said="",logs="";
 async function start(extra={}) {

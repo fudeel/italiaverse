@@ -419,7 +419,7 @@ risorgimento: the website, the games, the administration and their database in o
   risorgimento --admin EMAIL      Make an account an administrator
   risorgimento --backup           Save a copy of the database, also while the server runs
   risorgimento --restore FILE     Put a copy back. Stop the server first
-  risorgimento --check            Try the keys of Firebase and Stripe in .env
+  risorgimento --check            Try the keys of Firebase and Stripe
   risorgimento --service          Print a systemd service that starts the server with Linux
                                and keeps it running. Options such as --port go along
   risorgimento --version          Say which version this is

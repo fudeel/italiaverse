@@ -1,15 +1,24 @@
 //! Everything that whoever runs the server can set from outside, and the only place in the code
-//! that reads a key. The values are in `.env` in the data folder or in the environment.
+//! that reads a key. The values are in `risorgimento.env` beside the program, as in the folder of
+//! the project, in `.env` in the data folder of a server, or in the environment.
 use super::firebase::Firebase;
 use std::{collections::HashMap, env, fs, path::PathBuf, process::Command};
 
 /// The settings that nobody else may see. Programs that the server starts never get them.
-const SECRETS: [&str; 3] = ["FIREBASE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
+const SECRETS: [&str; 4] = [
+    "FIREBASE_PRIVATE_KEY",
+    "FIREBASE_KEY",
+    "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+];
 pub fn hide(cmd: &mut Command) {
     for key in SECRETS {
         cmd.env_remove(key);
     }
 }
+
+/// The one file with every setting. It is in the repository, without the keys.
+const FILE: &str = "risorgimento.env";
 
 #[derive(Default)]
 pub struct Config {
@@ -45,25 +54,57 @@ fn firebase(key: &str, google: &str) -> Option<Firebase> {
     Some(Firebase::new(&text, google).unwrap_or_else(|e| panic!("FIREBASE_KEY {e}")))
 }
 
-/// The lines NAME=value of `.env`. The JSON of Firebase may stand there as the console gives it,
-/// over many lines, on the line of its name or below it.
+/// The same JSON from its three parts that matter. The private key may be there as in the JSON,
+/// with \n for every line end, or as all of the JSON.
+fn service(project: &str, email: &str, key: &str) -> String {
+    if key.starts_with('{') {
+        return key.to_owned();
+    }
+    let key = key.replace("\\n", "\n");
+    let from = key.find("-----BEGIN").unwrap_or(0);
+    let key = key[from..].trim_end_matches(['"', ',', '\n', ' ']);
+    serde_json::json!({
+        "type":"service_account","project_id":project,"client_email":email,"private_key":key
+    })
+    .to_string()
+}
+
+const PEM: &str = "-----END";
+/// What the last line of a value over many lines has in it.
+fn ending(value: &str) -> &'static str {
+    match value.trim_start_matches('"') {
+        v if v.starts_with('{') => "}",
+        v if v.starts_with("-----BEGIN") => PEM,
+        _ => "",
+    }
+}
+/// The lines NAME=value of a file. The JSON or the private key of Firebase may stand there over
+/// many lines, on the line of its name or below it.
 fn fields(text: &str) -> HashMap<String, String> {
     let mut found = HashMap::new();
     let mut last = String::new();
-    let mut inside = false;
+    // How a value over many lines ends.
+    let mut end = "";
     for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
         let value: Option<&mut String> = found.get_mut(&last);
         match value {
-            Some(json) if inside || json.is_empty() && line.starts_with('{') => {
-                *json += line;
-                inside = !line.ends_with('}');
+            Some(v) if !end.is_empty() || v.is_empty() && !ending(line).is_empty() => {
+                if end == PEM {
+                    v.push('\n');
+                }
+                *v += line;
+                end = if end.is_empty() { ending(line) } else { end };
+                end = if line.contains(end) { "" } else { end };
             }
             _ if line.is_empty() || line.starts_with('#') => {}
             _ => {
-                let (name, value) = line.split_once('=').expect("Expected KEY=value in .env");
+                let (name, value) = line
+                    .split_once('=')
+                    .expect("Expected NAME=value in the settings");
                 let value = value.trim().trim_matches(['"', '\'']);
                 last = name.trim().to_owned();
-                inside = value.starts_with('{') && !value.ends_with('}');
+                end = ending(value);
+                end = if value.contains(end) { "" } else { end };
                 found.insert(last.clone(), value.to_owned());
             }
         }
@@ -73,12 +114,13 @@ fn fields(text: &str) -> HashMap<String, String> {
 
 impl Config {
     pub fn load(port: u16, online: bool) -> Self {
-        let file = match fs::read_to_string(".env") {
-            Ok(s) => s,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => panic!("Cannot read .env: {e}"),
+        let read = |name| match fs::read_to_string(name) {
+            Ok(text) => fields(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
+            Err(e) => panic!("Cannot read {name}: {e}"),
         };
-        let fields = fields(&file);
+        let mut fields = read(".env");
+        fields.extend(read(FILE).into_iter().filter(|(_, v)| !v.is_empty()));
         let setting = |key: &str| {
             env::var(key).unwrap_or_else(|_| fields.get(key).cloned().unwrap_or_default())
         };
@@ -122,6 +164,17 @@ impl Config {
                 _ => "disabled",
             }
         };
+        let google = setting("IV_GOOGLE_URL");
+        let firebase = match setting("FIREBASE_PRIVATE_KEY") {
+            key if key.is_empty() => firebase(&setting("FIREBASE_KEY"), &google),
+            key => {
+                let [project, email] =
+                    ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL"].map(setting);
+                let all = service(&project, &email, &key);
+                let made = Firebase::new(&all, &google);
+                Some(made.unwrap_or_else(|e| panic!("FIREBASE_PRIVATE_KEY {e}")))
+            }
+        };
         let otherwise = |key: &str, usual: &str| {
             let value = setting(key);
             if value.is_empty() {
@@ -136,7 +189,7 @@ impl Config {
                 "https://api.met.no/weatherapi/locationforecast/2.0/compact",
             ),
             stripe: otherwise("IV_STRIPE_URL", "https://api.stripe.com"),
-            firebase: firebase(&setting("FIREBASE_KEY"), &setting("IV_GOOGLE_URL")),
+            firebase,
             admin_email: setting("IV_ADMIN_EMAIL").to_ascii_lowercase(),
             db: if db.is_empty() {
                 "saves/italia.sqlite3".into()
@@ -185,5 +238,27 @@ mod tests {
             assert_eq!(found["STRIPE_SECRET_KEY"], "sk", "{text}");
         }
         assert_eq!(fields("A=\n# note\nB=2")["A"], "");
+    }
+    #[test]
+    fn reads_the_private_key_as_it_was_pasted() {
+        let (begin, end) = ("-----BEGIN X-----", "-----END X-----");
+        for text in [
+            format!("P={begin}\\nAB=\\n{end}\\n\nQ=1"),
+            format!("P=\"{begin}\\nAB=\\n{end}\\n\",\r\nQ=1"),
+            format!("P=\"private_key\": \"{begin}\\nAB=\\n{end}\\n\",\nQ=1"),
+            format!("P={begin}\r\nAB=\r\n{end}\r\nQ=1"),
+            format!("P=\n{begin}\nAB=\n{end}\n\nQ=1"),
+        ] {
+            let found = fields(&text);
+            assert_eq!((found.len(), found["Q"].as_str()), (2, "1"), "{text}");
+            let all: serde_json::Value =
+                serde_json::from_str(&service("p", "e", &found["P"])).unwrap();
+            assert_eq!(all["private_key"], format!("{begin}\nAB=\n{end}"), "{text}");
+            assert_eq!(
+                (&all["project_id"], &all["client_email"]),
+                (&"p".into(), &"e".into())
+            );
+        }
+        assert_eq!(service("p", "e", "{\"a\":1}"), "{\"a\":1}");
     }
 }

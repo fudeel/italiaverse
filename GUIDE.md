@@ -347,7 +347,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | Location | Responsibility |
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
-| `src/platform/config.rs`, `.env.example` | Every key and setting of the server. No other file reads a key |
+| `src/platform/config.rs`, `risorgimento.env` | Every key and setting of the server. No other file reads a key |
 | `src/platform/members.rs`, `src/platform/google.rs`, `src/platform/firebase.rs` | Accounts at Firebase, signing in with Google, and the requests to both |
 | `src/platform/mirror.rs` | What Firestore and Firebase learn from the server, with a list of what still has to go out |
 | `src/platform/shop.rs`, `src/platform/billing.rs` | Products, prices and the webhook of Stripe, and orders, payments and wallets |

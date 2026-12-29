@@ -155,16 +155,21 @@ Create a file named `.env` beside `risorgimento-linux.run`, or in the data folde
 
 Without keys everything works on the server alone, and nobody can buy tokens. With the key of Firebase, players sign in with an email or with Google, get an email that confirms their address, and set a forgotten password themselves. With the key of Stripe they buy tokens. Turn HTTPS on first.
 
-**All keys are in one place:** the file `.env` in `/var/lib/risorgimento` on the server, which only the game and root can read. It has a line for every setting, and number **5** of `risorgimento-deploy.exe` opens it in Notepad. No page, log or release has a key in it. **Never put a key into this repository, a chat or an email.** Whoever sees one can use it.
+**All settings and keys are in one file: [`risorgimento.env`](risorgimento.env) in the folder of the project.** The game reads it when it lies beside the program, as `risorgimento.exe` does after `update.ps1`. For the server, number **5** of `risorgimento-deploy.exe` sends it there. The repository has the file without the keys. **Never push it with a key in it, and never put one into a chat or an email.** Whoever sees one can use it. `update.ps1` and number 5 tell git to leave out what you write into the file, and so does this command:
 
-1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file.
-2. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key**. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
-3. Start `risorgimento-deploy.exe` and choose **5**. Notepad opens `.env`. Paste all the text of the JSON file after `FIREBASE_KEY=`, paste the secret key after `STRIPE_SECRET_KEY=` and write the email address of the administrator after `IV_ADMIN_EMAIL=`. Save, and press Enter in the window of the program.
-4. Delete the JSON file, or keep it where nobody else can read it.
+```sh
+git update-index --skip-worktree risorgimento.env
+```
 
-The game tries the keys before it restarts. If one does not work, the window says why, the server goes on as before, and Notepad still has your text to correct. To replace a key later, do the same again and delete the old one in the console it came from.
+1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file. Open it with Notepad.
+2. In `risorgimento.env`, write what the JSON file has after `"private_key":` right after `FIREBASE_PRIVATE_KEY=`. It goes from `-----BEGIN` to `KEY-----\n`, and it does not matter if the quotes come along. `FIREBASE_PROJECT_ID` and `FIREBASE_CLIENT_EMAIL` are there already. For another project they are in the same JSON file.
+3. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key** and write it after `STRIPE_SECRET_KEY=`. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
+4. Write the email address of the administrator after `IV_ADMIN_EMAIL=` and save.
+5. Start `risorgimento-deploy.exe` in the same folder, choose **5** and press Enter. You can also drag `risorgimento.env` onto the program, wherever it is.
 
-You can also write a file such as `risorgimento.env` on your PC, from [`.env.example`](.env.example), and drag it onto `risorgimento-deploy.exe`. Settings that it does not name stay as they are. Whoever works on the server itself can change `/var/lib/risorgimento/.env` there and run `systemctl restart risorgimento`.
+The game tries the keys before it restarts. If one does not work, the window says why and the server goes on as before. A setting that is blank in your file stays as it is on the server. There the file is `/var/lib/risorgimento/.env`, which only the game and root can read. Without `risorgimento.env` beside it, number 5 opens that one in Notepad.
+
+To replace a key later, do the same again and delete the old one in the console it came from. A game that you start on your PC with the keys uses the same Firebase as the server, so its players are the same people there. Leave `FIREBASE_PRIVATE_KEY` blank to play and test alone.
 
 What only you can do, once:
 
@@ -205,7 +210,7 @@ chmod +x risorgimento-linux.run
 sudo systemctl restart risorgimento
 ```
 
-`./risorgimento-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `.env`.
+`./risorgimento-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `risorgimento.env`.
 
 ## Update the game
 
