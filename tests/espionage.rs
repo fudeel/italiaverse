@@ -104,7 +104,7 @@ fn the_branch_unlocks_missions_in_order() {
     let i = w.id("TR");
     g.provinces[i].influence[LAZIO] = 40;
     for op in OPERATIONS {
-        assert_eq!(g.spy_check(i, op).is_ok(), false);
+        assert!(!g.spy_check(i, op).is_ok());
     }
     for (id, op) in [("agents", Sabotage), ("agents", Influence)] {
         let mut g = g.clone();

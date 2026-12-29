@@ -190,6 +190,10 @@ impl App {
         match self.layer {
             0 => body += &self.politics_panel(),
             1 if self.tracking.is_some() => body += &self.fleet_panel(),
+            1 if self.economy_tab != 1 && !self.reads(i) => {
+                body += &self.spy_lock();
+                body += &self.trade_ties(p.owner)
+            }
             1 if self.economy_tab == 0 => body += &self.goods_panel(),
             1 if self.economy_tab == LABOR && own => body += &self.labor(),
             1 => {

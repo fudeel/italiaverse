@@ -436,7 +436,7 @@ impl App {
         s + &format!("<p class='tip'>{}</p>", t!("warehouse.people_do_not_use"))
     }
     /// Whether a government trades with the player, and the way to talk to it.
-    fn trade_ties(&self, b: usize) -> String {
+    pub fn trade_ties(&self, b: usize) -> String {
         let g = &self.g;
         let info = g
             .diplomacy

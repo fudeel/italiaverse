@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     catalog::{TREE, item, known},
+    diplomacy::{ENEMY, FRIEND},
     espionage::{Agent, DAILY, FOCUSES, Focus, OPERATIONS, Operation, POST, REVOLT, SUPPORT},
     politics::Modifiers,
 };
@@ -163,9 +164,32 @@ impl App {
                 if !given.is_empty() {
                     write!(s, "<div class='effects'>{given}</div>").unwrap()
                 }
-                // Who could win this province over.
+                // What the government thinks of the others.
+                let others = |c: &usize| *c != b && g.active_region(*c);
+                let opinion = &g.diplomacy.opinion[b];
+                for (label, friendly) in
+                    [(t!("stance.friendly"), true), (t!("stance.hostile"), false)]
+                {
+                    let mut names: Vec<usize> = (0..REGIONS.len())
+                        .filter(others)
+                        .filter(|&c| {
+                            if friendly {
+                                opinion[c] >= FRIEND
+                            } else {
+                                opinion[c] <= ENEMY
+                            }
+                        })
+                        .collect();
+                    names.sort_by_key(|&c| std::cmp::Reverse(opinion[c].abs()));
+                    let names: Vec<_> = names.into_iter().take(3).map(|c| REGIONS[c]).collect();
+                    if !names.is_empty() {
+                        s += &pair(label, names.join(", "))
+                    }
+                }
+                // Who tries to win this province over, and how far the player is.
                 let mut rivals: Vec<usize> = (0..REGIONS.len())
-                    .filter(|&c| c != b && g.active_region(c))
+                    .filter(others)
+                    .filter(|&c| c == g.region || g.provinces[i].influence[c] > 0)
                     .collect();
                 rivals.sort_by_key(|&c| std::cmp::Reverse(g.reputation(i, c)));
                 write!(s, "<h3>{}</h3>", t!("espionage.people_prefer")).unwrap();

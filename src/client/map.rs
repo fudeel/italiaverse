@@ -496,7 +496,7 @@ impl App {
                     .unwrap();
                     opinion_color(v)
                 }
-                1 if self.goods.is_some() && !self.reads(i) => UNREAD.into(),
+                1 if self.goods.is_some() && !self.reads(i) => UNREAD,
                 1 if let Some(k) = self.goods => {
                     let v = self.g.daily_net(&self.w, i, k);
                     write!(
