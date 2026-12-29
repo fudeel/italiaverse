@@ -79,6 +79,8 @@ The software and the data are in two folders on the server:
 
 The first time, it moves the database of an earlier installation to its new folder and removes the old files. If a new version does not start, the version from before comes back with all its data.
 
+A server from when the game was called Garibaldi gets the new name with the first choice from the menu, whichever it is. The software, the database with its copies, `.env` and the service move to the names above, and HTTPS and the address stay as they are. If the game does not start under the new name, it goes back to the old one. The older `Garibaldi-deploy.exe` cannot find the game after that, so use only `risorgimento-deploy.exe`.
+
 The key of a remembered PC is `.ssh\risorgimento_deploy` in your user folder. To forget the PC, delete the line that ends with `risorgimento-deploy` from `/root/.ssh/authorized_keys` on the server. The address is in `%APPDATA%\risorgimento\deploy.txt`.
 
 The other commands of this page run on such a server like this, here for a new password:

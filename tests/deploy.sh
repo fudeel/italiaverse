@@ -115,7 +115,59 @@ same "the software was deleted and installed again"
 systemctl restart risorgimento
 sleep 2
 same "after a restart"
-echo "Passed moving the database, updates, broken versions, deleted software and restarts."
+
+# The game was called Garibaldi before. This gives the server the names it had then.
+WAS=/opt/garibaldi/Garibaldi-linux.run
+as_garibaldi() {
+    systemctl disable --now risorgimento 2>/dev/null
+    id garibaldi >/dev/null 2>&1 || useradd --system --user-group --no-create-home garibaldi
+    mv /opt/risorgimento /opt/garibaldi
+    mv /opt/garibaldi/risorgimento-linux.run "$WAS"
+    mv "$DATA" /var/lib/garibaldi
+    chown -R garibaldi:garibaldi /var/lib/garibaldi
+    sed 's#/risorgimento-linux.run#/Garibaldi-linux.run#; s#risorgimento#garibaldi#g' "$UNIT" >/etc/systemd/system/garibaldi.service
+    rm "$UNIT"
+    if [ -e /etc/caddy/Caddyfile ]; then sed -i 's#risorgimento-deploy.exe#Garibaldi-deploy.exe#' /etc/caddy/Caddyfile; fi
+    systemctl daemon-reload
+    systemctl enable --now garibaldi 2>/dev/null
+}
+renamed() {
+    for there in /opt/garibaldi /var/lib/garibaldi /etc/systemd/system/garibaldi.service; do
+        [ ! -e "$there" ] || die "$there is left"
+    done
+}
+
+as_garibaldi
+# It starts with its old name only.
+mv "$WAS" /opt/real.run
+cat >"$WAS" <<'END'
+#!/bin/bash
+case "$0 $*" in
+    *--service*) printf '[Service]\nUser=risorgimento\nExecStart=%s --data "%s" --port 8123\n' "$0" "$3" ;;
+    */opt/risorgimento/*) echo "I am broken"; exit 1 ;;
+    *) exec /opt/real.run "$@" ;;
+esac
+END
+chmod 755 "$WAS"
+systemctl restart garibaldi
+deploy broken-rename "$GAME" 1
+sleep 2
+SITE=http://127.0.0.1:8123
+same "a new name that does not work is taken back"
+systemctl is-active --quiet garibaldi || die "the old service does not run"
+[ -x "$WAS" ] && [ -e /var/lib/garibaldi/saves/italia.sqlite3 ] && [ ! -e "$DATA" ] || die "the old folders are not back"
+SITE=
+mv /opt/real.run "$WAS"
+systemctl restart garibaldi
+# What the first version with the new name did: a second game beside the old one, without data.
+mkdir -p "$DATA/saves"
+echo "a second game" >"$DATA/saves/italia.sqlite3"
+deploy rename "$GAME" 0
+same "the game got its new name with everything in it"
+renamed
+[ "$(port)" = 8123 ] || die "the new name changed the port"
+grep -qx "a second game" "$DATA"/found/beside-*/saves/italia.sqlite3 || die "the data of the second game are gone"
+echo "Passed moving the database, updates, broken versions, deleted software, restarts and the new name."
 [ -n "$PEBBLE" ] || exit 0
 
 echo "HTTPS, with Pebble in the place of Let's Encrypt"
@@ -170,6 +222,10 @@ SITE=https://play.test.invalid
 api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
 same "HTTPS for a domain"
 [ "$(visit "https://$IP/game?x=1")" = "302 $SITE/game?x=1" ] || die "the old address does not lead to the new one"
+as_garibaldi
+task go 0 https play.test.invalid "$IP"
+same "the new name keeps the domain"
+renamed
 task go 1 https gone.test.invalid "$IP"
 said "STOPPED: that did not work, so the game runs again as it did before."
 sleep 2

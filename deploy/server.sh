@@ -47,17 +47,27 @@ answer() {
 }
 used() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
 alive() { ! systemctl is-failed --quiet risorgimento && [ "$(systemctl show -p NRestarts --value risorgimento)" = 0 ]; }
-# What the unit tells the game, apart from what every unit does.
+# Another program on the port can answer too, so the port has to belong to the service.
+ours() { [[ $(ss -ltnpH "sport = :$PORT") == *"pid=$(systemctl show -p MainPID --value risorgimento),"* ]]; }
+# What a unit tells the game, apart from what every unit does.
 options() {
     local words i
     OPTIONS=()
-    read -ra words <<<"$(sed -n 's/^ExecStart=//p' "$UNIT")"
+    read -ra words <<<"$(sed -n 's/^ExecStart=//p' "$1")"
     for ((i = 1; i < ${#words[@]}; i++)); do
         case ${words[i]} in
             --no-open) ;;
             --data) i=$((i + 1)) ;;
             *) OPTIONS+=("${words[i]}") ;;
         esac
+    done
+}
+# The port among these options.
+find_port() {
+    local i
+    PORT=8080
+    for ((i = 0; i < ${#OPTIONS[@]}; i++)); do
+        if [ "${OPTIONS[i]}" = --port ]; then PORT=${OPTIONS[i + 1]}; fi
     done
 }
 # Start the game with these options and wait until it answers on PORT.
@@ -75,11 +85,89 @@ launch() {
     sleep 2
     answer
     alive
+    ours
 }
 # The last lines, for the program on the PC.
 finish() {
     if journalctl -u risorgimento --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
     say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null | tail -n 1 || :)"
+}
+
+# The user of the game, and what belongs to it.
+user() {
+    id risorgimento >/dev/null 2>&1 ||
+        useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin risorgimento
+}
+own() {
+    chown -R risorgimento:risorgimento "$DATA"
+    if [ -d "$DATA/before-deploy" ]; then chown -R root:root "$DATA/before-deploy"; fi
+}
+
+# The game was called Garibaldi until 29 December 2026, on the server as well. Give such an
+# installation the new name, with everything in it. Without this the game would start beside
+# the old one, with an empty database.
+WAS_APP=/opt/garibaldi
+WAS_DATA=/var/lib/garibaldi
+WAS_UNIT=/etc/systemd/system/garibaldi.service
+BESIDE=beside-$NOW
+rename() {
+    [ -e "$WAS_UNIT" ] || [ -e "$WAS_DATA" ] || return 0
+    [ -s "$WAS_DATA/saves/italia.sqlite3" ] && [ -x "$WAS_APP/Garibaldi-linux.run" ] &&
+        grep -qF -- "--data \"$WAS_DATA\"" "$WAS_UNIT" 2>/dev/null ||
+        fail "the game is here under its old name, Garibaldi, but not in the usual folders. Nothing was changed."
+    say "The game is here under its old name, Garibaldi. Giving it the new one"
+    options "$WAS_UNIT"
+    find_port
+    cp -a "$WAS_UNIT" "$WORK/garibaldi.service"
+    SINCE=today
+    trap rename_back EXIT
+    systemctl stop garibaldi
+    # A game that was started beside the old one with the new name steps aside. Its data stay.
+    systemctl disable --now risorgimento 2>/dev/null || :
+    for there in "$APP" "$DATA" "$UNIT"; do
+        if [ -e "$there" ]; then mv "$there" "$there.$BESIDE"; fi
+    done
+    user
+    mv "$WAS_DATA" "$DATA"
+    own
+    mv "$WAS_APP" "$APP"
+    mv "$APP/Garibaldi-linux.run" "$GAME"
+    launch
+    trap - EXIT
+    systemctl disable garibaldi 2>/dev/null || :
+    rm -f "$WAS_UNIT"
+    systemctl daemon-reload
+    if [ -e "$DATA.$BESIDE" ]; then
+        mkdir -p "$DATA/found"
+        mv "$DATA.$BESIDE" "$DATA/found/$BESIDE"
+        say "Kept the data of a second game, which was beside it, in $DATA/found/$BESIDE"
+    fi
+    rm -rf "$APP.$BESIDE" "$UNIT.$BESIDE"
+    say "Moved the database and its copies from $WAS_DATA to $DATA"
+}
+rename_back() {
+    trap - EXIT
+    set +e
+    say "" "It did not start under the new name. These are its last words:"
+    journalctl -u risorgimento --since "$SINCE" -n 15 --no-pager -o cat
+    systemctl disable --now risorgimento 2>/dev/null
+    if [ ! -e "$WAS_APP" ]; then
+        rm -f "$UNIT"
+        mv "$APP" "$WAS_APP"
+        if [ -e "$WAS_APP/${GAME##*/}" ]; then mv "$WAS_APP/${GAME##*/}" "$WAS_APP/Garibaldi-linux.run"; fi
+    fi
+    if [ ! -e "$WAS_DATA" ]; then mv "$DATA" "$WAS_DATA"; fi
+    chown -R garibaldi:garibaldi "$WAS_DATA"
+    if [ -d "$WAS_DATA/before-deploy" ]; then chown -R root:root "$WAS_DATA/before-deploy"; fi
+    for there in "$APP" "$DATA" "$UNIT"; do
+        if [ -e "$there.$BESIDE" ] && [ ! -e "$there" ]; then mv "$there.$BESIDE" "$there"; fi
+    done
+    cp -a "$WORK/garibaldi.service" "$WAS_UNIT"
+    systemctl daemon-reload
+    systemctl enable garibaldi 2>/dev/null
+    systemctl start garibaldi
+    say "" "STOPPED: the game runs again under its old name, with all its data."
+    exit 1
 }
 
 [ "$(id -u)" = 0 ] || fail "sign in as root."
@@ -100,6 +188,7 @@ if [[ $KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ risorgimento-deploy$ ]]; then
 fi
 
 if [ "$TASK" != update ]; then
+    rename
     . "$(dirname "$0")/https.sh"
     exit 0
 fi
@@ -115,6 +204,7 @@ if [ ! -s "$WORK/game.run" ]; then
         [ "$try" != 3 ] || fail "the newest version could not be downloaded. Nothing was changed."
     done
 fi
+rename
 if [ -d "$DATA/saves" ] && cmp -s "$WORK/game.run" "$GAME" && systemctl is-active --quiet risorgimento &&
     grep -qF -- "--data \"$DATA\"" "$UNIT"; then
     PORT=$(sed -n 's/^ExecStart=.*--port \([0-9]*\).*/\1/p' "$UNIT")
@@ -122,8 +212,7 @@ if [ -d "$DATA/saves" ] && cmp -s "$WORK/game.run" "$GAME" && systemctl is-activ
     say "@done ${PORT:-8080} $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null || :)"
     exit 0
 fi
-id risorgimento >/dev/null 2>&1 ||
-    useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin risorgimento
+user
 install -d -m 755 -o root -g root "$APP"
 install -d -m 700 -o risorgimento -g risorgimento "$DATA"
 install -d -m 700 -o root -g root "$DATA/before-deploy"
@@ -139,14 +228,14 @@ OPTIONS=()
 HOMES=("$APP" /root)
 if [ -e "$UNIT" ]; then
     grep -q '^ExecStart=.*risorgimento' "$UNIT" || fail "$UNIT belongs to something else."
-    options
+    options "$UNIT"
     HOMES=("$(sed -n 's/^WorkingDirectory=//p' "$UNIT")" "${HOMES[@]}")
 fi
 # Copies of the game that somebody started by hand.
 BY_HAND=()
 for process in /proc/[0-9]*; do
     file=$(readlink "$process/exe" 2>/dev/null) || continue
-    [[ ${file##*/} == risorgimento* ]] || continue
+    [[ ${file##*/} == risorgimento* || ${file##*/} == Garibaldi* ]] || continue
     grep -q risorgimento.service "$process/cgroup" 2>/dev/null && continue
     BY_HAND+=("${process#/proc/}")
     HOMES+=("$(dirname "$file")")
@@ -233,8 +322,7 @@ if [ -n "$FROM_HOME" ]; then
     if [ -e "$FROM_HOME/data/prices.json" ]; then cp -a "$FROM_HOME/data" "$DATA/"; fi
     if grep -qE '^(IV|STRIPE)_' "$FROM_HOME/.env" 2>/dev/null; then cp -a "$FROM_HOME/.env" "$DATA/"; fi
 fi
-chown -R risorgimento:risorgimento "$DATA"
-chown -R root:root "$DATA/before-deploy"
+own
 
 if [ -e "$GAME" ]; then mv -f "$GAME" "$APP/previous.run"; fi
 mv -f "$APP/incoming.run" "$GAME"
@@ -244,10 +332,7 @@ if [ -z "$OLD_UNIT" ]; then
     if used 80; then PORT=8080; fi
     OPTIONS=(--online --port "$PORT")
 fi
-PORT=8080
-for ((i = 0; i < ${#OPTIONS[@]}; i++)); do
-    if [ "${OPTIONS[i]}" = --port ]; then PORT=${OPTIONS[i + 1]}; fi
-done
+find_port
 launch
 trap - EXIT
 

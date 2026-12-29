@@ -11,13 +11,14 @@ NAME=${4:-}
 IP=${5:-}
 CADDYFILE=/etc/caddy/Caddyfile
 MARK="# Written by risorgimento-deploy.exe, which replaces this file."
+WAS_MARK="# Written by Garibaldi-deploy.exe, which replaces this file."
 
 [ -s "$DATA/saves/italia.sqlite3" ] && grep -qF -- "--data \"$DATA\"" "$UNIT" 2>/dev/null ||
     fail "the game is not on this server yet. Install it first, with 1 in the menu."
 
 # A Caddyfile with other websites stays as it is. The one of the package, one from an earlier
 # run and one written by hand after the README can be replaced.
-if [ -s "$CADDYFILE" ] && ! grep -qxF "$MARK" "$CADDYFILE"; then
+if [ -s "$CADDYFILE" ] && ! grep -qxF -e "$MARK" -e "$WAS_MARK" "$CADDYFILE"; then
     text=$(sed 's/#.*//' "$CADDYFILE" | tr -s '[:space:]' ' ')
     package='^ ?:80 \{ root \* /usr/share/caddy file_server \} ?$'
     tls='(tls \{ issuer acme \{ profile shortlived \} \} )?'
@@ -33,7 +34,7 @@ for port in 80 443; do
     esac
 done
 CURRENT=$(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null | tail -n 1 || :)
-options
+options "$UNIT"
 if [ "$TASK" = http ] && [ -z "$CURRENT" ] && [[ " ${OPTIONS[*]} " == *" --online "* ]]; then fail "HTTPS is not on."; fi
 # The options without the ones that say where to listen.
 KEPT=()
