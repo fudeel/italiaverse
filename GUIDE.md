@@ -220,6 +220,8 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Trade league | Diplomatic | +6 gold a day per trade pact |
 | Good neighbors | Diplomatic | +15 with computer governments |
 
+To try the talents, skip a few days with **Admin → Simulation clock** and open **Government → Talents**. Tap **Street orators** three times: the row below opens and the arrow to **Political clubs** turns gold. Press **Learn**, then open **Influence** to see what the talents add. **Take back** asks first, then leaves you with 0 points until the next midnight.
+
 ### Deals, wars and peace
 
 1. As Lazio, press **D**, select **Toscana** and choose **Make a deal**. Offer gold and add a trade pact. Adjust the deal until the computer accepts. Sending to a human recipient costs 50 gold and has room for a message of up to 300 characters. They can accept, decline or counter.
@@ -300,7 +302,7 @@ The light follows the campaign clock from dawn to night, when towns light their 
 3. **Regional reserves** — Take command of the region you want to change. In Admin, edit its gold and influence. The command applies immediately.
 4. **Campaign rules** — Adjust the reputation at which a province joins, defense percentage, travel time, tax revenue and daily influence. 100% is the base multiplier. 0% travel time schedules arrival one game minute later. Use Skip to next event for instant resolution. Existing orders retain their arrival times. Defense and support use the current rules at resolution.
 5. **Simulation clock** — Use custom speed, jump by hours, advance one or seven days, or resolve just the next group of simultaneous arrivals. One day is 1,440 game minutes. A jump does not change the play/pause setting.
-6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
+6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The base influence is 5 per day, and the people add more: see **Government → Influence**.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.

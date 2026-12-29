@@ -371,7 +371,7 @@ impl Game {
                 for (k, v) in p.materials().into_iter().enumerate() {
                     self.take_stock(r, i, k, v)
                 }
-                let end = self.now + self.network.regions[r].minutes(p.minutes, true);
+                let end = self.now + self.work_minutes(r, p.minutes, true);
                 let key = self.network.key();
                 self.harbors.ports.entry(i).or_default().job = Some(Construction {
                     key,

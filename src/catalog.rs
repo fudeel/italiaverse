@@ -57,6 +57,37 @@ pub fn known(name: &str) -> &str {
         "Informants" => t!("research.informants"),
         "Counter-intelligence" => t!("research.counterintelligence"),
         "Double agents" => t!("research.double_agents"),
+        "Propaganda" => t!("mission.propaganda"),
+        "Economy" => t!("word.economy"),
+        "Diplomacy" => t!("word.diplomacy"),
+        "Patriotic press" => t!("talents.press"),
+        "Street orators" => t!("talents.orators"),
+        "Public rallies" => t!("talents.rallies"),
+        "Counter-propaganda" => t!("talents.rebuttal"),
+        "Political clubs" => t!("talents.clubs"),
+        "Songs and flags" => t!("talents.anthems"),
+        "Voice of the nation" => t!("talents.voice"),
+        "Fair taxes" => t!("talents.fair_taxes"),
+        "Good administration" => t!("talents.thrift"),
+        "Cooperatives" => t!("talents.cooperatives"),
+        "Master builders" => t!("talents.builders"),
+        "Public schools" => t!("talents.schools"),
+        "Chambers of commerce" => t!("talents.chambers"),
+        "Economic miracle" => t!("talents.boom"),
+        "Consulates" => t!("talents.consuls"),
+        "Good manners" => t!("talents.manners"),
+        "Border guards" => t!("talents.border_guards"),
+        "Trade treaties" => t!("talents.trade_treaties"),
+        "Secret service" => t!("talents.secret_service"),
+        "Permanent embassies" => t!("talents.embassies"),
+        "Concert of nations" => t!("talents.concert"),
+        "National guard" => t!("talents.national_guard"),
+        "Drill" => t!("talents.drill"),
+        "Army supply" => t!("talents.supply"),
+        "Forced marches" => t!("talents.forced_marches"),
+        "Chosen officers" => t!("talents.officers"),
+        "Military engineers" => t!("talents.sappers"),
+        "Spirit of the Thousand" => t!("talents.thousand"),
         "Treasury grant" => t!("boost.treasury_grant"),
         "Diplomatic support" => t!("boost.diplomatic_support"),
         "Construction tokens" => t!("boost.construction_tokens"),
@@ -182,14 +213,21 @@ fn lesson_tokens() -> i64 {
 const DEFAULT_PRICES: &str = include_str!("../data/prices.json");
 const DEFAULT_TREE: &str = include_str!("../data/research.json");
 const DEFAULT_CONQUEST: &str = include_str!("../data/conquest.json");
-static SOURCES: std::sync::OnceLock<(String, String, String)> = std::sync::OnceLock::new();
+const DEFAULT_POLITICS: &str = include_str!("../data/politics.json");
+/// The files as the browser gets them: prices, research, conquest and politics.
+pub type Sources = (String, String, String, String);
+static SOURCES: std::sync::OnceLock<Sources> = std::sync::OnceLock::new();
+pub(crate) fn politics_source() -> &'static str {
+    SOURCES.get().map_or(DEFAULT_POLITICS, |v| &v.3)
+}
 /// The browser receives a snapshot before constructing the world. Game commands
 /// never supply prices. A portable binary also works without the data directory.
-pub fn configure(prices: String, research: String, conquest: String) {
-    if SOURCES.set((prices, research, conquest)).is_ok() {
+pub fn configure(sources: Sources) {
+    if SOURCES.set(sources).is_ok() {
         LazyLock::force(&PRICES);
         LazyLock::force(&TREE);
         LazyLock::force(&CONQUEST);
+        LazyLock::force(&crate::talents::POLITICS);
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -201,15 +239,15 @@ pub fn load_files() {
             Err(e) => panic!("Cannot load {path}: {e}"),
         }
     }
-    configure(
+    configure((
         read("data/prices.json", DEFAULT_PRICES),
         read("data/research.json", DEFAULT_TREE),
         read("data/conquest.json", DEFAULT_CONQUEST),
-    )
+        read("data/politics.json", DEFAULT_POLITICS),
+    ))
 }
 pub fn snapshot() -> String {
-    let (p, t, c) = SOURCES.get().expect("Load catalogue first");
-    serde_json::to_string(&(p, t, c)).unwrap()
+    serde_json::to_string(SOURCES.get().expect("Load catalogue first")).unwrap()
 }
 pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     let c: Catalog = serde_json::from_str(SOURCES.get().map_or(DEFAULT_PRICES, |v| &v.0))
@@ -536,11 +574,16 @@ impl Development {
             .sum::<i64>()
             .clamp(0, 80)
     }
-    pub fn minutes(&self, minutes: i64, build: bool) -> i64 {
-        ((minutes * (100 - self.bonus(build)) + 99) / 100).max(1)
-    }
 }
 impl Game {
+    /// Minutes that a construction or a training takes with the research and the talents of a
+    /// government.
+    pub fn work_minutes(&self, r: usize, minutes: i64, build: bool) -> i64 {
+        let m = self.mods(r);
+        let talent = if build { m.build } else { m.train };
+        let less = (self.network.regions[r].bonus(build) - talent).clamp(0, 80);
+        ((minutes * (100 - less) + 99) / 100).max(1)
+    }
     pub fn study_check(&self, t: &Technology) -> Result<(), String> {
         let r = self.region;
         let d = &self.network.regions[r];
@@ -617,7 +660,7 @@ impl Game {
         let minutes = if matches!(t, Task::Research(_)) {
             0
         } else {
-            self.network.regions[self.region].minutes(minutes, t.construction())
+            self.work_minutes(self.region, minutes, t.construction())
         };
         Ok((price, extra, minutes))
     }

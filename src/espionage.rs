@@ -109,7 +109,8 @@ impl Game {
     /// Points that the counter-espionage of a government adds to the risk of foreign spies.
     pub fn watch(&self, r: usize) -> u32 {
         let d = &self.network.regions[r];
-        d.masked_watch.unwrap_or_else(|| d.gained(|t| t.watch))
+        d.masked_watch
+            .unwrap_or_else(|| d.gained(|t| t.watch) + self.mods(r).watch)
     }
     /// How likely a spy of `r` is caught in a province, in percent.
     pub fn spy_risk(&self, r: usize, i: usize, op: Operation) -> u32 {
@@ -117,8 +118,8 @@ impl Game {
         if self.is_capital(i) {
             risk += CAPITAL_RISK
         }
-        risk.saturating_sub(self.network.regions[r].gained(|t| t.cover))
-            .clamp(RISKS[0], RISKS[1])
+        let cover = self.network.regions[r].gained(|t| t.cover) + self.mods(r).cover;
+        risk.saturating_sub(cover).clamp(RISKS[0], RISKS[1])
     }
     /// Give the campaign its own luck. Without it, as in `Game::new`, nobody is ever caught.
     pub fn settle_cipher(&mut self, seed: u64) {

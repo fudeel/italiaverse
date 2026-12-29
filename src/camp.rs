@@ -685,6 +685,7 @@ impl Game {
         self.check_diplomacy()?;
         self.check_treaties(w)?;
         self.check_politics(w)?;
+        self.settle_talents();
         self.check_treasury()?;
         self.check_peace()?;
         self.check_neutrals()?;

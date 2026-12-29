@@ -33,6 +33,7 @@ mod props;
 mod roads;
 mod sky;
 mod spies;
+mod talents;
 mod towns;
 mod trade;
 mod treaties;
@@ -97,10 +98,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             language::configure(vec![(code.into(), file.into())]);
             language::speak(code)
         } else if let Some(data) = s.strip_prefix("catalog:") {
-            if let Ok((prices, tree, conquest)) =
-                serde_json::from_str::<(String, String, String)>(data)
-            {
-                crate::catalog::configure(prices, tree, conquest)
+            if let Ok(sources) = serde_json::from_str(data) {
+                crate::catalog::configure(sources)
             }
         } else if let Some(view) = s.strip_prefix("view:") {
             let plain = view == "2d";
@@ -183,6 +182,10 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 letter: None,
                 draft: Default::default(),
                 reform: None,
+                wing: 0,
+                learn: vec![],
+                talent: String::new(),
+                unlearn: false,
                 desk: None,
                 roads: false,
                 vow: None,
@@ -290,6 +293,14 @@ struct App {
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
     /// The part of the government whose choices are open: the form, then its slots.
     desk: Option<usize>,
+    /// The page of the government screen: the government, its talents or its influence.
+    wing: usize,
+    /// Talents that the player chose and did not learn yet, one entry for each point.
+    learn: Vec<String>,
+    /// The talent whose card is open.
+    talent: String,
+    /// The question before all talents go.
+    unlearn: bool,
     /// Whether the roads stay open in the neutrality that is being drafted.
     roads: bool,
     /// An order that waits because it ends the neutrality of the player.
@@ -365,6 +376,7 @@ impl App {
         if switching {
             self.notes.clear();
             self.reform = None;
+            self.learn.clear();
             self.study.clear();
             self.draft = Default::default();
             self.letter = None;
@@ -376,6 +388,11 @@ impl App {
         }
         if negotiated {
             self.reform = None;
+            self.learn.clear();
+            self.unlearn = false;
+        }
+        if g.talents_check(&self.learn).is_err() {
+            self.learn.clear()
         }
         // The words went out with the deal. The next one starts without them.
         if ok && self.dialog == "deal" && g.diplomacy.pending(g.region, self.draft.to).is_some() {
@@ -717,6 +734,8 @@ impl App {
         }
         self.negotiating = false;
         self.desk = None;
+        self.wing = 0;
+        self.unlearn = false;
         self.dialog = dialog.into();
         self.dialog_view();
         if self.initialized {
@@ -1096,6 +1115,7 @@ impl App {
             "plan" | "desk" | "regime" | "card" | "reform" | "reform-reset" => {
                 self.draft_reform(cmd, id)
             }
+            "wing" | "talent" | "learn" | "forget" | "unlearn" => self.use_talents(cmd, data),
             "lab" | "study" => self.browse_lab(cmd, data),
             "note" => self.open_note(id),
             "dismiss" => {

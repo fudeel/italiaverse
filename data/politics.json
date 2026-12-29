@@ -1,0 +1,50 @@
+{
+  "influence": {
+    "happiness_pct": 20,
+    "economy_pct": 15,
+    "points_per_pct": 2,
+    "policy_pct": 10,
+    "tie_pct": 5,
+    "limit_pct": 75
+  },
+  "points": 10,
+  "points_per_row": 2,
+  "branches": [
+    {"name":"Propaganda","icon":"horn","talents":[
+      {"id":"press","name":"Patriotic press","icon":"scroll","row":1,"column":1,"ranks":2,"gives":{"influence":1}},
+      {"id":"orators","name":"Street orators","icon":"horn","row":1,"column":2,"ranks":3,"gives":{"people":10}},
+      {"id":"rallies","name":"Public rallies","icon":"flag","row":2,"column":1,"ranks":2,"gives":{"support":3}},
+      {"id":"rebuttal","name":"Counter-propaganda","icon":"shield","row":2,"column":3,"ranks":2,"gives":{"shield":15}},
+      {"id":"clubs","name":"Political clubs","icon":"people","row":3,"column":2,"ranks":2,"requires":"orators","gives":{"people":15}},
+      {"id":"anthems","name":"Songs and flags","icon":"heart","row":3,"column":3,"ranks":2,"gives":{"happiness":2}},
+      {"id":"voice","name":"Voice of the nation","icon":"star","row":4,"column":2,"ranks":1,"requires":"clubs","gives":{"influence":3,"people":25}}
+    ]},
+    {"name":"Economy","icon":"coins","talents":[
+      {"id":"fair_taxes","name":"Fair taxes","icon":"tax","row":1,"column":2,"ranks":3,"gives":{"tax":3}},
+      {"id":"thrift","name":"Good administration","icon":"scales","row":1,"column":3,"ranks":2,"gives":{"invest":25}},
+      {"id":"cooperatives","name":"Cooperatives","icon":"jobs","row":2,"column":1,"ranks":2,"gives":{"happiness":3}},
+      {"id":"builders","name":"Master builders","icon":"hammer","row":2,"column":3,"ranks":2,"gives":{"build":-8}},
+      {"id":"schools","name":"Public schools","icon":"book","row":3,"column":1,"ranks":2,"requires":"cooperatives","gives":{"people":10}},
+      {"id":"chambers","name":"Chambers of commerce","icon":"bank","row":3,"column":2,"ranks":2,"requires":"fair_taxes","gives":{"tax":2,"dividend":3}},
+      {"id":"boom","name":"Economic miracle","icon":"chart","row":4,"column":2,"ranks":1,"requires":"chambers","gives":{"tax":10,"happiness":5}}
+    ]},
+    {"name":"Diplomacy","icon":"deal","talents":[
+      {"id":"consuls","name":"Consulates","icon":"globe","row":1,"column":1,"ranks":2,"gives":{"influence":1}},
+      {"id":"manners","name":"Good manners","icon":"dove","row":1,"column":2,"ranks":3,"gives":{"goodwill":5}},
+      {"id":"border_guards","name":"Border guards","icon":"eye","row":1,"column":3,"ranks":2,"gives":{"watch":5}},
+      {"id":"trade_treaties","name":"Trade treaties","icon":"truck","row":2,"column":1,"ranks":2,"requires":"consuls","gives":{"dividend":4}},
+      {"id":"secret_service","name":"Secret service","icon":"search","row":2,"column":3,"ranks":2,"requires":"border_guards","gives":{"cover":5}},
+      {"id":"embassies","name":"Permanent embassies","icon":"mail","row":3,"column":2,"ranks":2,"requires":"manners","gives":{"support":4}},
+      {"id":"concert","name":"Concert of nations","icon":"crown","row":4,"column":2,"ranks":1,"requires":"embassies","gives":{"goodwill":15,"support":4,"influence":3}}
+    ]},
+    {"name":"Army","icon":"swords","talents":[
+      {"id":"national_guard","name":"National guard","icon":"shield","row":1,"column":1,"ranks":2,"gives":{"defense":3}},
+      {"id":"drill","name":"Drill","icon":"calendar","row":1,"column":2,"ranks":3,"gives":{"train":-6}},
+      {"id":"supply","name":"Army supply","icon":"truck","row":2,"column":1,"ranks":2,"gives":{"upkeep":-8}},
+      {"id":"forced_marches","name":"Forced marches","icon":"fast","row":2,"column":3,"ranks":2,"gives":{"march":-5}},
+      {"id":"officers","name":"Chosen officers","icon":"swords","row":3,"column":2,"ranks":2,"requires":"drill","gives":{"attack":3}},
+      {"id":"sappers","name":"Military engineers","icon":"hammer","row":3,"column":3,"ranks":2,"requires":"forced_marches","gives":{"siege":-6}},
+      {"id":"thousand","name":"Spirit of the Thousand","icon":"flag","row":4,"column":2,"ranks":1,"requires":"officers","gives":{"attack":5,"defense":5}}
+    ]}
+  ]
+}

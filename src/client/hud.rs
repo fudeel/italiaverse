@@ -367,7 +367,13 @@ impl App {
             .unwrap()
         };
         for (action, k, label, key, badge) in [
-            ("open:government", "crown", t!("word.government"), "G", 0),
+            (
+                "open:government",
+                "crown",
+                t!("word.government"),
+                "G",
+                g.free_points(g.region),
+            ),
             (
                 "open:diplomacy",
                 "deal",

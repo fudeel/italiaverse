@@ -276,7 +276,7 @@ impl Game {
         self.project_check(i, kind)?;
         let day = self.now / 1440;
         let price = crate::catalog::item(kind.id());
-        let duration = self.network.regions[self.region].minutes(price.minutes, true);
+        let duration = self.work_minutes(self.region, price.minutes, true);
         self.pay(price.cost())?;
         for (k, v) in price.materials().into_iter().enumerate() {
             self.take_stock(self.region, i, k, v)
