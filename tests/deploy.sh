@@ -192,23 +192,34 @@ THERE=$(cat "$WORK/services")
 SETTINGS=$DATA/.env
 printf '# mine\nIV_GOOGLE_URL=%s\nIV_STRIPE_URL=%s/stripe\nSTRIPE_WEBHOOK_SECRET=whsec_old' "$THERE" "$THERE" >"$SETTINGS"
 chown risorgimento:risorgimento "$SETTINGS"
-cp "$SETTINGS" "$WORK/settings"
 
-KEYS='IV_DATABASE_PATH=elsewhere'
+task "" 0 env
+grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
+for name in IV_PUBLIC_URL FIREBASE_KEY IV_ADMIN_EMAIL STRIPE_SECRET_KEY IV_WEATHER_URL; do
+    [ "$(grep -c "^@env $name=\$" "$WORK/log")" = 1 ] || die "$name has no line of its own"
+done
+[ "$(grep '^STRIPE_WEBHOOK' "$SETTINGS")" = STRIPE_WEBHOOK_SECRET=whsec_old ] || die "a setting got lost"
+cp "$SETTINGS" "$WORK/settings"
+task "" 0 env
+cmp "$SETTINGS" "$WORK/settings" || die "looking at the settings changes them"
+[ "$(sed -nE 's/^@env ?//p' "$WORK/log")" = "$(cat "$SETTINGS")" ] || die "the PC gets other settings"
+same "the settings as they are"
+
+KEYS='PATH=elsewhere'
 task "" 1 keys
-said "these are no keys for the game"
+said "these are no settings of the game"
 KEYS='FIREBASE_KEY={"type":"service_account"}'
 task "" 1 keys
 said "FIREBASE_KEY misses a part"
-said "STOPPED: that did not work, so the game goes on with the keys from before."
+said "STOPPED: that did not work, so the game goes on with the settings from before."
 KEYS=STRIPE_SECRET_KEY=sk_live_sample
 task "" 1 keys
 said "A live key needs a site with HTTPS."
 cmp "$SETTINGS" "$WORK/settings" || die "a wrong key changed the settings"
 same "wrong keys change nothing"
 
-KEYS="FIREBASE_KEY=$(cat "$WORK/account")
-IV_ADMIN_EMAIL=boss@test.invalid"
+KEYS=$(ACCOUNT=$(cat "$WORK/account") perl -pe \
+    's/^(FIREBASE_KEY=)$/$1$ENV{ACCOUNT}/; s/^(IV_ADMIN_EMAIL=)$/$1boss\@test.invalid/' "$SETTINGS")
 task "" 0 keys
 said "Firebase: the project sample-project answers."
 grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
@@ -220,7 +231,7 @@ grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] 
 same "the key of Firebase"
 KEYS=IV_ADMIN_EMAIL=chief@test.invalid
 task "" 0 keys
-[ "$(grep -c IV_ADMIN_EMAIL "$SETTINGS")" = 1 ] && grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "one key replaced another"
+[ "$(grep -c IV_ADMIN_EMAIL "$SETTINGS")" = 1 ] && grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "one setting replaced another"
 same "one key alone"
 KEYS=
 printf '  ' | cat "$GAME" - >"$WORK/newest"
@@ -269,12 +280,12 @@ grep -q "^@done 8123 https://$IP\$" "$WORK/log" || die "no result for the progra
 SITE=https://$IP
 api login '{"email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
 same "HTTPS for the IP"
-KEYS=STRIPE_SECRET_KEY=sk_live_sample
+KEYS=$'STRIPE_SECRET_KEY=sk_live_sample\nSTRIPE_WEBHOOK_SECRET='
 task "" 0 keys
 KEYS=
 said "Stripe: real money, 1 products for tokens: 10Token"
 grep -q "^@done 8123 https://$IP\$" "$WORK/log" || die "the keys changed the address"
-! grep -q STRIPE_WEBHOOK_SECRET "$SETTINGS" || die "the webhook of the old key is left"
+grep -q '^STRIPE_WEBHOOK_SECRET=$' "$SETTINGS" || die "a setting cannot be made blank"
 same "the key of Stripe"
 [ "$(visit "http://$IP/admin")" = "308 https://$IP/admin" ] || die "http does not lead to https"
 [ "$(visit "http://$IP:8123/admin")" = "000 " ] || die "the game is still open without HTTPS"

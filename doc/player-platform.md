@@ -93,7 +93,7 @@ Delete accounts here, not in the console of Firebase. A deleted account leaves A
 
 ## Configuration
 
-Copy `.env.example` to `.env` next to the executable if configuration is needed. Every key and setting is there, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. On a server, 5 in the menu of `risorgimento-deploy.exe` writes the keys. `--check` tries them and changes nothing. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
+Copy `.env.example` to `.env` next to the executable if configuration is needed. Every key and setting is there, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. The JSON of Firebase can stand there over many lines, as its console gives it. On a server, 5 in the menu of `risorgimento-deploy.exe` opens this file in Notepad. `--check` tries them and changes nothing. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
 
 | Variable | Default and purpose |
 | --- | --- |

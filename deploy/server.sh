@@ -7,8 +7,8 @@
 #
 #   server.sh FOLDER [KEY] [TASK]   FOLDER is for temporary files. A game.run in it is installed
 #                                   instead of the newest one from GitHub. KEY may sign in from
-#                                   now on. The TASK keys is in keys.sh, and any other one than
-#                                   update in https.sh.
+#                                   now on. The TASKs env and keys are in keys.sh, and any other
+#                                   one than update in https.sh.
 set -euo pipefail
 export LC_ALL=C
 # A lost connection must not stop the work half way.
@@ -92,6 +92,39 @@ launch() {
 finish() {
     if journalctl -u risorgimento --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
     say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null | tail -n 1 || :)"
+}
+
+# Every setting has its line in .env, also without a value, so that whoever opens the file sees
+# what there is. This adds the ones that are missing and leaves the others as they are.
+fields() {
+    local line note= new=
+    touch "$DATA/.env"
+    while IFS= read -r line; do
+        case $line in
+            '#'*) note+=$line$'\n' ;;
+            *=*)
+                grep -qE "^[[:space:]]*${line%%=*}[[:space:]]*=" "$DATA/.env" || new+=$'\n'$note$line$'\n'
+                note=
+                ;;
+        esac
+    done <<'END'
+# The address of the website with HTTPS. The numbers 2 to 4 of risorgimento-deploy.exe set it.
+IV_PUBLIC_URL=
+# FIREBASE: all of the JSON file of the service account, from { to }.
+FIREBASE_KEY=
+# The email address of the administrator, whose user name is admin.
+IV_ADMIN_EMAIL=
+# STRIPE: the secret key, which begins with sk_live_ or sk_test_.
+STRIPE_SECRET_KEY=
+# Blank: the server makes its own webhook at Stripe. For one that you made, its whsec_ key.
+STRIPE_WEBHOOK_SECRET=
+# WEATHER: blank asks MET Norway.
+IV_WEATHER_URL=
+END
+    if [ -n "$new" ]; then
+        { sed -e '$a\' "$DATA/.env" && printf '%s' "$new"; } >"$WORK/fields"
+        install -m 600 -o risorgimento -g risorgimento "$WORK/fields" "$DATA/.env"
+    fi
 }
 
 # The user of the game, and what belongs to it.
@@ -191,7 +224,7 @@ fi
 if [ "$TASK" != update ]; then
     rename
     script=https
-    if [ "$TASK" = keys ]; then script=keys; fi
+    if [ "$TASK" = keys ] || [ "$TASK" = env ]; then script=keys; fi
     . "$(dirname "$0")/$script.sh"
     exit 0
 fi
@@ -353,6 +386,7 @@ done
 rm -f "$APP/previous.run" /root/risorgimento-install.sh
 if [ -n "$MOVED" ] && [ -e "$DATA/.env" ] && [ "$MOVED" != "$DATA" ]; then rm -f "$MOVED/.env"; fi
 find "$DATA/before-deploy" -mindepth 1 -maxdepth 1 -type d | sort | head -n -10 | xargs -r -d '\n' rm -r
+fields
 say "Removed the old software"
 say "$VERSION is running and starts with the server"
 finish

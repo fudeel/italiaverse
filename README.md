@@ -155,14 +155,16 @@ Create a file named `.env` beside `risorgimento-linux.run`, or in the data folde
 
 Without keys everything works on the server alone, and nobody can buy tokens. With the key of Firebase, players sign in with an email or with Google, get an email that confirms their address, and set a forgotten password themselves. With the key of Stripe they buy tokens. Turn HTTPS on first.
 
-**All keys are in one place:** the file `.env` in `/var/lib/risorgimento` on the server, which only the game and root can read. No page, log or release has them in it. **Never put a key into this repository, a chat or an email.** Whoever sees one can use it.
+**All keys are in one place:** the file `.env` in `/var/lib/risorgimento` on the server, which only the game and root can read. It has a line for every setting, and number **5** of `risorgimento-deploy.exe` opens it in Notepad. No page, log or release has a key in it. **Never put a key into this repository, a chat or an email.** Whoever sees one can use it.
 
 1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file.
 2. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key**. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
-3. Start `risorgimento-deploy.exe` and choose **5**. Drag the JSON file onto the window, paste the secret key and type the email address for the administrator. Enter alone keeps what the server has.
+3. Start `risorgimento-deploy.exe` and choose **5**. Notepad opens `.env`. Paste all the text of the JSON file after `FIREBASE_KEY=`, paste the secret key after `STRIPE_SECRET_KEY=` and write the email address of the administrator after `IV_ADMIN_EMAIL=`. Save, and press Enter in the window of the program.
 4. Delete the JSON file, or keep it where nobody else can read it.
 
-The game tries the keys before it restarts. If one does not work, the window says why and the server goes on as before. To replace a key later, do the same again and delete the old one in the console it came from.
+The game tries the keys before it restarts. If one does not work, the window says why, the server goes on as before, and Notepad still has your text to correct. To replace a key later, do the same again and delete the old one in the console it came from.
+
+You can also write a file such as `risorgimento.env` on your PC, from [`.env.example`](.env.example), and drag it onto `risorgimento-deploy.exe`. Settings that it does not name stay as they are. Whoever works on the server itself can change `/var/lib/risorgimento/.env` there and run `systemctl restart risorgimento`.
 
 What only you can do, once:
 

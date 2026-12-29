@@ -45,6 +45,32 @@ fn firebase(key: &str, google: &str) -> Option<Firebase> {
     Some(Firebase::new(&text, google).unwrap_or_else(|e| panic!("FIREBASE_KEY {e}")))
 }
 
+/// The lines NAME=value of `.env`. The JSON of Firebase may stand there as the console gives it,
+/// over many lines, on the line of its name or below it.
+fn fields(text: &str) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    let mut last = String::new();
+    let mut inside = false;
+    for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        let value: Option<&mut String> = found.get_mut(&last);
+        match value {
+            Some(json) if inside || json.is_empty() && line.starts_with('{') => {
+                *json += line;
+                inside = !line.ends_with('}');
+            }
+            _ if line.is_empty() || line.starts_with('#') => {}
+            _ => {
+                let (name, value) = line.split_once('=').expect("Expected KEY=value in .env");
+                let value = value.trim().trim_matches(['"', '\'']);
+                last = name.trim().to_owned();
+                inside = value.starts_with('{') && !value.ends_with('}');
+                found.insert(last.clone(), value.to_owned());
+            }
+        }
+    }
+    found
+}
+
 impl Config {
     pub fn load(port: u16, online: bool) -> Self {
         let file = match fs::read_to_string(".env") {
@@ -52,16 +78,9 @@ impl Config {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(e) => panic!("Cannot read .env: {e}"),
         };
-        let fields: HashMap<_, _> = file
-            .trim_start_matches('\u{feff}')
-            .lines()
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.starts_with('#'))
-            .map(|s| s.split_once('=').expect("Expected KEY=value in .env"))
-            .map(|(k, v)| (k.trim(), v.trim().trim_matches(['"', '\''])))
-            .collect();
+        let fields = fields(&file);
         let setting = |key: &str| {
-            env::var(key).unwrap_or_else(|_| fields.get(key).unwrap_or(&"").to_string())
+            env::var(key).unwrap_or_else(|_| fields.get(key).cloned().unwrap_or_default())
         };
         let db = setting("IV_DATABASE_PATH");
         let url = setting("IV_PUBLIC_URL").trim_end_matches('/').to_owned();
@@ -142,5 +161,29 @@ impl Config {
     /// Whether tokens cost money, or test money, that Stripe takes.
     pub fn stripe(&self) -> bool {
         matches!(self.mode, "test" | "live")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_json_of_firebase_as_it_was_pasted() {
+        let json = "{\r\n  \"private_key\": \"A\\nB=\\n\",\r\n  \"client_email\": \"a@b.c\"\r\n}";
+        let one = r#"{"private_key": "A\nB=\n","client_email": "a@b.c"}"#;
+        for text in [
+            format!(
+                "\u{feff}# keys\r\nIV_X=1\r\nFIREBASE_KEY={json}\r\n\r\nSTRIPE_SECRET_KEY = 'sk'\r\n"
+            ),
+            format!("IV_X=1\nFIREBASE_KEY=\n\n{json}\nSTRIPE_SECRET_KEY=sk"),
+            format!("STRIPE_SECRET_KEY=sk\nIV_X=1\nFIREBASE_KEY={one}"),
+        ] {
+            let found = fields(&text);
+            assert_eq!(found.len(), 3, "{text}");
+            assert_eq!(found["FIREBASE_KEY"], one, "{text}");
+            assert_eq!(found["STRIPE_SECRET_KEY"], "sk", "{text}");
+        }
+        assert_eq!(fields("A=\n# note\nB=2")["A"], "");
     }
 }

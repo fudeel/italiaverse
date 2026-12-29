@@ -115,7 +115,9 @@ enum Task {
     Https(String, Ipv4Addr),
     /// Players use plain http:// again.
     Http,
-    /// The game gets these lines for its settings, with the keys of Firebase and Stripe.
+    /// The settings of the game come here, as they are in `.env` on the server.
+    Env,
+    /// The game gets this `.env`, with the keys of Firebase and Stripe.
     Keys(String),
 }
 impl Task {
@@ -125,6 +127,7 @@ impl Task {
             Task::Update(_) => "update".into(),
             Task::Https(name, ip) => format!("https {name} {ip}"),
             Task::Http => "http".into(),
+            Task::Env => "env".into(),
             Task::Keys(_) => "keys".into(),
         }
     }
@@ -196,12 +199,11 @@ fn dns_problem(name: &str, found: &[Ipv4Addr], ip: Ipv4Addr) -> Option<String> {
     ))
 }
 
-/// The service account of Firebase on one line, as the settings of the game need it. A string in
-/// JSON has no line ends of its own.
+/// The service account of Firebase on one line, as `.env` needs it. A string in JSON has no line
+/// ends of its own.
 fn read_firebase(json: &str) -> Option<String> {
-    let line = json
-        .trim_start_matches('\u{feff}')
-        .replace(['\r', '\n'], " ");
+    let lines = json.trim_start_matches('\u{feff}').lines();
+    let line = lines.map(str::trim).collect::<Vec<_>>().join(" ");
     let line = line.trim();
     let whole = line.starts_with('{') && line.ends_with('}');
     let parts = ["\"service_account\"", "\"private_key\"", "\"client_email\""];
@@ -230,39 +232,132 @@ fn read_email(text: &str) -> Option<&str> {
     (!name.is_empty() && site.contains('.') && format!("{name}{site}").chars().all(plain))
         .then_some(text)
 }
-/// Ask for the keys. None when none of them changes.
-fn ask_keys() -> Result<Option<Task>, String> {
-    println!("The game keeps its keys on the server, all in one file. Press Enter alone for");
-    println!("everything that should stay as it is there.\n");
-    let mut lines = String::new();
-    println!("Firebase: drag the JSON file of the service account onto this window.");
-    let file = ask("File: ").unwrap_or_default();
-    // Windows puts a name with spaces in quotes, and other systems use a backslash.
-    let file = file.trim_matches(['"', '\'']);
-    if !file.is_empty() {
-        let json = fs::read_to_string(file)
-            .or_else(|_| fs::read_to_string(file.replace("\\ ", " ")))
-            .map_err(|e| format!("The file {file} cannot be read ({e})."))?;
-        let key = read_firebase(&json).ok_or(
-            "This is not the file of a service account. In the Firebase console, open Project\n\
-             settings > Service accounts and choose Generate new private key.",
-        )?;
-        lines += &format!("FIREBASE_KEY={key}\n");
+/// A `.env` as people write it, in the form that the server takes: one line for each setting. The
+/// JSON of Firebase may be there over many lines, or as the name of its file in this folder. A
+/// name that the server has already, in `known`, is a file there.
+fn read_settings(text: &str, folder: &Path, known: &str) -> Result<String, String> {
+    let text = text.trim_start_matches('\u{feff}').replace('\t', " ");
+    let mut lines = text.lines().map(str::trim).peekable();
+    let (mut all, mut gap, mut n) = (String::new(), String::new(), 0);
+    while let Some(line) = lines.next() {
+        n += 1;
+        if line.is_empty() || line.starts_with('#') {
+            all += &format!("{line}\n");
+            continue;
+        }
+        // The line itself can be a part of a key, so it is not on the screen.
+        let (name, value) = line.split_once('=').ok_or(format!(
+            "Line {n} is no setting. Each one looks like NAME=value, and notes begin with #."
+        ))?;
+        let name = name.trim();
+        let mut value = value.trim().trim_matches(['"', '\'']).trim().to_owned();
+        if name == "FIREBASE_KEY" {
+            // It can also stand below its name.
+            while value.is_empty() && lines.next_if(|l| l.is_empty()).is_some() {
+                n += 1;
+                gap.push('\n');
+            }
+            if value.is_empty()
+                && let Some(line) = lines.next_if(|l| l.starts_with('{'))
+            {
+                (value, n) = (line.into(), n + 1);
+            }
+            while value.starts_with('{') && !value.ends_with('}') {
+                let Some(line) = lines.next() else { break };
+                (value, n) = (format!("{value} {line}"), n + 1);
+            }
+            let line = format!("FIREBASE_KEY={value}");
+            if known.lines().any(|l| l == line) {
+                all += &format!("{line}\n{gap}");
+                gap.clear();
+                continue;
+            }
+            if !value.is_empty() && !value.starts_with('{') {
+                value = fs::read_to_string(folder.join(&value)).map_err(|e| {
+                    format!(
+                        "FIREBASE_KEY is not the text of the JSON file, and there is no file with \
+                         this name ({e}).\nOpen the JSON file with Notepad, copy all of it and \
+                         paste it after FIREBASE_KEY="
+                    )
+                })?;
+            }
+        }
+        let value = match name {
+            _ if value.is_empty() => value,
+            "FIREBASE_KEY" => read_firebase(&value).ok_or(
+                "FIREBASE_KEY is not the whole file of a service account. In the Firebase console,\n\
+                 open Project settings > Service accounts and choose Generate new private key.\n\
+                 Copy everything in that file, from { to }.",
+            )?,
+            "STRIPE_SECRET_KEY" => read_stripe(&value)?.to_owned(),
+            "IV_ADMIN_EMAIL" => read_email(&value)
+                .ok_or(format!("\"{value}\" is not an email address."))?
+                .to_owned(),
+            _ => value,
+        };
+        all += &format!("{name}={value}\n{gap}");
+        gap.clear();
     }
-    println!("\nStripe: paste the secret key. It begins with sk_live_ and is under");
-    println!("Developers > API keys in the Stripe dashboard.");
-    let key = ask("Key: ").unwrap_or_default();
-    if !key.is_empty() {
-        lines += &format!("STRIPE_SECRET_KEY={}\n", read_stripe(&key)?);
+    Ok(all)
+}
+
+/// Open the settings of the server in Notepad and send them back when they changed. They are on
+/// this computer only meanwhile.
+fn edit(settings: &mut Settings, server: &Address, key: &str) -> Result<(), String> {
+    let file = Settings::file().ok_or("There is no folder for the file .env on this PC.")?;
+    let file = file.with_file_name("risorgimento.env");
+    let before = connect(settings, server, key, &Task::Env)?.env;
+    let done = fs::create_dir_all(file.parent().unwrap())
+        .and_then(|()| fs::write(&file, &before))
+        .map_err(|e| format!("The file .env cannot be opened on this PC ({e})."))
+        .and_then(|()| edit_file(&file, &before, settings, server, key));
+    let _ = fs::remove_file(&file);
+    done
+}
+fn edit_file(
+    file: &Path,
+    before: &str,
+    settings: &mut Settings,
+    server: &Address,
+    key: &str,
+) -> Result<(), String> {
+    let editor = if cfg!(windows) {
+        "notepad.exe"
+    } else {
+        "xdg-open"
+    };
+    if Command::new(editor).arg(file).spawn().is_err() {
+        println!("Open this file with Notepad: {}\n", file.display());
     }
-    println!("\nAdministrator: the email address for the account whose user name is admin.");
-    let email = ask("Email: ").unwrap_or_default();
-    if !email.is_empty() {
-        let email = read_email(&email).ok_or(format!("\"{email}\" is not an email address."))?;
-        lines += &format!("IV_ADMIN_EMAIL={email}\n");
+    println!(
+        "Notepad shows the file .env of the server, the only place with keys and settings.\n\
+         \n  1. Write or paste each value right after its = sign.\n     \
+           FIREBASE_KEY takes all the text of the JSON file, from {{ to }}.\n  \
+           2. Save with Ctrl+S.\n  \
+           3. Come back to this window.\n"
+    );
+    let folder = file.parent().unwrap();
+    loop {
+        let answer = ask("Press Enter when the file is saved, or type n to change nothing: ");
+        if answer.is_none_or(|a| a.to_lowercase().starts_with('n')) {
+            println!("\nNothing was changed on the server.");
+            return Ok(());
+        }
+        println!();
+        let sent = fs::read_to_string(file)
+            .map_err(|e| format!("The file cannot be read ({e})."))
+            .and_then(|text| read_settings(&text, folder, before))
+            .and_then(|text| {
+                if read_settings(before, folder, before).is_ok_and(|b| b == text) {
+                    return Err("The file is the same as before. Did you save it?".into());
+                }
+                perform(settings, server, key, &Task::Keys(text))
+            });
+        match sent {
+            Ok(()) => return Ok(()),
+            Err(e) => println!("\nNOT DONE. {e}\n\nChange the file in Notepad and save it again."),
+        }
     }
-    println!();
-    Ok((!lines.is_empty()).then_some(Task::Keys(lines)))
 }
 
 /// Show a question and read the answer. None when there is nobody to answer.
@@ -339,14 +434,19 @@ struct Done {
     /// The address with HTTPS, if the server has one.
     public: String,
     first_password: bool,
+    /// The settings of the game, when the task asks for them.
+    env: String,
 }
-/// The lines of the scripts that start with @ are for this program: the result at the end, and
-/// before HTTPS the ports that players need, which `ports` looks at from here.
+/// The lines of the scripts that start with @ are for this program: the result at the end, the
+/// settings of the game, and before HTTPS the ports that players need, which `ports` looks at
+/// from here.
 fn report(lines: impl Iterator<Item = String>, mut ports: impl FnMut(Vec<u16>)) -> Option<Done> {
-    let (mut done, mut first_password) = (None, false);
+    let (mut done, mut first_password, mut env) = (None, false, String::new());
     for line in lines {
         if line == "@password" {
             first_password = true;
+        } else if let Some(line) = line.strip_prefix("@env") {
+            env += &format!("{}\n", line.trim_start());
         } else if let Some(list) = line.strip_prefix("@ports ") {
             ports(list.split(' ').filter_map(|p| p.parse().ok()).collect());
         } else if let Some(end) = line.strip_prefix("@done ") {
@@ -360,6 +460,7 @@ fn report(lines: impl Iterator<Item = String>, mut ports: impl FnMut(Vec<u16>)) 
         port,
         public,
         first_password,
+        env,
     })
 }
 fn deploy(to: &Address, key: &str, task: &Task) -> io::Result<Result<Done, Option<i32>>> {
@@ -457,13 +558,13 @@ fn reachable(host: &str, port: u16) -> bool {
     visit().unwrap_or(false)
 }
 
-/// Do one task on the server and say how it went.
-fn perform(
+/// Do one task on the server.
+fn connect(
     settings: &mut Settings,
     server: &Address,
     key: &str,
     task: &Task,
-) -> Result<(), String> {
+) -> Result<Done, String> {
     println!("Connecting to {server}");
     println!(
         "If it asks for the password of root, type it and press Enter. Nothing shows meanwhile.\n"
@@ -479,7 +580,7 @@ fn perform(
         settings.server = Some(server.clone());
         settings.save();
     }
-    let done = done.map_err(|code| match (code, task) {
+    done.map_err(|code| match (code, task) {
         (Some(255), _) => format!(
             "The connection to {server} failed. The lines above say why.\n\
                  - Permission denied: the password was wrong.\n\
@@ -493,11 +594,20 @@ fn perform(
             }
         ),
         (_, Task::Update(_)) => "The game was not updated. The lines above say why.".to_owned(),
-        (_, Task::Keys(_)) => {
-            "The game has the same keys as before. The lines above say why.".to_owned()
+        (_, Task::Env | Task::Keys(_)) => {
+            "The game has the same settings as before. The lines above say why.".to_owned()
         }
         _ => "The address of the game is the same as before. The lines above say why.".to_owned(),
-    })?;
+    })
+}
+/// Do one task on the server and say how it went.
+fn perform(
+    settings: &mut Settings,
+    server: &Address,
+    key: &str,
+    task: &Task,
+) -> Result<(), String> {
+    let done = connect(settings, server, key, task)?;
 
     let site = match (done.public.as_str(), done.port) {
         ("", 80) => format!("http://{}", server.host),
@@ -505,11 +615,8 @@ fn perform(
         (public, _) => public.to_owned(),
     };
     println!("\nDONE. The game is at {site}/ and the administration at {site}/admin");
-    if let Task::Keys(lines) = task {
-        println!("The keys are on the server and nowhere else.");
-        if lines.contains("FIREBASE_KEY") {
-            println!("Delete the JSON file on this PC, or keep it where nobody else can read it.");
-        }
+    if matches!(task, Task::Keys(_)) {
+        println!("The keys are in the file .env on the server. To see or change them, choose 5.");
     }
     if matches!(task, Task::Https(..) | Task::Http) {
         println!(
@@ -576,22 +683,31 @@ fn choose(number: &str, server: &Address) -> Result<Option<Task>, String> {
             }
             Task::Http
         }
-        "5" => return ask_keys(),
         _ => return Err(format!("\"{number}\" is not in the menu.")),
     }))
 }
 
 /// The bytes of the file that was dropped on the program, if there is one.
-fn dropped() -> Result<Option<Vec<u8>>, String> {
+fn dropped() -> Result<Option<Task>, String> {
     let Some(file) = env::args_os().nth(1) else {
         return Ok(None);
     };
     let bytes = fs::read(&file).map_err(|e| format!("The file cannot be read ({e})."))?;
-    if !bytes.starts_with(b"\x7fELF") {
-        return Err("This is not a risorgimento-linux.run file.".into());
+    let file = Path::new(&file);
+    if bytes.starts_with(b"\x7fELF") {
+        println!("Installing the file {}\n", file.display());
+        return Ok(Some(Task::Update(bytes)));
     }
-    println!("Installing the file {}\n", Path::new(&file).display());
-    Ok(Some(bytes))
+    let text = String::from_utf8(bytes).unwrap_or_default();
+    if !["FIREBASE_KEY", "STRIPE_SECRET_KEY"]
+        .iter()
+        .any(|n| text.contains(n))
+    {
+        return Err("This is neither risorgimento-linux.run nor a file .env for the game.".into());
+    }
+    println!("Using the settings in {}\n", file.display());
+    let folder = file.parent().unwrap_or(Path::new("."));
+    read_settings(&text, folder, "").map(|text| Some(Task::Keys(text)))
 }
 fn show(result: Result<(), String>) -> bool {
     if let Err(e) = &result {
@@ -603,7 +719,7 @@ fn show(result: Result<(), String>) -> bool {
 /// task worked.
 fn run() -> Result<bool, String> {
     println!("risorgimento - put the game on the server\n");
-    let game = dropped()?;
+    let file = dropped()?;
     let mut settings = Settings::load();
     let first = option_env!("IV_DEPLOY_SERVER").and_then(Address::read);
     let known = settings.server.clone().or(first);
@@ -624,8 +740,8 @@ fn run() -> Result<bool, String> {
     } else {
         String::new()
     };
-    if let Some(game) = game {
-        let done = perform(&mut settings, &server, &key, &Task::Update(game));
+    if let Some(task) = file {
+        let done = perform(&mut settings, &server, &key, &task);
         let done = show(done);
         let _ = ask("\nPress Enter to close this window.");
         return Ok(done);
@@ -637,7 +753,7 @@ fn run() -> Result<bool, String> {
         println!("  2  Turn on HTTPS without a domain, for the IP address");
         println!("  3  Turn on HTTPS for your own domain, or change the domain");
         println!("  4  Turn HTTPS off");
-        println!("  5  Set the keys of Firebase and Stripe");
+        println!("  5  Open .env, the file with the keys of Firebase and Stripe");
         println!();
         let enter = match last {
             None => "to install or update",
@@ -652,6 +768,11 @@ fn run() -> Result<bool, String> {
             ("", None) => "1",
             (number, _) => number,
         };
+        if number == "5" {
+            last = Some(show(edit(&mut settings, &server, &key)));
+            println!();
+            continue;
+        }
         match choose(number, &server) {
             Ok(None) => continue,
             Ok(Some(task)) => last = Some(show(perform(&mut settings, &server, &key, &task))),
@@ -800,10 +921,50 @@ mod tests {
         ] {
             assert_eq!(read_email(wrong), None, "{wrong}");
         }
-        // The keys never become words of a command.
+        // The keys never become words of a command, and the settings of the server arrive whole.
         let task = Task::Keys("STRIPE_SECRET_KEY=sk_test_a1\n".into());
         assert_eq!(task.words(), "keys");
         assert_eq!(task.load().0, "keys");
+        let lines = "@env # note\n@env\n@env IV_X=1\n@done 8080";
+        let done = report(lines.lines().map(str::to_owned), |_| {}).unwrap();
+        assert_eq!((done.env.as_str(), done.port), ("# note\n\nIV_X=1\n", 8080));
+    }
+    #[test]
+    fn reads_the_settings_as_people_write_them() {
+        let folder = env::temp_dir().join(format!("risorgimento-test-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let json = "{\r\n  \"type\": \"service_account\",\r\n  \"private_key\": \"-A=\\n\",\r\n  \"client_email\": \"a@b.c\"\r\n}\r\n";
+        let one =
+            r#"{ "type": "service_account", "private_key": "-A=\n", "client_email": "a@b.c" }"#;
+        fs::write(folder.join("key.json"), json).unwrap();
+        let read = |text: &str| read_settings(text, &folder, "FIREBASE_KEY=there.json\n");
+        let good = format!("# mine\nFIREBASE_KEY={one}\nIV_ADMIN_EMAIL=a@b.org\nIV_X=1\n");
+        for text in [
+            format!("\u{feff}# mine\r\nFIREBASE_KEY={json}IV_ADMIN_EMAIL = a@b.org \r\nIV_X='1'"),
+            format!("# mine\nFIREBASE_KEY=\n{json}IV_ADMIN_EMAIL=a@b.org\nIV_X=1"),
+            "# mine\nFIREBASE_KEY=\"key.json\"\nIV_ADMIN_EMAIL=a@b.org\nIV_X=1".into(),
+            good.clone(),
+        ] {
+            assert_eq!(read(&text).as_deref(), Ok(good.as_str()), "{text}");
+        }
+        let blank = "FIREBASE_KEY=\n\n# note\nSTRIPE_SECRET_KEY=\n";
+        assert_eq!(read(blank).as_deref(), Ok(blank));
+        let there = "FIREBASE_KEY=there.json\nIV_X=1\n";
+        assert_eq!(read(there).as_deref(), Ok(there));
+        for (wrong, why) in [
+            ("FIREBASE_KEY=none.json", "no file with this name"),
+            (
+                "FIREBASE_KEY={\n\"type\": \"service_account\"",
+                "whole file",
+            ),
+            ("IV_X=1\n\nsecret", "Line 3 is no setting"),
+            ("STRIPE_SECRET_KEY=pk_live_a1", "publishable"),
+            ("IV_ADMIN_EMAIL=admin", "not an email address"),
+        ] {
+            let said = read(wrong).unwrap_err();
+            assert!(said.contains(why) && !said.contains("secret\""), "{said}");
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
     #[test]
     fn says_which_record_a_domain_needs() {
