@@ -200,6 +200,7 @@ impl Game {
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
             let needs = demand[i];
             p.day(bonus[i]);
+            p.forget();
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;
                 if c.stores[k] < 0 {

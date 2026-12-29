@@ -114,7 +114,7 @@ impl Game {
     }
     /// How likely a spy of `r` is caught in a province, in percent.
     pub fn spy_risk(&self, r: usize, i: usize, op: Operation) -> u32 {
-        let mut risk = op.risk() + self.watch(self.provinces[i].owner);
+        let mut risk = op.risk() + self.watch(self.provinces[i].owner) + self.guard(i);
         if self.is_capital(i) {
             risk += CAPITAL_RISK
         }

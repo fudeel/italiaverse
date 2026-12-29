@@ -53,17 +53,17 @@ Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment
 
 ## Trade and storage
 
-Open **Trade** (M). All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains how to buy and sell.
+Open **Market** (M). All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains how to buy and sell.
 
-- The goods of an offer are set aside when you post it. They come from your warehouses, then from the regional reserve and last from your fullest cities. **Withdraw** gives back what is left.
-- A price is in gold. Account coins and campaign tokens never pay for goods. Older offers may ask for another good.
-- A buyer takes all of an offer or a part of it. A part costs its share, rounded up to a full coin. The payment arrives at once, and the goods travel to the city under **Delivered to**, or to the capital. They count for **Trade leadership** on arrival.
+- The goods of an offer are set aside when you post it. They come from your warehouses, then from the regional reserve and last from your fullest cities, down to the same level. **Withdraw** gives back what is left.
+- Everybody trades for gold. A government with a warehouse in any of its provinces also pays with goods, under **Exchange**. A computer government counts a good at its base price, so a swap there and back always costs something. Players agree on what they like. Account coins and campaign tokens never pay for goods.
+- A buyer takes all of an offer or a part of it. A part costs its share, rounded up to a full coin. The payment arrives at once, and the goods travel to the city beside the quantity, or to the capital. They count for **Trade leadership** on arrival.
 - Trucks of the warehouse that sends the goods take them if enough are at home, one for every 100 units. They are busy until the goods arrive. Otherwise carriers do it for nothing.
 - Bought food, wood and stone go to that city. What does not fit goes to your other cities and then to the reserve.
 - You can have 100 open offers. If you leave the game or lose your last province, they end.
 - Every midnight, computer governments that hold 200 or more of oil, iron, gold bullion, electronics or silicon offer 50 of it for 48 hours. They also offer up to 500 units of food, wood and stone from the city that can spare most. What is left of an offer that somebody bought from goes home at midnight, and a full one takes its place.
 
-Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it from **Economy** to store and take out goods and to build trucks. Each warehouse adds its own storage space.
+Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it under **Exchange** in **Economy** to put goods in, to take them out and to build trucks. Each warehouse adds its own storage space.
 
 ## Change the balance
 
@@ -91,7 +91,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `spies`, `cover` | Room for more spies, and points taken off the risk of your own. Completed projects add up. |
 | `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
-| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
+| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, how many percent more the people of a province give at full trust, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
 | `points`, `points_per_row` | The most talent points a government can have, and how many in a branch open each further row. One point comes every midnight. |
 | Branch `slot` | The kind of policies above its talents: `Economic`, `Military`, `Diplomatic` or `Wildcard`. A kind that no branch names goes to the first one. |
 | Talent `row`, `column`, `ranks`, `requires` | Its place in the branch, its ranks, and a talent above it in the same column that needs all of its ranks first. Keep the `id`, because campaigns store it. |

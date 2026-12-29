@@ -249,7 +249,7 @@ The game opens on **Region**, where you build. **Troops** is for war, and the ot
 | --- | --- | --- |
 | 1 · Region | Cities, intersections, all buildings and the borders of every region | Press **Build**, choose a barracks and hold an intersection. |
 | 2 · Troops | Armies, who is friend and foe, attack and defense, the army buildings, barricades, traps and ports, and what the weather does to each kind of troops | Hold a troop marker until the ring is full, then hold a city or an intersection. |
-| 3 · Political | Opinion of your rule, treaties, envoys and your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
+| 3 · Political | Opinion of your rule, treaties, envoys, your reputation abroad and the borders of your provinces | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
 | 4 · Economy | Wealth, goods, production sites, shipments and workers | Select Roma, choose Food and check tonight's demand. |
 | 5 · Happiness | How people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
 | 6 · Weather | The sky over every province and the next 24 hours, with clouds, rain, snow and fog on the 3D map | Click a province you want to attack and wait for a clear day. |
@@ -331,7 +331,7 @@ A port goes to whoever takes its city. Lazio has its port in Latina, because Rom
 
 ![The campaign screen as Lazio: balances along the top, the main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar always shows your gold and influence with what every day adds, the average happiness, your soldiers and, below the name of your region, its provinces. Click a figure to open its screen. The tokens stand apart in a golden frame: those of your region in this game, those of your account and the **Store** that sells them. Your name at the far right opens the account, your games, the language and **Sign out**. The website has your account in the same corner, from the home page on. On a phone the figures have a line of their own, and gold, influence and tokens stay in sight above an open screen. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
+The top bar always shows your gold and influence with what every day adds, the average happiness, your soldiers and, below the name of your region, its provinces. Click a figure to open its screen. The tokens stand apart in a golden frame: those of your region in this game, those of your account and the **Store** that sells them. Your name at the far right opens the account, your games, the language and **Sign out**. The website has your account in the same corner, from the home page on. On a phone the figures have a line of their own, and gold, influence and tokens stay in sight above an open screen. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Market** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
 
 ### Government
 
@@ -366,12 +366,29 @@ A talent has one to three ranks, and each costs a point. A row opens when you ha
 | Base | 5, or what the rules of the campaign say |
 | Happy people | 0.2 for every population level at 100% happiness |
 | Economy | 0.15 for every population level at 100% employment and prosperity |
+| Trust of the people | Up to +50% of what the people of a province give, at 100% trust there |
 | Propaganda | +1% of what the people give for every 2 campaign points in foreign provinces, up to +75% |
 | Political presence | +10% of what the people give for each policy and +5% for each government with a treaty, a pact or a coalition, up to +75% |
 | Government and policies | The bonus of the form and of the policies |
 | Talents | Points a day and up to +85% of what the people give |
 
 Lazio starts with about 11 a day. The numbers are in [politics.json](data/politics.json).
+
+### Your own provinces
+
+Select one of your provinces in **Political**.
+
+| Order | What it does | Price |
+| --- | --- | --- |
+| Meet the people | +10% trust, more with a government or a policy that wins support | 40 gold and 4 influence, once a day |
+| Send aid | +8% to +48% trust, the most where jobs and wealth are missing | 150 gold, once a day |
+| Strengthen the guard | +10% risk for every foreign spy in this province, up to three times | 150 gold and 6 influence, then twice and three times as much |
+
+Trust gives influence and makes it harder for other governments to win the province over. It falls by 3% a day, and a new owner starts from zero without a guard.
+
+**Borders** decides for each province whether the troops and cargoes of the other regions may cross it: **Open** to all, **Closed** to all, or **By treaty**, which is how every province starts. **Choose the regions** opens or closes it for one region at a time, and **Use in all my provinces** copies the choice. To let everybody through one province only, close it, copy that to all, and open the one you want. In **Political** a lock on the map marks a province that nobody may cross, and an open lock one that somebody may.
+
+Your choice counts more than a treaty. A computer government that had the right to cross thinks 10 points less of you when you close a province to it. Closed borders never stop an enemy at war, and a neutral country opens or closes its whole land at once.
 
 ### Diplomacy and war
 
@@ -423,7 +440,7 @@ Open **More → Espionage**, or select a foreign province in **Happiness** and p
 
 Nobody learns who sent a spy unless the spy is caught. A caught spy is lost, both governments read who sent it, and a computer government thinks 25 points less of you.
 
-The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the last three missions, lowers the risk of your spies and makes room for more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points, and in the end turns a caught spy into one of yours.
+The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the last three missions, lowers the risk of your spies and makes room for more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points, and in the end turns a caught spy into one of yours. You can also strengthen the guard of [one province](#your-own-provinces).
 
 ### Messages to other players
 
@@ -433,7 +450,7 @@ Each message costs 50 gold, answers included. After a message to a player you wa
 
 ### Production
 
-Open **Economy** and select one of your provinces. The headline says which good it is developing. **Change production** shows what else it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
+Open **Economy** and select one of your provinces. **Production** starts with the good it works on. **Change** shows what else it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
 
 | Good | Rich land or deposit | Other provinces |
 | --- | --- | --- |
@@ -444,21 +461,21 @@ Open **Economy** and select one of your provinces. The headline says which good 
 | Silicon | 72 a day | locked |
 | Gold bullion | 48 a day | locked |
 
-New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers, in the **Workers** tab of the Economy view, still add to food, wood and stone.
+New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. **Workers**, below the list on the same page, still add to food, wood and stone.
 
 Below the headline, **Profit and loss a day** lists what the province makes, uses, gains and has in stock of every good. A good that loses shows for how many days its stock lasts. The card in the bottom right corner of the map adds up your whole region. Click a good there to see the share of every province on the map, or click its title to fold it.
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. To buy and sell, open **Trade** (M). Under **Buy**, choose a resource, find what others sell of it with the lowest price first, and enter only the quantity. Under **Sell**, choose a resource, a quantity and a price. The payment is immediate and the trucks leave on their own. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. To buy and sell, open **Market** (M). Under **Buy**, choose a good, find what others sell of it with the lowest price first, press **Buy**, enter how much and press **OK**. Under **Sell**, choose a good, a quantity and a price. The payment is immediate and the trucks leave on their own. **Exchange**, beside it, swaps goods for goods with other regions, your coalition or one player, which takes a warehouse, and moves food, wood and stone between your own provinces. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
 The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
 
 To follow a shipment:
 
-1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Send**, or open **Trade** (M) and sell to a town at the bottom of **Sell**. **Choose another town** plans a trade with any town.
-2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
-3. **Daily routes** lists the deliveries that repeat for a week, and **Stop** ends one.
+1. Open **Exchange** in **Economy** and choose **My provinces** to send goods to another town of yours, or open **Market** (M) and sell to a town under **Sell now**.
+2. Select the truck on the map or under **On the way**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
+3. **Every day** repeats a delivery for a week. **On the way** lists it, and the cross ends it.
 
 ### Exploring the 3D map
 
@@ -505,7 +522,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place with nothing selected | Open the orders of what stands there. |
 | 1–6 | Region, Troops, Political, Economy, Happiness and Weather. |
-| G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
+| G, D, B, M, V and W | Government, Diplomacy, Research, Market, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |

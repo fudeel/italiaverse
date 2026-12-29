@@ -57,6 +57,23 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
 .political-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
 .political-links button.secondary{margin:0;padding:9px 3px}
 .political-summary .neutral,.rating.neutral{color:#c0c8ce}
+.political-links+.esteem{margin-top:14px}.esteem+.deeds{margin-top:8px}
+.esteem .reasons{margin:0;gap:5px}.esteem .reasons .positive{color:#7be3b6}.esteem .reasons .negative{color:#ff9d94}
+.posts{display:grid;grid-auto-flow:column;gap:5px;margin-top:12px}.posts i{height:9px;border-radius:6px;background:#2b4152}.posts .on{background:var(--accent)}
+.gates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.gates button{display:grid;justify-items:center;gap:5px;padding:10px 4px;background:#132a3e;border:1px solid #335268;border-radius:11px;font:650 13px DM}
+.gates .ico{width:18px;height:18px}
+.gates [aria-pressed=true]{border-color:var(--accent);background:#17474a}
+#panel .guests{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:7px;padding:8px 12px;background:#122e44;border:1px solid #33536a;border-radius:11px;text-align:left}
+.guests span{flex:1}.guests b{display:flex;align-items:center;gap:4px;font:650 13px DM}.guests .ico{width:15px;height:15px}
+.guests .positive,.nations [aria-pressed=true] .ico,.passing.positive .ico{color:#7be3b6}.guests .negative,.nations [aria-pressed=false] .ico,.passing.negative .ico{color:#ff9d94}
+.guests>.ico{transition:transform .15s}.guests[aria-expanded=true]>.ico{transform:rotate(90deg)}
+.nations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
+.nations button{display:flex;align-items:center;gap:8px;min-width:0;min-height:40px;padding:5px 9px 5px 6px;background:#0f2536;border:1px solid #2b4a60;border-radius:10px;text-align:left}
+.nations [aria-pressed=true]{background:#12352f;border-color:#2f7462}
+.nations span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.nations .crest{width:24px;height:24px;flex:none}.nations .ico{width:15px;height:15px;flex:none}
+.passing{display:flex;align-items:center;gap:7px;margin:10px 2px 0;font-size:13px;color:#d5e3ee}.passing .ico{width:16px;height:16px}
 .relation-actions{display:grid;gap:8px}
 .relation-actions .secondary{margin:0;min-height:50px;justify-content:flex-start;background:#1a364e;border:1px solid #385970;font-size:14px;gap:9px;padding:9px 10px;width:100%}
 .relation-actions .secondary:hover{background:#25516a}
@@ -414,6 +431,7 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 #stage .town .hit{fill:transparent;stroke:none}
 #stage[data-scene] :is(#labels,#movement) .good{opacity:1}
 #stage :is(#labels,#movement) .good{color:#dfeaf3;pointer-events:none}
+#stage #labels .good[href="#i-unlock"]{color:#7be3b6}#stage #labels .good[href="#i-lock"]{color:#ff9d94}
 #labels .worksite[data-waits=true]{opacity:.55}
 
 #panel .scene .only{position:absolute;right:0;top:11px;background:none;border:0}

@@ -170,12 +170,7 @@ impl Game {
     }
     /// Whether troops of a region may pass between land and sea at this city.
     pub fn may_board(&self, r: usize, i: usize) -> bool {
-        let owner = self.provinces[i].owner;
-        self.has_port(i)
-            && (owner == r
-                || self.neutral(owner).is_some_and(|n| n.open)
-                || self.partners(r, owner)
-                || self.diplomacy.open_borders(owner, r) && !self.diplomacy.at_war(owner, r))
+        self.has_port(i) && self.admits(i, r)
     }
     /// The neutral country or the harbor that stops troops on their route, by province, and why.
     /// No permission to pass changes that.

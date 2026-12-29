@@ -51,6 +51,7 @@ impl Game {
             && p.owner != p.guest
             && p.area < w.areas.len()
             && self.area_owner(w, p.area) == p.owner
+            && self.border(w.areas[p.area].province, p.guest) != Some(false)
             && self.diplomacy.block(p.owner, p.guest).is_none()
     }
     /// When the passage the guest holds through this area lapses.
@@ -67,25 +68,19 @@ impl Game {
             Travel::Cargo { region, partner } => ([region, partner], None),
         };
         let d = &self.diplomacy;
-        // Open borders and alliances open a whole land. Troops also cross enemy land at war. A
-        // neutral country opens its roads to everybody or to nobody.
-        let welcome: Vec<bool> = (0..20)
-            .map(|owner| {
-                guests.contains(&owner)
-                    || self.neutral(owner).map_or_else(
-                        || {
-                            guests.iter().any(|&g| self.partners(g, owner))
-                                || guests.iter().any(|&g| d.open_borders(owner, g))
-                                || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
-                        },
-                        |n| n.open,
-                    )
+        // Treaties open a whole land, unless its government decided otherwise for a province.
+        // Troops also cross enemy land at war.
+        let welcome: Vec<bool> = (0..self.provinces.len())
+            .map(|i| {
+                let owner = self.provinces[i].owner;
+                guests.iter().any(|&g| self.admits(i, g))
+                    || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
             })
             .collect();
         let mut open: Vec<bool> = w
             .areas
             .iter()
-            .map(|a| Some(a.province) == target || welcome[self.provinces[a.province].owner])
+            .map(|a| Some(a.province) == target || welcome[a.province])
             .collect();
         for p in &self.diplomacy.passage {
             if guests.contains(&p.guest) && self.passage_valid(w, p) {
@@ -311,6 +306,7 @@ impl Game {
             return self.submit(w, offer);
         }
         if self.passage_score(owner, guest, n) >= WELCOME {
+            self.unlock(w, &areas, guest);
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;
             let d = &mut self.diplomacy;
             d.passage

@@ -27,6 +27,7 @@ use economy::{MARKET, PRODUCTION};
 use field::{LABOR, PEOPLE};
 use hud::TROOPS;
 mod happiness;
+mod homeland;
 mod hud;
 mod map;
 mod models;
@@ -167,6 +168,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 siege: None,
                 building: None,
                 yard: false,
+                gates: false,
                 peek: None,
                 frontier: Default::default(),
                 worksites: vec![],
@@ -263,6 +265,8 @@ struct App {
     building: Option<works::Building>,
     /// The panel lists what can be built.
     yard: bool,
+    /// The panel lists who may cross the border of a province.
+    gates: bool,
     /// What the pointer rests on.
     peek: Option<peek::Peek>,
     /// Where the borders of the regions stand on the map, a little behind the news.
@@ -987,6 +991,10 @@ impl App {
                 self.camp_action("plot", id);
             }
             "yard" => self.open_yard(),
+            "gates" => {
+                self.gates = !self.gates;
+                self.panel()
+            }
             "place" => self.begin_placement(data),
             "place-at" => self.commit_placement(id),
             "cancel-placement" => self.cancel_placement(),

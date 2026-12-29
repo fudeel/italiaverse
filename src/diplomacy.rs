@@ -223,7 +223,8 @@ impl Game {
             (
                 0,
                 p.happiness as i16 - 50 + (p.jobs as i16 + p.wealth as i16 - 120) / 3 + 25
-                    - p.taxes as i16,
+                    - p.taxes as i16
+                    + (p.trust / 2) as i16,
             )
         } else {
             (self.diplomacy.opinion[p.owner][player], 0)

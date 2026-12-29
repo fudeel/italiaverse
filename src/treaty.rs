@@ -823,6 +823,7 @@ impl Game {
             }
         }
         if !o.passage.is_empty() {
+            self.unlock(w, &o.passage, from);
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;
             self.diplomacy
                 .passage

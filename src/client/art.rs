@@ -274,6 +274,10 @@ pub fn definitions() -> String {
             r#"<path d="M7 11V8A5 5 0 0 1 17 8V11"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
         ),
         (
+            "unlock",
+            r#"<path d="M7 11V7A5 5 0 0 1 16.6 5"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
+        ),
+        (
             "deal",
             r#"<path d="M1 9L5 5L9 7L12 5L15 7L19 5L23 9M5 5L1 13L7 19L9 18M19 5L23 13L16 20L13 19M9 7L5 11L8 13L12 10L17 15M10 16L12 18M12 14L15 17"/>"#,
         ),
