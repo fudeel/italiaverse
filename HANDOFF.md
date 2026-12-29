@@ -24,6 +24,18 @@ The title of the landing page was wider than a phone, 496 pixels on 390, so the 
 
 `tests/victory_view.mjs` checks the figures, the tokens, the Store and the account in every view. On 29 December 2026, joined with the new market and the political talents, all 312 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eleven Node checks passed. In headless Chrome every page of the website and thirty screens and panels of the game were measured at 390 and 360 pixels and on a phone on its side, for anything too wide, buttons too small and swipes that do not move, and the bar at ten sizes from 320 to 1440 pixels with small and with large numbers. The first steps of the eight tutorials mark the same buttons as before at both phone sizes. No tutorial was changed. **Not tried: a real phone or tablet.**
 
+### The own provinces in the Political view
+
+Fadilino could not do anything with an own province in the Political view, and wanted to win the trust of its people, to invest in counter-espionage, to send aid, and to open or close its border for the regions of their choice. `App::homeland` in `src/client/homeland.rs` draws the three cards below the buttons for coalitions and government, which stay where they were.
+
+`src/trust.rs` has `Command::Care`: a meeting, aid and the guard. `Province::trust` goes from 0 to 100, falls by `FADES` at midnight in `Province::forget`, and gives influence through `trust_pct` in `data/politics.json`. `Province::loyalty` takes a quarter of it off the reputation of every other government, in `support`, **so never read the campaign points alone**. `Game::guard` is what the guard adds in `spy_risk`. `estrange` clears all of it when a province changes hands. Computer governments do not use these orders.
+
+`src/borders.rs` has `Command::Border`. A province keeps two sets of regions, `open` and `shut`, and whoever is in neither goes by treaty. **`Game::admits(province, guest)` is the one place that says whether somebody may cross in peace**, and routes, guests, ports and the map ask it. The order is: the owner, neutrality, war, the choice for this province, then coalition, alliance and treaty. A passage that was granted counts only where the border is not shut, and a new grant or a new treaty opens it again through `unlock`. An army at war enters as before. Computer governments make no choice, and their troops do not travel through foreign land anyway, so a border matters for players and for goods on the way of a trade route. The deliveries of the market use every road, as before.
+
+On a small window an order closes the panel. `settle` in `web/bridge.js` leaves it open for `Care` and `Border`, because another one often follows. All new fields have defaults and `SAVE_VERSION` stays 12.
+
+Run `cargo test --locked --test homeland` for the rules and `node tests/victory_view.mjs` for the panel through the packaged host. On 29 December 2026, joined with the one government screen, all 324 Rust tests, formatting, native and WASM Clippy apart from the older lints, and ten Node checks passed. In headless Chrome in Italian, as Toscana, every button was pressed on the 2D map at 1366×800 and 390×844, all provinces but one were closed, and two days later the trust had fallen by 6%. The 3D map was looked at once. No tutorial was changed. **Not tried: a real phone, and two people with troops at a closed border**, which only the rules tests cover.
+
 ### Influence and political talents
 
 `data/politics.json` has the sources of influence and the branches of talents, and it is the fourth file that `catalog::configure` hands to the browser. `src/influence.rs` turns it into `Influence`, the influence of one day by its sources in hundredths. Midnight, the top bar and the page **Influence** all read `Game::influence`, so a new source needs a field there and a row in `influence_view`. The people produce it by happiness and by employment and prosperity. Propaganda, which is the campaign points in foreign provinces, and presence, which is policies and treaties, add percentages of that, each up to `limit_pct`.
@@ -212,7 +224,7 @@ A view shows its own subject and nothing of the others, on the map, around it an
 | --- | --- | --- | --- |
 | Region | Cities, every intersection, all buildings, works under way, borders | Nothing | Buildings |
 | Troops | Garrisons, columns, sieges, raids, military buildings, ports, passage, occupied land, battle smoke | Nothing | Army, attack and defense, weather for troops |
-| Political | Opinion or treaties, envoys | Wars and opening peace in the top bar, crests, proposals | Opinion, reputation, missions, spies |
+| Political | Opinion or treaties, envoys, open and closed borders | Wars and opening peace in the top bar, crests, proposals | Opinion, reputation, missions, spies. At home trust, guard and borders |
 | Economy | Goods, production sites, trucks, warehouses, market halls, workers | Balance, hungry provinces, idle workers | Goods, trade, budget, workers |
 | Happiness | Happiness, feasts | Nothing | Mood, taxes, services, capital |
 | Weather | Sky, clouds, rain, snow, fog, the 3D weather switch | Nothing | Sky and forecast |

@@ -102,16 +102,21 @@ impl App {
         let first = choice(*all.first()?);
         all.iter().all(|&b| choice(b) == first).then_some(first)
     }
-    /// The sign of a border on the map and in the panel, if somebody chose for it: for the
-    /// player's own land when it is the same for all, for the land of others what it is for the
-    /// player.
+    /// The sign of a border on the map, if its government chose one: on the player's own land
+    /// whether anybody may cross it, on the land of others whether the player may.
     pub fn gate(&self, i: usize) -> Option<&'static str> {
-        let choice = if self.g.owns(i) {
-            self.shared(i, &self.others())?
-        } else {
-            self.g.border(i, self.g.region)
-        };
-        choice.map(|open| if open { "unlock" } else { "lock" })
+        let g = &self.g;
+        let mut all = self.others();
+        if !g.owns(i) {
+            all = vec![g.region]
+        }
+        all.iter().any(|&b| g.border(i, b).is_some()).then(|| {
+            if all.iter().any(|&b| g.admits(i, b)) {
+                "unlock"
+            } else {
+                "lock"
+            }
+        })
     }
     /// What a press on a region makes of its choice. It takes the one that all the others have
     /// where that is enough, so nothing stands in the way of a later treaty without need.

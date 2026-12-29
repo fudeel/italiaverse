@@ -431,6 +431,7 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 #stage .town .hit{fill:transparent;stroke:none}
 #stage[data-scene] :is(#labels,#movement) .good{opacity:1}
 #stage :is(#labels,#movement) .good{color:#dfeaf3;pointer-events:none}
+#stage #labels .good[href="#i-unlock"]{color:#7be3b6}#stage #labels .good[href="#i-lock"]{color:#ff9d94}
 #labels .worksite[data-waits=true]{opacity:.55}
 
 #panel .scene .only{position:absolute;right:0;top:11px;background:none;border:0}

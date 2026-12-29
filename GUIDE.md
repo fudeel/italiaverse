@@ -137,6 +137,8 @@ Crossing closed areas without passage is trespass. At dispatch each owner's opin
 
 When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** (3) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
 
+The owner of a province can also [open or close its border](README.md#your-own-provinces) for each region. A closed border stops allies too, and grants there have no effect until it opens or the owner grants a new one. An open one needs no request.
+
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
 Select the troops in Rieti, hold Terni and choose **Attack** to see the attack card and who would object. Governments start neutral, so only existing treaties and relationships can draw other regions into the conflict.
@@ -264,7 +266,7 @@ Speed at −60% means that a march takes two and a half times as long. What is s
 4. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
 5. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
 
-The risk is the base of the mission plus the watch of the other government, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%.
+The risk is the base of the mission plus the watch of the other government, plus the guard of the province with up to 30 points, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%.
 
 | Project | Level | Effect |
 | --- | ---: | --- |
@@ -385,6 +387,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
+| `src/trust.rs`, `src/borders.rs`, `src/client/homeland.rs`, `tests/homeland.rs` | The own provinces in the Political view: trust of the people, guard against spies, and who may cross the border |
 | `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans, policies and the bar that sends the draft |
 | `src/client/research.rs`, `data/research.json` | The research screen: a tab per branch, a row per track, a column per level and the selected project |
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
