@@ -39,7 +39,6 @@ impl App {
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or_default()
         };
-        let i = self.selected;
         Some(Command::Trade(match f.get("form")?.as_str() {
             "create-group" => {
                 return Some(Command::CoalitionOrder(Group::Create {
@@ -49,16 +48,12 @@ impl App {
                 }));
             }
             "post" => Trade::Post {
-                province: if self.g.owns(i) {
-                    i
-                } else {
-                    self.g.home(&self.w)
-                },
-                wanted: value("wanted") == 1,
+                province: self.g.home(&self.w),
+                wanted: false,
                 good: value("good"),
                 qty: value("qty") as i64,
                 price: Payment {
-                    good: trade::coin(value("coin")),
+                    good: None,
                     amount: value("price") as i64,
                 },
                 audience: trade::audience(value("to")),

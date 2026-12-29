@@ -231,7 +231,9 @@ fn computer_governments_sell_what_they_have_plenty_of() {
     g.network.regions[UMBRIA].reserve[4] = 0;
     g.tick(&w, 1440);
     let listings = &g.network.commerce.listings;
-    assert!(listings.iter().all(|l| l.owner != LAZIO && l.good >= 3));
+    assert!(listings.iter().all(|l| l.owner != LAZIO));
+    // Food, wood and stone are always for sale by somebody.
+    assert!((0..3).all(|k| listings.iter().any(|l| l.good == k)));
     let own: Vec<_> = listings.iter().filter(|l| l.owner == UMBRIA).collect();
     assert!(own.iter().all(|l| l.good != 4));
     let oil = own.iter().find(|l| l.good == 3).unwrap();

@@ -1904,13 +1904,19 @@ impl App {
                 5
             };
             let id = load.id;
+            let cargo = crate::logistics::Payment {
+                good: Some(load.terms.good),
+                amount: load.terms.qty,
+            }
+            .label();
+            let width = cargo.chars().count() * 6 + 16;
             let a = if load.sender == self.g.region {
                 load.from
             } else {
                 load.terms.to
             };
             write!(lines, r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-{heading}" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, azimuth).unwrap()
+            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-{heading}" class="model" transform="scale(.5)" data-azimuth="{}"/><g transform="translate(0 17)"><rect x="-{}" y="-12" width="{width}" height="17" rx="8" fill="#153d35"/><text class="unitcount">{cargo}</text></g></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, azimuth, width / 2).unwrap()
         }
     }
 }

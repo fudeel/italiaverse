@@ -148,6 +148,9 @@ impl Game {
         c.listings
             .retain(|l| l.owner == r || self.sees_listing(r, l));
         c.loads.retain(|l| l.sender == r || l.terms.receiver == r);
+        for l in c.loads.iter_mut().filter(|l| l.sender != r) {
+            l.trucks = 0
+        }
         for (i, c) in g.camps.iter_mut().enumerate() {
             let owner = g.provinces[i].owner;
             if owner != r && self.insight(i, r) != crate::sight::View::Troops {

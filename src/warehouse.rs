@@ -32,11 +32,14 @@ impl Game {
         let n = self.network.nodes.get(&w.depot(i))?;
         n.warehouse.then_some(n)
     }
-    /// Trucks of a province on the road or kept by its daily routes.
+    /// Trucks of a province on the road, also with goods from the market, or kept by its daily
+    /// routes.
     pub fn trucks_out(&self, i: usize) -> u32 {
         let t = &self.trade;
         let sent = t.shipments.iter().map(|s| (s.deal.home, s.trucks));
+        let sold = self.network.commerce.loads.iter();
         sent.chain(t.routes.iter().map(|r| (r.deal.home, r.trucks)))
+            .chain(sold.map(|l| (l.base, l.trucks)))
             .filter(|&(home, _)| home == i)
             .map(|(_, n)| n)
             .sum()
@@ -76,6 +79,10 @@ impl Game {
         }
         for r in t.routes.iter_mut().filter(|r| r.deal.home == i) {
             r.trucks = 0
+        }
+        let loads = self.network.commerce.loads.iter_mut();
+        for l in loads.filter(|l| l.base == i) {
+            l.trucks = 0
         }
     }
     /// What a province makes of a good in a full day: its workers and its production sites.

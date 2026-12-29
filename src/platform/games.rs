@@ -47,6 +47,7 @@ pub(super) fn decode(s: &str, w: &World) -> Result<Game> {
     g.number_orders();
     g.settle_climate(versalis::weather::OLD_CLIMATE);
     g.settle_cipher(crypto::seed());
+    g.open_market(w);
     Ok(g)
 }
 pub(super) fn seat(db: &Connection, id: &str, u: &User, r: usize) -> Result<()> {

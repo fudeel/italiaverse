@@ -53,14 +53,15 @@ Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment
 
 ## Trade and storage
 
-Open **Trade** (M), the second tab of **Economy**. All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains requests, offers and who sees them.
+Open **Trade** (M). All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains how to buy and sell.
 
-- What you give is set aside when you post: the payment of a request, or the goods of an offer. It comes from your warehouses, then from the regional reserve and last from your fullest cities. **Withdraw** gives it back.
-- A price is gold or any other good. Account coins and campaign tokens never pay for goods.
-- Whoever accepts takes the whole lot. The payment arrives at once, and the goods travel to the city that the buyer has selected, or to the capital. They count for **Trade leadership** on arrival.
+- The goods of an offer are set aside when you post it. They come from your warehouses, then from the regional reserve and last from your fullest cities. **Withdraw** gives back what is left.
+- A price is in gold. Account coins and campaign tokens never pay for goods. Older offers may ask for another good.
+- A buyer takes all of an offer or a part of it. A part costs its share, rounded up to a full coin. The payment arrives at once, and the goods travel to the city under **Delivered to**, or to the capital. They count for **Trade leadership** on arrival.
+- Trucks of the warehouse that sends the goods take them if enough are at home, one for every 100 units. They are busy until the goods arrive. Otherwise carriers do it for nothing.
 - Bought food, wood and stone go to that city. What does not fit goes to your other cities and then to the reserve.
-- You can have 100 open requests and offers. If you leave the game or lose your last province, they end. A request for you alone goes back to its sender.
-- Every midnight, computer governments that hold 200 or more of a good offer 50 of it for 48 hours.
+- You can have 100 open offers. If you leave the game or lose your last province, they end.
+- Every midnight, computer governments that hold 200 or more of oil, iron, gold bullion, electronics or silicon offer 50 of it for 48 hours. They also offer up to 500 units of food, wood and stone from the city that can spare most. What is left of an offer that somebody bought from goes home at midnight, and a full one takes its place.
 
 Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it from **Economy** to store and take out goods and to build trucks. Each warehouse adds its own storage space.
 
@@ -75,9 +76,9 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
 | `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The five `spy_*` entries set mission fees and travel times, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
-| `surplus_price` | Gold for one unit of each good that computer governments sell at midnight. 0 keeps a good off the market. |
+| `surplus_price` | Gold for one unit of oil, iron, gold bullion, electronics and silicon that computer governments sell at midnight. 0 keeps a good off the market. The price falls to this value as their stock grows to 1,000, and it is almost twice as high when they have little. |
 | `lesson` | Tokens in the account of a player who completes a tutorial, once for each. 0 gives none. |
-| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. On the market, players set their own prices. |
+| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. Computer governments also price their food, wood and stone on the market by the lot prices, players set their own. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
 | Research `branch`, `track`, `model` | The tab, the row and the picture of the project. A project without a `track` joins the row of the project it requires. `model` is optional and names a mesh. |

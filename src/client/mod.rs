@@ -237,7 +237,7 @@ struct App {
     /// The desk of the Goods tab stores the good instead of sending it, and how much of it.
     storing: bool,
     trade_qty: i64,
-    /// The Trade tab buys or sells, and the listing in its form.
+    /// The market buys or sells, and what its form says.
     trade_side: usize,
     bid: trade::Bid,
     tracking: Option<(u32, bool)>,
@@ -400,6 +400,9 @@ impl App {
         }
         let mut own = g.network.commerce.listings.iter();
         if let Some(l) = own.rfind(|l| l.owner == g.region) {
+            if l.id > self.bid.last {
+                self.bid.price = 0
+            }
             self.bid.last = self.bid.last.max(l.id)
         }
         let orders = g.orders != self.g.orders
@@ -675,8 +678,8 @@ impl App {
         self.tracking = None;
         self.weekly = false;
         self.choosing = false;
-        // Nobody sends the workers of others to work.
-        if self.economy_tab == LABOR && !self.g.owns(id) {
+        // The market has no province, and nobody sends the workers of others to work.
+        if self.economy_tab == 1 || self.economy_tab == LABOR && !self.g.owns(id) {
             self.economy_tab = 0
         }
         if self.economy_tab == 0 {
@@ -927,10 +930,8 @@ impl App {
                 }
             }
             "trade-food" if self.g.owns(id) => {
-                self.layer = 1;
                 self.pick(id, true);
-                self.redraw();
-                self.start_trade(0)
+                self.start_trade(0, Some(id))
             }
             "fit" => {
                 self.bearing = 0.;
@@ -960,7 +961,7 @@ impl App {
                     self.agree(order)
                 }
             }
-            "inspect-node" | "node" | "station" | "quick" | "choose" | "pool" | "marketplace" => {
+            "inspect-node" | "node" | "station" | "quick" | "choose" | "marketplace" => {
                 self.select_action(cmd, data, id)
             }
             "attack-now" | "move-now" | "half-now" | "enough-now" | "divert" | "sortie" => {
@@ -1150,7 +1151,7 @@ impl App {
                 self.trade_side = id;
                 self.panel()
             }
-            "bid-qty" | "bid-coin" | "bid-to" => self.edit_bid(cmd, id),
+            "bid-qty" | "bid-price" | "bid-town" | "bid-to" => self.edit_bid(cmd, id),
             "choose-product" => {
                 self.choosing = !self.choosing;
                 self.panel()
@@ -1172,7 +1173,11 @@ impl App {
                 self.panel()
             }
             "plan-trade" => self.plan_trade(id),
-            "trade" => self.start_trade(id),
+            // The button for food in the Happiness view is about its province.
+            "trade" => {
+                let town = (self.layer == 2 && self.g.owns(self.selected)).then_some(self.selected);
+                self.start_trade(id, town)
+            }
             "stockroom" => {
                 if let Some((i, k)) = data.split_once(':')
                     && let (Ok(i), Ok(k)) = (i.parse(), k.parse())

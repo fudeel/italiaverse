@@ -75,8 +75,11 @@ impl App {
     pub fn plan_trade(&mut self, side: usize) {
         let g = &self.g;
         let r = g.region;
-        let i = self.selected;
-        let import = side == super::warehouse::BUY;
+        let i = if side == super::warehouse::SELL {
+            self.fullest(self.market_good.min(2))
+        } else {
+            self.selected
+        };
         let internal = side == super::warehouse::SEND;
         let home = if g.owns(i) { i } else { g.home(&self.w) };
         // Prefer a town that can trade now, and reduce the amount if necessary.
@@ -104,7 +107,7 @@ impl App {
             partner: g.provinces[other].owner,
             good: self.market_good.min(2),
             amount,
-            import,
+            import: false,
         };
         self.deal = Some(
             [self.trade_qty, LOT]
