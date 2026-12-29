@@ -157,8 +157,11 @@ fn refresh(db: &Connection, fb: &Firebase, id: &str, uid: &str) -> Result<Option
     if p.password && p.changed > changed {
         db.execute("DELETE FROM sessions WHERE account_id=?1", [id])?;
     }
+    // Firebase may still hold an address for verified that only Google vouched for.
+    let doubt = "SELECT 1 FROM outbox WHERE kind='prove' AND id=?1";
     let latest = Person {
         changed: p.changed.max(changed),
+        verified: p.verified && !exists(db, doubt, [id])?,
         ..p
     };
     note(db, id, &latest)?;

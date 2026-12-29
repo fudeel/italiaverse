@@ -2376,7 +2376,9 @@
     "invalid_webhook_signature": "Firma del webhook non valida.",
     "reported_by_stripe": "Segnalato da Stripe",
     "product": "risorgimento, {0} gettoni",
-    "verify_email_first": "Per acquistare gettoni conferma prima la tua email con il link che ti abbiamo mandato."
+    "verify_email_first": "Per acquistare gettoni conferma prima la tua email con il link che ti abbiamo mandato.",
+    "purchase_did_not_begin": "Il pagamento non è partito e non hai pagato nulla. Riprova fra poco.",
+    "stripe_says": "Lo legge solo chi amministra. Risposta di Stripe: {0}"
   },
   "shop": {
     "no_number_tokens": "Manca il numero di gettoni. Scrivilo nel nome, come 10Token, o nel metadato “tokens” del prodotto.",
