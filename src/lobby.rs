@@ -1,7 +1,7 @@
 //! Seats for online play. Each player commands one region. A region without a player is
 //! run by the AI, which answers deals and passage requests at once. Every player receives
 //! the shared world but only the events and proposals meant for them.
-use crate::{camp::Army, game::Game, geo::REGIONS, language::Language};
+use crate::{camp::Army, espionage::Focus, game::Game, geo::REGIONS, language::Language};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -98,6 +98,7 @@ impl Game {
         self.neutrals
             .retain(|n| n.region != region || n.lost.is_some());
         self.network.spies.retain(|m| m.region != region);
+        self.network.agents.retain(|a| a.region != region);
         for n in self
             .network
             .nodes
@@ -124,16 +125,21 @@ impl Game {
         }
         g.messages.retain(|m| m.involves(r));
         g.network.spies.retain(|v| v.region == r);
+        g.network.agents.retain(|a| a.region == r);
         g.network.cipher = 0;
         for (owner, d) in g.network.regions.iter_mut().enumerate() {
             if owner != r {
-                d.tokens = 0;
-                d.reserve = [0; 8];
-                d.invested = 0;
+                if !self.knows_research(r, owner) {
+                    d.tokens = 0;
+                    d.invested = 0;
+                    d.project = None;
+                    d.completed.clear();
+                }
+                if !self.books_open(r, owner) {
+                    d.reserve = [0; 8]
+                }
                 d.funding.clear();
-                d.project = None;
                 d.masked_watch = Some(self.watch(owner));
-                d.completed.clear();
                 d.spies = 0;
                 d.recruits.clear();
             }
@@ -165,6 +171,11 @@ impl Game {
                 c.army = Army::default();
                 c.post = None;
             }
+            // Who works where tells what a province makes in a day.
+            if !self.books_open(r, owner) {
+                c.assigned = [0; 4];
+                c.fishing = 0;
+            }
         }
         let known = |i: usize| {
             self.provinces[i].owner == r || self.insight(i, r) == crate::sight::View::Troops
@@ -175,12 +186,10 @@ impl Game {
         g.hide_harbors(r, |i| self.insight(i, r) == crate::sight::View::Troops);
         for n in g.network.nodes.values_mut() {
             if g.provinces[n.province].owner != r {
-                if !self.intel(r, n.province, crate::espionage::Operation::Secrets) {
+                if !self.watches(r, n.province, Focus::Region) {
                     n.trap = false;
                 }
-                if n.occupier != Some(r)
-                    && !self.intel(r, n.province, crate::espionage::Operation::Recon)
-                {
+                if n.occupier != Some(r) && !self.watches(r, n.province, Focus::Troops) {
                     n.army = Army::default();
                 }
                 n.stock = [0; 8];

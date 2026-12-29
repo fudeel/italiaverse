@@ -200,13 +200,14 @@ impl App {
             .unwrap()
         }
         if !g.partners(r, owner) {
+            s += &self.lookout();
+            s += &self.spy_reports();
             s += &button(
                 "open:espionage",
-                "search",
-                t!("council.send_spy"),
+                "eye",
+                t!("espionage.missions"),
                 "secondary",
-            );
-            s += &self.spy_reports()
+            )
         }
         s + &button(
             "open:peace",

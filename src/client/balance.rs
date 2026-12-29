@@ -13,7 +13,7 @@ use crate::{
 };
 use std::fmt::Write;
 
-fn signed(n: i64) -> String {
+pub(super) fn signed(n: i64) -> String {
     match n.signum() {
         1 => format!("+{}", number(n)),
         -1 => format!("−{}", number(-n)),
@@ -31,11 +31,16 @@ fn cover(made: i64, used: i64) -> String {
 }
 
 impl App {
-    /// What the region gains or loses of every good in a day. A good opens on the map, with the
-    /// share of every province.
+    /// What a region gains or loses of every good in a day: the player's own, or the one of a
+    /// selected province whose books are open. A good opens on the map, with the share of every
+    /// province.
     pub fn region_balance(&self) -> String {
         let g = &self.g;
-        let r = g.region;
+        let r = if self.show && self.reads(self.selected) {
+            g.provinces[self.selected].owner
+        } else {
+            g.region
+        };
         if self.layer != 1 {
             return String::new();
         }

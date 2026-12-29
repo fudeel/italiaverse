@@ -328,6 +328,9 @@ pub struct Game {
     /// Garrison troops of each region that a player's map leaves out. The host keeps none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unseen: Vec<u32>,
+    /// Profit and loss of others that a player may read. The host keeps none.
+    #[serde(default, skip_serializing_if = "crate::books::Books::is_empty")]
+    pub books: crate::books::Books,
     pub log: Vec<Event>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -337,6 +340,11 @@ pub enum Command {
     InvestTech(String, i64, i64),
     Spy(usize, crate::espionage::Operation),
     TrainSpy,
+    /// Send a spy to stay in a province and watch one side of it.
+    PostSpy(usize, crate::espionage::Focus),
+    /// Let the spy in a province watch another side of it.
+    Refocus(usize, crate::espionage::Focus),
+    RecallSpy(usize),
     Rush(usize, u32),
     Junction(crate::network::RoadOrder),
     Harbor(crate::harbor::Action),
@@ -606,6 +614,7 @@ impl Game {
             neutrals: vec![],
             harbors: Default::default(),
             unseen: vec![],
+            books: Default::default(),
             log: vec![],
         };
         for d in &mut g.network.regions {
@@ -750,6 +759,9 @@ impl Game {
             InvestTech(id, n, paid) => self.invest_tech(id, n, paid)?,
             Spy(i, op) => self.send_spy(w, i, op)?,
             TrainSpy => self.train_spy()?,
+            PostSpy(i, focus) => self.post_spy(w, i, focus)?,
+            Refocus(i, focus) => self.refocus(i, focus)?,
+            RecallSpy(i) => self.recall_spy(i)?,
             Rush(i, key) => self.rush(w, i, key)?,
             Junction(order) => self.road_order(w, order)?,
             Harbor(action) => self.harbor_order(w, action)?,

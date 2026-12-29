@@ -7,7 +7,7 @@ use crate::{
     areas::Way,
     camp::{Army, Kind, PLOTS, count},
     catalog::TREE,
-    espionage::Operation,
+    espionage::Focus,
     game::{Game, Order},
     geo::{Point, World, distance},
     network::Site,
@@ -98,10 +98,10 @@ impl Game {
         let standing = self.reputation(i, r);
         if standing >= SHOWS_TROOPS
             || self.partners(r, self.provinces[i].owner)
-            || self.intel(r, i, Operation::Recon)
+            || self.watches(r, i, Focus::Troops)
         {
             View::Troops
-        } else if standing > SHOWS_BUILDINGS {
+        } else if standing > SHOWS_BUILDINGS || self.watches(r, i, Focus::Region) {
             View::Buildings
         } else {
             View::Dark
@@ -228,6 +228,7 @@ impl Game {
             .raids
             .retain(|x| x.region == r || sight.troops(x.area(self.now)));
         g.unseen = vec![0; 20];
+        g.books = self.copy_books(w, r);
         for (i, p) in g.provinces.iter_mut().enumerate() {
             if p.owner == r {
                 continue;

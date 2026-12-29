@@ -59,7 +59,12 @@ fn settled(symbol: &str, title: &str, effect: &str) -> String {
 }
 impl App {
     pub fn happiness_panel(&self) -> String {
-        let mut s = self.mood() + &self.reasons();
+        let mut s = self.mood();
+        if self.g.knows_mood(self.g.region, self.selected) {
+            s += &self.reasons()
+        } else if self.spy_target() {
+            s += &self.spy_lock()
+        }
         if self.g.owns(self.selected) {
             s += &self.tax_form();
             s += &format!(
@@ -83,10 +88,17 @@ impl App {
         }
         s
     }
-    fn mood(&self) -> String {
+    /// How people feel, and where that is heading if the player can know.
+    pub(super) fn mood(&self) -> String {
         let g = &self.g;
         let i = self.selected;
         let p = &g.provinces[i];
+        if !g.knows_mood(g.region, i) {
+            return format!(
+                "<div class='mood' style='--pct:{0}%'><strong>{0}%</strong></div>",
+                p.happiness
+            );
+        }
         let target = g.target(i);
         let mut s = format!(
             "<div class='mood' style='--pct:{0}%'><strong>{0}%</strong><div><b>{1}</b><small>{2}</small></div></div>",
@@ -112,7 +124,7 @@ impl App {
         s
     }
     /// What the happiness target is made of, one chip each.
-    fn reasons(&self) -> String {
+    pub(super) fn reasons(&self) -> String {
         let g = &self.g;
         let i = self.selected;
         let p = &g.provinces[i];
