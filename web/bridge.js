@@ -538,12 +538,13 @@ try {
     send(key);
     settle(key);
   }
-  // On a small window the panel lies over the map. It opens for a place and closes for an order.
+  // On a small window the panel lies over the map. It opens for a place and closes for an order,
+  // but the market stays open for the next trade.
   function settle(key,fromPanel=false){
-    if(!narrow.matches)return;
+    if(!narrow.matches||fromPanel&&key.startsWith("act:")&&el("panel").querySelector(".eco"))return;
     if(body.dataset.inspector!=="open")drawer();
     else if(el("overlay").firstChild||/^(whole|halt|(soldiers|station|portion|column|siege|with|sortie|attack-now|move-now|divert|half-now|enough-now|unstep|muster|act):)/.test(key)||fromPanel&&key.startsWith("go:")) drawer();
-    else if(/^(cancel-placement$|home$|yard$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
+    else if(/^(cancel-placement$|home$|yard$|pick:|node:|inspect-node:|site-details:|quick:|marketplace|go:|track:|guard:|plot:|campgo|hands:|services:|develop:|trade:|sell:|bring:|trade-food:|stockroom:|building:worksite:)/.test(key))drawer("province");
   }
   // Fills the ring under a pressed pointer, then calls `done`. Moving or letting go stops it.
   function startHold(e,done){

@@ -151,6 +151,19 @@ pub fn definitions() -> String {
         ),
         ("chev", r#"<path d="M6 9L12 15L18 9"/>"#),
         ("right", r#"<path d="M9 6L15 12L9 18"/>"#),
+        ("left", r#"<path d="M15 6L9 12L15 18"/>"#),
+        (
+            "market",
+            r#"<path d="M4 3H20L22 9H2ZM2 9A3.3 3.3 0 0 0 8.7 9A3.3 3.3 0 0 0 15.3 9A3.3 3.3 0 0 0 22 9M4 12.5V21H20V12.5M9 21V15.5H15V21"/>"#,
+        ),
+        (
+            "swap",
+            r#"<path d="M3 8H20M15 3L20 8L15 13M21 16H4M9 11L4 16L9 21"/>"#,
+        ),
+        (
+            "repeat",
+            r#"<path d="M4 11V10A4 4 0 0 1 8 6H20M16 2L20 6L16 10M20 13V14A4 4 0 0 1 16 18H4M8 14L4 18L8 22"/>"#,
+        ),
         ("plus", r#"<path d="M5 12H19M12 5V19"/>"#),
         ("minus", r#"<path d="M5 12H19"/>"#),
         ("close", r#"<path d="M5 5L19 19M19 5L5 19"/>"#),

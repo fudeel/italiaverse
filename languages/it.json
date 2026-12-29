@@ -225,10 +225,6 @@
       "one": "{0} zona",
       "other": "{0} zone"
     },
-    "stops": {
-      "one": "{0} tappa",
-      "other": "{0} tappe"
-    },
     "siege_ships": {
       "one": "{0} nave d’assedio",
       "other": "{0} navi d’assedio"
@@ -524,35 +520,33 @@
     "you_have": "Hai solo {0}",
     "treasury_full": "Il tesoro che riceverebbe l’oro è pieno",
     "traded": "{0|the} invia {1} {2|to} per {3}",
-    "arrived": "{2}: arrivati {0} {1|from}"
+    "arrived": "{2}: arrivati {0} {1|from}",
+    "needs_warehouse": "Serve un magazzino"
   },
   "trade": {
     "quantity": "Quantità",
-    "everyone": "Tutti, sul mercato",
-    "my_coalition": "Solo la mia coalizione",
-    "no_coalition": "Solo la mia coalizione (prima entra in una)",
-    "only": "Solo {0}",
     "post_offer": "Metti in vendita",
-    "goods_set_aside": "Le merci vengono messe da parte ora. Quando qualcuno compra, ricevi subito l’oro e i camion partono da soli. Ritira l’offerta per riaverle.",
-    "requests": "Richieste degli altri giocatori",
-    "coalition_only": "Solo coalizione",
     "for_you": "Per te",
-    "your_requests": "Le tue richieste",
     "your_offers": "Le tue offerte",
-    "towns_buy": "Oppure vendi subito: città che comprano {0}",
-    "choose_good": "Scegli la risorsa",
     "price": "Prezzo totale in oro",
     "delivered_to": "Consegna a",
-    "cheapest_first": "In vendita, dal prezzo più basso",
-    "nobody_sells": "Per ora nessuno vende {0}. I governi del computer portano nuove merci a mezzanotte.",
-    "available": "{0} disponibili",
-    "each": "l’una",
-    "buy_some": "Compra {0}",
-    "works_out": "Sono {0} d’oro l’una.",
-    "cheapest_now": "Sul mercato il prezzo più basso è {0} l’una.",
-    "who_can_buy": "Chi può comprare",
-    "left": "ne restano {0} su {1}",
-    "withdraw": "Ritira"
+    "nobody_sells": "Nessuno lo vende adesso",
+    "withdraw": "Ritira",
+    "daily": "Ogni giorno",
+    "daily_note": "Si ripete a mezzanotte per una settimana",
+    "from": "Da",
+    "to": "A",
+    "give": "Dai",
+    "get": "Ricevi",
+    "held": "Ne hai {0}",
+    "my_provinces": "Mie province",
+    "team": "Coalizione",
+    "on_the_way": "In viaggio",
+    "others": "Gli altri:",
+    "proposals": "Proposte ricevute",
+    "propose": "Proponi",
+    "sell_now": "Vendi subito",
+    "swap": "Scambia"
   },
   "network": {
     "warehouse_ready": "Magazzino pronto",
@@ -786,7 +780,10 @@
     "contract_fully_dispatched": "{0}: contratto completato {1|in}",
     "program_food": "Cucine di quartiere",
     "program_wood": "Aiuti alle botteghe",
-    "program_stone": "Riparazione delle strade"
+    "program_stone": "Riparazione delle strade",
+    "market": "Mercato",
+    "exchange": "Scambi",
+    "production": "Produzione"
   },
   "game": {
     "settings_outside_simulation_limits": "Impostazioni fuori dai limiti della simulazione",
@@ -1593,23 +1590,17 @@
     "port_open": "Aperto"
   },
   "production": {
-    "common": "Beni comuni",
-    "rare": "Beni rari",
     "rich": "Terra ricca",
     "basic": "Terra povera",
     "deposit": "Giacimento",
     "locked": "Assente",
     "make": "Produci qui: {0}",
-    "setup": "Per cambiare servono {0}.",
     "starts_in": "inizia tra {0}",
     "no_deposit": "Nessun giacimento qui: {0}",
     "already_makes": "Produce già: {0}",
     "now_makes": "{0} ora produce {1}",
-    "develops": "{0} sta sviluppando",
-    "change": "Cambia produzione",
-    "now": "In produzione",
-    "sites": "Siti: {0}",
-    "sites_open": "I siti aprono tra {0}"
+    "change": "Cambia",
+    "now": "In produzione"
   },
   "balance": {
     "title": "Profitti e perdite al giorno",
@@ -1622,13 +1613,10 @@
     "lasts": {
       "one": "{0} giorno",
       "other": "{0} giorni"
-    }
+    },
+    "bring": "Sposta qui"
   },
   "market": {
-    "ferries": {
-      "one": "{0} traghetto",
-      "other": "{0} traghetti"
-    },
     "gold_each": "{0} d’oro a spedizione",
     "taxes_less_upkeep": "Tasse meno mantenimento",
     "trade_pacts_per_day": "Patti commerciali al giorno",
@@ -1639,41 +1627,9 @@
     "manage_routes": "Gestisci le rotte",
     "shortages_tonight": "Mancherà stanotte",
     "short": "ne mancano {0}",
-    "no_foreign_offers_available": "Nessuna offerta estera per questa quantità.",
     "province": "La tua provincia",
-    "trading_partner": "Partner commerciale",
-    "internal_transfers": "Spostamenti interni",
-    "receive": "Ricevi",
-    "import": "Importa",
-    "export": "Esporta",
-    "units_per_shipment": "Unità per spedizione",
-    "once": "Una volta",
-    "7_deliveries": "7 consegne",
-    "compare_foreign_markets": "Confronta i mercati esteri",
-    "best_offer": "Offerta migliore",
-    "scorta": "{0}",
-    "eta": "Arrivo {0} {1}",
     "closed": "{0} chiuse",
-    "ask_below": "chiedi qui sotto",
-    "pact": "Patto",
-    "one_departure_now_then": "Una partenza ora, poi sei a mezzanotte a questo prezzo. Una spedizione mancata chiude il contratto.",
-    "route_already_runs_daily": "Questa rotta parte già ogni giorno.",
-    "arrival": "All’arrivo",
-    "at_dispatch": "Alla partenza",
-    "goods_value": "Valore delle merci",
-    "freight_duty": "Trasporto / dazi",
     "gold": "{0} / {1} d’oro",
-    "armored_payment": "Pagamento blindato",
-    "seller_receives_gold_at": "Chi vende riceve {0} d’oro all’arrivo.",
-    "computer_opinion_3_delivery": "Opinione del computer +3 alla consegna",
-    "todays_goodwill_already_earned": "La simpatia di oggi è già guadagnata",
-    "once_per_region_pair": "una volta al giorno per ogni coppia di regioni",
-    "full_contract": "Contratto completo",
-    "units": "{0} unità",
-    "start_route": "Avvia la rotta",
-    "dispatch": "Spedisci",
-    "manage_stored_goods": "Gestisci le merci in magazzino",
-    "review_relations": "Rivedi i rapporti",
     "trucks": "camion tuoi",
     "daily_routes": "Rotte giornaliere",
     "next_departure": "Prossima partenza tra {0}"
@@ -1905,13 +1861,8 @@
       "one": "{0} libero",
       "other": "{0} liberi"
     },
-    "food_hour": "+{0} di cibo all’ora",
-    "wood_hour": "+{0} di legno all’ora",
-    "stone_hour": "+{0} di pietra all’ora",
     "builds_as_fast": "Costruisce {0}× più in fretta",
     "up_3": "fino a 3",
-    "worker": "Lavoratore",
-    "one_more_pair_hands": "Un paio di mani in più",
     "hire_worker": "Assumi un lavoratore",
     "send_idle_workers_another": "Invia i lavoratori liberi in un’altra città",
     "turn_back": "Torna indietro",
@@ -1956,7 +1907,8 @@
     "show_map": "Mostra sulla mappa",
     "war_buildings": "Attacco e difesa",
     "new_units": "Crea unità",
-    "better_building": "Migliorie dell’edificio"
+    "better_building": "Migliorie dell’edificio",
+    "an_hour": "all’ora"
   },
   "dialogs": {
     "back_campaigns": "Torna alle partite",
@@ -1976,7 +1928,6 @@
     "victory_rules_locked_once": "Le regole di vittoria sono bloccate dopo l’inizio della partita.",
     "view_paths": "Vedi le vie",
     "victory_rules": "Regole di vittoria",
-    "goods_exchange": "Scambio di merci",
     "no_contracts_yet": "Ancora nessun contratto",
     "choose_every_day_when": "scegli ogni giorno quando commerci",
     "advance_midnight": "Avanza a mezzanotte",
@@ -2116,8 +2067,7 @@
     "skip_arrival": "Salta all’arrivo",
     "goods_vehicle": "Mezzo delle merci",
     "protected_payment": "Pagamento protetto",
-    "fit_entire_route": "Mostra tutto il percorso",
-    "back_town": "Torna alla città"
+    "fit_entire_route": "Mostra tutto il percorso"
   },
   "region": {
     "coalition_name": "Nome della coalizione",
@@ -2152,7 +2102,6 @@
     "win": "vittoria, restano {0}",
     "on_foot": "ma non prende la città",
     "defeat": "sconfitta",
-    "open_sea": "Mare aperto",
     "they_will_probably_agree": "Probabilmente accetteranno",
     "they_will_probably_refuse": "Probabilmente rifiuteranno",
     "open_days": {
@@ -2168,7 +2117,6 @@
     "on_the_way_paused": "In viaggio · {0} · Premi Avvia",
     "shipment_delivered": "Spedizione consegnata",
     "workers_way": "Lavoratori in viaggio",
-    "control_changed_plan_again": "Il controllo è cambiato · ripeti il piano",
     "effects_on": "Effetti e animazioni attivi",
     "effects_off": "Effetti e animazioni spenti"
   },
@@ -2185,8 +2133,6 @@
     "jobs_fall_by_2": "L’occupazione cala di 2",
     "wealth_falls_by_2": "La ricchezza cala di 2",
     "runs_out_tonight": "{0}: finisce stanotte. {1}.",
-    "all_provinces_share": "Tutte le tue province condividono: {0}.",
-    "stored": "{0} di {1} occupati",
     "no_trucks_yet": "Ancora nessun camion",
     "trucks_free": "{0} camion liberi su {1}",
     "each_carries_units_free": "Ognuno porta {0} unità gratis",
@@ -2196,22 +2142,14 @@
     "daily_routes_already_run": "Le tue rotte giornaliere vanno già lì",
     "you_have_no_other": "Non hai altre città",
     "no_town_nearby_needs": "Nessuna città vicina ne ha bisogno di così tanto",
-    "yours": "Tua",
-    "gold": "+{0} d’oro",
-    "each_day": "ogni giorno",
-    "all_provinces_already_share": "Tutte le tue province condividono già: {0}. Non c’è niente da inviare.",
-    "every_day_week": "Ogni giorno per una settimana",
-    "choose_another_town": "Scegli un’altra città",
-    "outside": "{0} fuori",
-    "room": "posto per {0}",
     "take_out": "Preleva",
-    "warehouse": "{0} in magazzino",
-    "people_do_not_use": "La tua gente non usa quello che sta in magazzino.",
     "trade_without_duty": "Commercio senza dazi",
     "needs_trade_pact": "Serve un patto commerciale",
     "open_trade": "Aperto al commercio",
-    "negotiate": "Tratta",
-    "region_needs_province_first_2": "Prima la tua regione deve avere una provincia."
+    "region_needs_province_first_2": "Prima la tua regione deve avere una provincia.",
+    "perk_swap": "Scambia merci con merci, senza oro",
+    "perk_trucks": "Camion tuoi: trasporto gratis",
+    "perk_stock": "{0} unità al sicuro"
   },
   "peek": {
     "left": "{0}ancora {1}",
@@ -2243,11 +2181,9 @@
     "foreign_capital": "★ Capitale straniera",
     "foreign_province": "Provincia straniera",
     "center_province": "Centra sulla provincia",
-    "budget": "Bilancio",
     "production_offline": "Produzione ferma",
     "fortifications_offline": "Fortificazioni ferme",
     "repairs": "Riparazioni tra {0}",
-    "upkeep": "Mantenimento",
     "unknown_defenders": "Difensori sconosciuti",
     "you_have_no_army": "Non hai un esercito con cui attaccare",
     "win": "Vittoria",

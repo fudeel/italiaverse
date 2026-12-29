@@ -70,10 +70,6 @@
       "one": "{0} local area",
       "other": "{0} local areas"
     },
-    "stops": {
-      "one": "{0} stop",
-      "other": "{0} stops"
-    },
     "siege_ships": {
       "one": "{0} siege ship",
       "other": "{0} siege ships"
@@ -369,35 +365,33 @@
     "you_have": "You only have {0}",
     "treasury_full": "The treasury that would receive the gold is full",
     "traded": "{0} sends {1} to {2} for {3}",
-    "arrived": "{0} from {1} arrived in {2}"
+    "arrived": "{0} from {1} arrived in {2}",
+    "needs_warehouse": "Needs a warehouse"
   },
   "trade": {
     "quantity": "Quantity",
-    "everyone": "Everyone on the market",
-    "my_coalition": "My coalition only",
-    "no_coalition": "My coalition only (join one first)",
-    "only": "Only {0}",
     "post_offer": "Put up for sale",
-    "goods_set_aside": "The goods are set aside now. When somebody buys them, you get the gold at once and the trucks leave on their own. Withdraw the offer to get them back.",
-    "requests": "Requests from other players",
-    "coalition_only": "Coalition only",
     "for_you": "For you",
-    "your_requests": "Your requests",
     "your_offers": "Your offers",
-    "towns_buy": "Or sell at once: towns that buy {0}",
-    "choose_good": "Choose a resource",
     "price": "Total price in gold",
     "delivered_to": "Delivered to",
-    "cheapest_first": "For sale, lowest price first",
-    "nobody_sells": "Nobody sells {0} now. Computer governments bring new goods at midnight.",
-    "available": "{0} available",
-    "each": "each",
-    "buy_some": "Buy {0}",
-    "works_out": "That is {0} gold each.",
-    "cheapest_now": "The lowest price on the market is {0} each.",
-    "who_can_buy": "Who can buy",
-    "left": "{0} of {1} left",
-    "withdraw": "Withdraw"
+    "nobody_sells": "Nobody sells it now",
+    "withdraw": "Withdraw",
+    "daily": "Every day",
+    "daily_note": "Repeats at midnight for a week",
+    "from": "From",
+    "to": "To",
+    "give": "You give",
+    "get": "You get",
+    "held": "You have {0}",
+    "my_provinces": "My provinces",
+    "team": "Coalition",
+    "on_the_way": "On the way",
+    "others": "Others:",
+    "proposals": "Offers to you",
+    "propose": "Propose",
+    "sell_now": "Sell now",
+    "swap": "Swap"
   },
   "network": {
     "warehouse_ready": "Warehouse ready",
@@ -625,7 +619,10 @@
     "contract_fully_dispatched": "{0} contract fully dispatched in {1}",
     "program_food": "Community kitchens",
     "program_wood": "Workshop grants",
-    "program_stone": "Road repairs"
+    "program_stone": "Road repairs",
+    "market": "Market",
+    "exchange": "Exchange",
+    "production": "Production"
   },
   "game": {
     "settings_outside_simulation_limits": "Settings outside simulation limits",
@@ -1423,23 +1420,17 @@
     "port_open": "Open"
   },
   "production": {
-    "common": "Common goods",
-    "rare": "Rare goods",
     "rich": "Rich land",
     "basic": "Poor land",
     "deposit": "Deposit",
     "locked": "No deposit",
     "make": "Make {0} here",
-    "setup": "A change takes {0} to set up.",
     "starts_in": "starts in {0}",
     "no_deposit": "This province has no {0}",
     "already_makes": "It already makes {0}",
     "now_makes": "{0} now makes {1}",
-    "develops": "{0} is developing",
-    "change": "Change production",
-    "now": "In production",
-    "sites": "Sites: {0}",
-    "sites_open": "Sites open in {0}"
+    "change": "Change",
+    "now": "In production"
   },
   "balance": {
     "title": "Profit and loss a day",
@@ -1452,13 +1443,10 @@
     "lasts": {
       "one": "{0} day",
       "other": "{0} days"
-    }
+    },
+    "bring": "Bring here"
   },
   "market": {
-    "ferries": {
-      "one": "{0} ferry",
-      "other": "{0} ferries"
-    },
     "gold_each": "{0} gold each",
     "taxes_less_upkeep": "Taxes less upkeep",
     "trade_pacts_per_day": "Trade pacts per day",
@@ -1469,44 +1457,9 @@
     "manage_routes": "Manage routes",
     "shortages_tonight": "Shortages tonight",
     "short": "{0} short",
-    "no_foreign_offers_available": "No foreign offers available for that quantity.",
     "province": "Your province",
-    "trading_partner": "Trading partner",
-    "internal_transfers": "Internal transfers",
-    "receive": "Receive",
-    "import": "Import",
-    "export": "Export",
-    "units_per_shipment": "Units per shipment",
-    "once": "Once",
-    "7_deliveries": "7 deliveries",
-    "compare_foreign_markets": "Compare foreign markets",
-    "best_offer": "Best offer",
-    "scorta": "{0} in stock",
-    "eta": "ETA {0} {1}",
     "closed": "{0} closed",
-    "ask_below": "ask below",
-    "pact": "Pact",
-    "one_departure_now_then": "One departure now, then six at midnight at this price. A missed shipment ends the contract.",
-    "route_already_runs_daily": "This route already runs daily.",
-    "arrival": "On arrival",
-    "at_dispatch": "At dispatch",
-    "goods_value": "Goods value",
-    "freight_duty": "Freight / duty",
     "gold": "{0} / {1} gold",
-    "armored_payment": "Armored payment",
-    "seller_receives_gold_at": "Seller receives {0} gold at arrival.",
-    "computer_opinion_3_delivery": "Computer opinion +3 on delivery",
-    "todays_goodwill_already_earned": "Today’s goodwill already earned",
-    "once_per_region_pair": "once per region pair per day",
-    "full_contract": "Full contract",
-    "units": {
-      "one": "{0} unit",
-      "other": "{0} units"
-    },
-    "start_route": "Start route",
-    "dispatch": "Dispatch",
-    "manage_stored_goods": "Manage stored goods",
-    "review_relations": "Review relations",
     "trucks": "your trucks",
     "daily_routes": "Daily routes",
     "next_departure": "Next departure in {0}"
@@ -1735,13 +1688,8 @@
     "room": "Room for {0}",
     "all_at_work": "All at work",
     "idle": "{0} idle",
-    "food_hour": "+{0} food an hour",
-    "wood_hour": "+{0} wood an hour",
-    "stone_hour": "+{0} stone an hour",
     "builds_as_fast": "Builds {0}× as fast",
     "up_3": "up to 3",
-    "worker": "Worker",
-    "one_more_pair_hands": "One more pair of hands",
     "hire_worker": "Hire worker",
     "send_idle_workers_another": "Send idle workers to another city",
     "turn_back": "Turn back",
@@ -1783,7 +1731,8 @@
     "show_map": "Show on map",
     "war_buildings": "Attack and defense",
     "new_units": "New units",
-    "better_building": "Upgrade the building"
+    "better_building": "Upgrade the building",
+    "an_hour": "an hour"
   },
   "dialogs": {
     "back_campaigns": "Back to campaigns",
@@ -1803,7 +1752,6 @@
     "victory_rules_locked_once": "Victory rules are locked once the campaign starts.",
     "view_paths": "View paths",
     "victory_rules": "Victory rules",
-    "goods_exchange": "Goods exchange",
     "no_contracts_yet": "No contracts yet",
     "choose_every_day_when": "choose every day when you trade",
     "advance_midnight": "Advance to midnight",
@@ -1940,8 +1888,7 @@
     "skip_arrival": "Skip to arrival",
     "goods_vehicle": "Goods vehicle",
     "protected_payment": "Protected payment",
-    "fit_entire_route": "Fit entire route",
-    "back_town": "Back to the town"
+    "fit_entire_route": "Fit entire route"
   },
   "region": {
     "coalition_name": "Coalition name",
@@ -1979,7 +1926,6 @@
     "win": "win, {0} left",
     "on_foot": "cannot take the city",
     "defeat": "defeat",
-    "open_sea": "Open sea",
     "they_will_probably_agree": "They will probably agree",
     "they_will_probably_refuse": "They will probably refuse",
     "open_days": {
@@ -1995,7 +1941,6 @@
     "on_the_way_paused": "On the way · {0} · Press Play",
     "shipment_delivered": "Shipment delivered",
     "workers_way": "Workers on the way",
-    "control_changed_plan_again": "Control changed · plan again",
     "effects_on": "Effects and animation on",
     "effects_off": "Effects and animation off"
   },
@@ -2012,8 +1957,6 @@
     "jobs_fall_by_2": "Jobs fall by 2",
     "wealth_falls_by_2": "Wealth falls by 2",
     "runs_out_tonight": "{0} runs out tonight. {1}.",
-    "all_provinces_share": "All your provinces share {0}.",
-    "stored": "{0} of {1} stored",
     "no_trucks_yet": "No trucks yet",
     "trucks_free": "{0} of {1} trucks free",
     "each_carries_units_free": "Each carries {0} units for free",
@@ -2023,22 +1966,14 @@
     "daily_routes_already_run": "Your daily routes already run there",
     "you_have_no_other": "You have no other town",
     "no_town_nearby_needs": "No town nearby needs that much",
-    "yours": "Yours",
-    "gold": "+{0} gold",
-    "each_day": "each day",
-    "all_provinces_already_share": "All your provinces already share {0}. There is nothing to send.",
-    "every_day_week": "Every day for a week",
-    "choose_another_town": "Choose another town",
-    "outside": "{0} outside",
-    "room": "room for {0}",
     "take_out": "Take out",
-    "warehouse": "{0} in the warehouse",
-    "people_do_not_use": "Your people do not use what the warehouse keeps.",
     "trade_without_duty": "Trade without duty",
     "needs_trade_pact": "Needs a trade pact",
     "open_trade": "Open to trade",
-    "negotiate": "Negotiate",
-    "region_needs_province_first_2": "Your region needs a province first."
+    "region_needs_province_first_2": "Your region needs a province first.",
+    "perk_swap": "Swap goods for goods, without gold",
+    "perk_trucks": "Your own trucks: free transport",
+    "perk_stock": "{0} units kept safe"
   },
   "peek": {
     "left": "{0}{1} left",
@@ -2070,11 +2005,9 @@
     "foreign_capital": "★ Foreign capital",
     "foreign_province": "Foreign province",
     "center_province": "Center on province",
-    "budget": "Budget",
     "production_offline": "Production offline",
     "fortifications_offline": "Fortifications offline",
     "repairs": "Repairs in {0}",
-    "upkeep": "Upkeep",
     "unknown_defenders": "Unknown defenders",
     "you_have_no_army": "You have no army to attack with",
     "win": "Win",

@@ -271,7 +271,10 @@ impl App {
                     "#panel [data-action='choose-product']",
                     t!("production.change"),
                 );
-                v.press("#panel [data-action='economy_tab:0']", t!("word.goods"))
+                v.press(
+                    &format!("#panel [data-action='economy_tab:{PRODUCTION}']"),
+                    t!("economy.production"),
+                )
             }
             (Lesson::Economy, 1) => {
                 if self.astray(&mut v, 1) || self.elsewhere(&mut v, home) {
@@ -481,13 +484,13 @@ impl App {
         }
     }
     fn to_trade(&self, v: &mut Cues, goal: usize) {
-        if !self.dialog.is_empty() && self.dialog != "exchange" {
+        if !self.dialog.is_empty() {
             self.astray(v, 1);
             return;
         }
-        let open = self.layer == 1 && self.show && self.economy_tab == 1;
+        let open = self.layer == 1 && self.show && self.economy_tab == MARKET;
         if !open {
-            return v.press("[data-action='marketplace']", t!("word.trade"));
+            return v.press("[data-action='marketplace']", t!("economy.market"));
         }
         let buying = self.trade_side == BUY;
         let side = |v: &mut Cues, side: usize, label: &str| {
@@ -504,8 +507,9 @@ impl App {
         match goal {
             0 if !buying => side(v, BUY, t!("warehouse.buy")),
             0 if self.market_good != good_at => ware(v),
+            0 if self.till.is_some() => v.press("#panel form.till .primary:not([disabled])", "OK"),
             0 => v.say(
-                &format!("#panel {}", act("{\"Trade\":{\"Take\"")),
+                "#panel [data-action^='till:buy:']:not([disabled])",
                 t!("tutorial.buy_this"),
             ),
             _ if buying => side(v, SELL, t!("warehouse.sell")),

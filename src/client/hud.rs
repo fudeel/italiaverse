@@ -464,10 +464,10 @@ impl App {
             ("open:research", "star", t!("word.research"), "B", 0),
             (
                 "marketplace",
-                "truck",
-                t!("word.trade"),
+                "market",
+                t!("economy.market"),
                 "M",
-                self.invitations(None),
+                self.invitations(),
             ),
             ("open:victory", "trophy", t!("word.victory"), "V", 0),
         ] {
@@ -794,7 +794,7 @@ impl App {
             && matches!(e.icon.as_str(), "branch" | "scroll")
         {
             self.open("proposals")
-        } else if e.icon == "coins" && self.invitations(None) > 0 {
+        } else if e.icon == "coins" && self.invitations() > 0 {
             self.handle("marketplace", 0., 0., 0.)
         } else if let Some(i) = e.place {
             // News of a battle lead to the troops.

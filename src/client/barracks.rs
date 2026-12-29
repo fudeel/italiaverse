@@ -271,20 +271,24 @@ impl App {
         .unwrap();
         for r in [0, 4, 1, 2, 3] {
             let n = c.group(r);
+            let gain = |k: usize, one: u32| {
+                format!(
+                    "<b>+{}</b>{} {}",
+                    number((one * n) as i64),
+                    economy::coin(Some(k)),
+                    t!("barracks.an_hour")
+                )
+            };
             let gain = match r {
-                0 => t!("barracks.food_hour", 12 * n),
-                1 => t!("barracks.wood_hour", 12 * n),
-                2 => t!("barracks.stone_hour", 12 * n),
+                0 => gain(0, 12),
+                1 => gain(1, 12),
+                2 => gain(2, 12),
                 3 => t!("barracks.builds_as_fast", n),
-                _ => format!(
-                    "{} · {}",
-                    t!("barracks.food_hour", 24 * n),
-                    t!("barracks.up_3")
-                ),
+                _ => format!("{} · {}", gain(0, 24), t!("barracks.up_3")),
             };
             write!(
                 s,
-                "<div class='labor'>{}<div><b>{}</b><small>{gain}</small></div>{}<strong>{n}</strong>{}</div>",
+                "<div class='labor'>{}<div><strong>{}</strong><small>{gain}</small></div>{}<strong>{n}</strong>{}</div>",
                 model(PEOPLE[r]),
                 job(r),
                 action(&format!("worker-:{r}"), "−", "tiny", n == 0),
@@ -297,18 +301,27 @@ impl App {
             )
             .unwrap()
         }
-        s += &self.offer(
-            "worker",
-            t!("barracks.worker"),
-            t!("barracks.one_more_pair_hands"),
-            Task::Hire,
-            "hire",
-            t!("barracks.hire_worker"),
-        );
+        let hire = g.plan(id, Task::Hire).err();
+        write!(
+            s,
+            "<div class='labor hire'>{}<div>{}{}</div>{}</div>",
+            model("worker"),
+            self.quote_label(id, Task::Hire),
+            hire.as_ref().map_or(String::new(), |why| format!(
+                "<small class='missing'>{why}</small>"
+            )),
+            action(
+                "hire",
+                t!("barracks.hire_worker"),
+                "tiny fill",
+                hire.is_some()
+            )
+        )
+        .unwrap();
         if c.idle() > 0 && (0..g.camps.len()).any(|i| i != id && g.owns(i)) {
             s += &button(
                 &format!("group:{IDLE}"),
-                "right",
+                "truck",
                 t!("barracks.send_idle_workers_another"),
                 "secondary",
             )

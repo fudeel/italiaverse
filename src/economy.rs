@@ -48,6 +48,11 @@ impl Deal {
     pub fn domestic(self) -> bool {
         self.region == self.partner
     }
+    /// Towns abroad trade whole lots. Between own towns any number of units travels.
+    fn sized(self) -> bool {
+        let step = if self.domestic() { 1 } else { LOT };
+        (step..=LOT * MAX_LOTS).contains(&self.amount) && self.amount % step == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -239,7 +244,7 @@ impl Game {
         if self.provinces[d.home].owner != d.region || self.provinces[d.other].owner != d.partner {
             return Err(t!("economy.control_changed_choose_new").into());
         }
-        if d.amount < LOT || d.amount > LOT * MAX_LOTS || d.amount % LOT != 0 {
+        if !d.sized() {
             return Err(t!("economy.trade_50_500_units").into());
         }
         if d.partner != d.region
@@ -308,7 +313,7 @@ impl Game {
     }
     pub fn quote(&self, w: &World, d: Deal) -> Result<Quote, String> {
         self.check_deal(d)?;
-        let lots = d.amount / LOT;
+        let lots = (d.amount + LOT - 1) / LOT;
         let trip = self.cargo_route(w, d)?;
         let x = &crate::catalog::PRICES.exchange;
         let distance_fee = i64::from(trip.km) / x.km_per_gold + trip.crossings(w) as i64;
@@ -487,8 +492,7 @@ impl Game {
                 || d.region >= 20
                 || d.partner >= 20
                 || d.good >= 3
-                || !(LOT..=MAX_LOTS * LOT).contains(&d.amount)
-                || d.amount % LOT != 0
+                || !d.sized()
                 || s.id >= self.trade.next_shipment
                 || last.is_some_and(|id| id >= s.id)
                 || s.start < 0

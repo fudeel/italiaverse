@@ -1,9 +1,11 @@
 //! The market between governments. Whoever asks for goods sets the payment aside at once, and
 //! whoever sells sets the goods aside. Buyers take as much of an offer as they like. Anyone who
 //! takes the other side settles the trade with one click, and the goods set out on their own.
+//! Everybody trades for gold. A region with a warehouse also trades one good for another.
 use crate::{
     camp::MAX_STOCK,
     catalog::{GOODS, HOURS_48, PRICES, some_good},
+    economy::LOT,
     game::{Game, MAX_FUNDS, number},
     geo::{REGIONS, World},
     language::readable,
@@ -169,6 +171,13 @@ pub enum Action {
         province: usize,
         qty: i64,
     },
+    /// Pay a computer government for a part of its offer with a good instead of gold.
+    Swap {
+        listing: u32,
+        province: usize,
+        qty: i64,
+        good: usize,
+    },
     /// Withdraw an own listing, or decline one for this player alone.
     Close(u32),
     Claim(usize, usize),
@@ -202,6 +211,23 @@ const PARCEL: i64 = 50;
 const BULK: i64 = 500;
 /// Listings that one government keeps open.
 const LISTINGS: usize = 100;
+/// What a computer government counts a good for when somebody pays with it: gold for a number of
+/// units. No computer government ever sells it for less, so nobody gains by going in circles.
+fn worth(k: usize) -> Option<(i64, i64)> {
+    let x = &PRICES.exchange;
+    let (gold, units) = match k {
+        0..3 => ([x.food_lot, x.wood_lot, x.stone_lot][k], LOT),
+        _ => (*PRICES.surplus_price.get(k)?, 1),
+    };
+    (gold > 0).then_some((gold, units))
+}
+/// How much of one good, or of gold, is worth as much as an amount of another good. It is only a
+/// suggestion. Players agree on what they like.
+pub fn fair(n: i64, good: usize, other: Option<usize>) -> Option<i64> {
+    let (gold, units) = worth(good)?;
+    let (price, per) = other.map_or(Some((1, 1)), worth)?;
+    Some((n * gold * per / (units * price)).max(1))
+}
 fn amount(k: usize, n: i64) -> Result {
     if k >= GOODS || !(1..=MAX_STOCK).contains(&n) {
         return Err(t!("logistics.choose_resource_positive_quantity").into());
@@ -216,6 +242,27 @@ impl Game {
             Audience::Coalition => self.partners(l.owner, r),
             Audience::Player(b) => b == r,
         }
+    }
+    /// Whether a government trades goods for goods. It takes a warehouse in any of its provinces.
+    pub fn barters(&self, r: usize) -> bool {
+        let mut depots = self.network.nodes.values().filter(|n| n.warehouse);
+        depots.any(|n| self.provinces[n.province].owner == r)
+    }
+    /// An offer of a computer government with its price in a good instead of gold. Players name
+    /// their price themselves.
+    pub fn in_goods(&self, l: &Listing, k: usize) -> Option<Listing> {
+        let (gold, units) = worth(k)?;
+        if l.wanted || l.price.good.is_some() || l.good == k || self.human(l.owner) {
+            return None;
+        }
+        Some(Listing {
+            price: Payment {
+                good: Some(k),
+                amount: (l.price.amount * units + gold - 1) / gold,
+            },
+            posted: None,
+            ..l.clone()
+        })
     }
     /// All that a government can pay with: gold, or a good in its towns, its warehouses and
     /// the reserve of the region.
@@ -233,7 +280,8 @@ impl Game {
         self.network.regions[r].reserve[k] + towns + kept.map(|n| n.stock[k]).sum::<i64>()
     }
     /// Take a payment from a government and name the town that sends it. Warehouses give first,
-    /// because nobody lives on what they keep, and then the towns that have most.
+    /// because nobody lives on what they keep. Then the towns that have most give, down to the
+    /// same level, so that none of them is left with nothing while another is full.
     fn charge(&mut self, r: usize, i: usize, p: Payment) -> usize {
         let Some(k) = p.good else {
             self.regions[r].gold -= p.amount;
@@ -242,27 +290,38 @@ impl Game {
         };
         let mut left = p.amount;
         let mut from = None;
-        let mut give = |town: usize, held: &mut i64, unit: i64| {
-            let n = left.min(*held / unit);
+        let mut give = |town: usize, held: &mut i64, unit: i64, keep: i64| {
+            let n = left.min(*held / unit - keep).max(0);
             *held -= n * unit;
             left -= n;
             if n > 0 {
                 from.get_or_insert(town);
             }
+            left
         };
         let own = |i: usize| self.provinces[i].owner == r;
         for n in self.network.nodes.values_mut() {
             if own(n.province) {
-                give(n.province, &mut n.stock[k], 1)
+                give(n.province, &mut n.stock[k], 1, 0);
             }
         }
-        give(i, &mut self.network.regions[r].reserve[k], 1);
+        let rest = give(i, &mut self.network.regions[r].reserve[k], 1, 0);
         if k < 3 {
             let mut towns: Vec<_> = self.camps.iter_mut().enumerate().collect();
             towns.retain(|&(j, _)| own(j));
             towns.sort_by_key(|(_, c)| std::cmp::Reverse(c.stores[k]));
+            let (mut keep, mut over) = (0, MAX_STOCK + 1);
+            while over - keep > 1 {
+                let level = (keep + over) / 2;
+                let above = towns.iter().map(|(_, c)| (c.stores[k] / 5 - level).max(0));
+                if above.sum::<i64>() >= rest {
+                    keep = level
+                } else {
+                    over = level
+                }
+            }
             for (j, c) in towns {
-                give(j, &mut c.stores[k], 5)
+                give(j, &mut c.stores[k], 5, keep);
             }
         }
         from.unwrap_or(i)
@@ -358,6 +417,9 @@ impl Game {
                 if !self.owns(province) || !price.valid() || price.good == Some(good) {
                     return Err(t!("logistics.choose_price").into());
                 }
+                if price.good.is_some() && !self.barters(r) {
+                    return Err(t!("logistics.needs_warehouse").into());
+                }
                 match audience {
                     Audience::Market => (),
                     Audience::Coalition => {
@@ -414,12 +476,18 @@ impl Game {
                     self.whisper("coins", text, None, &[b])
                 }
             }
-            Take { listing, province } => self.take(w, listing, province, None)?,
+            Take { listing, province } => self.take(w, listing, province, None, None)?,
             Buy {
                 listing,
                 province,
                 qty,
-            } => self.take(w, listing, province, Some(qty))?,
+            } => self.take(w, listing, province, Some(qty), None)?,
+            Swap {
+                listing,
+                province,
+                qty,
+                good,
+            } => self.take(w, listing, province, Some(qty), Some(good))?,
             Close(id) => {
                 let c = &mut self.network.commerce;
                 let mine = |l: &Listing| l.owner == r || l.audience == Audience::Player(r);
@@ -469,8 +537,16 @@ impl Game {
         }
         Ok(())
     }
-    /// Settle a listing with the commanding government, all of it or a part of an offer.
-    fn take(&mut self, w: &World, listing: u32, province: usize, qty: Option<i64>) -> Result {
+    /// Settle a listing with the commanding government, all of it or a part of an offer, for its
+    /// price or for a good instead of gold.
+    fn take(
+        &mut self,
+        w: &World,
+        listing: u32,
+        province: usize,
+        qty: Option<i64>,
+        good: Option<usize>,
+    ) -> Result {
         let r = self.region;
         let gone = t!("logistics.listing_unavailable");
         let listings = &self.network.commerce.listings;
@@ -478,6 +554,10 @@ impl Game {
         let all = &listings[at];
         let l = all.part(qty.unwrap_or(all.qty)).ok_or(gone)?;
         let rest = all.part(all.qty - l.qty);
+        let l = match good {
+            Some(k) => self.in_goods(&l, k).ok_or(gone)?,
+            None => l,
+        };
         self.take_check(&l)?;
         if !self.owns(province) {
             return Err(t!("game.select_province_you_control").into());
@@ -515,6 +595,9 @@ impl Game {
         }
         if let Some(why) = self.diplomacy.block(r, l.owner) {
             return Err(why.into());
+        }
+        if l.price.good.is_some() && !self.barters(r) {
+            return Err(t!("logistics.needs_warehouse").into());
         }
         self.afford(l.asks())?;
         let paid = if l.wanted { r } else { l.owner };

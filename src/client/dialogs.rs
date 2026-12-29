@@ -166,10 +166,6 @@ impl App {
                 s += &btn("open:victory", "trophy", t!("dialogs.view_paths"));
                 t!("dialogs.victory_rules").into()
             }
-            "exchange" => {
-                s += &self.exchange_ui();
-                t!("dialogs.goods_exchange").into()
-            }
             "routes" => {
                 s += &self.manifest(false);
                 s += &self.routes(false, false);
@@ -758,15 +754,13 @@ impl App {
             format!("inspect-node:{a}")
         }
     }
-    /// Mount a dialog. Route planners dock over the inspector so the whole road stays in view.
+    /// Mount a dialog.
     fn show_dialog(&self, title: String, s: String) {
         html(
             "overlay",
             &format!(
                 r#"<section class="frame dialog{}" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
-                if self.planned().is_some() {
-                    " planner"
-                } else if matches!(
+                if matches!(
                     self.dialog.as_str(),
                     "government"
                         | "diplomacy"

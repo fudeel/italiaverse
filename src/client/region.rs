@@ -2,7 +2,7 @@
 use super::{ui::button, *};
 use crate::{
     coalitions::Action as Group,
-    logistics::{Action as Trade, Payment},
+    logistics::{Action as Trade, Audience, Payment},
 };
 use std::fmt::Write;
 
@@ -56,7 +56,7 @@ impl App {
                     good: None,
                     amount: value("price") as i64,
                 },
-                audience: trade::audience(value("to")),
+                audience: Audience::Market,
             },
             _ => return None,
         }))

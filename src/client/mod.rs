@@ -2,10 +2,12 @@
 mod art;
 mod balance;
 mod barracks;
+mod barter;
 mod cabinet;
 mod coach;
 mod command;
 mod council;
+mod economy;
 mod fleet;
 mod ground;
 mod market;
@@ -21,6 +23,7 @@ mod field;
 mod flat;
 use crate::catalog::{good, some_good};
 use crate::field::*;
+use economy::{MARKET, PRODUCTION};
 use field::{LABOR, PEOPLE};
 use hud::TROOPS;
 mod happiness;
@@ -146,14 +149,14 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 group: None,
                 tax_draft: None,
                 goods: None,
-                deal: None,
                 weekly: false,
                 storing: false,
-                trade_qty: 100,
                 trade_side: warehouse::BUY,
                 bid: Default::default(),
+                till: None,
+                swap: Default::default(),
                 tracking: None,
-                economy_tab: 0,
+                economy_tab: PRODUCTION,
                 solid: !plain,
                 bearing: 0.,
                 elevation: 41.,
@@ -212,7 +215,7 @@ struct App {
     node: Option<usize>,
     /// The good selected in the Economy panel.
     market_good: usize,
-    /// The Goods tab lists what the province can turn to.
+    /// The Production page lists what the province can turn to.
     choosing: bool,
     /// The balance of the region shows its title only.
     folded: bool,
@@ -231,15 +234,17 @@ struct App {
     tax_draft: Option<u32>,
     /// The good on the Economy map, or wealth.
     goods: Option<usize>,
-    deal: Option<crate::economy::Deal>,
     /// Trade every day instead of once.
     weekly: bool,
-    /// The desk of the Goods tab stores the good instead of sending it, and how much of it.
+    /// The card of the warehouse is open, with its goods.
     storing: bool,
-    trade_qty: i64,
     /// The market buys or sells, and what its form says.
     trade_side: usize,
     bid: trade::Bid,
+    /// The small window with one number: what to buy, or to put into the warehouse.
+    till: Option<trade::Till>,
+    /// The exchange or the transport on the Exchange page.
+    swap: barter::Swap,
     tracking: Option<(u32, bool)>,
     economy_tab: usize,
     /// The map is the 3D world. Otherwise it is flat, with a sign for every model.
@@ -389,6 +394,8 @@ impl App {
             self.draft = Default::default();
             self.letter = None;
             self.bid = Default::default();
+            self.swap = Default::default();
+            self.till = None;
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
             self.collect_notes(&old, &g);
@@ -474,19 +481,6 @@ impl App {
                 .map(|o| o.id)
                 .or(self.column)
         });
-        let launched = if ok && self.dialog == "exchange" {
-            g.trade
-                .shipments
-                .iter()
-                .rev()
-                .find(|s| {
-                    Some(s.deal) == self.deal
-                        && !self.g.trade.shipments.iter().any(|old| old.id == s.id)
-                })
-                .map(|s| s.id)
-        } else {
-            None
-        };
         // A column that arrives goes on as a siege, and besiegers go on as a column.
         let (bound, camp) = (self.marching().cloned(), {
             let siege = self.siege.and_then(|i| self.g.siege(i, self.g.region));
@@ -499,8 +493,7 @@ impl App {
         if switching {
             self.placing = None;
             self.tracking = None;
-            self.economy_tab = 0;
-            self.deal = None;
+            self.economy_tab = PRODUCTION;
             self.goods = None;
             self.selected = self.g.home(&self.w);
             self.focus(self.selected);
@@ -511,9 +504,7 @@ impl App {
             self.node = None;
             self.reset_selection();
         }
-        if let Some(id) = launched {
-            self.follow(id, false);
-        } else if let Some((id, _)) = self.tracking
+        if let Some((id, _)) = self.tracking
             && self.g.trade.shipments.iter().all(|s| s.id != id)
         {
             self.tracking = None;
@@ -595,15 +586,6 @@ impl App {
         } else if ok || switching {
             self.tax_draft = None;
             self.open("")
-        } else if self.dialog == "exchange" {
-            if self.deal.is_some_and(|d| {
-                !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
-            }) {
-                self.open("");
-                notice(t!("app.control_changed_plan_again"));
-            } else {
-                html("terms", &self.terms());
-            }
         } else if self.dialog == "deal" {
             if !self.g.active_region(self.draft.to) {
                 self.open("diplomacy")
@@ -656,7 +638,7 @@ impl App {
             || !self.g.network.spies.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
-            || self.layer == 1 && self.economy_tab != 2
+            || self.layer == 1
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
             || fresh
@@ -686,11 +668,12 @@ impl App {
         self.tracking = None;
         self.weekly = false;
         self.choosing = false;
-        // The market has no province, and nobody sends the workers of others to work.
-        if self.economy_tab == 1 || self.economy_tab == LABOR && !self.g.owns(id) {
-            self.economy_tab = 0
+        // The market has no province. Nobody sends the workers or the goods of others around.
+        if self.economy_tab == MARKET || !self.g.owns(id) {
+            self.economy_tab = PRODUCTION
         }
-        if self.economy_tab == 0 {
+        self.till = None;
+        if self.economy_tab == PRODUCTION {
             self.market_good = self.goods.unwrap_or(self.g.product(&self.w, id))
         }
         self.reset_selection();
@@ -857,6 +840,10 @@ impl App {
             "key" => match data {
                 "Escape" if self.placing.is_some() => self.cancel_placement(),
                 "Escape" if !self.dialog.is_empty() => self.open(""),
+                "Escape" if self.till.is_some() => {
+                    self.till = None;
+                    self.panel()
+                }
                 // First drop the order in review, then the selection.
                 "Escape" => {
                     if self.target.take().is_none() {
@@ -939,7 +926,7 @@ impl App {
             }
             "trade-food" if self.g.owns(id) => {
                 self.pick(id, true);
-                self.start_trade(0, Some(id))
+                self.feed(id)
             }
             "fit" => {
                 self.bearing = 0.;
@@ -966,7 +953,11 @@ impl App {
             }
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
-                    self.agree(order)
+                    self.agree(order);
+                    // The small window has done its work.
+                    if self.till.take().is_some() {
+                        self.panel()
+                    }
                 }
             }
             "inspect-node" | "node" | "station" | "quick" | "choose" | "marketplace" => {
@@ -1043,7 +1034,7 @@ impl App {
             }
             "go" => {
                 match self.dialog.as_str() {
-                    "economy" => self.economy_tab = 2,
+                    "economy" => self.economy_tab = PRODUCTION,
                     // These lists lead to the orders that change them.
                     "peace" => self.mode(0),
                     "wellbeing" => self.mode(2),
@@ -1066,7 +1057,7 @@ impl App {
                 })
             }
             "economy_tab" => {
-                self.economy_tab = id;
+                self.turn_page(id);
                 if self.tracking.take().is_some() {
                     self.focus(self.selected);
                     self.view();
@@ -1148,18 +1139,29 @@ impl App {
             "goods" if id < crate::catalog::GOODS => {
                 self.market_good = id;
                 self.goods = Some(id);
+                self.till = None;
                 self.redraw()
             }
             "lens-goods" => {
                 self.goods = (id < crate::catalog::GOODS).then_some(id);
                 self.market_good = self.goods.unwrap_or(self.market_good);
+                self.till = None;
                 self.redraw()
             }
             "trade-side" => {
                 self.trade_side = id;
+                self.till = None;
                 self.panel()
             }
-            "bid-qty" | "bid-price" | "bid-town" | "bid-to" => self.edit_bid(cmd, id),
+            "till" => self.open_till(data),
+            "till-qty" | "bid-qty" | "bid-price" | "bid-town" => self.edit_bid(cmd, id),
+            "partner" | "pick-good" | "swap-good" | "move-good" | "move-from" | "move-to"
+            | "move-qty" => self.edit_swap(cmd, id),
+            "shelf" => {
+                self.storing = !self.storing;
+                self.till = None;
+                self.panel()
+            }
             "choose-product" => {
                 self.choosing = !self.choosing;
                 self.panel()
@@ -1168,44 +1170,33 @@ impl App {
                 self.folded = !self.folded;
                 self.tools()
             }
-            "storing" => {
-                self.storing = id == 1;
-                self.panel()
-            }
-            "trade-qty" if id > 0 => {
-                self.trade_qty = id as i64;
-                self.panel()
-            }
             "trade-daily" => {
                 self.weekly = id == 1;
                 self.panel()
             }
-            "plan-trade" => self.plan_trade(id),
-            // The button for food in the Happiness view is about its province.
-            "trade" => {
-                let town = (self.layer == 2 && self.g.owns(self.selected)).then_some(self.selected);
-                self.start_trade(id, town)
+            // The buttons of a province in the Happiness and the Economy view are about it.
+            "trade" | "sell" => {
+                let here = matches!(self.layer, 1 | 2) && self.g.owns(self.selected);
+                self.start_trade(id, here.then_some(self.selected));
+                if cmd == "sell" {
+                    self.trade_side = warehouse::SELL;
+                    self.panel()
+                }
             }
-            "stockroom" => {
+            "stockroom" | "bring" => {
                 if let Some((i, k)) = data.split_once(':')
                     && let (Ok(i), Ok(k)) = (i.parse(), k.parse())
                     && self.g.owns(i)
                     && k < 3
                 {
-                    self.market_good = k;
+                    if cmd == "bring" {
+                        return self.bring(i, k);
+                    }
                     self.goods = Some(k);
                     self.layer = 1;
-                    self.economy_tab = 0;
+                    self.economy_tab = PRODUCTION;
                     self.pick(i, true);
                     self.redraw();
-                }
-            }
-            "dealhome" | "dealer" | "cargo" | "lots" | "direction" | "weekly" | "best" => {
-                self.trade_change(cmd, id)
-            }
-            "exchange" => {
-                if let (Some(d), Ok(net)) = (self.deal, data.parse()) {
-                    send(Command::Exchange(d, net, self.weekly));
                 }
             }
             "endroute" => send(Command::EndRoute(id as u32)),
@@ -1305,7 +1296,25 @@ impl App {
                 .unwrap_or_default()
         };
         let id = self.selected;
+        let amount = |s: &str| {
+            let n = f.get(s).and_then(|v| v.parse::<i64>().ok());
+            n.unwrap_or_default()
+        };
         send(match f["form"].as_str() {
+            // Enter in the small window is its OK, and in the form for a transport its button.
+            "till" => match self.till_order() {
+                Some(cmd) => {
+                    self.agree(cmd);
+                    self.till = None;
+                    return self.panel();
+                }
+                None => return,
+            },
+            "swap" => return self.agree(self.swap_order(amount("qty"), amount("amount"))),
+            "move" => match self.move_order() {
+                Some(Ok((d, net))) => Command::Exchange(d, net, self.weekly),
+                _ => return,
+            },
             "objectives" => {
                 let path = v("path") as usize;
                 Command::VictoryFocus(

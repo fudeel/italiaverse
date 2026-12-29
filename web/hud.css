@@ -131,7 +131,7 @@ button.deed:hover:not(:disabled){background:#1c4057;border-color:var(--accent)}
  #panel .scene h1{font-size:20px}
  #panel .scene small{letter-spacing:.5px;font-size:11px}
  #panel .details{padding:10px 15px 32px;min-height:0;overflow-y:auto;flex:1 1 auto}
- #overlay:not(:empty),#overlay:has(.planner){position:fixed;display:flex;inset:0;width:100%;height:100dvh;z-index:10;padding:0;background:#081729}
+ #overlay:not(:empty){position:fixed;display:flex;inset:0;width:100%;height:100dvh;z-index:10;padding:0;background:#081729}
  #overlay .dialog{width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;padding:var(--top) var(--right) env(safe-area-inset-bottom) var(--left)}
  #overlay .title{padding:9px 14px;flex:none}
  #overlay .content{flex:1;min-height:0;padding:10px 14px 34px}
@@ -541,87 +541,234 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .cover i{display:block;height:100%;background:#7c95aa;box-shadow:2px 0 #0d1e2e}
 .cover.spare{background:#5fdcaa}
 .cover.short{background:#ff8f88}
-/* The one good a province develops. */
-.develops{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:2px 12px;align-items:center;margin:2px 0 6px;padding:12px;border-radius:16px;background:linear-gradient(135deg,#f0c98733,#f0c9870d);border:1px solid #f0c98780}
-.emblem{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#0d1e2e;border:1.5px solid var(--ring)}
-.details .emblem .ico{width:32px;height:32px;color:var(--ring)}
-.develops small{display:block;font:550 12.5px/1.35 DM;color:#c9d8e4}
-.develops strong{display:block;font:750 23px/1.15 DM;color:#fff}
-.develops>b{font:750 20px/1.15 DM;color:#74efbd;text-align:right;font-variant-numeric:tabular-nums}
-.develops p{grid-column:1/-1;display:flex;gap:7px;margin:9px 0 0;font:500 12.5px/1.4 DM;color:#c9d8e4}
-.details .develops p .ico{width:15px;height:15px;flex:none;margin-top:1px;color:var(--ring)}
-.develops .track{grid-column:1/-1;margin-top:7px}
-.develops .secondary{grid-column:1/-1;width:100%;margin:10px 0 0;height:38px;border-radius:11px}
+/* The one good a province develops, and the button that changes it. */
+.develops{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:2px 12px;align-items:center;margin:2px 0 6px;padding:9px 11px;border-radius:15px;background:linear-gradient(135deg,#f0c98733,#f0c9870d);border:1px solid #f0c98780}
+.emblem{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:#0d1e2e;border:1.5px solid var(--ring)}
+.details .emblem .ico{width:27px;height:27px;color:var(--ring)}
+.develops strong{font:750 20px/1.15 DM;color:#fff}
+.develops>b{font:750 18px/1.15 DM;color:#74efbd;text-align:right;font-variant-numeric:tabular-nums}
+.develops small{display:block;font:550 11.5px/1.35 DM;color:#c9d8e4}
+.develops p{grid-column:1/-1;display:flex;align-items:center;gap:7px;margin:7px 0 0;font:600 13px DM;color:#c9d8e4}
+.details .develops p .ico{width:15px;height:15px;color:var(--ring)}
+.develops .track{grid-column:1/-1;margin-top:5px}
 .develops[data-waits=true]>b{color:#c9d8e4}
-/* Profit and loss of a province, one good on each line. */
+.details .develops .tiny{min-height:40px;padding:0 13px;border-radius:11px;background:#ffffff1a;border-color:#ffffff3d;font:700 13.5px DM}
+.details .develops .tiny:hover,.develops .tiny[aria-expanded=true]{background:#ffffff33}
+.eco .only{width:40px;height:40px;border-radius:11px;background:#ffffff14;border:1px solid #ffffff2e}
+.eco .only:hover:not(:disabled){background:#ffffff2b}
+.eco .only .ico{width:17px;height:17px;color:#e8f4ff}
+/* Profit and loss of a province, one good on each line. The open one unfolds. */
 .sheet{display:grid;gap:2px}
-.sheet>*{display:grid;grid-template-columns:20px minmax(0,1fr) 46px 46px 64px 52px;gap:0 6px;align-items:center;text-align:right}
-.sheet>div{padding:0 8px 3px}
-.sheet>div small{font:550 11.5px DM;color:#8fa9c0}
-.sheet>div small:first-child{grid-column:3}
-.sheet button{min-height:36px;padding:4px 8px;border-radius:10px;border:1px solid transparent;font:500 12.5px DM;color:#c4d5e4}
-.sheet button:hover{background:#ffffff14}
-.sheet button[aria-pressed=true]{border-color:#ffffff4d;background:#ffffff12}
-.sheet button.product{background:#f0c98726;box-shadow:inset 3px 0 var(--ring)}
-.details .sheet .ico{width:20px;height:20px;color:#f4d58d}
+.sheet>:not(.ledger){display:grid;grid-template-columns:20px minmax(0,1fr) 42px 42px 60px 54px;gap:0 6px;align-items:center;text-align:right;padding:4px 8px}
+.sheet>div:first-child{padding-block:0 3px}
+.sheet>div>small{justify-self:end;font:550 11.5px DM;color:#8fa9c0;white-space:nowrap}
+.sheet>div>small:first-child{grid-column:3}
+.sheet>button,.sheet>.money{min-height:36px;border-radius:10px;border:1px solid transparent;font:500 12.5px DM;color:#c4d5e4}
+.sheet>.money{margin-bottom:3px;background:#ffffff0d}
+.sheet>button:hover{background:#ffffff14}
+.sheet>button[aria-expanded=true]{border-color:#ffffff4d;background:#ffffff1a;border-radius:10px 10px 0 0}
+.sheet>button.product{background:#f0c98726;box-shadow:inset 3px 0 var(--ring)}
+.details .sheet>*>.ico{width:20px;height:20px;color:#f4d58d}
 .sheet strong{display:grid;gap:5px;font:600 13px DM;color:#eaf3fa;text-align:left}
 .sheet .cover{height:3px}
-.sheet b{font:700 13.5px DM}
+.sheet>*>b{font:700 13.5px DM}
 .sheet span small{display:block;font:600 11px DM;color:#ff9797}
 .sheet .idle{color:#7d93a6}
 .sheet .idle strong{color:#a9c0d2}
-.details .sheet .idle .ico{opacity:.5}
-/* Goods to choose from. */
-.goods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.goods button{display:grid;justify-items:center;gap:3px;padding:9px 2px 7px;border-radius:12px;background:#ffffff0a;border:1px solid transparent}
-.goods button:hover{background:#ffffff14}
-.goods button[aria-pressed=true]{border-color:var(--ring);background:#ffffff1a}
-.goods .ico{width:24px;height:24px;color:#f4d58d}
-.goods b{display:flex;align-items:center;gap:3px;font:700 13.5px DM;font-variant-numeric:tabular-nums;white-space:nowrap}
-.goods i{font:normal 9px DM}
-.goods .still{color:#8ea5b8}
-.goods small{font:550 11.5px DM;color:#a9c0d2}
-.details .lines-of{margin:9px 2px 6px;font:600 12.5px DM;color:#a9c0d2}
-.lines button{padding:9px 2px 8px}
+.details .sheet .idle>.ico{opacity:.5}
+.ledger{display:flex;gap:6px 16px;flex-wrap:wrap;margin:-2px 0 6px;padding:9px 10px 10px;border:1px solid #ffffff4d;border-top:0;border-radius:0 0 10px 10px;background:#ffffff0d;font-size:12.5px;color:#a9c0d2}
+.ledger>span b{margin-left:5px;font:650 12.5px DM;color:#e4f1fb;font-variant-numeric:tabular-nums}
+.ledger>div{flex-basis:100%;display:flex;gap:7px}
+.details .ledger .secondary{flex:1 1 0;width:auto;height:38px;margin:0;padding:0 6px;gap:6px;font-size:13px;border-radius:10px;background:#2b4d66;border-color:#4a7390}
+.details .ledger .secondary .ico{width:16px;height:16px;flex:none}
+.ledger .shortage{flex-basis:100%;margin:0}
+.figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0 4px}
+.figures>div{padding:8px 11px 10px;border-radius:12px;background:#ffffff0a}
+.figures small{display:block;font:550 12px DM;color:#a9c0d2}
+.figures b{display:block;margin:2px 0 6px;font:700 17px DM;color:#f3f9ff}
+.figures .track{height:4px}
+.details .row .warning{color:#f2c879}
+.details .row strong small{display:inline;margin-left:3px;color:#8fa9c0}
+.details .back{display:flex;align-items:center;gap:6px;margin:0 0 8px -4px;padding:4px 9px 4px 2px;min-height:36px;border-radius:10px;font:650 14.5px DM;color:#e8f4ff}
+.back:hover{background:#ffffff14}
+/* The workers: what they bring, and how many. */
+.eco .tabbody .labor{display:grid;grid-template-columns:50px minmax(0,1fr) 42px 26px 42px;gap:0 8px;padding:5px 0}
+.eco .labor .mini{width:50px;height:46px}
+.eco .labor>div strong{font:650 14.5px DM;color:#f3f9ff}
+.eco .labor small{display:flex;align-items:center;gap:4px;font:550 12.5px DM;color:#a9c0d2}
+.eco .labor small b{font:700 12.5px DM;color:#74efbd}
+.eco .labor small .ico{width:15px;height:15px;color:#f4d58d}
+.eco .labor>strong{text-align:center;font:750 17px DM;color:#fff}
+.eco .labor .tiny{width:42px;min-height:40px;padding:0;border-radius:11px;font:700 18px DM}
+.eco .labor.hire{grid-template-columns:50px minmax(0,1fr) auto}
+.eco .labor.hire .tiny{width:auto;padding:0 14px;font:700 13.5px DM}
+/* What a province can turn to. */
+.lines{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.lines button{display:grid;justify-items:center;gap:3px;padding:9px 2px 8px;border-radius:12px;background:#ffffff0a;border:1px solid transparent}
+.lines button:hover{background:#ffffff14}
+.lines button[aria-pressed=true]{border-color:var(--ring);background:#ffffff1a}
+.lines .ico{width:24px;height:24px;color:#f4d58d}
 .lines strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 12.5px DM;color:#eaf3fa}
+.lines b{display:flex;align-items:center;gap:3px;font:700 13.5px DM;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lines small{font:550 11.5px DM;color:#a9c0d2}
 .lines .rich b,.lines .rich small{color:#74efbd}
 .lines .locked .ico+strong+b .ico{width:15px;height:15px;color:#8ea5b8}
 .lines button:disabled{opacity:1;cursor:default}
 .lines .locked:disabled{background:#ffffff04;border:1px dashed #ffffff1f;cursor:not-allowed}
 .lines .locked>.ico{filter:grayscale(1);opacity:.4}
 .lines .locked :is(strong,small){color:#7d93a6}
-.ledger{display:flex;gap:4px 16px;flex-wrap:wrap;margin:9px 8px 4px;font-size:12.5px;color:#a9c0d2}
-.ledger b{margin-left:5px;font-weight:650;color:#e4f1fb;font-variant-numeric:tabular-nums}
+.lines p{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;margin:2px 0 0;font:600 12.5px DM;color:#a9c0d2}
+.lines p .ico{width:14px;height:14px;color:inherit}
 .details .segments{margin:0 0 7px}
-.details .row.deal{display:flex;align-items:center;min-height:52px;padding-block:6px}
-.row.deal .crest{width:26px;height:26px}
-.details .row.deal strong{font-size:14px;color:#ffdf9e}
-.details .row.deal strong.positive{color:#74efbd}
-.row.deal strong small{display:block;font-size:11px}
-.row.deal .missing{color:#ffb0a6}
 .tag{display:inline-block;padding:1px 7px;border-radius:9px;background:#35536b;color:#e4f1fb;font:650 11px/16px DM;white-space:nowrap}
 .tag.you{background:#e0862f;color:white}
-.decline{display:inline;padding:0;color:#f3b69e;font:inherit;text-decoration:underline}
-:is(.segments,.economy_tab) .badge{position:static;display:inline-block;margin-left:6px;background:#e0862f;color:white}
-.goods.wares{margin-bottom:12px}
-.wares .price .ico{width:13px;height:13px}
-/* The market: how much on top, then the offers or the form. */
-.operations.buying{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:0 0 14px}
-.operations.post{grid-template-columns:1fr 1.4fr;margin:0}
-.operations:is(.post,.buying) :is(input,select){width:100%;min-width:0;margin:0;font-size:16px}
-.operations:is(.post,.buying) select{padding-block:0}
-.operations.post>:is(.primary,.tip,details){grid-column:1/-1;width:100%}
-.operations.post>.tip{margin:0;min-height:1.4em}
-.operations.post details{margin:0}
-.operations.post+.tip{margin:8px 0 12px}
-.row.deal.offer{gap:10px}
-.row.offer>div{flex:1;min-width:0}
-.row.offer>.crest{flex:none}
-.details .row.offer strong{flex:none;text-align:right;white-space:nowrap}
-.row.offer strong .ico{display:inline-block;width:14px;height:14px;margin-left:3px;vertical-align:-2px}
-.row.offer strong small{display:block}
-.row.offer>.tiny{flex:none;display:grid;justify-items:center;gap:1px;min-width:92px;min-height:46px}
-.row.offer>.tiny small{font:600 11.5px DM;color:inherit;opacity:.85}
+/* The three pages of the Economy view, each a picture with one word. */
+#panel .economy_tab{gap:6px;padding:9px 12px}
+#panel .economy_tab button{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border-radius:12px;font:700 14.5px DM}
+#panel .economy_tab .ico{width:19px;height:19px;flex:none}
+#panel .economy_tab .badge{position:static;background:#e0862f;color:white}
+.details.eco{padding-block:12px 20px}
+/* Goods in one row, to choose one. */
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(31px,1fr));gap:4px;margin:0 0 10px}
+.strip button{display:grid;justify-items:center;gap:4px;min-width:0;padding:8px 1px 6px;border-radius:11px;background:#ffffff0a;border:1.5px solid transparent}
+.strip button:hover{background:#ffffff1a}
+.strip button[aria-pressed=true]{border-color:var(--ring);background:#f0c98726}
+.strip .ico{width:22px;height:22px;color:#f4d58d}
+.strip b{max-width:100%;overflow:hidden;font:700 12px DM;color:#e4f1fb;font-variant-numeric:tabular-nums;white-space:nowrap}
+.strip b.price{display:block;margin:0;color:#ffdf9e}
+.strip b.still{color:#7d93a6}
+.strip b.positive{color:#74efbd}
+.strip b.negative{color:#ff9797}
+/* So much of a good, as a number with its picture. */
+.sum{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sum .ico,.sale strong .ico,#bid-unit .ico{width:1.2em;height:1.2em;flex:none;color:#f4d58d}
+.pair{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 7px;font:700 14.5px DM;color:#f3f9ff}
+.pair>.ico{width:13px;height:13px;color:#8fa9c0}
+.ware{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:2px 2px 6px}
+.ware b{font:750 18px DM;color:#fff}
+.ware span{font:550 13px DM;color:#a9c0d2}
+/* Who sells, how much, the price of one, and one button. */
+.sale{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:0 11px;align-items:center;min-height:54px;padding:6px 8px 6px 10px;margin:0 0 5px;border-radius:13px;background:#ffffff0a}
+.sale .crest{width:30px}
+.sale b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:650 14px DM;color:#f3f9ff}
+.sale small{display:flex;flex-wrap:wrap;gap:1px 8px;margin-top:2px;font:550 12.5px DM;color:#a9c0d2}
+.sale em{font-style:normal}
+.sale strong{display:flex;align-items:center;gap:4px;font:700 15px DM;color:#ffdf9e;font-variant-numeric:tabular-nums}
+.sale strong.positive{color:#74efbd}
+.details .sale .tiny.fill{min-height:38px;padding:0 13px;border-radius:11px;font:700 13.5px DM}
+.sale .tiny:disabled{background:#2b3f50}
+.sale[data-open=true]{margin:0;border-radius:13px 13px 0 0;background:#ffffff17}
+/* The small window: a number, what it costs, OK. */
+.operations.till{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 7px;padding:8px 10px 10px;border-radius:0 0 13px 13px;background:#ffffff17}
+#till-out{display:flex;flex-wrap:wrap;align-items:center;justify-content:end;gap:8px;flex:1}
+#till-out strong{margin-left:auto;font:750 17px DM;color:#ffdf9e}
+#till-out strong.missing{color:#ff9797}
+#till-out .missing{flex-basis:100%;text-align:right}
+.details #till-out button{width:auto;height:40px;margin:0;padding:0 18px;border-radius:11px;font:750 15px DM}
+.eco .operations .amount{display:flex;align-items:center;gap:7px;height:42px;padding:0 10px;border:1px solid #3b5f78;border-radius:11px;background:#0a1e2e;color:#a9c0d2}
+.eco .operations .amount:focus-within{border-color:var(--ring)}
+.eco .operations .amount :is(input,select){height:40px;padding:0;border:0;background:none;outline:0;font:700 16px DM;color:#fff}
+.eco .operations .amount select{font-size:14px;cursor:pointer}
+.eco select option{background:#0a1e2e}
+.eco .operations .amount .ico{width:19px;height:19px;flex:none;color:#f4d58d}
+.eco .operations .amount small{flex:none;font:550 12.5px DM;color:#8fa9c0}
+.till .amount input{width:64px}
+.till .amount select{max-width:112px}
+/* The offer of the player: how much, for how much. */
+.eco .operations.post{grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.details .post>.primary{grid-column:1/-1;height:44px;margin:0;border-radius:12px;font-size:15px}
+#bid-unit{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;font:550 12.5px DM;color:#a9c0d2}
+#bid-unit span{display:inline-flex;align-items:center;gap:4px}
+.eco h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.daily{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border:1px solid #ffffff2e;border-radius:10px;font:650 12.5px DM;color:#c4d5e4}
+.daily .ico{width:15px;height:15px}
+.daily[aria-pressed=true]{border-color:var(--ring);background:#f0c98726;color:#ffdf9e}
+.ours,.bid{display:flex;align-items:center;gap:10px;min-height:50px;padding:5px 6px 5px 11px;margin:0 0 5px;border-radius:13px;background:#ffffff0a}
+.ours>.pair,.bid>div{flex:1;min-width:0}
+.ours>:is(.ico,.crest){width:24px;height:24px;flex:none;color:#8fd0ff}
+.bid{border:1px solid #e0862f80;background:#e0862f1f}
+.bid+:not(.bid){margin-top:12px}
+.bid>.crest{width:32px;flex:none}
+.bid>div>b{display:flex;align-items:center;gap:6px;margin-bottom:3px;font:600 13px DM;color:#dbe8f2}
+.bid>div>b .ico{width:15px;height:15px}
+.bid>div>.missing{display:block;margin-top:3px;font-size:12.5px}
+.eco .bid .yes:not(:disabled){background:#2a8a68;border-color:transparent}
+.haul{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 11px;width:100%;min-height:46px;padding:6px 11px;margin:0 0 5px;border-radius:13px;background:#ffffff0a;text-align:left;font:650 13.5px DM;color:#f3f9ff}
+button.haul:hover{background:#ffffff17}
+.haul>span:nth-child(2){display:flex;align-items:center;gap:5px;overflow:hidden;font:550 13px DM;color:#c4d5e4;white-space:nowrap}
+.haul>span .ico{width:12px;height:12px;flex:none}
+.haul>.sum .ico{width:17px;height:17px}
+.haul .crest{width:20px;flex:none}
+.haul small{display:flex;align-items:center;gap:4px;font:600 12.5px DM;color:#a9c0d2}
+.haul small .ico{width:13px;height:13px}
+.haul .track{grid-column:1/-1;height:3px}
+.haul.daily{grid-template-columns:auto minmax(0,1fr) auto auto;border:0;padding-right:5px}
+/* The warehouse on top of the exchange. */
+.depot{margin:0 0 12px;padding:10px 12px;border-radius:16px;background:linear-gradient(135deg,#7db8ff2e,#7db8ff0d);border:1px solid #7db8ff66}
+.depot .face{display:flex;align-items:center;gap:11px;width:100%;text-align:left}
+.depot .face .mini{width:54px;height:48px;flex:none}
+.depot .face>div{flex:1;min-width:0}
+.depot .face b{display:block;font:700 16px DM;color:#fff}
+.depot .face div>small{display:inline-flex;align-items:center;gap:4px;font:550 12.5px DM;color:#c4d5e4}
+.depot .face div>small .ico{width:13px;height:13px}
+.depot .face .track{display:block;margin-top:6px}
+.depot .face>span{text-align:right;font:750 16px DM;color:#fff;font-variant-numeric:tabular-nums}
+.depot .face>span small{display:block;font:550 12px DM;color:#a9c0d2}
+.depot .face>.ico{width:17px;height:17px;flex:none;transition:transform .15s}
+.depot .face[aria-expanded=true]>.ico{transform:rotate(180deg)}
+.depot .face .missing{display:block;margin-top:3px;font:600 12.5px DM}
+.details .depot .tiny.fill{flex:none;min-height:42px;padding:0 15px;border-radius:12px;font:750 14.5px DM}
+.depot ul{display:grid;gap:5px;margin:10px 0 0;padding:9px 0 0;border-top:1px solid #7db8ff40;list-style:none}
+.depot li{display:flex;align-items:center;gap:9px;font:600 13.5px DM;color:#dbe8f2}
+.depot li span{flex:1}
+.depot li .ico{width:18px;height:18px;color:#8fd0ff}
+.depot li .ico:last-child{width:14px;height:14px;color:#8fa9c0}
+.depot li.has .ico:last-child{color:#74efbd}
+.depot .strip{margin:11px 0 0}
+.depot .operations.till{margin:8px 0 0;border-radius:13px}
+.details .depot #till-out{flex-basis:100%}
+.details .depot #till-out button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;font-size:14px}
+.depot .trucks{display:flex;align-items:center;gap:9px;margin-top:9px;padding-top:7px;border-top:1px solid #7db8ff40}
+.depot .trucks .rig{width:38px;height:28px;flex:none}
+.depot .trucks>b{flex:1;font:750 15px DM;color:#fff}
+.depot .trucks>b small{margin-left:3px;font:550 12px DM;color:#a9c0d2}
+.depot .trucks .price{margin:0}
+.depot .job{margin-top:9px}
+.depot details{margin:9px 0 0}
+/* With whom to exchange, then what for what. */
+.partners{display:flex;gap:6px;margin:0 -4px 10px;padding:2px 4px;overflow-x:auto;scrollbar-width:thin}
+.partners button{flex:1 0 76px;min-width:0;display:grid;justify-items:center;gap:5px;min-height:64px;padding:8px 1px 6px;border:1.5px solid transparent;border-radius:13px;background:#ffffff0a}
+.partners button:hover:not(:disabled){background:#ffffff1a}
+.partners .off{opacity:.55}
+.partners button[aria-pressed=true]{border-color:var(--ring);background:#f0c98726}
+.partners :is(.ico,.crest){width:24px;height:24px}
+.partners small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11.5px DM;color:#dbe8f2}
+.eco .operations.swap{display:grid;grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr);gap:8px;align-items:center;margin:0 0 12px}
+.operations.swap>:not(.slot,.turn,input[type=hidden]){grid-column:1/-1}
+.swap .turn{display:grid;place-items:center}
+.swap .turn .ico{width:22px;height:22px;color:var(--ring)}
+.slot{display:grid;gap:7px;padding:8px 10px 10px;border-radius:14px;background:#ffffff0d}
+.slot>small{font:600 12px DM;color:#a9c0d2}
+.slot .pick{display:flex;align-items:center;justify-content:center;gap:6px;height:46px;border:1px solid #ffffff2e;border-radius:12px;background:#ffffff0f}
+.slot .pick:hover,.slot .pick[aria-expanded=true]{border-color:var(--ring)}
+.slot .pick .ico{width:28px;height:28px;color:#f4d58d}
+.slot .pick .ico+.ico{width:14px;height:14px;color:#a9c0d2}
+.eco .operations .slot :is(input,select){height:40px;padding:0 8px;border-radius:11px;font:700 16px DM;text-align:center}
+.eco .operations .slot select{font-size:14px;text-align:left}
+.slot>span{display:flex;align-items:center;gap:5px;font:700 14px DM;color:#e4f1fb}
+.slot>span .ico{width:17px;height:17px;color:#f4d58d}
+.slot>span b{margin-left:auto}
+.swap .strip{margin:0}
+.details .swap .primary{height:44px;margin:0;border-radius:12px;font-size:15px}
+.details .lockout{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;padding:10px;border-radius:12px;background:#ffffff0d;font:650 13.5px DM;color:#ffcf9a}
+.lockout .ico{width:16px;height:16px}
+.eco .operations.own>.amount{grid-column:1}
+.eco .operations.own>.daily{grid-column:3;height:42px;justify-content:center}
+#move-out{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+#move-out>strong{font:750 16px DM;color:#ffdf9e}
+#move-out>small{display:flex;align-items:center;gap:5px;font:600 13px DM;color:#c4d5e4}
+#move-out>small .ico{width:15px;height:15px}
+.details #move-out .primary{flex:1;min-width:140px;margin-left:auto}
 .details .oprow small{display:block}
 .oprow>.ico{width:20px;height:20px;flex:none;color:#7cf7e1}
 .oprow>.ico+span{flex:1;margin-left:4px}
@@ -1054,7 +1201,7 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
  #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .yields{order:0;flex:1 1 0!important;height:36px;flex-wrap:wrap;align-items:flex-start;overflow:hidden;border:0}
  #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .yield{flex:none;height:36px;padding:0 7px}
  #game:is(.province-open[data-inspector=open],:has(#overlay:not(:empty))) .purse{height:34px}
- #overlay:not(:empty),#overlay:has(.planner),#panel{top:calc(var(--top) + var(--strip));height:calc(100dvh - var(--top) - var(--strip))}
+ #overlay:not(:empty),#panel{top:calc(var(--top) + var(--strip));height:calc(100dvh - var(--top) - var(--strip))}
  #overlay .dialog,#panel{padding-top:0}
  #game.province-open #panel-close{top:calc(var(--top) + var(--strip) + 15px)}
  :root{--strip:44px}
@@ -1074,6 +1221,8 @@ button.lab-need span{text-decoration:underline;text-underline-offset:3px}
  .goal-link,.chip,.tiny,.details>.tiny,.camptabs button,.economy_tab button,.segments button{min-height:40px}
  .goal-link{padding:0 4px 0 0}
  button.name{min-height:36px}
+ .eco .only{width:44px;height:44px}
+ .daily,.details .back,.sheet>button{min-height:40px}
  .language{font-size:16px}
  #panel .details .workqueue,.sides .chips{max-height:none;overflow:visible}
 }

@@ -112,6 +112,37 @@ fn own_trucks_carry_goods_free_of_freight_and_return_on_arrival() {
     g.apply(&w, Command::Junction(manage)).unwrap();
     assert_eq!(g.network.nodes[&town].trucks, 0);
 }
+/// Any number of units travels between own towns, and towns abroad buy whole lots.
+#[test]
+fn own_provinces_send_each_other_what_they_like() {
+    let (w, mut g) = setup();
+    let price = |g: &Game, n: i64| g.quote(&w, transfer(&w, n)).map(|q| q.freight);
+    for n in [0, -1, 501] {
+        assert!(price(&g, n).is_err(), "{n}");
+    }
+    // A part of a lot costs as much as all of it.
+    assert_eq!(price(&g, 1), price(&g, 50));
+    assert_eq!(price(&g, 51), price(&g, 100));
+    let d = transfer(&w, 37);
+    let held = |g: &Game, i: usize| g.camps[i].stores[0];
+    let before = held(&g, d.home);
+    send(&w, &mut g, d, false);
+    assert_eq!(held(&g, d.home), before - 37 * 5);
+    let mut g = reload(&g, &w);
+    assert_eq!(g.trade.shipments[0].deal, d);
+    let left = g.trade.shipments[0].end - g.now;
+    let mut empty = g.clone();
+    empty.trade.shipments.clear();
+    g.tick(&w, left);
+    empty.tick(&w, left);
+    assert_eq!(held(&g, d.other), held(&empty, d.other) + 37 * 5);
+    let abroad = Deal {
+        other: w.id("PG"),
+        partner: UMBRIA,
+        ..transfer(&w, 60)
+    };
+    assert!(g.quote(&w, abroad).is_err());
+}
 #[test]
 fn daily_routes_keep_their_trucks_until_the_last_cargo_arrives() {
     let (w, mut g) = setup();

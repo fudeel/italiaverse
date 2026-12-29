@@ -184,7 +184,8 @@ impl App {
                     "budget" => self.layer = 2,
                     "stock" | "market" => {
                         self.layer = 1;
-                        self.economy_tab = usize::from(key == "market")
+                        let door = self.market_door();
+                        self.turn_page(if key == "market" { door } else { PRODUCTION })
                     }
                     "happiness" => self.layer = 2,
                     "spy" => self.open("espionage"),

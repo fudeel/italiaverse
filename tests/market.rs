@@ -77,6 +77,31 @@ fn buy(w: &World, g: &mut Game, r: usize, listing: u32, qty: i64) -> Result<(), 
         }),
     )
 }
+/// Pay a computer government with goods instead of gold.
+fn swap(
+    w: &World,
+    g: &mut Game,
+    r: usize,
+    listing: u32,
+    lot: i64,
+    good: usize,
+) -> Result<(), String> {
+    g.region = r;
+    let province = g.home(w);
+    let order = Action::Swap {
+        listing,
+        province,
+        qty: lot,
+        good,
+    };
+    g.apply(w, Command::Trade(order))
+}
+/// Goods are paid with goods only by whoever has a warehouse.
+fn depot(w: &World, g: &mut Game, r: usize) {
+    let town = g.capital(r);
+    let node = g.network.nodes.entry(w.depot(town)).or_default();
+    (node.province, node.warehouse) = (town, true);
+}
 fn close(w: &World, g: &mut Game, r: usize, id: u32) -> Result<(), String> {
     g.region = r;
     g.apply(w, Command::Trade(Action::Close(id)))
@@ -134,6 +159,8 @@ fn a_request_pays_at_once_and_the_goods_come_on_their_own() {
 #[test]
 fn nobody_promises_more_than_there_is() {
     let (w, mut g) = setup();
+    depot(&w, &mut g, LAZIO);
+    depot(&w, &mut g, UMBRIA);
     g.region = LAZIO;
     let before = g.clone();
     for price in [
@@ -170,6 +197,8 @@ fn nobody_promises_more_than_there_is() {
 #[test]
 fn a_sale_takes_any_good_and_goes_to_the_buyer() {
     let (w, mut g) = setup();
+    depot(&w, &mut g, LAZIO);
+    depot(&w, &mut g, UMBRIA);
     let lot = units(OIL, 40);
     let price = units(IRON, 25);
     let id = post(&w, &mut g, LAZIO, false, lot, price, Audience::Market).unwrap();
@@ -182,6 +211,120 @@ fn a_sale_takes_any_good_and_goes_to_the_buyer() {
     arrive(&w, &mut g);
     assert!(told(&g, UMBRIA));
     assert_eq!(stock(&g, UMBRIA, OIL), 140);
+}
+#[test]
+fn goods_for_goods_take_a_warehouse_on_both_sides() {
+    let (w, mut g) = setup();
+    let (lot, price) = (units(OIL, 40), units(IRON, 25));
+    let one = Audience::Player(UMBRIA);
+    let before = g.clone();
+    assert!(!g.barters(LAZIO));
+    assert!(post(&w, &mut g, LAZIO, false, lot, price, one).is_err());
+    assert_eq!(g, before);
+    // Gold needs no warehouse.
+    let id = post(&w, &mut g, LAZIO, false, lot, gold(9), one).unwrap();
+    close(&w, &mut g, LAZIO, id).unwrap();
+    // One that is under construction does not count yet.
+    depot(&w, &mut g, LAZIO);
+    let town = w.depot(g.capital(LAZIO));
+    g.network.nodes.get_mut(&town).unwrap().warehouse = false;
+    assert!(post(&w, &mut g, LAZIO, false, lot, price, one).is_err());
+    depot(&w, &mut g, LAZIO);
+    let id = post(&w, &mut g, LAZIO, false, lot, price, one).unwrap();
+    let before = g.clone();
+    assert!(take(&w, &mut g, UMBRIA, id).is_err());
+    g.region = LAZIO;
+    assert_eq!(g, before);
+    depot(&w, &mut g, UMBRIA);
+    take(&w, &mut g, UMBRIA, id).unwrap();
+    assert_eq!(g.network.regions[LAZIO].reserve[IRON], 125);
+}
+#[test]
+fn computer_governments_take_goods_instead_of_gold() {
+    let (w, mut g) = setup();
+    g.open_market(&w);
+    let sale = |g: &Game, k: usize| {
+        let mut all = g.network.commerce.listings.iter();
+        all.find(|l| l.good == k && !g.human(l.owner))
+            .unwrap()
+            .clone()
+    };
+    let wood = sale(&g, 1);
+    let before = g.clone();
+    assert!(swap(&w, &mut g, LAZIO, wood.id, 50, FOOD).is_err());
+    depot(&w, &mut g, LAZIO);
+    // Nor for itself, for a good that does not exist or for more than there is.
+    for (id, qty, good) in [
+        (wood.id, 50, 1),
+        (wood.id, 50, 8),
+        (wood.id, 0, FOOD),
+        (wood.id, wood.qty + 1, FOOD),
+        (999, 50, FOOD),
+    ] {
+        assert!(swap(&w, &mut g, LAZIO, id, qty, good).is_err());
+    }
+    assert_eq!(g.network.commerce, before.network.commerce);
+    let price = g.in_goods(&wood.part(50).unwrap(), FOOD).unwrap().price;
+    let (food, gold) = (g.funds(LAZIO, Some(FOOD)), g.regions[LAZIO].gold);
+    let paid = g.funds(wood.owner, Some(FOOD));
+    swap(&w, &mut g, LAZIO, wood.id, 50, FOOD).unwrap();
+    assert_eq!(price.good, Some(FOOD));
+    assert_eq!(g.funds(LAZIO, Some(FOOD)), food - price.amount);
+    assert_eq!(g.regions[LAZIO].gold, gold);
+    assert!(g.funds(wood.owner, Some(FOOD)) > paid);
+    assert_eq!(g.arriving(g.home(&w), 1), 50);
+    let left = g.network.commerce.listings.iter();
+    assert_eq!(
+        left.clone().find(|l| l.id == wood.id).unwrap().qty,
+        wood.qty - 50
+    );
+    let mut g = reload(&g, &w);
+    // A player names the price of an own offer.
+    let id = post(
+        &w,
+        &mut g,
+        UMBRIA,
+        false,
+        units(OIL, 10),
+        Payment {
+            good: None,
+            amount: 5,
+        },
+        Audience::Market,
+    )
+    .unwrap();
+    assert!(swap(&w, &mut g, LAZIO, id, 10, FOOD).is_err());
+}
+/// Whoever swaps a good away and back has less of it than before.
+#[test]
+fn nobody_gains_by_swapping_in_circles() {
+    let (w, mut g) = setup();
+    g.open_market(&w);
+    for _ in 0..3 {
+        g.tick(&w, 1440 - g.now % 1440);
+    }
+    let sales: Vec<_> = g.network.commerce.listings.clone();
+    let sales = sales.into_iter().filter(|l| !g.human(l.owner));
+    // The least of a good that buys a unit of another.
+    let mut rate = [[f64::MAX; 8]; 8];
+    for l in sales {
+        for (k, row) in rate.iter_mut().enumerate() {
+            if let Some(l) = g.in_goods(&l, k) {
+                row[l.good] = row[l.good].min(l.unit_price())
+            }
+        }
+    }
+    for via in 0..8 {
+        for a in 0..8 {
+            for b in 0..8 {
+                rate[a][b] = rate[a][b].min(rate[a][via] * rate[via][b])
+            }
+        }
+    }
+    assert!(rate[FOOD][1] < f64::MAX);
+    for (k, row) in rate.iter().enumerate() {
+        assert!(row[k] >= 1., "{k} {}", row[k])
+    }
 }
 #[test]
 fn food_comes_from_the_warehouse_and_then_from_the_fullest_town() {
@@ -206,6 +349,16 @@ fn food_comes_from_the_warehouse_and_then_from_the_fullest_town() {
     assert_eq!(g.funds(LAZIO, Some(FOOD)), all - 250);
     close(&w, &mut g, LAZIO, id).unwrap();
     assert_eq!(g.funds(LAZIO, Some(FOOD)), all);
+    // More of it comes from all towns, down to the same level.
+    let lot = units(FOOD, 600);
+    let mut even = g.clone();
+    even.network.nodes.get_mut(&w.depot(rome)).unwrap().stock[FOOD] = 0;
+    post(&w, &mut even, LAZIO, false, lot, gold(5), Audience::Market).unwrap();
+    let own = (0..even.camps.len()).filter(|&i| even.provinces[i].owner == LAZIO);
+    let stores: Vec<_> = own.map(|i| even.camps[i].stores[FOOD] / 5).collect();
+    let (least, most) = (stores.iter().min().unwrap(), stores.iter().max().unwrap());
+    assert!(*least > 0 && most - least <= 1, "{stores:?}");
+    let lot = units(FOOD, 250);
     // A full town passes the rest on.
     let home = g.home(&w);
     g.camps[home].stores[FOOD] = MAX_STOCK * 5;
@@ -496,6 +649,7 @@ fn computer_governments_always_sell_food_wood_and_stone() {
 #[test]
 fn open_offers_and_goods_on_the_road_survive_the_new_market() {
     let (w, mut g) = setup();
+    depot(&w, &mut g, UMBRIA);
     let (iron, oil) = (units(IRON, 60), units(OIL, 20));
     post(&w, &mut g, UMBRIA, false, iron, gold(330), Audience::Market).unwrap();
     post(

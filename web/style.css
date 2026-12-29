@@ -210,12 +210,9 @@ button:disabled{opacity:.52;cursor:default}
 .details .secondary,.details .primary{margin:12px 0 5px}
 .details .secondary{border-color:#abbfce77;background:#24394a;color:#ecf0f3}
 .details .secondary .ico{color:var(--accent);width:17px}
-.datum,.gauge,.line,.taxform label,.pickunit,.labor{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.datum,.line,.taxform label,.pickunit,.labor{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .datum{min-height:39px;border-bottom:1px solid var(--rim);color:#c6d2d9}
 .datum b{font-weight:600;color:#f7ecdb}
-.gauge{font-size:13px;margin:17px 0}
-.gauge span{width:90px}
-.gauge .track i{background:var(--accent)}
 .taxform,.mood,.selection{padding:14px 15px;background:#0c1926a1;border:1px solid #9bbec333;border-radius:8px;margin:10px 0}
 .taxform input{width:100%;accent-color:var(--accent);cursor:pointer;margin:14px 0}
 .taxform label{font-weight:650}
@@ -354,18 +351,18 @@ body:is([data-mode="0"],[data-mode="5"]) #provinces{mix-blend-mode:normal;opacit
 .political-key i,.spectrum{background:linear-gradient(90deg,#af343e,#ea9174,#e9cf92,#a9ce83,#239774)}
 .political-key small{font-size:12px}
 body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{left:auto;right:155px;transform:none;max-width:calc(100% - 500px)}
-.opinion,.balance,.fallout,.shipment{background:#0d1a26a8;border:1px solid #91adbd3b;border-radius:8px;padding:12px 14px}
-.opinion small,.diplomat small,.policy small,.footnote,.commodities small,.shipment small,.network,.comparison small,.fallout small{display:block;color:#bbcbd6;font:450 12.5px/1.45 DM}
+.opinion,.balance,.fallout{background:#0d1a26a8;border:1px solid #91adbd3b;border-radius:8px;padding:12px 14px}
+.opinion small,.diplomat small,.policy small,.footnote,.network,.fallout small{display:block;color:#bbcbd6;font:450 12.5px/1.45 DM}
 .opinion .line div b{font:650 20px var(--face);color:var(--bright)}
 .spectrum{height:6px;border-radius:6px;position:relative;margin:12px 3px}
 .spectrum i{position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:#102232;border:2px solid #fff9db;box-shadow:0 1px 5px #000}
 .rating{display:inline-block;font:700 14px DM;min-width:45px;padding:5px;text-align:center;border-radius:6px;background:#ffe4a314;color:#ffe4a3;font-variant-numeric:tabular-nums}
 .opinion .rating{font-size:24px;padding:4px 10px}
-.positive,.commodities .positive,.fallout .positive{color:#91e9b9}
-.negative,.commodities .negative,.fallout .negative{color:#ffac99}
+.positive,.fallout .positive{color:#91e9b9}
+.negative,.fallout .negative{color:#ffac99}
 .rating.positive{background:#59bc7e24}
 .rating.negative{background:#f6796121}
-.diplomat,.policy,.duo,.shipment,.segments{display:flex;align-items:center;gap:10px;width:100%}
+.diplomat,.policy,.duo,.segments{display:flex;align-items:center;gap:10px;width:100%}
 .diplomat,.policy{text-align:left;justify-content:space-between;padding:11px 1px;min-height:56px;border-bottom:1px solid var(--rim)}
 .diplomat .crest{width:31px}
 .diplomat span,.policy div{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -384,12 +381,6 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{left:auto;right:1
 .fallout .line,.balance .line{font:450 13px/1.35 DM;color:#d4dfe2;min-height:26px;margin:3px 0;text-align:left}
 .fallout .line b,.balance .line b{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fallout small{margin:6px 0 0}
-.commodities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.commodities button{display:grid;text-align:left;justify-content:stretch;gap:2px;border-radius:7px;background:#0e1e2b;border:1px solid #89a9bf55;padding:10px}
-.commodities b{font-size:20px;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
-.commodities small:last-child{font-size:12px}
-.commodities button[aria-pressed=true]{border-color:#8dddc2;background:#184040}
-.commodities button:hover{border-color:var(--accent)}
 .balance{margin:10px 0 0;padding:7px 12px}
 .balance .line>b:first-child{margin-right:0;margin-left:auto}
 .balance .line{flex-wrap:wrap}
@@ -399,15 +390,7 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{left:auto;right:1
 .segments{border:1px solid #a3d8d044;border-radius:6px;background:#091925;padding:3px;gap:4px}
 .segments button{flex:1;font-weight:600;min-height:34px;border-radius:4px;color:#c1d0d5}
 .segments button[aria-pressed=true]{background:#2c6255;color:#d5ffed;box-shadow:0 1px 3px #0005}
-.trade-form .fields{margin:9px 0 12px}
-.trade-form label,.trade-form select,.content .row div{min-width:0}
-.trade-form .primary{margin-top:10px}
-.trade-form .line{margin:6px 0}
-.comparison{min-height:32px}
-.shipment{justify-content:space-between;text-align:left;margin:12px 0 5px}
-.shipment>div{flex:1;min-width:0;overflow-wrap:anywhere}
-.shipment>div:last-child{text-align:right}
-.shipment b{font-size:15px;color:#ffedc5}
+.content .row div{min-width:0}
 .content .row div,.content .row strong,.choices span{overflow-wrap:anywhere}
 .content .row{gap:8px}
 .dialog{min-width:0}
@@ -416,14 +399,11 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{left:auto;right:1
 @media(max-width:760px){
  .political-key{gap:5px}
  .political-key small{font-size:11px}
- .commodities button{padding:7px}
- .commodities b{font-size:17px}
  .opinion{padding:9px 12px}
  .opinion .line div b{font-size:17px}
  .spectrum{margin:9px 3px}
  .duo button{gap:5px;font-size:13px}
  .dialog .title{padding:10px 14px}
- .trade-form select{padding:4px;font-size:14px}
 }
 @media(max-width:395px){
  .political-key i{width:32px}
@@ -478,21 +458,21 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .content,.details{scrollbar-color:#34546e transparent}
 .details h3,.content h3{font-size:12px;text-transform:uppercase;letter-spacing:1.3px;font-weight:740}
 .details b,.content b{font-weight:650}
-.row b,.diplomat span b,.policy div b,.shipment b,.datum b,.content p b,.fields label{color:#e8f4ff}
+.row b,.diplomat span b,.policy div b,.datum b,.content p b,.fields label{color:#e8f4ff}
 .content .row strong{color:var(--accent)}
 .row .ico:last-child,.policy .ico:last-child{opacity:.65}
 .details .row{padding-inline:6px}
 .details .row:hover,.policy:hover,.diplomat:hover,.freight-row:hover{border-radius:9px;background:#20384e8c}
 .details p,.content p,.footnote{color:#adc2d5}
-.opinion,.balance,.selection,.fallout,.shipment,.mood,.taxform{background:#122539;border-color:#95bcdf2e;border-radius:13px}
+.opinion,.balance,.selection,.fallout,.mood,.taxform{background:#122539;border-color:#95bcdf2e;border-radius:13px}
 .opinion{padding:14px 16px}
 .opinion .line{margin:0}
 .opinion .line div b{font-size:23px;letter-spacing:-.6px}
 .opinion small:first-child{color:#a7bdd3}
 .opinion .rating{border-radius:10px;padding:8px 13px}
 .rating.neutral{background:#a0bacd24;color:#cde2fa}
-.rating.positive,.positive,.commodities .positive{color:#6af2b8}
-.negative,.rating.negative,.commodities .negative{color:#ff9797}
+.rating.positive,.positive{color:#6af2b8}
+.negative,.rating.negative{color:#ff9797}
 .primary,.secondary,.details .secondary,.danger,.tiny,.choices button,.quick button{border:1px solid #36526c;background:#1a3047;box-shadow:none;border-radius:9px;color:#e8f5ff}
 .primary{border-color:transparent;background:var(--accent);color:#082334;font-weight:760}
 .primary .ico{color:inherit;filter:none}
@@ -504,16 +484,7 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .segments button[aria-pressed=true]{background:#1b4051;color:var(--accent)}
 #toast:not(:empty){border-radius:10px;border-color:var(--accent);background:#0f2239}
 .rig{display:block;width:100%;height:auto;filter:drop-shadow(0 6px 4px #04142270)}
-.goods-head h3:first-child,.goods-head h3{margin:0}
-.goods-head h3:after{display:none}
-.goods-head small,.vehicle-title small,.journey small,.freight-row small,.quote-rig small{color:#a5bdd2;display:block;font:480 12px/1.5 DM}
-.goods-head{margin:1px 0 12px}
-.commodities button{align-content:start;border-radius:12px;gap:1px;background:linear-gradient(145deg,#192f46,#102237);border-color:#28425c}
-.commodities .rig{height:clamp(43px,4.4vw,71px);margin:-2px 0 5px}
-.commodities button[aria-pressed=true]{background:#113839;border-color:var(--accent)}
-.commodities button small:first-of-type{font-weight:640}
-.commodities b{font-size:21px}
-.commodities+.balance{padding:8px 14px}
+.vehicle-title small,.journey small,.freight-row small{color:#a5bdd2;display:block;font:480 12px/1.5 DM}
 .freight-row{display:flex;text-align:left;width:100%;gap:9px;padding:11px 3px;justify-content:flex-start;border-bottom:1px solid var(--rim)}
 .freight-row .rig{width:24%;max-width:92px;flex:none}
 .freight-row>span{display:grid;flex:1;gap:3px;min-width:0}
@@ -521,7 +492,7 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .freight-row .track{display:block;margin-top:3px;height:4px}
 .freight-card{border:1px solid #30615e;border-radius:15px;background:linear-gradient(135deg,#102438,#144044);padding:15px;margin-top:12px}
 .freight-card.armored{--accent:#ffcf60;border-color:#79623c;background:linear-gradient(135deg,#142739,#42342b)}
-.vehicle-title,.journey,.quote-rig{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.vehicle-title,.journey{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .vehicle-title .rig{width:42%;margin:-5px 0}
 .vehicle-title h2,.empty-fleet h2{font-size:19px;letter-spacing:-.5px;line-height:1.15;margin:4px 0}
 .vehicle-title b{color:var(--accent);font-size:16px}
@@ -534,13 +505,6 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .empty-fleet{text-align:center;background:#12273b;padding:12px 18px;border-radius:13px}
 .empty-fleet .rig{height:106px}
 .empty-fleet p{margin:5px 0}
-.quote-rig{padding:0 7px;text-align:center;justify-content:space-evenly}
-.quote-rig .rig{width:19%;max-width:92px}
-.quote-rig b{color:var(--accent)}
-.trade-form .shipment{padding:9px 12px}
-.trade-form .balance .line{min-height:21px}
-.trade-form .footnote{margin:4px 0}
-.trade-form .balance{margin:3px 0 9px}
 @media(min-width:761px) and (max-width:965px){
  .political-key{padding:0 7px}.political-key i{width:39px}
 }
@@ -549,9 +513,6 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
  .scene .crest{width:34px}.scene>.mini{right:14%}.scene small{font-size:9px}
  .economy_tab{padding:5px 11px}.economy_tab button{min-height:31px;font-size:13px}
  .details{padding-top:11px}
- .commodities b{font-size:17px}
- .commodities button .rig{height:47px;margin:0 0 1px}
- .goods-head{margin:0 0 7px}
  .vehicle-title .rig{height:65px}
  .freight-card{padding:11px;margin-top:8px}
  .journey{margin:7px 0 9px;padding-top:7px}
@@ -601,13 +562,6 @@ body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #provinces{opacity:.68;
 .stops .closed{background:#4a1820;color:#ffb8b0;box-shadow:inset 0 0 0 1px #ff6b6b}
 .stops i{color:#7f97ab;font-style:normal}
 .passage .rating{flex:none}
-/* Plans replace the inspector instead of covering the map, so the whole road stays in view. */
-#overlay:has(.planner){inset:var(--head) 0 0 auto;width:var(--panel);background:none;backdrop-filter:none;padding:0;display:flex;place-items:stretch;z-index:6}
-.planner{width:100%;max-width:none;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:-6px 0 24px #020e1a80}
-@media(max-width:760px){
- #overlay:has(.planner){inset:var(--split) 0 0;width:auto}
- .planner{border-width:1px 0 0}
-}
 
 /* Fewer words: tips, briefs, odds and conflicts */
 #hint:empty{display:none}
@@ -872,8 +826,6 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 .choices span small{display:block;font-size:11px;color:#8fa9c0;font-weight:600}
 .choices button:disabled{opacity:.45}
 .lobby .fields label{grid-column:span 2}
-@media(max-width:880px){
-}
 @media(max-width:760px){
  .summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.summary b{font-size:18px}.summary span{display:none}.summary>div{padding:8px 10px}
  .sides,.columns{grid-template-columns:minmax(0,1fr)}
