@@ -101,10 +101,11 @@ try {
   const one=S.product("1Token",99),ten=S.product("10Token",799),fifty=S.product("50Token",2999);
   S.product("Mug",1200);
   S.product("5Token",449,{product:{active:false}});
+  S.product("2Token",25,{currency:"chf"});
   check=await command(["--check"],keys);
   assert.equal(check.code,0,check.text);
   assert.match(check.text,/project sample-project answers/);
-  assert.match(check.text,/test money, 3 products for tokens: 1Token, 10Token, 50Token\nStripe: the game cannot sell Mug/);
+  assert.match(check.text,/test money, 3 products for tokens: 1Token, 10Token, 50Token\nStripe: the game cannot sell 2Token\. It costs less than 0\.50 CHF.*\nStripe: the game cannot sell Mug\. The number of tokens/);
   assert.equal(S.users.size,0,"a check creates nobody");
   // Whoever signed up before this second is from before.
   await delay(1100);
@@ -150,7 +151,8 @@ try {
   await until("Marco is out of admin",()=>documents("admin").length===1);
   let state=(await admin("server")).services;
   assert.deepEqual([state.firebase.project,state.firebase.connected,state.firebase.landing,state.firebase.nameless],[PROJECT,true,null,false]);
-  assert.deepEqual([state.stripe.mode,state.stripe.offers,state.stripe.odd.map(o=>o[0]),state.stripe.webhook],["test",3,["Mug"],true]);
+  assert.deepEqual([state.stripe.mode,state.stripe.offers,state.stripe.odd.map(o=>o[0]),state.stripe.webhook],["test",3,["2Token","Mug"],true]);
+  assert.match(JSON.stringify((await boss("admin",{op:"server"},200,it)).services.stripe.odd),/Costa meno di 0\.50 CHF.*Manca il numero/);
 
   /* Signing up, with an email that confirms the address */
   await anna("register",person("Anna"),200,it);

@@ -80,6 +80,19 @@ fn tokens(product: &Value) -> Option<i64> {
 }
 /// Currencies with another number of decimals than two.
 const WHOLE: &str = "bif clp djf gnf huf isk jpy kmf krw mga pyg rwf twd ugx vnd vuv xaf xof xpf bhd jod kwd omr tnd";
+/// The smallest payment that Stripe takes. https://docs.stripe.com/currencies has the list.
+fn least(currency: &str) -> i64 {
+    match currency {
+        "gbp" => 30,
+        "aed" | "myr" | "pln" | "ron" => 200,
+        "dkk" => 250,
+        "nok" | "sek" => 300,
+        "hkd" => 400,
+        "mxn" | "thb" => 1000,
+        "czk" => 1500,
+        _ => 50,
+    }
+}
 /// Turn the prices of Stripe, with their products, into what the store shows.
 fn sort(prices: &[Value]) -> Shelf {
     let mut shelf = Shelf::default();
@@ -112,6 +125,12 @@ fn sort(prices: &[Value]) -> Shelf {
             shelf.odd.push((name, t!("shop.no_plain_price").into()));
             continue;
         }
+        let least = least(currency);
+        if cents < least {
+            let least = format!("{:.2} {}", least as f64 / 100., currency.to_uppercase());
+            shelf.odd.push((name, t!("shop.too_cheap", least)));
+            continue;
+        }
         shelf.offers.push(Offer {
             code: code.into(),
             price: price["id"].as_str().unwrap_or_default().into(),
@@ -140,7 +159,7 @@ pub(super) fn refresh(cfg: &Config) -> Answer<Shelf> {
             _ => break,
         }
     }
-    let mut shelf = sort(&prices);
+    let mut shelf = language::coded(|| sort(&prices));
     shelf.at = now();
     *SHELF.write().unwrap_or_else(|e| e.into_inner()) = shelf.clone();
     Ok(shelf)
@@ -317,6 +336,7 @@ fn products_of_the_dashboard() {
             product("prod_m", "5 Token + 1", json!("price_m")),
         ),
         yen,
+        price("price_c", 49, product("prod_c", "2Token", json!("price_c"))),
     ]);
     let short: Vec<_> = shelf
         .offers
@@ -332,7 +352,7 @@ fn products_of_the_dashboard() {
         ]
     );
     let odd: Vec<_> = shelf.odd.iter().map(|o| o.0.as_str()).collect();
-    assert_eq!(odd, ["T-shirt", "5 Token + 1", "7 token"]);
+    assert_eq!(odd, ["T-shirt", "5 Token + 1", "7 token", "2Token"]);
     for (name, n) in [
         ("100Token", Some(100)),
         ("50 gettoni", Some(50)),

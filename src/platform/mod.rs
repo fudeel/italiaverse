@@ -195,8 +195,9 @@ fn check(db: &Connection, cfg: &Config) -> std::result::Result<String, String> {
                 names.len(),
                 names.join(", ")
             ));
-            for (name, _) in &shelf.odd {
-                said.push(format!("Stripe: the game cannot sell {name}."));
+            for (name, why) in &shelf.odd {
+                let why = language::current().read(why);
+                said.push(format!("Stripe: the game cannot sell {name}. {why}"));
             }
         }
         _ if !cfg.secret.is_empty() => {

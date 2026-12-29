@@ -327,6 +327,13 @@ thread_local! {
 pub fn speak_coded() {
     VOICE.set(Voice::Coded)
 }
+/// Coded texts from this work alone, for something that people with different languages read.
+pub fn coded<T>(work: impl FnOnce() -> T) -> T {
+    let before = VOICE.replace(Voice::Coded);
+    let done = work();
+    VOICE.set(before);
+    done
+}
 pub fn speak(code: &str) {
     if let Some(n) = all().iter().position(|l| l.code == code) {
         VOICE.set(Voice::Language(n))

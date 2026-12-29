@@ -2299,7 +2299,8 @@
   },
   "shop": {
     "no_number_tokens": "Manca il numero di gettoni. Scrivilo nel nome, come 10Token, o nel metadato “tokens” del prodotto.",
-    "no_plain_price": "Serve un prezzo fisso, una tantum, in una valuta con i centesimi."
+    "no_plain_price": "Serve un prezzo fisso, una tantum, in una valuta con i centesimi.",
+    "too_cheap": "Costa meno di {0}, il minimo che Stripe accetta. Alza il prezzo su Stripe."
   },
   "auth": {
     "enter_valid_email_address": "Inserisci un indirizzo email valido.",

@@ -2126,7 +2126,8 @@
   },
   "shop": {
     "no_number_tokens": "The number of tokens is missing. Write it in the name, such as 10Token, or in the metadata field “tokens” of the product.",
-    "no_plain_price": "It needs one fixed, one-time price in a currency with cents."
+    "no_plain_price": "It needs one fixed, one-time price in a currency with cents.",
+    "too_cheap": "It costs less than {0}, the least that Stripe takes. Raise the price at Stripe."
   },
   "auth": {
     "enter_valid_email_address": "Enter a valid email address.",
