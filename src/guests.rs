@@ -52,10 +52,10 @@ impl Game {
         let d = &self.diplomacy;
         let mut passage = d.passage.iter().filter(|p| p.until > self.now);
         let mut guests = self.network.guests.iter();
+        let uninvited = |i: usize| self.provinces[i].owner == b && !self.admits(i, a);
         !self.friends(a, b)
-            && !d.open_borders(b, a)
             && !passage.any(|p| (p.owner, p.guest) == (b, a))
-            && guests.any(|g| g.region == a && self.provinces[g.province].owner == b)
+            && guests.any(|g| g.region == a && uninvited(g.province))
     }
     /// Everywhere a government has guests, by local area.
     pub fn lodgings(&self, w: &World, r: usize) -> Vec<usize> {

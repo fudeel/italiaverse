@@ -89,7 +89,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `spies`, `cover` | Room for more spies, and points taken off the risk of your own. Completed projects add up. |
 | `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
-| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
+| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, how many percent more the people of a province give at full trust, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
 | `points`, `points_per_row` | The most talent points a government can have, and how many in a branch open each further row. One point comes every midnight. |
 | Branch `slot` | The kind of policies above its talents: `Economic`, `Military`, `Diplomatic` or `Wildcard`. A kind that no branch names goes to the first one. |
 | Talent `row`, `column`, `ranks`, `requires` | Its place in the branch, its ranks, and a talent above it in the same column that needs all of its ranks first. Keep the `id`, because campaigns store it. |

@@ -458,6 +458,33 @@ try {
   assert.equal(action("order:aid").Send.kind,"Aid");
   assert.equal(overlay(),"");
   assert.doesNotMatch(html.get("launch"),/open:ledger|open:army|Forces/);
+  assert.match(html.get("panel"),/class='passing negative'/);
+  assert.doesNotMatch(html.get("panel"),/"Care"|class='gates'/);
+  // An own province shows the trust of its people, its guard against spies and its border.
+  const home=reset.provinces.findIndex(p=>p.owner===reset.region);
+  send("pick:"+home);
+  const orders=()=>[...html.get("panel").matchAll(/data-action='act:([^']+)'/g)].map(m=>JSON.parse(m[1]));
+  assert.deepEqual(orders().flatMap(o=>o.Care?[o.Care]:[]),[[home,"Meeting"],[home,"Aid"],[home,"Guard"]]);
+  assert.match(html.get("panel"),/Trust of the people<\/b><strong>0%/);
+  assert.deepEqual(orders().flatMap(o=>o.Border?[o.Border.Set[2]]:[]),[true,false,null]);
+  assert.match(html.get("panel"),/aria-pressed='true'>[^]*?<span>By treaty/);
+  const trusted=await state({Care:[home,"Meeting"]});
+  assert.equal(trusted.provinces[home].trust,10);
+  assert.match(html.get("panel"),/<strong>10%<\/strong>/);
+  assert.match(html.get("panel"),/<button type='button' class='deed'[^>]*disabled/);
+  assert.equal((await state({Care:[home,"Guard"]})).provinces[home].guard,1);
+  await state(orders().find(o=>o.Border?.Set[2]===false));
+  assert.match(html.get("labels"),/href="#i-lock"/);
+  // The list lets one region through and leaves the others where they are.
+  assert.doesNotMatch(html.get("panel"),/class='nations'/);
+  send("gates");
+  const gate=()=>html.get("panel").match(/class='nations'>([^]*?)<\/div>/)[1];
+  assert.equal(gate().match(/aria-pressed='false'/g).length,19);
+  await state(JSON.parse(gate().match(/act:([^']+)'/)[1]));
+  assert.equal(gate().match(/aria-pressed='true'/g).length,1);
+  assert.match(html.get("labels"),/href="#i-unlock"/);
+  send("gates");
+  send("state:"+JSON.stringify({...reset,speed:1}));
   send("open:diplomacy");assert.match(overlay(),/Found a coalition/);
   assert.equal(overlay().match(/data-action='peer:/g).length,19);
   send("open:coalitions");assert.match(overlay(),/Make a coalition/);
@@ -748,7 +775,7 @@ try {
       5:/(soldiers|station):\d|Train \+|["']tab:[37]/,
       0:/class='leader|yield (war|calm)|relation-card|open:proposals|Diplomacy</,
       1:/hands:\d|crew:|worksite|economy_tab|lens-goods|todo/,
-      2:/class='mood'|taxform|deeds/,
+      2:/class='mood'|taxform|supply:\d|action='invest'/,
       4:/skybadge|sky-now|class='forecast'/,
     };
     const around=["labels","movement","showers","scenery","bar","ribbon","action","notes","balance","lens","panel"];

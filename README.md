@@ -249,7 +249,7 @@ The game opens on **Region**, where you build. **Troops** is for war, and the ot
 | --- | --- | --- |
 | 1 · Region | Cities, intersections, all buildings and the borders of every region | Press **Build**, choose a barracks and hold an intersection. |
 | 2 · Troops | Armies, who is friend and foe, attack and defense, the army buildings, barricades, traps and ports, and what the weather does to each kind of troops | Hold a troop marker until the ring is full, then hold a city or an intersection. |
-| 3 · Political | Opinion of your rule, treaties, envoys and your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
+| 3 · Political | Opinion of your rule, treaties, envoys, your reputation abroad and the borders of your provinces | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
 | 4 · Economy | Wealth, goods, production sites, shipments and workers | Select Roma, choose Food and check tonight's demand. |
 | 5 · Happiness | How people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
 | 6 · Weather | The sky over every province and the next 24 hours, with clouds, rain, snow and fog on the 3D map | Click a province you want to attack and wait for a clear day. |
@@ -366,12 +366,29 @@ A talent has one to three ranks, and each costs a point. A row opens when you ha
 | Base | 5, or what the rules of the campaign say |
 | Happy people | 0.2 for every population level at 100% happiness |
 | Economy | 0.15 for every population level at 100% employment and prosperity |
+| Trust of the people | Up to +50% of what the people of a province give, at 100% trust there |
 | Propaganda | +1% of what the people give for every 2 campaign points in foreign provinces, up to +75% |
 | Political presence | +10% of what the people give for each policy and +5% for each government with a treaty, a pact or a coalition, up to +75% |
 | Government and policies | The bonus of the form and of the policies |
 | Talents | Points a day and up to +85% of what the people give |
 
 Lazio starts with about 11 a day. The numbers are in [politics.json](data/politics.json).
+
+### Your own provinces
+
+Select one of your provinces in **Political**.
+
+| Order | What it does | Price |
+| --- | --- | --- |
+| Meet the people | +10% trust, more with a government or a policy that wins support | 40 gold and 4 influence, once a day |
+| Send aid | +8% to +48% trust, the most where jobs and wealth are missing | 150 gold, once a day |
+| Strengthen the guard | +10% risk for every foreign spy on a mission in this province and +1% a day for one that stays, up to three times | 150 gold and 6 influence, then twice and three times as much |
+
+Trust gives influence and makes it harder for other governments to win the province over. It falls by 3% a day, and a new owner starts from zero without a guard.
+
+**Borders** decides for each province whether the troops and cargoes of the other regions may cross it: **Open** to all, **Closed** to all, or **By treaty**, which is how every province starts. **Choose the regions** opens or closes it for one region at a time, and **Use in all my provinces** copies the choice. To let everybody through one province only, close it, copy that to all, and open the one you want. In **Political** a lock on the map marks a province that nobody may cross, and an open lock one that somebody may.
+
+Your choice counts more than a treaty. A computer government that had the right to cross thinks 10 points less of you when you close a province to it. Closed borders never stop an enemy at war, and a neutral country opens or closes its whole land at once.
 
 ### Diplomacy and war
 
@@ -437,7 +454,7 @@ A mission is different. It keeps a spy busy until it is over, and its card shows
 
 Nobody learns who sent a spy unless the spy is caught. A caught spy is lost, both governments read who sent it, and a computer government thinks 25 points less of you.
 
-The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the missions, lowers the risk of your spies and makes room for four more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points for a mission and 5 for a day of watching, and in the end turns a caught spy into one of yours.
+The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the missions, lowers the risk of your spies and makes room for four more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points for a mission and 5 for a day of watching, and in the end turns a caught spy into one of yours. You can also strengthen the guard of [one province](#your-own-provinces).
 
 ### Messages to other players
 

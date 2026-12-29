@@ -196,7 +196,7 @@ impl Game {
     /// belongs here.
     pub fn watch_at(&self, i: usize) -> u32 {
         let seat = if self.is_capital(i) { CAPITAL_RISK } else { 0 };
-        self.watch(self.provinces[i].owner) + seat
+        self.watch(self.provinces[i].owner) + self.guard(i) + seat
     }
     /// Points that the spies of a government take off their risk.
     pub fn cover(&self, r: usize) -> u32 {

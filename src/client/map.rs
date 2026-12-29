@@ -528,6 +528,12 @@ impl App {
                     write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(&self.g, p.until))).unwrap()
                 }
             }
+            // So may they cross every province that its government opened to them.
+            for (i, p) in self.w.places.iter().enumerate() {
+                if !self.g.owns(i) && self.gate(i) == Some("unlock") {
+                    write!(rights, r##"<use href="#p{i}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.city(), t!("borders.open_you")).unwrap()
+                }
+            }
         }
         html("passage", &rights);
         self.borders();
@@ -807,9 +813,13 @@ impl App {
             // The Economy view names the good that the number counts.
             let good = self.goods.filter(|_| show_score && self.layer == 1);
             let gap = if good.is_some() { 15. } else { 0. };
-            // Otherwise it shows in front of the name what the province makes.
-            let line = (self.layer == 1 && self.goods.is_none())
-                .then(|| art::GOOD_ICONS[self.g.product(&self.w, i)]);
+            // Otherwise it shows in front of the name what the province makes. The Political view
+            // has the border there, where somebody opened or closed it.
+            let line = match self.layer {
+                0 => self.gate(i),
+                1 if self.goods.is_none() => Some(art::GOOD_ICONS[self.g.product(&self.w, i)]),
+                _ => None,
+            };
             let front = if line.is_some() { 17. } else { 0. };
             let width = (city.chars().count() + star.chars().count()) as f32
                 * if highlight { 8. } else { 7. }

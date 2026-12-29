@@ -99,6 +99,9 @@ impl Game {
             .retain(|n| n.region != region || n.lost.is_some());
         self.network.spies.retain(|m| m.region != region);
         self.network.agents.retain(|a| a.region != region);
+        for p in self.provinces.iter_mut().filter(|p| p.owner == region) {
+            p.border = Default::default()
+        }
         for n in self
             .network
             .nodes

@@ -5,7 +5,8 @@
     "points_per_pct": 2,
     "policy_pct": 10,
     "tie_pct": 5,
-    "limit_pct": 75
+    "limit_pct": 75,
+    "trust_pct": 50
   },
   "points": 10,
   "points_per_row": 2,

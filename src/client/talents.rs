@@ -264,6 +264,13 @@ impl App {
             ),
             (
                 "mode:0".into(),
+                "heart",
+                t!("trust.people"),
+                t!("influence.trust_line").into(),
+                day.trust,
+            ),
+            (
+                "mode:0".into(),
                 "horn",
                 t!("mission.propaganda"),
                 t!(

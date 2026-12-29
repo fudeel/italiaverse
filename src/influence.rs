@@ -24,6 +24,12 @@ pub struct Sources {
     pub tie_pct: i64,
     /// The most that propaganda can add, and the most that presence can.
     pub limit_pct: i64,
+    /// Percent more from a province that trusts its government fully.
+    #[serde(default = "faithful")]
+    pub trust_pct: i64,
+}
+fn faithful() -> i64 {
+    50
 }
 impl Sources {
     pub(crate) fn valid(&self) -> bool {
@@ -33,6 +39,7 @@ impl Sources {
             self.policy_pct,
             self.tie_pct,
             self.limit_pct,
+            self.trust_pct,
         ];
         shares.iter().all(|v| (0..=1000).contains(v)) && (1..=10_000).contains(&self.points_per_pct)
     }
@@ -45,6 +52,8 @@ pub struct Influence {
     pub base: i64,
     pub happiness: i64,
     pub economy: i64,
+    /// What the trust of the people in their government adds.
+    pub trust: i64,
     pub propaganda: i64,
     pub presence: i64,
     pub policies: i64,
@@ -79,7 +88,7 @@ impl Game {
     /// The influence a government gains at the next midnight, by its sources.
     pub fn influence(&self, r: usize) -> Influence {
         let s = &POLITICS.influence;
-        let (mut happy, mut busy, mut points) = (0, 0, 0);
+        let (mut happy, mut busy, mut loyal, mut points) = (0, 0, 0, 0);
         for p in &self.provinces {
             if p.owner != r {
                 points += i64::from(p.influence[r]);
@@ -90,8 +99,14 @@ impl Game {
                 Scale::Units => i64::from(p.population) * 100,
                 Scale::Legacy => i64::from(p.population) / 1000,
             };
-            happy += residents * i64::from(p.happiness);
-            busy += residents * i64::from(p.jobs + p.wealth) / 2;
+            let gives = [
+                residents * i64::from(p.happiness),
+                residents * i64::from(p.jobs + p.wealth) / 2,
+            ];
+            happy += gives[0];
+            busy += gives[1];
+            loyal +=
+                (gives[0] * s.happiness_pct + gives[1] * s.economy_pct) * i64::from(p.trust) / 100;
         }
         let policies = self.policies(r);
         let talents = self.talents(r);
@@ -100,12 +115,14 @@ impl Game {
         let happiness = happy * s.happiness_pct / 10_000;
         let economy = busy * s.economy_pct / 10_000;
         let people = happiness + economy;
+        let trust = loyal * s.trust_pct / 1_000_000;
         let propaganda_pct = (points / s.points_per_pct).min(s.limit_pct);
         let presence_pct = (cards * s.policy_pct + ties * s.tie_pct).min(s.limit_pct);
         let mut day = Influence {
             base: self.rules.influence_daily * 100,
             happiness,
             economy,
+            trust,
             propaganda: people * propaganda_pct / 100,
             presence: people * presence_pct / 100,
             policies: policies.influence * 100 + people * policies.people / 100,
@@ -117,7 +134,13 @@ impl Game {
             ties,
             total: 0,
         };
-        let sum = day.base + people + day.propaganda + day.presence + day.policies + day.talents;
+        let sum = day.base
+            + people
+            + day.trust
+            + day.propaganda
+            + day.presence
+            + day.policies
+            + day.talents;
         let whole = (sum + 50) / 100;
         day.total = whole * self.vigor(r, self.closing()) / 100;
         if day.total < whole {
