@@ -173,14 +173,9 @@ body[data-mode="1"]{--accent:#8dddc2}
 body[data-mode="2"]{--accent:#f8bc96}
 body[data-mode="3"]{--accent:#aacffe}
 #bar,#panel{background:var(--deep);position:fixed;display:flex}
-#bar{inset:0 0 auto;z-index:4;height:var(--head);align-items:center;padding:0 18px;gap:14px;box-shadow:0 2px 14px #0006;border-bottom:1px solid #d6b77a80;background:linear-gradient(#1b2b39,#101c28)}
 .crest{width:42px;flex-shrink:0;filter:drop-shadow(0 2px 3px #0007)}
 .scene small,.stock small{color:var(--accent);font-size:10px;font-weight:750;letter-spacing:1.55px;display:block;text-transform:uppercase}
-.control{display:flex;align-items:center;gap:3px}
-.calendar{display:block;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;padding-right:10px;line-height:1.45}
-.calendar small{display:block;color:var(--gold);font-size:12px}
 .only{width:36px;height:36px;border-radius:6px;flex-shrink:0}
-.control .ico{color:var(--muted);width:18px}
 #stage{position:fixed;inset:var(--head) var(--panel) 0 0;isolation:isolate}
 #map{position:absolute;inset:0}
 
@@ -284,12 +279,10 @@ button:disabled{opacity:.52;cursor:default}
 .town .ring{fill:none;stroke:var(--lit,#7ddaff);stroke-width:3.2;animation:ring 1.4s ease-in-out infinite}
 .town.chosen rect:not(.hit,.halo){fill:#0d3446;stroke:var(--lit,#7ddaff);stroke-width:2.4}
 @keyframes ring{50%{stroke-opacity:.3}}
-@media(max-width:1220px){.control .history{display:none}#hint{display:none}#bar{gap:6px;padding:0 10px}}
-@media(max-width:1030px){.control .only{width:30px}.control{gap:0}#ground{inset:60px 4px}.node .mini{width:115%;height:auto}.node .mini+.mini{width:65%;height:auto}.node b{padding:3px 4px}.node{min-width:12%}}
+@media(max-width:1220px){#hint{display:none}}
+@media(max-width:1030px){#ground{inset:60px 4px}.node .mini{width:115%;height:auto}.node .mini+.mini{width:65%;height:auto}.node b{padding:3px 4px}.node{min-width:12%}}
 @media(max-width:880px){
- :root{--head:98px;--edge:9px;--panel:350px}
- #bar{height:var(--head);display:grid;grid-template-columns:1fr auto;grid-template-rows:52px 46px;gap:0;padding:0}
- .control{padding-right:7px}.calendar{padding-right:6px}
+ :root{--edge:9px;--panel:350px}
  .details{padding:12px 14px 26px}
 }
 @media(max-width:760px){
@@ -307,9 +300,9 @@ button:disabled{opacity:.52;cursor:default}
  .camptabs{min-height:38px}.camptabs button{font-size:13px}
  .dialog{max-width:calc(100vw - 22px)}.content{padding:8px 13px 15px}
 }
-@media(max-width:420px){.calendar{font-size:11px}.control .only{width:28px}.node b{font-size:9px}.title h2{font-size:17px}}
+@media(max-width:420px){.node b{font-size:9px}.title h2{font-size:17px}}
 @media(max-height:620px) and (min-width:761px){.scene{height:66px}.scene>div{bottom:6px}#ground{inset:45px 5px 54px}.stock{padding:5px}.node .mini{height:120%;width:auto}.node .mini+.mini{height:65%}}
-@media(max-height:550px) and (max-width:760px){:root{--split:calc(100dvh - 60px);--head:78px}#bar{grid-template-rows:40px 38px}#panel{overflow:auto;display:block}.details{overflow:visible}#panel:focus-within,#panel:hover{top:var(--head)}}
+@media(max-height:550px) and (max-width:760px){:root{--split:calc(100dvh - 60px)}#panel{overflow:auto;display:block}.details{overflow:visible}#panel:focus-within,#panel:hover{top:var(--head)}}
 /* Weather, battles and festivities. Effects scale with --fx and animate on stable markup. */
 #weather{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;will-change:transform;overflow:hidden}
 #map[data-fx=off] :is(#weather,#scenery),#stage[data-sky=off] :is(#fog,#showers){display:none}
@@ -449,10 +442,8 @@ button:hover{color:white;background-color:#83d7ff15}
 button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--accent)}
 #map{background:#0b243f}
 #map:after{box-shadow:inset 0 0 100px #05112866}
-#bar,#panel{background:#0c192a;border-color:var(--line)}
-#bar{box-shadow:0 3px 14px #0003}
+#panel{background:#0c192a;border-color:var(--line)}
 .scene .crest{filter:none}
-.calendar small{color:var(--accent)}
 #hint{background:#09192cef;border:1px solid #7295b56e;box-shadow:0 5px 16px #0003;border-radius:12px}
 .scene small{letter-spacing:1.15px;color:#a4c2dd}
 body:is([data-mode="0"],[data-mode="1"],[data-mode="5"]) #hint{right:210px;color:#c5d6e5;max-width:calc(100% - 565px);font-size:12px}
@@ -722,37 +713,67 @@ details.stops p{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6p
 [data-view="2d"] #provinces{opacity:1;mix-blend-mode:normal}
 [data-view="2d"] .sea{opacity:.42}
 [data-view="2d"] :is(.model,.mini,.rig,.ico,.crest,.town,#selection,.vehicle){filter:none}
-[data-view="2d"] #overlay:not(:empty),[data-view="2d"] #campaign-menu::backdrop{backdrop-filter:none}
+[data-view="2d"] #overlay:not(:empty),[data-view="2d"] .menu::backdrop{backdrop-filter:none}
 [data-view="2d"] :is(#atlas,#weather) *{animation:none}
 [data-view="2d"] :is(#labels,#movement,#scenery) ellipse:not(.ring),[data-view="2d"] .flag{display:none}
 
 /* The top bar. What floats over the map is styled in hud.css. */
-:root{--head:56px;--ring:#d4b06c;--steel:#5f82a3;--glass:#081627ee}
-#bar{gap:10px;padding:0 10px 0 6px;background:linear-gradient(#11233a,#0a1626);border-bottom:1px solid #2f4b66;box-shadow:0 1px 0 #d4b06c55,0 6px 18px #0006}
+:root{--head:58px;--ring:#d4b06c;--steel:#5f82a3;--glass:#081627ee}
+#bar{inset:0 0 auto;z-index:4;height:var(--head);align-items:center;gap:12px;padding:0 10px 0 6px;background:linear-gradient(#11233a,#0a1626);border-bottom:1px solid #2f4b66;box-shadow:0 1px 0 #d4b06c55,0 6px 18px #0006}
 #bar>*{flex:none}
-.realm{display:flex;align-items:center;gap:9px;height:46px;padding:0 10px 0 4px;border-radius:12px;text-align:left;max-width:240px}
-.realm .shield{display:flex}
+#bar button>span{text-align:left;min-width:0}
+.realm{display:flex;align-items:center;gap:9px;height:46px;padding:0 10px 0 4px;border-radius:12px;text-align:left;max-width:230px}
+.realm .shield{display:flex;flex:none}
 .realm .crest{width:38px}
 .realm div{min-width:0}
 .realm strong{font-size:16px;display:block;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.realm small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.realm small{display:flex;align-items:center;font-size:12px;color:var(--muted);white-space:nowrap}
+.realm small .ico{width:13px;height:13px;margin-right:4px;color:#8ee6a4}
+.realm small b{color:#f3f9ff}
 .realm>.ico{width:12px;color:var(--muted)}
+/* What the region has. The figures stay in this order in every view. */
 .yields{display:flex;align-items:center;gap:2px;flex:1 1 auto!important;min-width:0;overflow-x:auto;scrollbar-width:none;height:100%}
 .yields::-webkit-scrollbar{display:none}
-.yield{height:40px;padding:0 10px;border-radius:10px;gap:6px;flex:none;white-space:nowrap}
-.yield .ico{width:19px;height:19px}
-.yield b{font-size:15px;font-weight:720;color:#f3f9ff}
+.yield{height:46px;padding:0 11px;border-radius:10px;gap:8px;flex:none;white-space:nowrap}
+.yield .ico{width:21px;height:21px}
+.yield>span{display:grid;grid-template-columns:auto 1fr;column-gap:5px;align-items:baseline;line-height:1.2;font-variant-numeric:tabular-nums}
+.yield b{font-size:16px;font-weight:720;color:#f3f9ff}
 .yield b small{font-size:11px;color:var(--muted);font-weight:600}
-.yield>small{font-size:12px;font-weight:720}
-.yield>.gain{color:#6af2b8}.yield>.loss{color:#ff9797}
+.yield span small{font-size:12px;font-weight:720}
+.yield em{grid-column:1/-1;font:600 11px DM;color:var(--muted)}
+.yield .gain{color:#6af2b8}.yield .loss{color:#ff9797}
 .yield.gold .ico{color:#ffd36b}
 .yield.influence .ico{color:#c7a6ff}
-.yield.land .ico{color:#8ee6a4}
+.yield.mind .ico{color:#8ee6a4}
 .yield.troops .ico{color:#a9c8ff}
 .yield.war{background:#5a1f2c;color:#ffd0d4}
 .yield.war .ico{color:#ff8b8b}
-.control{margin-left:auto;gap:2px}
-.calendar{padding:0 10px;border-radius:10px;height:44px;display:grid;align-content:center}
+.control{display:flex;align-items:center;gap:10px;margin-left:auto}
+.calendar{display:grid;align-content:center;height:46px;padding:0 4px;border-radius:10px;text-align:right;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap}
+.calendar small{display:block;color:var(--accent);font-size:12px}
+.calendar i{font-style:normal}
+/* The tokens and the Store in a frame of their own. */
+.purse{display:flex;align-items:stretch;height:44px;border:1px solid #efcb7352;border-radius:12px;background:#ffca4714;overflow:hidden}
+.purse .held{display:flex;align-items:center;gap:7px;padding:0 12px;border-radius:0;white-space:nowrap}
+.purse .held>span{display:grid;line-height:1.15;font-variant-numeric:tabular-nums}
+.purse .held b{font-size:15.5px;font-weight:720;color:#f3f9ff;min-height:1.15em}
+.purse .held small{font-size:11px;font-weight:600;color:var(--muted)}
+.purse .held .ico{width:21px;height:21px;color:#c7a6ff}
+.purse .held span+.ico{margin-left:9px;color:#ffd47d}
+.store{display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:0;background:linear-gradient(#ffe0a0,#f5b94f);color:#1d1303;font:750 14.5px DM}
+.store .ico{width:19px;height:19px;color:inherit}
+.store:hover{background:linear-gradient(#ffebc0,#ffcb69);color:#1d1303}
+.person{display:flex;align-items:center;gap:8px;height:46px;padding:0 8px 0 5px;border-radius:12px}
+.person i,.portrait{display:flex;flex:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:2px solid var(--ring);background:#1c3850;color:#f0d9ac}
+#game .person i .ico,.portrait .ico{width:20px;height:20px;color:inherit}
+.person>span{display:grid;line-height:1.2;max-width:128px}
+.person b{font-size:14px;color:#f3f9ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.person small{font-size:11.5px;color:var(--muted)}
+.person>.ico{width:12px;color:var(--muted)}
+/* Narrower windows first leave out the words, never a figure. */
+@media(max-width:1400px){.realm{max-width:190px}#date i{display:none}}
+@media(max-width:1330px){.person>span,.person>.ico{display:none}.person{padding:0 3px}#bar{gap:8px}.control{gap:7px}}
+@media(max-width:1180px){.yield em,.purse .held small{display:none}.yield{padding:0 8px;gap:6px}.purse .held{padding:0 10px;gap:6px}.store{padding:0 11px}.realm{max-width:160px}}
 #stage .ico{width:18px;height:18px}
 
 /* Screens: government, diplomacy, deals, economy_tab and rankings */
@@ -851,9 +872,6 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
 .choices button:disabled{opacity:.45}
 .lobby .fields label{grid-column:span 2}
 @media(max-width:880px){
- :root{--head:52px}
- #bar{display:flex;gap:4px;padding:0 6px 0 2px}
- .realm{padding:0 4px;max-width:150px}.realm small,.realm>.ico, .yield{padding:0 7px;gap:4px}.yield b{font-size:13.5px}
 }
 @media(max-width:760px){
  .summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.summary b{font-size:18px}.summary span{display:none}.summary>div{padding:8px 10px}
@@ -914,21 +932,35 @@ button.chip[aria-pressed=true]{background:#173d33;border-color:#6af2b8;color:#c9
  .goal-card header{font-size:15px;flex-wrap:wrap}
  .research-steps div{gap:3px}
 }
-/* Player wallet. The modal is outside the frequently redrawn WASM HUD. */
-.wallet-link{color:#ffd47d;padding:8px;gap:4px;background:#ffca4712;border:1px solid #efcb7338;border-radius:9px}
-.wallet-link .ico{color:inherit}
-#campaign-menu{width:min(420px,94vw);padding:26px;border:1px solid #638397;border-radius:16px;background:linear-gradient(145deg,#172e46,#091523);color:#eaf2fe;box-shadow:0 12px 70px #000b}
-#campaign-menu::backdrop{background:#010a16aa;backdrop-filter:blur(4px)}
-#campaign-menu h2{color:#ffdc95;font-size:30px;margin:6px 0}
-#leave-menu{position:absolute;top:12px;right:14px;width:36px;height:36px}
-#campaign-menu small{text-transform:uppercase;letter-spacing:2px;color:#a9c5e1}
-#campaign-menu p{color:#c1d5e5;margin:6px 0 18px;line-height:1.55}
+/* The two windows behind the top bar, the tokens and the account. They stand outside what WASM
+   draws. */
+.menu{width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;padding:22px;border:1px solid #638397;border-radius:16px;background:linear-gradient(145deg,#172e46,#091523);color:#eaf2fe;box-shadow:0 12px 70px #000b}
+.menu::backdrop{background:#010a16aa;backdrop-filter:blur(4px)}
+.menu .leave{position:absolute;top:12px;right:12px;width:36px;height:36px}
+.menu header{display:flex;align-items:center;gap:13px;margin-right:40px}
+.menu header>div{min-width:0}
+.menu header small{display:block;font-size:13.5px;color:#a9c5e1;overflow-wrap:anywhere}
+.menu h2{margin:0;font-size:22px;line-height:1.2;color:#f3f9ff;overflow-wrap:anywhere}
+.menu .portrait{width:48px;height:48px}
+.menu .portrait .ico{width:26px;height:26px}
+.menu .portrait.gold{background:#3b2f17;color:#ffd47d}
+.menu .portrait.gold+div h2{color:#ffdc95;font-size:28px}
+.menu .primary .ico{width:19px;height:19px;color:inherit}
+.menu header .primary{flex:none;width:auto;display:flex;align-items:center;gap:7px;min-height:44px;margin-left:auto;padding:0 16px;border-radius:11px;text-decoration:none}
+.menu p{color:#c1d5e5;margin:16px 0;line-height:1.5}
+.menu nav{display:grid;gap:7px;margin:18px 0}
+.menu nav a{display:flex;align-items:center;gap:13px;min-height:52px;padding:7px 14px;border-radius:12px;border:1px solid #95bcdf2e;background:#0d2034;color:#f3f9ff;text-decoration:none}
+.menu nav a[hidden]{display:none}
+.menu nav a:is(:hover,:focus-visible){background:#1a3850;border-color:var(--ring)}
+.menu nav .ico{width:22px;height:22px;flex:none;color:#f0c987}
+.menu nav b{display:block;font-size:15.5px}
+.menu nav small{display:block;font-size:13px;color:#a9c5e1}
+.menu footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.menu footer .secondary{flex:1;width:auto;margin:0;display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px;padding:0 16px}
+.menu footer .ico{width:18px;height:18px}
 #boost-list{display:grid;gap:8px}
-#boost-list button{border:1px solid #977039;padding:14px;background:#ffc96912;color:#ffdb91;border-radius:7px;font-weight:700}
+#boost-list button{border:1px solid #977039;padding:14px;background:#ffc96912;color:#ffdb91;border-radius:10px;font-weight:700}
 #boost-list button:disabled{opacity:.55}
-#boost-result{display:block;color:#ffdc95;margin:14px 0}
-.campaign-links{display:flex;flex-wrap:wrap;gap:10px 18px;justify-content:space-between;border-top:1px solid #465665;padding-top:16px}
-.campaign-links a{color:#8eedd5;font-weight:700;text-decoration:none}
-.languages{margin-top:16px}
-.language{width:auto;min-height:38px;padding:6px 12px;border:1px solid #638397;border-radius:9px;background:#0d1e31;color:#eaf2fe;font:inherit}
-@media(max-width:550px){#bar:has(.wallet-link) .realm{max-width:95px}.wallet-link{padding:5px}.wallet-link .ico{width:14px}}
+#boost-result{display:block;color:#ffdc95;margin:14px 0 0}
+#boost-result:empty{display:none}
+.language{width:auto;min-height:44px;padding:6px 12px;border:1px solid #638397;border-radius:9px;background:#0d1e31;color:#eaf2fe;font:inherit}

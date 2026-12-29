@@ -14,6 +14,10 @@ let drag=null,moved=false;
 let adrift=false;
 // A long press on a button that sends something. The page stays as it is meanwhile.
 let holding=()=>false;
+// A list that moves under a finger or a wheel keeps its place in the page. Drawing it again would
+// take it from under the finger, and the swipe would end there.
+let finger=null,rolled=-1e9;
+const rolling=()=>!!finger?.isConnected||performance.now()-rolled<250;
 let wasm, busy = false, pending, previous = "", timer;
 const string = (p,n) => utf8.decode(new Uint8Array(wasm.memory.buffer,p,n));
 const portal = location.pathname === "/game/play";
@@ -21,8 +25,12 @@ document.body.classList.toggle("live-game",portal);
 const params = new URLSearchParams(location.search), campaign = params.get("id");
 // A tutorial instead of a game. Its scene belongs to the account, and it ends with a card.
 let lesson = params.get("lesson"), over = false, sent = false;
-const menu = el("campaign-menu");
+// The two windows behind the top bar: the tokens and the account.
+const menu = el("campaign-menu"), account = el("account-menu");
+const reading = () => menu.open || account.open;
 let wallet, balance = 0, counted = false;
+// Rust draws the bar and does not know the balance of the account.
+const purse = () => { if (counted && el("coin-count")) el("coin-count").textContent = number(balance); };
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
 // Only the isolated simulator uses a local browser token.
 const player = portal ? null : (() => {
@@ -89,7 +97,7 @@ async function request(body, extra) {
       return;
     }
     if (!response.ok) return notify(result);
-    if (!body && !extra && !news?.done && (drag || adrift || holding() || document.querySelector("button:active, input:active, select:focus"))) return;
+    if (!body && !extra && !news?.done && (drag || adrift || holding() || rolling() || document.querySelector("button:active, input:active, select:focus"))) return;
     sent = false;
     if (news) {
       send("lesson:"+JSON.stringify(news));
@@ -97,7 +105,7 @@ async function request(body, extra) {
     }
     if (body || news?.fresh || previous!==result) send((body?"ok:":"state:")+result);
     previous = result;
-    if (portal && el("coin-count")) el("coin-count").textContent=balance;
+    purse();
     return true;
   } catch(e) {
     console.error(e);
@@ -113,15 +121,20 @@ async function request(body, extra) {
     }
   }
 }
-function walletMenu() {
-  el("coin-balance").textContent=balance;
-  el("wallet-info").textContent=lesson?t("tutorial.menu_note"):wallet.mode==="local"?t("play.test_tokens_note"):wallet.mode==="test"?t("play.stripe_tokens_note"):t("play.tokens_note");
-  el("buy-coins").href="/game/credits"+(lesson?"":"?game="+encodeURIComponent(campaign));
-  el("buy-coins").textContent=wallet.store?t("play.get_tokens"):t("word.tokens");
+const store = () => "/game/credits"+(lesson?"":"?game="+encodeURIComponent(campaign));
+function accountMenu() {
+  el("account-name").textContent=wallet.user.name;
+  el("account-email").textContent=wallet.user.email;
+  el("account-store").href=store();
   el("manage-game").href="/game/manage?id="+encodeURIComponent(campaign);
   el("manage-world").href="/admin#game/"+encodeURIComponent(campaign);
   el("manage-game").hidden=!!lesson;
   el("manage-world").hidden=!wallet.admin||!!lesson;
+}
+function walletMenu() {
+  el("coin-balance").textContent=number(balance);
+  el("wallet-info").textContent=lesson?t("tutorial.menu_note"):wallet.mode==="local"?t("play.test_tokens_note"):wallet.mode==="test"?t("play.stripe_tokens_note"):t("play.tokens_note");
+  el("buy-coins").href=store();
   el("boost-list").replaceChildren();
   for (const boost of lesson?[]:wallet.boosts) {
     const button=document.createElement("button");
@@ -216,6 +229,7 @@ const host = {
     }
     if(field) type(node.querySelector('[data-live="'+CSS.escape(field)+'"]'));
     if(action) node.querySelector(`button[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
+    if(node.id==="bar") purse();
     node.querySelectorAll("[data-language]").forEach(switcher);
     for (const [name,y,x] of offsets) el(name)?.scrollTo(x,y);
     node.scrollTop=top;
@@ -233,8 +247,16 @@ try {
     if(!wallet.user) location.replace("/game/login?next="+encodeURIComponent(location.pathname+location.search));
     if(!campaign&&!lesson) location.replace("/game");
     switcher(el("language"));
-    el("leave-menu").onclick=()=>menu.close();
-    menu.onclick=e=>{if(e.target===menu)menu.close()};
+    for(const box of [menu,account]) {
+      box.querySelector(".leave").onclick=()=>box.close();
+      box.onclick=e=>{if(e.target===box)box.close()};
+    }
+    el("sign-out").onclick=async()=>{
+      const answer=await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(()=>null);
+      if(!answer?.ok)return notify(t("play.connection_interrupted_check_game"));
+      sessionStorage.removeItem("iv-return-game");
+      location.replace("/");
+    };
   }
   // The player's choice of 3D or 2D. The client asks for neither models nor images of the 3D
   // world while the map is flat, so it has to know first.
@@ -290,7 +312,10 @@ try {
   };
   raise(true);
   // Avoid replacing a pressed button before its click event is delivered.
-  setInterval(()=>{if(!document.hidden && !over && !drag && !adrift && !holding() && !menu.open && !document.querySelector("button:active,input:active")) request();},400);
+  document.addEventListener("touchstart",e=>{finger=el("map").contains(e.target)?null:e.target},{passive:true});
+  for(const end of ["touchend","touchcancel"])document.addEventListener(end,()=>{finger=null},{passive:true});
+  document.addEventListener("scroll",()=>{rolled=performance.now()},{capture:true,passive:true});
+  setInterval(()=>{if(!document.hidden && !over && !drag && !adrift && !holding() && !rolling() && !reading() && !document.querySelector("button:active,input:active")) request();},400);
   new ResizeObserver(resize).observe(el("stage"));
   // On a small screen the notes and the balance stand on top of the views, never over them.
   const views=el("minimap");
@@ -349,7 +374,7 @@ try {
     if(e.key==="Escape"&&body.matches(".tools-open,.view-open,.province-open")&&!el("overlay").firstChild){
       e.preventDefault();if(body.classList.contains("province-open"))send("deselect");drawer();return;
     }
-    if(menu.open)return;
+    if(reading())return;
     if(e.target.matches("input,select,textarea,summary") && e.key!=="Escape")return;
     if(e.key===" "&&e.target.closest("button")&&e.target.matches(":focus-visible"))return;
     // A focused button answers Enter itself.
@@ -522,7 +547,7 @@ try {
   }
   // Fills the ring under a pressed pointer, then calls `done`. Moving or letting go stops it.
   function startHold(e,done){
-    if(!sheet.hidden || el("overlay").firstChild || menu.open)return;
+    if(!sheet.hidden || el("overlay").firstChild || reading())return;
     const x=e.clientX,y=e.clientY;
     cancelHold();
     ring.style.left=x+"px";ring.style.top=y+"px";
@@ -797,11 +822,13 @@ try {
     if(pointer!=="touch"&&!shut)send("key:Escape");
   });
   document.addEventListener("click",e=>{
-    if (portal && e.target.closest("[data-portal]")) {
+    const door=portal&&e.target.closest("[data-portal]")?.dataset.portal;
+    if(door==="store")return location.assign(store());
+    if(door==="account"){accountMenu();return account.showModal()}
+    if(door) {
       el("boost-result").textContent="";
       walletMenu();
-      menu.showModal();
-      return;
+      return menu.showModal();
     }
     if(moved&&e.detail){moved=false;return}
     const course=e.target.closest("[data-lesson]");

@@ -347,6 +347,14 @@ fn date(g: &Game, at: i64) -> String {
         year += 1;
     }
 }
+/// The date in the top bar. A phone leaves out the year.
+fn today(g: &Game) -> String {
+    let day = date(g, g.now);
+    match day.rsplit_once(' ') {
+        Some((day, year)) => format!("{day}<i> {year}</i>"),
+        None => day,
+    }
+}
 impl App {
     fn receive(&mut self, s: &str, ok: bool) {
         let g: Game = serde_json::from_str(s).unwrap();
@@ -608,7 +616,7 @@ impl App {
             self.header();
             self.tools()
         } else {
-            html("date", &date(&self.g, self.g.now));
+            html("date", &today(&self.g));
             html("time", &time(&self.g, self.g.now));
             html("calm", &self.peace_clock())
         }

@@ -213,7 +213,8 @@
     "trade": "Commercio",
     "administration": "Amministrazione",
     "goods": "Merci",
-    "open": "Apri"
+    "open": "Apri",
+    "store": "Store"
   },
   "count": {
     "areas": {
@@ -1666,7 +1667,6 @@
       "one": "{0} lavoratore libero",
       "other": "{0} lavoratori liberi"
     },
-    "campaign_menu": "Menu della partita",
     "change_region": "Cambia regione",
     "political": "Politica",
     "weather": "Meteo",
@@ -1683,14 +1683,14 @@
     "every_midnight": "{0} ogni mezzanotte",
     "day": "{0} al giorno",
     "provinces_you_hold": "Province che controlli",
-    "average_happiness": "Felicità media delle tue province",
-    "see_what_they_do": "guarda cosa fanno",
     "tokens_finish_buildings_at": "I gettoni finiscono subito gli edifici",
     "at_war_2": "In guerra con {0|the}",
     "final": "Finale",
     "live": "In diretta",
     "clock": "Orologio",
-    "tokens_game": "I tuoi gettoni e questa partita",
+    "tokens_game": "I tuoi gettoni e cosa comprano",
+    "tokens_here": "in partita",
+    "tokens_account": "sul conto",
     "admin_tools": "Strumenti di amministrazione",
     "all_effects_animation": "Tutti gli effetti e le animazioni",
     "zoom_out": "Rimpicciolisci (−)",
@@ -3253,6 +3253,9 @@
     "full_screen_iphone": "Schermo intero su iPhone: tocca Condividi, poi Aggiungi alla schermata Home, e apri il gioco dalla sua icona.",
     "tokens": "I tuoi gettoni",
     "game": "Questa partita",
+    "game_about": "Giocatori, inviti e impostazioni",
+    "my_account": "Il mio account",
+    "my_account_about": "Profilo, password e dispositivi",
     "hold_to_select": "Tieni premuto per selezionare",
     "hold_to_order": "Tieni premuto per scegliere questo posto"
   },

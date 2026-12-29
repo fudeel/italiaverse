@@ -58,7 +58,8 @@
     "trade": "Trade",
     "administration": "Administration",
     "goods": "Goods",
-    "open": "Open"
+    "open": "Open",
+    "store": "Store"
   },
   "count": {
     "areas": {
@@ -1499,7 +1500,6 @@
       "one": "{0} idle worker",
       "other": "{0} idle workers"
     },
-    "campaign_menu": "Campaign menu",
     "change_region": "Change region",
     "political": "Political",
     "weather": "Weather",
@@ -1516,14 +1516,14 @@
     "every_midnight": "{0} every midnight",
     "day": "{0} a day",
     "provinces_you_hold": "Provinces you hold",
-    "average_happiness": "Average happiness of your provinces",
-    "see_what_they_do": "see what they do",
     "tokens_finish_buildings_at": "Tokens finish buildings at once",
     "at_war_2": "At war with {0}",
     "final": "Final",
     "live": "Live",
     "clock": "Clock",
-    "tokens_game": "Your tokens and this game",
+    "tokens_game": "Your tokens and what they buy",
+    "tokens_here": "in game",
+    "tokens_account": "in account",
     "admin_tools": "Admin tools",
     "all_effects_animation": "All effects and animation",
     "zoom_out": "Zoom out (−)",
@@ -3071,6 +3071,9 @@
     "full_screen_iphone": "Full screen on iPhone: tap Share, then Add to Home Screen, and open the game from its icon.",
     "tokens": "Your tokens",
     "game": "This game",
+    "game_about": "Players, invites and settings",
+    "my_account": "My account",
+    "my_account_about": "Profile, password and devices",
     "hold_to_select": "Hold to select",
     "hold_to_order": "Hold to choose this place"
   },
