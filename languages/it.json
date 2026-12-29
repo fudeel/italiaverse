@@ -922,10 +922,10 @@
     "passage_through_ended": "Finito il passaggio {0|in} per {1|the}"
   },
   "politics": {
-    "economic": "Economico",
-    "military": "Militare",
-    "diplomatic": "Diplomatico",
-    "wildcard": "Jolly",
+    "economic": "Politica economica",
+    "military": "Politica militare",
+    "diplomatic": "Politica estera",
+    "wildcard": "Qualsiasi politica",
     "regional_council": "Consiglio regionale",
     "merchant_republic": "Repubblica mercantile",
     "federation": "Federazione",
@@ -1345,20 +1345,13 @@
     "gold_cost_local_jobs": "oro per creare occupazione",
     "gold_freight_per_lot": "oro di trasporto per lotto",
     "trade_duty": "dazi commerciali",
-    "only_province": "l’unica provincia",
-    "all_provinces": "tutte le {0} province",
-    "rules": "Governa {0} {1|of}",
-    "gold_day": "oro al giorno",
-    "average_happiness": "felicità media",
-    "no_bonus_yet_choose": "Ancora nessun bonus. Scegli un obiettivo qui sotto.",
     "choose_goal": "Scegli un obiettivo",
-    "or_choose_each_part": "Oppure scegli ogni parte",
-    "change_happiness": "Cambialo in Felicità",
-    "empty": "Vuoto",
-    "tap_add_policy": "Tocca per aggiungere una politica",
-    "any_policy": "Qualsiasi politica",
     "same_bonuses_as_now": "Gli stessi bonus di adesso",
-    "you_have_about_days": "ne hai {0}, mancano circa {1} giorni"
+    "you_have_about_days": "ne hai {0}, mancano circa {1} giorni",
+    "form": "Forma di governo",
+    "no_slot": "Nessuno spazio",
+    "changes": "Cambia",
+    "hint": "Tocca un talento per spendere un punto, o una politica per cambiarla. Niente vale finché non premi Applica."
   },
   "talents": {
     "talents": "Talenti",
@@ -1383,11 +1376,6 @@
     "reset_yes": "Riparti da 0",
     "now": "Adesso",
     "next": "Prossimo grado",
-    "hint": "Tocca un talento per leggerlo e aggiungere un punto. Niente vale finché non lo impari.",
-    "apply": {
-      "one": "Impara · {0} punto",
-      "other": "Impara · {0} punti"
-    },
     "press": "Stampa patriottica",
     "orators": "Oratori di piazza",
     "rallies": "Comizi",
@@ -1415,7 +1403,11 @@
     "forced_marches": "Marce forzate",
     "officers": "Ufficiali scelti",
     "sappers": "Genio militare",
-    "thousand": "Spirito dei Mille"
+    "thousand": "Spirito dei Mille",
+    "points": {
+      "one": "{0} punto",
+      "other": "{0} punti"
+    }
   },
   "influence": {
     "how": "È il popolo a produrre l’influenza, e la ricevi ogni mezzanotte. Più è felice e più l’economia va bene, più ne produce. La propaganda e la presenza politica la moltiplicano.",

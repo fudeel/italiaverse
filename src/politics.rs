@@ -156,6 +156,24 @@ impl Card {
             GoodNeighbors => t!("politics.foreign_service"),
         }
     }
+    pub fn icon(self) -> &'static str {
+        use Card::*;
+        match self {
+            TaxReform => "tax",
+            FreePorts => "anchor",
+            PublicWorks => "jobs",
+            CentralBank => "bank",
+            Welfare => "happy",
+            Conscription => "people",
+            Fortress => "shield",
+            Blitz => "fast",
+            Shock => "swords",
+            Exchange => "book",
+            Envoys => "mail",
+            TradeLeague => "deal",
+            GoodNeighbors => "globe",
+        }
+    }
     pub fn effect(self) -> &'static str {
         use Card::*;
         match self {

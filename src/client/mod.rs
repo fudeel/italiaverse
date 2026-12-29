@@ -293,7 +293,7 @@ struct App {
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
     /// The part of the government whose choices are open: the form, then its slots.
     desk: Option<usize>,
-    /// The page of the government screen: the government, its talents or its influence.
+    /// The page of the government screen: the government or its influence.
     wing: usize,
     /// Talents that the player chose and did not learn yet, one entry for each point.
     learn: Vec<String>,
@@ -1124,7 +1124,7 @@ impl App {
             "plan" | "desk" | "regime" | "card" | "reform" | "reform-reset" => {
                 self.draft_reform(cmd, id)
             }
-            "wing" | "talent" | "learn" | "forget" | "unlearn" => self.use_talents(cmd, data),
+            "wing" | "talent" | "unlearn" => self.use_talents(cmd, data),
             "lab" | "study" => self.browse_lab(cmd, data),
             "note" => self.open_note(id),
             "dismiss" => {

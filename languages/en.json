@@ -761,10 +761,10 @@
     "passage_through_ended": "Passage through {0} for {1} ended"
   },
   "politics": {
-    "economic": "Economic",
-    "military": "Military",
-    "diplomatic": "Diplomatic",
-    "wildcard": "Wildcard",
+    "economic": "Economic policy",
+    "military": "Military policy",
+    "diplomatic": "Diplomatic policy",
+    "wildcard": "Any policy",
     "regional_council": "Regional council",
     "merchant_republic": "Merchant republic",
     "federation": "Federation",
@@ -1181,20 +1181,13 @@
     "gold_cost_local_jobs": "gold cost of local jobs",
     "gold_freight_per_lot": "gold freight per lot",
     "trade_duty": "trade duty",
-    "only_province": "the only province",
-    "all_provinces": "all {0} provinces",
-    "rules": "Rules {0} of {1}",
-    "gold_day": "gold a day",
-    "average_happiness": "average happiness",
-    "no_bonus_yet_choose": "No bonus yet. Choose a goal below.",
     "choose_goal": "Choose a goal",
-    "or_choose_each_part": "Or choose each part",
-    "change_happiness": "Change it in Happiness",
-    "empty": "Empty",
-    "tap_add_policy": "Tap to add a policy",
-    "any_policy": "Any policy",
     "same_bonuses_as_now": "Same bonuses as now",
-    "you_have_about_days": "you have {0}, about {1} days to go"
+    "you_have_about_days": "you have {0}, about {1} days to go",
+    "form": "Form of government",
+    "no_slot": "No slot",
+    "changes": "Changes",
+    "hint": "Tap a talent to spend a point, or a policy to change it. Nothing counts until you press Apply."
   },
   "talents": {
     "talents": "Talents",
@@ -1219,11 +1212,6 @@
     "reset_yes": "Start again from 0",
     "now": "Now",
     "next": "Next rank",
-    "hint": "Tap a talent to read it and to add a point. Nothing counts until you learn it.",
-    "apply": {
-      "one": "Learn · {0} point",
-      "other": "Learn · {0} points"
-    },
     "press": "Patriotic press",
     "orators": "Street orators",
     "rallies": "Public rallies",
@@ -1251,7 +1239,11 @@
     "forced_marches": "Forced marches",
     "officers": "Chosen officers",
     "sappers": "Military engineers",
-    "thousand": "Spirit of the Thousand"
+    "thousand": "Spirit of the Thousand",
+    "points": {
+      "one": "{0} point",
+      "other": "{0} points"
+    }
   },
   "influence": {
     "how": "Your people produce influence, and you receive it every midnight. The happier they are and the better their economy, the more they produce. Propaganda and political presence multiply it.",
