@@ -1,9 +1,9 @@
-//! Garibaldi-deploy.exe: a double-click installs the game on the server, updates it, or turns
+//! risorgimento-deploy.exe: a double-click installs the game on the server, updates it, or turns
 //! HTTPS on for it.
 //!
 //! It asks for the address of the server and remembers it, and shows a menu. Then it signs in
 //! with the ssh of Windows and runs `server.sh` there, which gets the newest version from GitHub,
-//! or hands over to `https.sh`. Dropping a Garibaldi-linux.run on the program installs that file
+//! or hands over to `https.sh`. Dropping a risorgimento-linux.run on the program installs that file
 //! instead, without the menu.
 //!
 //! The password goes from the keyboard straight to ssh. This program never sees it. To work
@@ -69,7 +69,7 @@ impl Settings {
         let folder = env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(|| Some(env::home_dir()?.join(".config")))?;
-        Some(folder.join("Garibaldi").join("deploy.txt"))
+        Some(folder.join("risorgimento").join("deploy.txt"))
     }
     fn read(text: &str) -> Self {
         let mut s = Self::default();
@@ -223,7 +223,7 @@ fn tool(name: &str) -> Command {
     Command::new(windows.filter(|f| f.is_file()).unwrap_or(name.into()))
 }
 fn key_file() -> Option<PathBuf> {
-    Some(env::home_dir()?.join(".ssh").join("garibaldi_deploy"))
+    Some(env::home_dir()?.join(".ssh").join("risorgimento_deploy"))
 }
 /// The public half of the key of this computer, made the first time.
 fn public_key() -> io::Result<String> {
@@ -238,7 +238,7 @@ fn public_key() -> io::Result<String> {
                 "-N",
                 "",
                 "-C",
-                "garibaldi-deploy",
+                "risorgimento-deploy",
                 "-f",
             ])
             .arg(&file)
@@ -499,7 +499,7 @@ fn dropped() -> Result<Option<Vec<u8>>, String> {
     };
     let bytes = fs::read(&file).map_err(|e| format!("The file cannot be read ({e})."))?;
     if !bytes.starts_with(b"\x7fELF") {
-        return Err("This is not a Garibaldi-linux.run file.".into());
+        return Err("This is not a risorgimento-linux.run file.".into());
     }
     println!("Installing the file {}\n", Path::new(&file).display());
     Ok(Some(bytes))
@@ -513,7 +513,7 @@ fn show(result: Result<(), String>) -> bool {
 /// Everything between the title and the end of the window. The answer says whether the last
 /// task worked.
 fn run() -> Result<bool, String> {
-    println!("GARIBALDI - put the game on the server\n");
+    println!("risorgimento - put the game on the server\n");
     let game = dropped()?;
     let mut settings = Settings::load();
     let first = option_env!("IV_DEPLOY_SERVER").and_then(Address::read);

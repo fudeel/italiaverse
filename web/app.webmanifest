@@ -1,7 +1,7 @@
 {
   "id": "/game",
-  "name": "Garibaldi",
-  "short_name": "Garibaldi",
+  "name": "risorgimento",
+  "short_name": "risorgimento",
   "start_url": "/game",
   "scope": "/",
   "display": "fullscreen",

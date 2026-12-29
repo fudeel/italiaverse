@@ -9,7 +9,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     env:
-      IV_TEST_HOST: Garibaldi-linux.run
+      IV_TEST_HOST: risorgimento-linux.run
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
@@ -24,11 +24,11 @@ jobs:
       # The certificate authority that Let's Encrypt has for tests.
       - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
       # In a container, because some machines of GitHub use port 443 themselves.
-      - run: tests/server.sh Garibaldi-linux.run "$(go env GOPATH)/bin/pebble"
+      - run: tests/server.sh risorgimento-linux.run "$(go env GOPATH)/bin/pebble"
       - uses: actions/upload-artifact@v4
         with:
-          name: Garibaldi-linux-x86_64
-          path: Garibaldi-linux.run
+          name: risorgimento-linux-x86_64
+          path: risorgimento-linux.run
           if-no-files-found: error
   windows:
     runs-on: windows-latest
@@ -50,15 +50,15 @@ jobs:
       - run: node tests/portal.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: Garibaldi-windows-x86_64
-          path: Garibaldi.exe
+          name: risorgimento-windows-x86_64
+          path: risorgimento.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Garibaldi-deploy
-          path: deploy/target/release/Garibaldi-deploy.exe
+          name: risorgimento-deploy
+          path: deploy/target/release/risorgimento-deploy.exe
           if-no-files-found: error
-  # Garibaldi-deploy.exe installs the newest release, so only a tested main gets here.
+  # risorgimento-deploy.exe installs the newest release, so only a tested main gets here.
   release:
     needs: [linux, windows]
     if: github.ref == 'refs/heads/main'
@@ -78,8 +78,8 @@ jobs:
             echo "A newer main is on its way."
             exit 0
           fi
-          sha256sum Garibaldi-linux.run > Garibaldi-linux.run.sha256
+          sha256sum risorgimento-linux.run > risorgimento-linux.run.sha256
           gh release create "build-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --latest \
             --title "Build $GITHUB_RUN_NUMBER" \
-            --notes "Garibaldi-deploy.exe puts the newest build on the server. The other files are what it installs and the game for Windows." \
-            Garibaldi-linux.run Garibaldi-linux.run.sha256 Garibaldi-deploy.exe Garibaldi.exe
+            --notes "risorgimento-deploy.exe puts the newest build on the server. The other files are what it installs and the game for Windows." \
+            risorgimento-linux.run risorgimento-linux.run.sha256 risorgimento-deploy.exe risorgimento.exe

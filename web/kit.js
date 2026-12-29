@@ -65,7 +65,7 @@ ${[1,-1].map(s=>`<g transform="translate(${s===1?0:54}) scale(${s} 1)" fill="cur
 <path d="M30 50 Q-3 39 11 15" fill="none" stroke="currentColor" stroke-width="1.5"/>
 ${[[-1,0],[1,1],[2,2],[4,3],[7,4],[12,5]].map(([x,i])=>`<path transform="translate(${8+x+(i-2)**2*.38} ${20+5*i}) rotate(${-8-13*i})" d="M0 5Q-6 0-5-6Q1-3 0 5"/>`).join("")}</g>`).join("")}
 </svg>`;
-export const logo=(href="/",clip)=>`<a class="brand" href="${href}" aria-label="${t("pages.home")}">${crest(clip)}<span>Garibaldi</span></a>`;
+export const logo=(href="/",clip)=>`<a class="brand" href="${href}" aria-label="${t("pages.home")}">${crest(clip)}<span>risorgimento</span></a>`;
 
 // The choice of a language in a header, which has room for its code only.
 export function tongue(root) {

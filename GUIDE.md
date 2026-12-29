@@ -1,4 +1,4 @@
-# Garibaldi • playtesting and developer handoff
+# risorgimento • playtesting and developer handoff
 
 The [README](README.md) contains launch instructions, controls, credits and the completion checklist. This guide gives repeatable scenarios, expected outcomes and the implementation path for the next contributor.
 
@@ -324,8 +324,8 @@ The Windows build embeds all game assets. Stop any running copy before replacing
 
 ```powershell
 cargo build --locked --release --lib --target wasm32-unknown-unknown --target-dir target
-cargo build --locked --release --features portable --bin Garibaldi --target-dir target
-Copy-Item -LiteralPath target/release/Garibaldi.exe -Destination Garibaldi.exe
+cargo build --locked --release --features portable --bin risorgimento --target-dir target
+Copy-Item -LiteralPath target/release/risorgimento.exe -Destination risorgimento.exe
 ```
 
 `powershell -ExecutionPolicy Bypass -File update.ps1` runs the same three steps and refuses while the game is running.
@@ -334,13 +334,13 @@ The portable binary saves beside itself under `saves/`. Pass `--no-open` to supp
 
 If port 8080 is busy, stop the previous host before starting another instance. For a damaged save, stop the host and move the save to a backup location. Starting with the save absent creates a clean campaign. If a browser still shows previous artwork after a rebuild, use Ctrl+F5.
 
-`python scripts/package-linux.py` builds `Garibaldi-linux.run`, the one file for Linux servers, on any system.
+`python scripts/package-linux.py` builds `risorgimento-linux.run`, the one file for Linux servers, on any system.
 
-`cargo build --release` in the folder `deploy` builds `Garibaldi-deploy.exe`, which puts the game on a server and turns HTTPS on. Set `IV_DEPLOY_SERVER` to an address to have it filled in the first time. `tests/deploy.sh` checks `deploy/server.sh` on a real system with systemd, and `deploy/https.sh` as well if it gets the program Pebble, a certificate authority for tests. It installs the game on the computer it runs on, so start it with `tests/server.sh`, which makes a server in a container with Docker.
+`cargo build --release` in the folder `deploy` builds `risorgimento-deploy.exe`, which puts the game on a server and turns HTTPS on. Set `IV_DEPLOY_SERVER` to an address to have it filled in the first time. `tests/deploy.sh` checks `deploy/server.sh` on a real system with systemd, and `deploy/https.sh` as well if it gets the program Pebble, a certificate authority for tests. It installs the game on the computer it runs on, so start it with `tests/server.sh`, which makes a server in a container with Docker.
 
 Run `cargo test --locked --test language` after changing a text. It finds texts that a language misses, texts that nothing shows and keys without a text.
 
-Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher.mjs` and `node tests/map_view.mjs` after packaging. Set `IV_TEST_HOST` to another executable, such as `Garibaldi-linux.run`, to test that one. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
+Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher.mjs` and `node tests/map_view.mjs` after packaging. Set `IV_TEST_HOST` to another executable, such as `risorgimento-linux.run`, to test that one. The [platform guide](doc/player-platform.md) covers Linux builds and the SQLite export.
 
 ## 6. Source map
 

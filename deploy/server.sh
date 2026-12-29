@@ -1,8 +1,8 @@
 #!/bin/bash
-# Installs or updates the game on an Ubuntu or Debian server. Garibaldi-deploy.exe sends this
+# Installs or updates the game on an Ubuntu or Debian server. risorgimento-deploy.exe sends this
 # file and runs it as root. The two halves of the server never mix:
-#   /opt/garibaldi       the software, replaced every time
-#   /var/lib/garibaldi   the database, its copies, the test simulation and .env, never deleted
+#   /opt/risorgimento       the software, replaced every time
+#   /var/lib/risorgimento   the database, its copies, the test simulation and .env, never deleted
 # A version that does not start is taken back, with the database as it was.
 #
 #   server.sh FOLDER [KEY] [TASK]   FOLDER is for temporary files. A game.run in it is installed
@@ -16,11 +16,11 @@ trap '' HUP PIPE
 WORK=$1
 KEY=${2:-}
 TASK=${3:-update}
-APP=/opt/garibaldi
-GAME=$APP/Garibaldi-linux.run
-DATA=/var/lib/garibaldi
-UNIT=/etc/systemd/system/garibaldi.service
-FROM=https://github.com/fudeel/italiaverse/releases/latest/download/Garibaldi-linux.run
+APP=/opt/risorgimento
+GAME=$APP/risorgimento-linux.run
+DATA=/var/lib/risorgimento
+UNIT=/etc/systemd/system/risorgimento.service
+FROM=https://github.com/fudeel/italiaverse/releases/latest/download/risorgimento-linux.run
 NOW=$(date -u +%Y-%m-%d-%H%M%S)
 COPY=$DATA/before-deploy/$NOW
 
@@ -46,7 +46,7 @@ answer() {
     [[ $line == HTTP/* ]]
 }
 used() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
-alive() { ! systemctl is-failed --quiet garibaldi && [ "$(systemctl show -p NRestarts --value garibaldi)" = 0 ]; }
+alive() { ! systemctl is-failed --quiet risorgimento && [ "$(systemctl show -p NRestarts --value risorgimento)" = 0 ]; }
 # What the unit tells the game, apart from what every unit does.
 options() {
     local words i
@@ -62,12 +62,12 @@ options() {
 }
 # Start the game with these options and wait until it answers on PORT.
 launch() {
-    runuser -u garibaldi -- "$GAME" --service --data "$DATA" "${OPTIONS[@]}" >"$UNIT"
+    runuser -u risorgimento -- "$GAME" --service --data "$DATA" "${OPTIONS[@]}" >"$UNIT"
     systemctl daemon-reload
-    systemctl enable garibaldi 2>/dev/null
+    systemctl enable risorgimento 2>/dev/null
     RAN=1
     SINCE=$(date '+%Y-%m-%d %H:%M:%S')
-    systemctl restart garibaldi
+    systemctl restart risorgimento
     for _ in {1..60}; do
         if answer || ! alive; then break; fi
         sleep .5
@@ -78,7 +78,7 @@ launch() {
 }
 # The last lines, for the program on the PC.
 finish() {
-    if journalctl -u garibaldi --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
+    if journalctl -u risorgimento --since "$SINCE" -o cat --no-pager | grep -q 'first password'; then say "@password"; fi
     say "@done $PORT $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null | tail -n 1 || :)"
 }
 
@@ -86,10 +86,10 @@ finish() {
 [ "$(uname -m)" = x86_64 ] || fail "the game needs a 64-bit Intel or AMD server, and this one is $(uname -m)."
 command -v systemctl >/dev/null || fail "this server has no systemd. Use Ubuntu or Debian."
 [ "$(df -Pm /opt | awk 'NR==2 {print $4}')" -ge 300 ] || fail "less than 300 MB of disk space is free."
-exec 9>/run/garibaldi-deploy.lock
+exec 9>/run/risorgimento-deploy.lock
 flock -n 9 || fail "another deployment is running."
 
-if [[ $KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ garibaldi-deploy$ ]]; then
+if [[ $KEY =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+\ risorgimento-deploy$ ]]; then
     install -d -m 700 /root/.ssh
     touch /root/.ssh/authorized_keys
     chmod 600 /root/.ssh/authorized_keys
@@ -115,20 +115,20 @@ if [ ! -s "$WORK/game.run" ]; then
         [ "$try" != 3 ] || fail "the newest version could not be downloaded. Nothing was changed."
     done
 fi
-if [ -d "$DATA/saves" ] && cmp -s "$WORK/game.run" "$GAME" && systemctl is-active --quiet garibaldi &&
+if [ -d "$DATA/saves" ] && cmp -s "$WORK/game.run" "$GAME" && systemctl is-active --quiet risorgimento &&
     grep -qF -- "--data \"$DATA\"" "$UNIT"; then
     PORT=$(sed -n 's/^ExecStart=.*--port \([0-9]*\).*/\1/p' "$UNIT")
     say "The server has the newest version already: $("$GAME" --version)"
     say "@done ${PORT:-8080} $(sed -n 's/^IV_PUBLIC_URL=//p' "$DATA/.env" 2>/dev/null || :)"
     exit 0
 fi
-id garibaldi >/dev/null 2>&1 ||
-    useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin garibaldi
+id risorgimento >/dev/null 2>&1 ||
+    useradd --system --user-group --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin risorgimento
 install -d -m 755 -o root -g root "$APP"
-install -d -m 700 -o garibaldi -g garibaldi "$DATA"
+install -d -m 700 -o risorgimento -g risorgimento "$DATA"
 install -d -m 700 -o root -g root "$DATA/before-deploy"
 install -m 755 "$WORK/game.run" "$APP/incoming.run"
-VERSION=$(runuser -u garibaldi -- "$APP/incoming.run" --version 2>/dev/null) || {
+VERSION=$(runuser -u risorgimento -- "$APP/incoming.run" --version 2>/dev/null) || {
     rm -f "$APP/incoming.run"
     fail "the new version does not run on this server. Nothing was changed."
 }
@@ -138,7 +138,7 @@ say "Installing $VERSION"
 OPTIONS=()
 HOMES=("$APP" /root)
 if [ -e "$UNIT" ]; then
-    grep -q '^ExecStart=.*Garibaldi' "$UNIT" || fail "$UNIT belongs to something else."
+    grep -q '^ExecStart=.*risorgimento' "$UNIT" || fail "$UNIT belongs to something else."
     options
     HOMES=("$(sed -n 's/^WorkingDirectory=//p' "$UNIT")" "${HOMES[@]}")
 fi
@@ -146,8 +146,8 @@ fi
 BY_HAND=()
 for process in /proc/[0-9]*; do
     file=$(readlink "$process/exe" 2>/dev/null) || continue
-    [[ ${file##*/} == Garibaldi* ]] || continue
-    grep -q garibaldi.service "$process/cgroup" 2>/dev/null && continue
+    [[ ${file##*/} == risorgimento* ]] || continue
+    grep -q risorgimento.service "$process/cgroup" 2>/dev/null && continue
     BY_HAND+=("${process#/proc/}")
     HOMES+=("$(dirname "$file")")
 done
@@ -163,9 +163,9 @@ back() {
     set +e
     if [ -n "$RAN" ]; then
         say "" "The new version did not start. These are its last words:"
-        journalctl -u garibaldi --since "$SINCE" -n 15 --no-pager -o cat
+        journalctl -u risorgimento --since "$SINCE" -n 15 --no-pager -o cat
     fi
-    systemctl stop garibaldi 2>/dev/null
+    systemctl stop risorgimento 2>/dev/null
     rm -f "$APP/incoming.run"
     if [ -e "$APP/previous.run" ]; then mv -f "$APP/previous.run" "$GAME"; fi
     # The new version may have changed the database. The copy goes in whole or not at all.
@@ -173,16 +173,16 @@ back() {
         rm -f "$DATA"/saves/italia.sqlite3*
         find "$DATA/saves/back" -type f -exec mv -f -t "$DATA/saves" {} +
         rmdir "$DATA/saves/back"
-        chown -R garibaldi:garibaldi "$DATA/saves"
+        chown -R risorgimento:risorgimento "$DATA/saves"
     fi
     if [ -n "$MOVED" ] && [ -d "$DATA/saves" ]; then mv "$DATA/saves" "$MOVED/saves"; fi
     if [ -n "$OLD_UNIT" ]; then
         printf '%s\n' "$OLD_UNIT" >"$UNIT"
         systemctl daemon-reload
-        systemctl start garibaldi
+        systemctl start risorgimento
         say "" "STOPPED: the version from before is running again, with all its data."
     else
-        systemctl disable garibaldi 2>/dev/null
+        systemctl disable risorgimento 2>/dev/null
         rm -f "$UNIT"
         systemctl daemon-reload
         say "" "STOPPED: nothing was installed. All data is still there."
@@ -190,7 +190,7 @@ back() {
     exit 1
 }
 trap back EXIT
-if [ -n "$OLD_UNIT" ]; then systemctl stop garibaldi; fi
+if [ -n "$OLD_UNIT" ]; then systemctl stop risorgimento; fi
 for id in "${BY_HAND[@]}"; do
     say "Stopping the game that was started by hand"
     kill "$id" 2>/dev/null || :
@@ -233,7 +233,7 @@ if [ -n "$FROM_HOME" ]; then
     if [ -e "$FROM_HOME/data/prices.json" ]; then cp -a "$FROM_HOME/data" "$DATA/"; fi
     if grep -qE '^(IV|STRIPE)_' "$FROM_HOME/.env" 2>/dev/null; then cp -a "$FROM_HOME/.env" "$DATA/"; fi
 fi
-chown -R garibaldi:garibaldi "$DATA"
+chown -R risorgimento:risorgimento "$DATA"
 chown -R root:root "$DATA/before-deploy"
 
 if [ -e "$GAME" ]; then mv -f "$GAME" "$APP/previous.run"; fi
@@ -260,9 +260,9 @@ for home in "${HOMES[@]}"; do
         mv "$home/saves" "$DATA/found/$NOW/$(basename "$home")"
         say "Kept another database from $home in $DATA/found/$NOW"
     fi
-    [ "$home" = "$APP" ] || rm -f "$home/Garibaldi-linux.run"
+    [ "$home" = "$APP" ] || rm -f "$home/risorgimento-linux.run"
 done
-rm -f "$APP/previous.run" /root/garibaldi-install.sh
+rm -f "$APP/previous.run" /root/risorgimento-install.sh
 if [ -n "$MOVED" ] && [ -e "$DATA/.env" ] && [ "$MOVED" != "$DATA" ]; then rm -f "$MOVED/.env"; fi
 find "$DATA/before-deploy" -mindepth 1 -maxdepth 1 -type d | sort | head -n -10 | xargs -r -d '\n' rm -r
 say "Removed the old software"

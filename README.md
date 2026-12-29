@@ -1,4 +1,4 @@
-# Garibaldi
+# risorgimento
 
 A browser strategy game about leading one of 20 Italian regions. Win peacefully through diplomacy, trade, culture, prosperity or science, share a coalition victory, claim territory, unite Italy or lead the rankings at the deadline. Play alone against the other governments or open the campaign to friends on your network.
 
@@ -26,7 +26,7 @@ See the [Region, research and trade guide](doc/region.md) for the controls, ware
 
 ## Play
 
-**Windows** — Double-click `Garibaldi.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Pick a region there to join the live game, or create an account and open [the dashboard](http://127.0.0.1:8080/game), where the **Public games** come first. Below them, choose **New private game** or join a friend by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
+**Windows** — Double-click `risorgimento.exe` and keep its console open. [Home](http://127.0.0.1:8080/) opens automatically. Pick a region there to join the live game, or create an account and open [the dashboard](http://127.0.0.1:8080/game), where the **Public games** come first. Below them, choose **New private game** or join a friend by invite code. Save a recovery code in **Account**. Use **Tokens** to try simulated purchases, then open the token button in the game to spend them. No keys are needed locally.
 
 **Game simulation** — [/admin/game-simulation](http://127.0.0.1:8080/admin/game-simulation) is a game of its own for tests, with the editor, every clock speed and separate saves. It is open to administrators only. Whoever opens it runs the clock.
 
@@ -42,7 +42,7 @@ If port 8080 is busy, the default local launcher selects a free port. Use the ad
 
 **Play now** on the home page always leads to **My games**, after the sign-up for new players. Signing in does too. Nobody starts a private game on the way in: that takes **New private game** on that page. Links to one game, such as an invite, still open that game after the sign-up.
 
-**Linux** — Run `./Garibaldi-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
+**Linux** — Run `./risorgimento-linux.run`. It needs nothing else. See [Host it on a Linux server](#host-it-on-a-linux-server).
 
 **From source** — Open PowerShell in this folder. The first command is needed only once.
 
@@ -57,45 +57,45 @@ With a populated Cargo cache, set `$env:CARGO_NET_OFFLINE = "true"` to build off
 
 ## Host it on a Linux server
 
-`Garibaldi-linux.run` is one file with everything in it: the website, the games, the administration and the database. The server needs no Rust, compiler, database service or other package. The file runs on any 64-bit Intel or AMD Linux.
+`risorgimento-linux.run` is one file with everything in it: the website, the games, the administration and the database. The server needs no Rust, compiler, database service or other package. The file runs on any 64-bit Intel or AMD Linux.
 
 ### Put it on the server with a double-click
 
-`Garibaldi-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, updates it later, and turns HTTPS on. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
+`risorgimento-deploy.exe` installs the game on an Ubuntu or Debian server from a Windows PC, updates it later, and turns HTTPS on. Get it once from the [newest release](https://github.com/fudeel/italiaverse/releases/latest) and double-click it. Windows may warn about an unknown publisher. Choose **More info → Run anyway**.
 
 1. It shows the IP address from the last time. Press Enter to keep it, or type another one.
 2. The first time, it offers to remember this PC. With yes, only the first start asks for the root password.
 3. A menu asks what to do. Press Enter to install the game or update it, or type a number for [HTTPS](#turn-https-on).
 4. Type the root password of the server when it asks. It goes straight to the `ssh` of Windows, and nothing stores it.
 
-An update puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `Garibaldi-linux.run` on the program. That skips the menu.
+An update puts the newest release on the server, and says at which address the game runs. Every tested change on main becomes a release, so the same program always installs the newest one. To install another file, drop a `risorgimento-linux.run` on the program. That skips the menu.
 
 The software and the data are in two folders on the server:
 
 | Folder | What is in it |
 | --- | --- |
-| `/opt/garibaldi` | The software. Every update replaces it, and you can delete it at any time |
-| `/var/lib/garibaldi` | The database in `saves`, its copies, the test simulation, `.env`, and in `before-deploy` the database as it was before each of the last 10 updates. No update deletes it |
+| `/opt/risorgimento` | The software. Every update replaces it, and you can delete it at any time |
+| `/var/lib/risorgimento` | The database in `saves`, its copies, the test simulation, `.env`, and in `before-deploy` the database as it was before each of the last 10 updates. No update deletes it |
 
 The first time, it moves the database of an earlier installation to its new folder and removes the old files. If a new version does not start, the version from before comes back with all its data.
 
-The key of a remembered PC is `.ssh\garibaldi_deploy` in your user folder. To forget the PC, delete the line that ends with `garibaldi-deploy` from `/root/.ssh/authorized_keys` on the server. The address is in `%APPDATA%\Garibaldi\deploy.txt`.
+The key of a remembered PC is `.ssh\risorgimento_deploy` in your user folder. To forget the PC, delete the line that ends with `risorgimento-deploy` from `/root/.ssh/authorized_keys` on the server. The address is in `%APPDATA%\risorgimento\deploy.txt`.
 
 The other commands of this page run on such a server like this, here for a new password:
 
 ```sh
-sudo -u garibaldi /opt/garibaldi/Garibaldi-linux.run --data /var/lib/garibaldi --password admin
+sudo -u risorgimento /opt/risorgimento/risorgimento-linux.run --data /var/lib/risorgimento --password admin
 ```
 
 ### Start it by hand
 
-On other systems, get `Garibaldi-linux.run` from the [newest release](https://github.com/fudeel/italiaverse/releases/latest), or build it on any computer with Rust and Python with `python scripts/package-linux.py`. Add `--arm` for an ARM server.
+On other systems, get `risorgimento-linux.run` from the [newest release](https://github.com/fudeel/italiaverse/releases/latest), or build it on any computer with Rust and Python with `python scripts/package-linux.py`. Add `--arm` for an ARM server.
 
 Put the file in a folder of its own on the server and run it:
 
 ```sh
-chmod +x Garibaldi-linux.run
-./Garibaldi-linux.run --online
+chmod +x risorgimento-linux.run
+./risorgimento-linux.run --online
 ```
 
 Players open `http://ADDRESS-OF-YOUR-SERVER:8080/` and you open `/admin` on the same address. If the page does not load, allow port 8080 in the firewall of the server and of your hosting provider. The first start creates the folder `saves` beside the file, with the database in it. Add `--data FOLDER` to this and to every other command to keep `saves` and `.env` in a folder of their own.
@@ -105,7 +105,7 @@ Players open `http://ADDRESS-OF-YOUR-SERVER:8080/` and you open `/admin` on the 
 The first start creates one administrator with the user name `admin` and the password `admin`. **Until you change it, anyone who finds the page can run your server.** The console and every page of the administration remind you. There are two ways:
 
 - In the browser, open **Administration → Server → Your password**.
-- On the server, run `./Garibaldi-linux.run --password admin` in the same folder. It asks for the new password and writes it to the database. This works while the server runs, and also when you forgot the old one.
+- On the server, run `./risorgimento-linux.run --password admin` in the same folder. It asks for the new password and writes it to the database. This works while the server runs, and also when you forgot the old one.
 
 The database holds only a hash of the password, so do not type a password into it with a database tool. The game never sets the first password again. All other accounts are normal players. You can give the role to one of them on the page of that player, or with `--admin EMAIL`.
 
@@ -114,16 +114,16 @@ The database holds only a hash of the password, so do not type a password into i
 This makes Linux start the game after a reboot and after a crash. Run it in the folder of the file, as the user who should own the game:
 
 ```sh
-./Garibaldi-linux.run --service --online | sudo tee /etc/systemd/system/garibaldi.service
+./risorgimento-linux.run --service --online | sudo tee /etc/systemd/system/risorgimento.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now garibaldi
+sudo systemctl enable --now risorgimento
 ```
 
-`sudo systemctl status garibaldi` shows whether it runs, and `sudo systemctl restart garibaldi` restarts it. Add `--port 80` after `--online` to leave the port out of the address.
+`sudo systemctl status risorgimento` shows whether it runs, and `sudo systemctl restart risorgimento` restarts it. Add `--port 80` after `--online` to leave the port out of the address.
 
 ### Turn HTTPS on
 
-Without HTTPS, passwords travel readable over the internet, and browsers call the page not secure. Start `Garibaldi-deploy.exe` and choose from its menu:
+Without HTTPS, passwords travel readable over the internet, and browsers call the page not secure. Start `risorgimento-deploy.exe` and choose from its menu:
 
 | Number | What it does |
 | --- | --- |
@@ -147,7 +147,7 @@ play.example.org {
 }
 ```
 
-Create a file named `.env` beside `Garibaldi-linux.run`, or in the data folder if you use one, with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
+Create a file named `.env` beside `risorgimento-linux.run`, or in the data folder if you use one, with the line `IV_PUBLIC_URL=https://play.example.org`. Create the service again as above, this time without `--online`, so that players reach the game only through HTTPS.
 
 ### Say who runs the site
 
@@ -157,33 +157,33 @@ Name, address and number then stand at the bottom of every page, the home page i
 
 ### Back up and restore
 
-The server saves a copy of the database every day in `saves/backups` and keeps the last 14. It also saves one before an update changes the database, and keeps the last 5 of those. Download them to another computer from time to time. To make one yourself, press **Save a copy now** under **Administration → Server** or run `./Garibaldi-linux.run --backup`. Both work while people play.
+The server saves a copy of the database every day in `saves/backups` and keeps the last 14. It also saves one before an update changes the database, and keeps the last 5 of those. Download them to another computer from time to time. To make one yourself, press **Save a copy now** under **Administration → Server** or run `./risorgimento-linux.run --backup`. Both work while people play.
 
 To put a copy back, stop the server first. What was there before is saved as well:
 
 ```sh
-sudo systemctl stop garibaldi
-./Garibaldi-linux.run --restore saves/backups/italia-2026-12-24.sqlite3
-sudo systemctl start garibaldi
+sudo systemctl stop risorgimento
+./risorgimento-linux.run --restore saves/backups/italia-2026-12-24.sqlite3
+sudo systemctl start risorgimento
 ```
 
 The copies hold every account, token and game. A copy from before somebody deleted their account brings that account back, so delete it again under **Administration → Players**. Delete copies you made by hand when you no longer need them. The test simulation is in `saves/admin.json`.
 
 ### Update the server
 
-Double-click `Garibaldi-deploy.exe` again. If you started the game by hand, replace the file and keep the folder `saves`. Accounts, passwords, tokens and games stay as they are:
+Double-click `risorgimento-deploy.exe` again. If you started the game by hand, replace the file and keep the folder `saves`. Accounts, passwords, tokens and games stay as they are:
 
 ```sh
-mv Garibaldi-linux-new.run Garibaldi-linux.run
-chmod +x Garibaldi-linux.run
-sudo systemctl restart garibaldi
+mv risorgimento-linux-new.run risorgimento-linux.run
+chmod +x risorgimento-linux.run
+sudo systemctl restart risorgimento
 ```
 
-`./Garibaldi-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `.env`.
+`./risorgimento-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `.env`.
 
 ## Update the game
 
-On Windows, `Garibaldi.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. Close the game, then run these two commands in PowerShell from this folder:
+On Windows, `risorgimento.exe` is built from the source and is not stored in Git, so it does not change when new code arrives. Close the game, then run these two commands in PowerShell from this folder:
 
 ```powershell
 git pull
@@ -193,7 +193,7 @@ git pull
 powershell -ExecutionPolicy Bypass -File update.ps1
 ```
 
-[update.ps1](update.ps1) builds the browser client, then the game executable, and copies it over `Garibaldi.exe`. It stops with a message if the game is still running. Your saves are not touched, and older saves upgrade the next time they load. If the browser still shows the old look, press Ctrl+F5.
+[update.ps1](update.ps1) builds the browser client, then the game executable, and copies it over `risorgimento.exe`. It stops with a message if the game is still running. Your saves are not touched, and older saves upgrade the next time they load. If the browser still shows the old look, press Ctrl+F5.
 
 ## How to play
 
@@ -488,7 +488,7 @@ The website, the players' pages, the administration and the game speak **English
 
 All texts are in one file per language: [`languages/en.json`](languages/en.json) and [`languages/it.json`](languages/it.json). To add a language to a running server:
 
-1. Create a folder named `languages` beside `Garibaldi-linux.run` or `Garibaldi.exe`.
+1. Create a folder named `languages` beside `risorgimento-linux.run` or `risorgimento.exe`.
 2. Copy `en.json` into it under the code of the new language, such as `fr.json` for French or `de.json` for German.
 3. In the section `language`, write its own name, such as `Français`, its locale, such as `fr-FR`, and its signs for thousands and decimals.
 4. Translate the texts. Leave the keys on the left and marks such as `{0}` as they are. Whatever you leave out shows in English.

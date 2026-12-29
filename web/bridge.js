@@ -26,7 +26,7 @@ let wallet, balance = 0;
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,"0")).join("");
 // Only the isolated simulator uses a local browser token.
 const player = portal ? null : (() => {
-  const key = "Garibaldi-player";
+  const key = "risorgimento-player";
   let token = localStorage.getItem(key);
   if (!/^[0-9a-f]{32}$/.test(token||"")) {
     token = nonce();
@@ -235,7 +235,7 @@ try {
   }
   // The player's choice of 3D or 2D. The client asks for neither models nor images of the 3D
   // world while the map is flat, so it has to know first.
-  const VIEW="Garibaldi-view";
+  const VIEW="risorgimento-view";
   let view=null;
   try{view=localStorage.getItem(VIEW)}catch{}
   if(view!=="2d")view="3d";
@@ -371,7 +371,7 @@ try {
   });
   // Rain, snow, fog and clouds cost a small device the most, so they have a switch of their own
   // in the Weather view and the browser remembers it.
-  const SKY="Garibaldi-weather",sky=el("sky-toggle");
+  const SKY="risorgimento-weather",sky=el("sky-toggle");
   const showSky=on=>{
     stage.dataset.sky=on?"on":"off";
     sky.setAttribute("aria-checked",on);

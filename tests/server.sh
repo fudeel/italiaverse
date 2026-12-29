@@ -2,19 +2,19 @@
 # Runs tests/deploy.sh on an Ubuntu server of its own, in a container with systemd. This computer
 # stays as it is, and ports 80 and 443 are free there whatever runs here. It needs Docker.
 #
-#   tests/server.sh Garibaldi-linux.run [PEBBLE]      as for tests/deploy.sh
+#   tests/server.sh risorgimento-linux.run [PEBBLE]      as for tests/deploy.sh
 set -euo pipefail
 GAME=$(realpath "$1")
 PEBBLE=${2:+$(realpath "$2")}
 cd "$(dirname "$0")/.."
-docker build --quiet --tag garibaldi-test-server - <<'END'
+docker build --quiet --tag risorgimento-test-server - <<'END'
 FROM ubuntu:24.04
 RUN apt-get -q update && DEBIAN_FRONTEND=noninteractive apt-get -q -y --no-install-recommends install \
     systemd systemd-sysv dbus iproute2 curl gpg ca-certificates openssl procps
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 END
-SERVER=$(docker run --detach --privileged --tmpfs /run --tmpfs /run/lock garibaldi-test-server)
+SERVER=$(docker run --detach --privileged --tmpfs /run --tmpfs /run/lock risorgimento-test-server)
 trap 'docker rm --force --volumes "$SERVER" >/dev/null' EXIT
 for _ in {1..30}; do
     state=$(docker exec "$SERVER" systemctl is-system-running 2>/dev/null || :)

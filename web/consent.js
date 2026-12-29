@@ -8,7 +8,7 @@ import {$,$$,t,icon} from "./kit.js";
 // `start` loads it. The policy in `web/privacy.html` has to describe each of them first, and the
 // Content-Security-Policy in `src/main.rs` blocks every other server until it is named there.
 export const EXTRAS=[];
-const KEY="Garibaldi-cookies";
+const KEY="risorgimento-cookies";
 // A site can ask again after six months, says the Italian authority.
 const PAUSE=183*864e5;
 

@@ -1,8 +1,8 @@
-# Garibaldi, the film
+# risorgimento, the film
 
 A presentation of the game in 90 seconds: what it is, what you can do in it, and one question at the end. **Can you unify Italy?**
 
-Everything lives in this folder. The film uses the map, the models and the fonts of the game and films a separate copy of `Garibaldi.exe`, so nothing outside this folder changes and your saves stay as they are.
+Everything lives in this folder. The film uses the map, the models and the fonts of the game and films a separate copy of `risorgimento.exe`, so nothing outside this folder changes and your saves stay as they are.
 
 ## Make the video
 

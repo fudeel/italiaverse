@@ -13,7 +13,7 @@ import {order} from "../web/edit.js";
 
 const kit=readFileSync(new URL("../web/kit.js",import.meta.url),"utf8");
 const dir=mkdtempSync(join(tmpdir(),"iv-accounts-"));
-const exe=process.platform==="win32"?"Garibaldi.exe":"Garibaldi";
+const exe=process.platform==="win32"?"risorgimento.exe":"risorgimento";
 const file=join(dir,exe);
 const socket=createServer().listen(0,"127.0.0.1");
 await once(socket,"listening");
@@ -501,7 +501,7 @@ try {
   for(let i=0;i<300&&!report?.skies.length;i++){await delay(100);report=(await read(a,diary.id)).report}
   assert.equal(asked.length,122);
   assert.equal(new Set(asked.map(x=>String(x.place))).size,122);
-  assert.match(asked[0].agent,/^Garibaldi\/[\d.]+( ops@test\.invalid)?$/);
+  assert.match(asked[0].agent,/^risorgimento\/[\d.]+( ops@test\.invalid)?$/);
   near(report.at,rome(),"Forecast");
   const skies=report.skies.map(row=>row[Math.floor(rome()/60)-report.from]);
   assert.equal(skies.filter(x=>x==="4").length,1,"snow in Rome alone");
@@ -689,7 +689,7 @@ try {
   await chief("login",{email:"admin",password:"set on the server"});
   await b("state",{id},404);
   await stop();
-  done=await command(["--restore","Garibaldi-missing.sqlite3"]);
+  done=await command(["--restore","risorgimento-missing.sqlite3"]);
   assert.equal(done.code,1,done.text);
   done=await command(["--restore",copy]);
   assert.equal(done.code,0,done.text);

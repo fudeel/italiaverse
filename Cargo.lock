@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "Garibaldi"
+name = "risorgimento"
 version = "0.1.0"
 dependencies = [
  "base64",

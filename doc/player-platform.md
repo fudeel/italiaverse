@@ -2,7 +2,7 @@
 
 ## Play on this computer
 
-Double-click **Garibaldi.exe** and leave the console running. The host opens [the landing page](http://127.0.0.1:8080/) and creates its SQLite database beside the executable. No cloud account, separate database service, Node installation or payment keys are needed. Keep the executable in a folder you can write to.
+Double-click **risorgimento.exe** and leave the console running. The host opens [the landing page](http://127.0.0.1:8080/) and creates its SQLite database beside the executable. No cloud account, separate database service, Node installation or payment keys are needed. Keep the executable in a folder you can write to.
 
 The launcher prefers port 8080. If another program is using it, the local launcher opens a free port and prints the address in the console. Use that address in place of port 8080 in the links below. Launching the same local copy again reopens its browser page. Public hosts, LAN servers and explicit `--port` settings keep their configured port.
 
@@ -37,8 +37,8 @@ The player who creates a game is its host. **My games → the name of the game**
 Every account that registers is a normal player. An administrator gives the role on the page of a player. On the server, the same file does it, and sets a new password for any account by its email or for `admin`:
 
 ```sh
-./Garibaldi-linux.run --admin you@example.org
-./Garibaldi-linux.run --password admin
+./risorgimento-linux.run --admin you@example.org
+./risorgimento-linux.run --password admin
 ```
 
 A new password needs at least 12 characters and signs the account out everywhere. The last administrator cannot delete their account.
@@ -109,14 +109,14 @@ The host checks Stripe at startup when both keys are present and valid in form. 
 
 [Host it on a Linux server](../README.md#host-it-on-a-linux-server) in the README goes through the start, the password, the service, HTTPS, copies and updates.
 
-`Garibaldi-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe and the real weather need more: `/usr/bin/curl` and the CA certificates of the system.
+`risorgimento-linux.run` is linked statically against musl. It contains SQLite, the WebAssembly client and every file of the website, and uses only the kernel, so it does not depend on the distribution or its age. Only Stripe and the real weather need more: `/usr/bin/curl` and the CA certificates of the system.
 
 - **Prebuilt**. The Portable builds workflow on GitHub builds it for every push to main, runs the packaged tests on it and publishes it as a release once the Windows build passed as well.
-- **On an Ubuntu or Debian server**. `Garibaldi-deploy.exe` from the same release signs in with ssh and installs it. [`deploy/server.sh`](../deploy/server.sh) is what it runs there. From its menu it also turns HTTPS on, with [`deploy/https.sh`](../deploy/https.sh) and Caddy as the reverse proxy. The software is in `/opt/garibaldi` and the data in `/var/lib/garibaldi`.
-- **On a development computer**. `python scripts/package-linux.py` builds it on Linux, Windows or a Mac with Rust and Python. It installs Zig and cargo-zigbuild from PyPI in `target/linux-tools` as the C compiler and linker. `--arm` builds `Garibaldi-linux-arm.run` for ARM servers.
-- **For this computer only**. `sh update.sh` builds `./Garibaldi` with the compiler of the system, which is quicker while you work on the game.
+- **On an Ubuntu or Debian server**. `risorgimento-deploy.exe` from the same release signs in with ssh and installs it. [`deploy/server.sh`](../deploy/server.sh) is what it runs there. From its menu it also turns HTTPS on, with [`deploy/https.sh`](../deploy/https.sh) and Caddy as the reverse proxy. The software is in `/opt/risorgimento` and the data in `/var/lib/risorgimento`.
+- **On a development computer**. `python scripts/package-linux.py` builds it on Linux, Windows or a Mac with Rust and Python. It installs Zig and cargo-zigbuild from PyPI in `target/linux-tools` as the C compiler and linker. `--arm` builds `risorgimento-linux-arm.run` for ARM servers.
+- **For this computer only**. `sh update.sh` builds `./risorgimento` with the compiler of the system, which is quicker while you work on the game.
 
-Earlier versions of `Garibaldi-linux.run` compiled the game on the server. Replace that file and keep the folder `saves`. The files `Garibaldi` and `.iv-linux-version` beside it are not needed any more.
+Earlier versions of `risorgimento-linux.run` compiled the game on the server. Replace that file and keep the folder `saves`. The files `risorgimento` and `.iv-linux-version` beside it are not needed any more.
 
 The Windows and Linux outputs are ignored by Git. Both use the folder of the executable for configuration and saves, or the folder after `--data`.
 
@@ -126,7 +126,7 @@ SQLite is the runtime database in this version. The host does not connect to Sup
 
 1. Stop the host and back up the database. Test on a new, empty PostgreSQL database or Supabase project first.
 2. Run `python scripts/export-postgres.py saves/italia.sqlite3 saves/private-import.sql`. The exporter opens a read-only snapshot, checks integrity and emits a transaction for psql. It refuses to overwrite an existing export. Protect the file as carefully as the database.
-3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `Garibaldi` schema. The exporter omits active sessions and preserves campaign timestamps, dashboard archive choices and suspended accounts. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
+3. Use your private PostgreSQL connection through the normal psql environment and run `psql -X -f saves/private-import.sql`. The import creates the private `risorgimento` schema. The exporter omits active sessions and preserves campaign timestamps, dashboard archive choices and suspended accounts. Keep this schema outside Supabase's exposed schemas. Grant access only to a dedicated backend role. Never distribute database credentials to the browser.
 4. Compare row counts, balances per account and mode, and a sample of game snapshots before a cutover. Implement a PostgreSQL connection adapter for the SQL in `src/platform`, changing SQLite placeholders and pragmas. Use row locks on campaigns and accounts for claims and spending, preserving uniqueness and atomicity. Run the same service tests against that adapter. Moving to Supabase Auth would be a separate identity migration.
 
 ## Verification

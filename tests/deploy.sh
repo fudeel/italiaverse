@@ -4,7 +4,7 @@
 # changes the whole computer, so it runs only where that is wanted: on the test machines of
 # GitHub, or with IV_TEST_SERVER=yes on one to throw away. tests/server.sh makes such a one.
 #
-#   sudo CI=true tests/deploy.sh Garibaldi-linux.run [PEBBLE]
+#   sudo CI=true tests/deploy.sh risorgimento-linux.run [PEBBLE]
 #
 # PEBBLE is the certificate authority for tests of Let's Encrypt. Without it HTTPS is left out:
 #   go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
@@ -17,9 +17,9 @@ cd "$(dirname "$0")/.."
 GAME=$(realpath "$1")
 PEBBLE=${2:+$(realpath "$2")}
 WORK=$(mktemp -d)
-DATA=/var/lib/garibaldi
-UNIT=/etc/systemd/system/garibaldi.service
-for there in /opt/garibaldi "$DATA" "$UNIT"; do
+DATA=/var/lib/risorgimento
+UNIT=/etc/systemd/system/risorgimento.service
+for there in /opt/risorgimento "$DATA" "$UNIT"; do
     if [ -e "$there" ]; then
         echo "The game is installed here already."
         exit 1
@@ -62,39 +62,39 @@ same() {
 }
 
 echo "A server as it was before the database had a folder of its own"
-useradd --system --user-group --no-create-home garibaldi
-install -d -o garibaldi -g garibaldi /opt/garibaldi
-install -m 755 "$GAME" /opt/garibaldi/Garibaldi-linux.run
-cp "$GAME" /root/Garibaldi-linux.run
-runuser -u garibaldi -- /opt/garibaldi/Garibaldi-linux.run --service --online --port 8123 >"$UNIT"
+useradd --system --user-group --no-create-home risorgimento
+install -d -o risorgimento -g risorgimento /opt/risorgimento
+install -m 755 "$GAME" /opt/risorgimento/risorgimento-linux.run
+cp "$GAME" /root/risorgimento-linux.run
+runuser -u risorgimento -- /opt/risorgimento/risorgimento-linux.run --service --online --port 8123 >"$UNIT"
 systemctl daemon-reload
-systemctl enable --now garibaldi
+systemctl enable --now risorgimento
 sleep 3
 api register '{"name":"Ada","email":"ada@test.invalid","password":"sample password 123"}' >/dev/null
 api create '{"title":"Roma","region":11}' >/dev/null
 same "before"
-[ -e /opt/garibaldi/saves/italia.sqlite3 ] || die "the test has no old server"
+[ -e /opt/risorgimento/saves/italia.sqlite3 ] || die "the test has no old server"
 
 # A version that starts, writes and stops: the worst kind.
 cat >"$WORK/broken" <<'END'
 #!/bin/bash
 case "$*" in
-    --version) echo "Garibaldi broken" ;;
-    *--service*) printf '[Service]\nUser=garibaldi\nWorkingDirectory=%s\nExecStart=%s --port 8123\n' "$3" "$0" ;;
+    --version) echo "risorgimento broken" ;;
+    *--service*) printf '[Service]\nUser=risorgimento\nWorkingDirectory=%s\nExecStart=%s --port 8123\n' "$3" "$0" ;;
     *) echo "I am broken"; echo damage >saves/italia.sqlite3; exit 1 ;;
 esac
 END
 deploy broken-first "$WORK/broken" 1
 sleep 2
 same "a broken version leaves the old server as it was"
-[ -e /opt/garibaldi/saves/italia.sqlite3 ] || die "the database did not go back"
+[ -e /opt/risorgimento/saves/italia.sqlite3 ] || die "the database did not go back"
 
 deploy move "$GAME" 0
 same "the database moved out of the software folder"
 [ "$(port)" = 8123 ] || die "the port changed"
 [ -e "$DATA/saves/italia.sqlite3" ] || die "no database in $DATA"
-[ "$(ls -A /opt/garibaldi)" = Garibaldi-linux.run ] || die "old files are left"
-[ ! -e /root/Garibaldi-linux.run ] || die "the uploaded file is left"
+[ "$(ls -A /opt/risorgimento)" = risorgimento-linux.run ] || die "old files are left"
+[ ! -e /root/risorgimento-linux.run ] || die "the uploaded file is left"
 grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
 grep -q '^@password' "$WORK/log" || die "no warning about the first password"
 
@@ -104,15 +104,15 @@ grep -q "newest version already" "$WORK/log" || die "the same version was instal
 deploy broken-later "$WORK/broken" 1
 sleep 2
 same "a broken update is taken back"
-[ "$(cmp "$GAME" /opt/garibaldi/Garibaldi-linux.run && echo same)" = same ] || die "the broken version stayed"
+[ "$(cmp "$GAME" /opt/risorgimento/risorgimento-linux.run && echo same)" = same ] || die "the broken version stayed"
 
 # The software can be deleted. The next deployment finds the database.
-systemctl stop garibaldi
-rm /opt/garibaldi/Garibaldi-linux.run
+systemctl stop risorgimento
+rm /opt/risorgimento/risorgimento-linux.run
 deploy deleted "$GAME" 0
 same "the software was deleted and installed again"
 
-systemctl restart garibaldi
+systemctl restart risorgimento
 sleep 2
 same "after a restart"
 echo "Passed moving the database, updates, broken versions, deleted software and restarts."
@@ -123,11 +123,11 @@ IP=$(hostname -I | cut -d' ' -f1)
 echo "$IP play.test.invalid" >>/etc/hosts
 TRUSTED=/usr/local/share/ca-certificates
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
-    -keyout "$WORK/pebble.key" -out "$TRUSTED/garibaldi-pebble.crt" 2>/dev/null
+    -keyout "$WORK/pebble.key" -out "$TRUSTED/risorgimento-pebble.crt" 2>/dev/null
 cat >"$WORK/pebble.json" <<END
 {"pebble": {
     "listenAddress": "127.0.0.1:14000", "managementListenAddress": "127.0.0.1:15000",
-    "certificate": "$TRUSTED/garibaldi-pebble.crt", "privateKey": "$WORK/pebble.key",
+    "certificate": "$TRUSTED/risorgimento-pebble.crt", "privateKey": "$WORK/pebble.key",
     "httpPort": 80, "tlsPort": 443,
     "profiles": {
         "default": {"description": "90 days", "validityPeriod": 7776000},
@@ -138,7 +138,7 @@ END
 PEBBLE_VA_NOSLEEP=1 "$PEBBLE" -config "$WORK/pebble.json" >"$WORK/pebble.log" 2>&1 &
 trap 'kill %1' EXIT
 sleep 2
-curl -sk -o "$TRUSTED/garibaldi-test.crt" https://localhost:15000/roots/0 || die "Pebble does not answer"
+curl -sk -o "$TRUSTED/risorgimento-test.crt" https://localhost:15000/roots/0 || die "Pebble does not answer"
 update-ca-certificates >/dev/null
 visit() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$1"; }
 

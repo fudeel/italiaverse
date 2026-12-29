@@ -10,7 +10,7 @@
 NAME=${4:-}
 IP=${5:-}
 CADDYFILE=/etc/caddy/Caddyfile
-MARK="# Written by Garibaldi-deploy.exe, which replaces this file."
+MARK="# Written by risorgimento-deploy.exe, which replaces this file."
 
 [ -s "$DATA/saves/italia.sqlite3" ] && grep -qF -- "--data \"$DATA\"" "$UNIT" 2>/dev/null ||
     fail "the game is not on this server yet. Install it first, with 1 in the menu."
@@ -28,7 +28,7 @@ fi
 for port in 80 443; do
     owner=$(ss -ltnpH "sport = :$port" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | head -n 1)
     case $owner in
-        "" | caddy | Garibaldi*) ;;
+        "" | caddy | risorgimento*) ;;
         *) fail "the program $owner uses port $port on the server, and HTTPS needs it. Nothing was changed." ;;
     esac
 done
@@ -134,20 +134,20 @@ back() {
     trap - EXIT
     set +e
     words >"$WORK/caddy"
-    systemctl stop caddy garibaldi 2>/dev/null
+    systemctl stop caddy risorgimento 2>/dev/null
     rm -f "$DATA/.env"
     for file in "$UNIT" "$DATA/.env" "$CADDYFILE"; do
         [ ! -e "$WORK/before/${file##*/}" ] || cp -a "$WORK/before/${file##*/}" "$file"
     done
     systemctl daemon-reload
-    systemctl start garibaldi
+    systemctl start risorgimento
     if [ -n "$CADDY_RAN" ]; then systemctl start caddy; else systemctl disable caddy 2>/dev/null; fi
     errors=$(sed -n '/"level":"error"/s/.*"error":"\(\([^"\\]\|\\.\)*\)".*/\1/p' "$WORK/caddy" |
         sed 's/.*authorization failed: //; s/ (ca=[^ ]*)$//; s/\\"/"/g' | sort -u | tail -n 4)
     if [ -n "$errors" ]; then
         say "" "What Let's Encrypt and Caddy said:" "$errors"
     else
-        journalctl -u garibaldi --since "$SINCE" -n 8 --no-pager -o cat
+        journalctl -u risorgimento --since "$SINCE" -n 8 --no-pager -o cat
     fi
     say "" "STOPPED: that did not work, so the game runs again as it did before."
     exit 1
@@ -160,7 +160,7 @@ address() {
     # The second part ends the last line, if it has no end.
     sed -e '/^[[:space:]]*IV_PUBLIC_URL[[:space:]]*=/d' -e '$a\' "$DATA/.env" >"$WORK/env"
     if [ -n "$1" ]; then printf 'IV_PUBLIC_URL=%s\n' "$1" >>"$WORK/env"; fi
-    install -m 600 -o garibaldi -g garibaldi "$WORK/env" "$DATA/.env"
+    install -m 600 -o risorgimento -g risorgimento "$WORK/env" "$DATA/.env"
 }
 
 if [ "$TASK" = http ]; then

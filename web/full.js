@@ -5,7 +5,7 @@
 //   hint    a line of the loading screen that says what to do
 //   say     shows a message for a number of milliseconds
 import {t} from "./text.js";
-const CHOICE="Garibaldi-full";
+const CHOICE="risorgimento-full";
 
 export function fullScreen(button,hint,say) {
   const root=document.documentElement;

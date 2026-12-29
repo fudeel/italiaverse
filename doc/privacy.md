@@ -1,10 +1,10 @@
 # Privacy and outside requests
 
-What Garibaldi asks other servers for, what it stores about people and what whoever runs it still has to do. The page that players read is `/privacy`, from `web/privacy.html` and the section `privacy` of the files in `languages/`. Change it together with this file. This is no legal advice.
+What risorgimento asks other servers for, what it stores about people and what whoever runs it still has to do. The page that players read is `/privacy`, from `web/privacy.html` and the section `privacy` of the files in `languages/`. Change it together with this file. This is no legal advice.
 
 ## Requests to other domains
 
-A browser that opens Garibaldi talks to the server of the game and to nobody else, before and after any choice. Fonts, icons, pictures, scripts and the 3D world are inside the program. There are no statistics, no advertising and no embedded content. The Content-Security-Policy in `src/main.rs` makes the browser block every other server, and `tests/portal.mjs` fails when a page, a style or a script names one.
+A browser that opens risorgimento talks to the server of the game and to nobody else, before and after any choice. Fonts, icons, pictures, scripts and the 3D world are inside the program. There are no statistics, no advertising and no embedded content. The Content-Security-Policy in `src/main.rs` makes the browser block every other server, and `tests/portal.mjs` fails when a page, a style or a script names one.
 
 | Who asks | Where | When | What the other side learns |
 | --- | --- | --- | --- |
@@ -12,8 +12,8 @@ A browser that opens Garibaldi talks to the server of the game and to nobody els
 | The browser | The terms, `met.no`, `stripe.com`, the authorities | The player follows a link | What any visited site learns |
 | The server | `api.met.no` | Every three hours, while a game with the real weather is open | The address of the server, the version of the game, the contact of the administrator and 122 fixed places. Nothing about players |
 | The server | `api.stripe.com` | Only with Stripe keys: at startup, at a purchase and at a refund | The number of the order, the product and the price. No name and no email |
-| `Garibaldi-deploy.exe` | `github.com` | An administrator updates the server | Nothing about players |
-| `Garibaldi-deploy.exe` | `dl.cloudsmith.io` and the servers of Ubuntu or Debian | An administrator turns HTTPS on and Caddy is not there yet | Nothing about players |
+| `risorgimento-deploy.exe` | `github.com` | An administrator updates the server | Nothing about players |
+| `risorgimento-deploy.exe` | `dl.cloudsmith.io` and the servers of Ubuntu or Debian | An administrator turns HTTPS on and Caddy is not there yet | Nothing about players |
 | Caddy on the server | Let's Encrypt | HTTPS is on: at the start and at every renewal | The domain or the IP of the server, which also become part of public lists of certificates. Nothing about players |
 
 ## Cookies and storage
@@ -39,7 +39,7 @@ The notice then asks everybody again, with two buttons that look alike. The serv
 | Purchases and movements of tokens | Contract, accounting duties | Ten years, without name and email after the account is deleted |
 | Record of changes, `audit` | Legitimate interest in security | 365 days. Names of deleted accounts are replaced at once |
 | IP address | Legitimate interest in security | In memory only, to limit attempts to sign in |
-| Copies of the database | Security | Daily ones 14 days. The last 5 from before an update and before a restore, the last 10 of `Garibaldi-deploy.exe`. Those made by hand until somebody deletes them |
+| Copies of the database | Security | Daily ones 14 days. The last 5 from before an update and before a restore, the last 10 of `risorgimento-deploy.exe`. Those made by hand until somebody deletes them |
 
 **Account → Your data** gives players a JSON file with all of it, from `src/platform/export.rs`. They change and delete their account on the same page. After a restore, delete again the accounts that were deleted since that copy.
 

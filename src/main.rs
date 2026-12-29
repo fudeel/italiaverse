@@ -367,7 +367,7 @@ fn local_instance() -> io::Result<Option<fs::File>> {
                     && port != 0
                 {
                     let base = format!("http://127.0.0.1:{port}");
-                    println!("Garibaldi is already running at {base}/");
+                    println!("risorgimento is already running at {base}/");
                     open_browser(&base);
                     return Ok(None);
                 }
@@ -377,7 +377,7 @@ fn local_instance() -> io::Result<Option<fs::File>> {
     }
     Err(io::Error::new(
         io::ErrorKind::TimedOut,
-        "Another Garibaldi instance is still starting.",
+        "Another risorgimento instance is still starting.",
     ))
 }
 
@@ -412,19 +412,19 @@ fn flag(name: &str) -> bool {
     std::env::args().any(|a| a == name)
 }
 const HELP: &str = "\
-Garibaldi: the website, the games, the administration and their database in one file.
+risorgimento: the website, the games, the administration and their database in one file.
 
-  Garibaldi                    Play on this computer
-  Garibaldi --online           Let other computers connect
+  risorgimento                    Play on this computer
+  risorgimento --online           Let other computers connect
       --port 8123              Listen on another port (usually 8080)
       --no-open                Do not open a browser
-  Garibaldi --password NAME    Set a new password. NAME is admin or the email of an account
-  Garibaldi --admin EMAIL      Make an account an administrator
-  Garibaldi --backup           Save a copy of the database, also while the server runs
-  Garibaldi --restore FILE     Put a copy back. Stop the server first
-  Garibaldi --service          Print a systemd service that starts the server with Linux
+  risorgimento --password NAME    Set a new password. NAME is admin or the email of an account
+  risorgimento --admin EMAIL      Make an account an administrator
+  risorgimento --backup           Save a copy of the database, also while the server runs
+  risorgimento --restore FILE     Put a copy back. Stop the server first
+  risorgimento --service          Print a systemd service that starts the server with Linux
                                and keeps it running. Options such as --port go along
-  Garibaldi --version          Say which version this is
+  risorgimento --version          Say which version this is
 
 The database and all saves are in the folder saves beside this file. With --data FOLDER,
 which goes with every line above, they are in that folder, apart from the software.";
@@ -500,7 +500,7 @@ fn service() -> io::Result<String> {
     };
     Ok(format!(
         "[Unit]
-Description=Garibaldi game server
+Description=risorgimento game server
 After=network-online.target
 Wants=network-online.target
 
@@ -527,7 +527,7 @@ fn main() {
         return println!("{HELP}");
     }
     if flag("--version") {
-        return println!("Garibaldi {VERSION}");
+        return println!("risorgimento {VERSION}");
     }
     if flag("--service") {
         return println!("{}", service().expect("Cannot describe the service"));
@@ -594,7 +594,7 @@ fn main() {
     let w = Arc::new(World::new(MAP));
     let portal = platform::Portal::start(config, w.clone());
     let simulator = simulator::Simulator::start(portal.config.clone(), w);
-    println!("Garibaldi • player portal at {}/", portal.config.base);
+    println!("risorgimento • player portal at {}/", portal.config.base);
     println!("Administration: {}/admin", portal.config.base);
     if portal.config.public.is_none() {
         println!(

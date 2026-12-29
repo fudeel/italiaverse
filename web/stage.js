@@ -48,7 +48,7 @@ export function raise(box,start,tell=()=>{}) {
   calm.addEventListener("change",()=>send({calm:calm.matches}));
   const begin=(threads=!!self.Worker)=>{
     if(navigator.connection?.saveData)return answer({fail:"Data saving",still:true});
-    try{if(localStorage.getItem("Garibaldi-view")==="2d")return answer({fail:"2D",still:true})}catch{}
+    try{if(localStorage.getItem("risorgimento-view")==="2d")return answer({fail:"2D",still:true})}catch{}
     if(threads&&HTMLCanvasElement.prototype.transferControlToOffscreen)there();
     else here().catch(error=>answer({fail:String(error)}));
   };

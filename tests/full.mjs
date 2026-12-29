@@ -52,12 +52,12 @@ assert.deepEqual([element,asked.length,store.size],[null,1,0]);
 // The button decides for the next start too, and its own press never does both.
 g=start({able:true,touch:true});
 g.press();g.press(g.button);
-assert.deepEqual([element,store.get("Garibaldi-full")],[null,"off"]);
+assert.deepEqual([element,store.get("risorgimento-full")],[null,"off"]);
 g=start({able:true,touch:true});
 g.press();
 assert.deepEqual([element,g.hint.hidden,g.button.title],[null,true,"Full"]);
 g.press(g.button);
-assert.deepEqual([!!element,store.get("Garibaldi-full")],[true,"on"]);
+assert.deepEqual([!!element,store.get("risorgimento-full")],[true,"on"]);
 
 // A press that the browser refuses leaves it to the next. Links and right clicks do not count.
 g=start({able:true});

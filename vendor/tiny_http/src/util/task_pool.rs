@@ -69,7 +69,7 @@ impl TaskPool {
     pub fn spawn(&self, code: Box<dyn FnMut() + Send>) {
         let mut queue = self.sharing.todo.lock().unwrap();
 
-        // Changed for Garibaldi. A thread at rest counts as waiting until it has woken up, so with
+        // Changed for risorgimento. A thread at rest counts as waiting until it has woken up, so with
         // several new connections at once the tasks in the queue already have their threads. The
         // release compares with 0, and one task too many waited until another connection closed.
         if self.sharing.waiting_tasks.load(Ordering::Acquire) <= queue.len() {

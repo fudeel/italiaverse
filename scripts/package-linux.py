@@ -35,16 +35,16 @@ def tools():
 
 def build(arm):
     target = ("aarch64" if arm else "x86_64") + "-unknown-linux-musl"
-    output = ROOT / ("Garibaldi-linux-arm.run" if arm else "Garibaldi-linux.run")
+    output = ROOT / ("risorgimento-linux-arm.run" if arm else "risorgimento-linux.run")
     if shutil.which("rustup"):
         run("rustup", "target", "add", "wasm32-unknown-unknown", target)
     run("cargo", "build", "--locked", "--release", "--lib", "--target", "wasm32-unknown-unknown",
         "--target-dir", "target")
-    run("cargo", "zigbuild", "--locked", "--release", "--features", "portable", "--bin", "Garibaldi",
+    run("cargo", "zigbuild", "--locked", "--release", "--features", "portable", "--bin", "risorgimento",
         "--target", target, "--target-dir", "target", env=tools())
     # Replace the file in one step. A server that runs the old one keeps running.
     staged = output.with_suffix(".new")
-    shutil.copyfile(ROOT / "target" / target / "release" / "Garibaldi", staged)
+    shutil.copyfile(ROOT / "target" / target / "release" / "risorgimento", staged)
     staged.chmod(0o755)
     staged.replace(output)
     print(f"Built {output.name} ({output.stat().st_size:,} bytes)")

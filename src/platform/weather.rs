@@ -100,7 +100,7 @@ fn ask(cfg: &Config, agent: &str, (lon, lat): (f32, f32)) -> Option<Value> {
 /// Bring the report up to date. A station that does not answer keeps its last forecast.
 fn refresh(db: &Connection, cfg: &Config) -> Result<bool> {
     let contact = settings::contact(db)?;
-    let agent = format!("Garibaldi/{} {contact}", env!("CARGO_PKG_VERSION"));
+    let agent = format!("risorgimento/{} {contact}", env!("CARGO_PKG_VERSION"));
     let time = italian(now_ms());
     let from = time / 60 - PAST;
     let old = LATEST.read().unwrap().clone();

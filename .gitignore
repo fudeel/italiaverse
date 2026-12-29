@@ -1,11 +1,11 @@
 /target/
 /deploy/target/
-/Garibaldi-deploy.exe
+/risorgimento-deploy.exe
 /saves/
-/Garibaldi.exe
-/Garibaldi
-/Garibaldi-linux.run
-/Garibaldi-linux-arm.run
+/risorgimento.exe
+/risorgimento
+/risorgimento-linux.run
+/risorgimento-linux-arm.run
 /.env
 *.sqlite3*
 /release/

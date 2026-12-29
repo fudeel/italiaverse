@@ -1,8 +1,8 @@
 [package]
-name = "Garibaldi"
+name = "risorgimento"
 version = "0.1.0"
 edition = "2024"
-default-run = "Garibaldi"
+default-run = "risorgimento"
 
 [features]
 # Build the WebAssembly library first, then bundle it into a portable host.

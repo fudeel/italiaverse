@@ -25,7 +25,7 @@ const service=id=>({id,name:id,start:()=>started.push(id)});
 const [no,yes,close]=[0,1,2];
 const visit=(extras,button)=>{box=null;started.length=0;consent(extras);if(button!==undefined)box.buttons[button].onclick();return [...started]};
 
-// Garibaldi needs no consent today. The notice says so, asks nothing and stays closed.
+// risorgimento needs no consent today. The notice says so, asks nothing and stays closed.
 assert.deepEqual(EXTRAS,[]);
 consent();
 assert.equal(box.buttons.length,1);
