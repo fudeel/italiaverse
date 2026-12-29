@@ -52,7 +52,24 @@ pub(super) fn join(db: &Connection, fb: &Firebase) -> Result<()> {
         settings::write(db, "firebase_since", &json!(now()))?;
         settings::write(db, "firebase_project", &json!(fb.project))?;
     }
-    Ok(())
+    links(db)
+}
+/// Until December 2026 an address counted as verified when its owner came from Google. Now it
+/// takes the link in the email for everybody, so those players get one, once.
+fn links(db: &Connection) -> Result<()> {
+    if settings::read::<bool>(db, "google_links")?.is_some() {
+        return Ok(());
+    }
+    let ids: Vec<String> = db
+        .prepare("SELECT account_id FROM identities WHERE google IS NOT NULL AND verified=1")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ids {
+        // Nobody wrote down which language they read. The game is Italian.
+        touch(db, "prove", &id, "it")?;
+        db.execute("UPDATE identities SET verified=0 WHERE account_id=?1", [id])?;
+    }
+    settings::write(db, "google_links", &json!(true))
 }
 /// Whether a player signed up when there was an email to confirm already. The others were here
 /// before, and hear of it only when they want to buy something.
@@ -116,6 +133,19 @@ fn send(db: &Connection, cfg: &Config, fb: &Firebase, job: &Job) -> Result<()> {
             }
         }
         "payment" => payment(db, fb, id),
+        "prove" => {
+            let Some(uid) = members::ensure(db, fb, id)? else {
+                return Ok(());
+            };
+            match fb.update(&uid, json!({"emailVerified":false})) {
+                Err(e) if e.reason() == "USER_NOT_FOUND" => {
+                    members::mend(db, fb, id)?;
+                }
+                other => done(other)?,
+            }
+            touch(db, "user", id, "")?;
+            touch(db, "verify", id, &job.note)
+        }
         "verify" => {
             let Some(uid) = members::ensure(db, fb, id)? else {
                 return Ok(());

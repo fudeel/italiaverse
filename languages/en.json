@@ -2122,7 +2122,9 @@
     "invalid_webhook_signature": "Invalid webhook signature.",
     "reported_by_stripe": "Reported by Stripe",
     "product": "risorgimento, {0} tokens",
-    "verify_email_first": "Confirm your email with the link we sent you before you buy tokens."
+    "verify_email_first": "Confirm your email with the link we sent you before you buy tokens.",
+    "purchase_did_not_begin": "The payment did not start and you paid nothing. Try again in a moment.",
+    "stripe_says": "Only administrators read this. Stripe answered: {0}"
   },
   "shop": {
     "no_number_tokens": "The number of tokens is missing. Write it in the name, such as 10Token, or in the metadata field “tokens” of the product.",

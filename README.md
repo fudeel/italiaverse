@@ -176,7 +176,8 @@ What only you can do, once:
 - **Firebase → Authentication → Sign-in method:** turn on **Email/Password** and **Google**.
 - **Google Cloud → APIs and services → [Credentials](https://console.cloud.google.com/apis/credentials):** open the web client and add `https://YOUR-ADDRESS/game/google` to **Authorized redirect URIs**. Until then the button of Google stays hidden. The window of step 3 says so and shows the address.
 - **Firebase → Project settings → Public-facing name:** the name that the emails show.
-- **Stripe → Products:** one product for each pack, with a one-time price. The number in the name is the number of tokens, such as `10Token`. A product with another name needs `tokens` in its metadata. Everything you change there arrives in the game by itself.
+- **Stripe → Products:** one product for each pack, with a one-time price. The number in the name is the number of tokens, such as `10Token`. A product with another name needs `tokens` in its metadata. Everything you change there arrives in the game by itself. Let the price include the tax, so nobody pays more than the store says.
+- **Stripe → [Managed Payments](https://dashboard.stripe.com/settings/managed-payments):** with it Stripe takes care of VAT and complaints, for a fee on each sale. It is on for new accounts. The game works with and without it.
 
 The server tells Stripe by itself where to report payments. **Administration → Server → Connected services** shows whether everything answers. [The platform guide](doc/player-platform.md#accounts-at-firebase) has the details.
 

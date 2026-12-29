@@ -83,7 +83,7 @@ With `FIREBASE_PRIVATE_KEY` the passwords are at Firebase Authentication. The ga
 
 **Signing up** sends an email with a link, and a line on top of the pages says so until the address is confirmed. A new address has to be confirmed again. A new password signs every other device out, also one that was set with an email.
 
-**Google.** The browser goes to Google and comes back to `/game/google` with a code, which the server exchanges. An address that has an account already opens that account. If nobody ever confirmed it, its old password, recovery code and sessions end, because Google has just proved whose address it is. Whoever has only Google confirms something important by coming from there again, within ten minutes.
+**Google.** The browser goes to Google and comes back to `/game/google` with a code, which the server exchanges. An address that has an account already opens that account. If nobody ever confirmed it, its old password, recovery code and sessions end, because Google has just proved whose address it is. **Google opens an account and does not confirm its address:** players who come from there get the same email as everybody else, and buy only after they open its link. Players whom Google alone had confirmed before that rule got the email at the first start with it. Whoever has only Google confirms something important by coming from there again, within ten minutes.
 
 **The administrator** begins with the user name `admin` and no address, so Firebase cannot know them. `IV_ADMIN_EMAIL` gives them one, once. The user name still works for signing in. A password under 12 characters, such as the first one, never moves to Firebase.
 
@@ -123,12 +123,14 @@ With live keys the store stays closed until the server has Firebase, an administ
 
 50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the boosts under **Administration → Token store**. Each of the eight tutorials on the dashboard gives 5 tokens the first time that a player completes it, so an account gets 40 at most. The number is `lesson` in `data/prices.json`.
 
-1. Only a player with a confirmed address can buy. The server checks it, not only the page.
+1. Only a player who opened the link in the email can buy, with a password or with Google. The server checks it, not only the page.
 2. The player pays on the page of Stripe. The session and the payment carry who buys what in their metadata: the number of the order, the UID, the number of the account, name, email, whether it is confirmed, whether Google is linked, the date they joined, product, price, tokens and site. So a dispute can be answered from the dashboard of Stripe alone.
-3. The server registers its webhook at `/api/stripe/webhook` by itself, keeps the secret in the database and makes a new one when somebody deleted it. It checks the signature over the raw body within five minutes, then the session, the reference, the currency, the amount, the status and live or test mode.
+3. The server registers its webhook at `/api/stripe/webhook` by itself, keeps the secret in the database and makes a new one when somebody deleted it. It checks the signature over the raw body within five minutes, then the session, the reference, the currency, the price, the status and live or test mode. A tax that Stripe adds to the price is fine.
 4. The tokens come in once, through whatever is first: the webhook, the page the player returns to, or a question of the server every five minutes about orders without an end. The page says **Payment complete**, **failed**, **cancelled** or that the bank takes its time, and goes on by itself when that changes. In a game a line says that new tokens came in.
 5. A full refund or a dispute takes the tokens of that purchase back, also when the player already spent some, so a balance can go below zero. A dispute you win returns them. A refund from the page of a player is sent to Stripe as well. Partial refunds and spent boosts are left as they are.
-6. Try it with a test key first, and with the card 4242 4242 4242 4242.
+6. The dashboard decides about [Managed Payments](https://dashboard.stripe.com/settings/managed-payments), which is on for new accounts. With it Stripe is the seller, takes care of VAT and shows the price in the money of the player, for a fee of its own. The game sends nothing about taxes or currencies, so it works with and without. A price without the tax in it gets the tax on top on the page of Stripe.
+7. When Stripe refuses a purchase, the player reads that nothing was paid. An administrator who tries to buy reads the reason too, and it is in the log.
+8. Try it with a test key first, and with the card 4242 4242 4242 4242.
 
 ## Linux
 
