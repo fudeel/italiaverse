@@ -175,13 +175,17 @@ echo "Passed moving the database, updates, broken versions, deleted software, re
 
 echo "The keys of Firebase and Stripe"
 node --input-type=module -e '
-import {writeFileSync} from "node:fs";
+import {renameSync,writeFileSync} from "node:fs";
 import {services,account} from "./tests/services.mjs";
 const S=await services(),work=process.argv[1];
 S.product("10Token",799);
 writeFileSync(work+"/account",account);
 writeFileSync(work+"/services",S.url);
-setInterval(()=>writeFileSync(work+"/users",[...S.documents.keys()].join("\n")),200);
+// In one step, so that nobody reads a file that is only half there.
+setInterval(()=>{
+  writeFileSync(work+"/users.new",[...S.documents.keys()].join("\n"));
+  renameSync(work+"/users.new",work+"/users");
+},200);
 ' "$WORK" &
 trap 'kill $(jobs -p)' EXIT
 for _ in {1..50}; do
@@ -234,8 +238,16 @@ grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
 [ "$(grep -A 1 '^# The text after' "$SETTINGS" | cut -c 1-21)" = "$(printf '# The text after "pri\nFIREBASE_PRIVATE_KEY=')" ] ||
     die "the new key is in another place"
 grep -q '^# mine$' "$SETTINGS" && grep -q '^STRIPE_WEBHOOK_SECRET=whsec_old$' "$SETTINGS" || die "other settings are gone"
-sleep 1
-grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] || die "Firebase does not know the players"
+# What does not get through at once goes out again after ten seconds.
+for _ in {1..30}; do
+    sleep .5
+    if grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ]; then break; fi
+done
+grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] || {
+    cat "$WORK/users"
+    journalctl -u risorgimento -n 20 --no-pager -o cat
+    die "Firebase does not know the players"
+}
 same "the key of Firebase"
 KEYS=IV_ADMIN_EMAIL=chief@test.invalid
 task "" 0 keys
