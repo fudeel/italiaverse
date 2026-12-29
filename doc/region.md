@@ -67,7 +67,7 @@ Build a **Warehouse** in the capital of a province you control, its main town. I
 
 ## Change the balance
 
-Edit [prices.json](../data/prices.json), [research.json](../data/research.json) or [conquest.json](../data/conquest.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
+Edit [prices.json](../data/prices.json), [research.json](../data/research.json), [conquest.json](../data/conquest.json) or [politics.json](../data/politics.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
 
 | Setting | Meaning |
 | --- | --- |
@@ -91,6 +91,10 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `spies`, `cover` | Room for more spies, and points taken off the risk of your own. Completed projects add up. |
 | `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
+| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
+| `points`, `points_per_row` | The most talent points a government can have, and how many in a branch open each further row. One point comes every midnight. |
+| Talent `row`, `column`, `ranks`, `requires` | Its place in the branch, its ranks, and a talent above it in the same column that needs all of its ranks first. Keep the `id`, because campaigns store it. |
+| Talent `gives` | What each rank adds, such as `tax`, `influence`, `people`, `happiness`, `attack` or `support`. Times such as `march`, `build`, `train` and `siege`, and `upkeep`, are negative. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
 | `troop_sight`, `tower_sight` | Road intersections added to what troops and radar posts see. Completed projects add up. |
 

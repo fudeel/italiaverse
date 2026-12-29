@@ -86,6 +86,9 @@ try {
   const conquest = JSON.parse(readFileSync("data/conquest.json","utf8"));
   conquest.full_happiness_pct=215;
   writeFileSync(join(dir,"data","conquest.json"),JSON.stringify(conquest));
+  const politics = JSON.parse(readFileSync("data/politics.json","utf8"));
+  politics.points=9;
+  writeFileSync(join(dir,"data","politics.json"),JSON.stringify(politics));
   prices.starting_tokens = 57;
   prices.items.warehouse.gold = 213;
   writeFileSync(join(dir,"data","prices.json"), JSON.stringify(prices));
@@ -93,6 +96,7 @@ try {
   const catalog = await (await fetch(url+"/catalog.json")).text();
   assert.equal(JSON.parse(JSON.parse(catalog)[0]).starting_tokens,57);
   assert.equal(JSON.parse(JSON.parse(catalog)[2]).full_happiness_pct,215);
+  assert.equal(JSON.parse(JSON.parse(catalog)[3]).points,9);
   const binary = await (await fetch(url + "/game.wasm")).arrayBuffer();
   wasm = (await WebAssembly.instantiate(binary, {host})).instance.exports;
   send("catalog:"+catalog);
@@ -863,6 +867,36 @@ try {
     assert.equal(action(html.get("orders").match(/data-action='(act:[^']+Demolish[^']*)'/)[1]).Junction.Manage.area,area);
     send("state:"+JSON.stringify({...reset,speed:1}));
     send("mode:3");
+  }
+  // Talents: a tap adds a point to a draft, and nothing goes to the host before Learn.
+  {
+    const now=await state();
+    const fresh=talents=>now.governments.map((v,i)=>i===now.region?{...v,talents,reset:0}:v);
+    const later={...now,now:now.began+4*1440,governments:fresh([])};
+    send("state:"+JSON.stringify(later));
+    send("open:government");
+    assert.match(overlay(),/data-action='plan:0'/);
+    assert.match(overlay(),/data-action='wing:1'[^>]*>Talents<b class='badge'>4<\/b>/);
+    send("wing:1");
+    assert.match(overlay(),/4 of 9 points/);
+    assert.equal(overlay().match(/data-action='talent:/g).length,28);
+    submitted=null;
+    for(const id of ["orators","orators","orators","voice"])send("talent:"+id);
+    assert.equal(submitted,null);
+    assert.match(overlay(),/Street orators 3\/3/);
+    assert.match(overlay(),/Spend 6 points in the rows above first/);
+    assert.deepEqual(action("learn").Talents,["orators","orators","orators"]);
+    send("state:"+JSON.stringify({...later,governments:fresh(["orators"])}));
+    send("wing:2");
+    assert.match(overlay(),/Happy people/);
+    send("wing:1");
+    submitted=null;
+    send("unlearn");
+    assert.equal(submitted,null);
+    assert.match(overlay(),/You start again from 0/);
+    assert.equal(action("unlearn:1"),"ResetTalents");
+    send("open:");
+    send("state:"+JSON.stringify(now));
   }
   console.log("Passed multiplayer market, invitations, price overrides, funding, espionage, placement, junction preview, simulator victory, live clock and desktop and mobile-width controls.");
 } finally {

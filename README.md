@@ -349,6 +349,30 @@ To decide each part yourself, click a tile below the goals. The first is the for
 
 The cards change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
 
+### Political talents
+
+**Government → Talents** has four branches: **Propaganda**, **Economy**, **Diplomacy** and **Army**. You get one point at every midnight of the game, up to 10. Tap a talent to read it and to add a point, then press **Learn**. Until then **Undo** drops the choice.
+
+A talent has one to three ranks, and each costs a point. A row opens when you have spent 2 points in the same branch for every row above it. An arrow leads to a talent that needs all ranks of the one above. The last talent of a branch takes 7 points, so nobody can have two of them.
+
+**Take back** clears everything. Your points go back to 0 as well, and you get one again at every midnight.
+
+### Where influence comes from
+
+**Government → Influence** lists every source of the influence that you receive at midnight:
+
+| Source | Influence a day |
+| --- | --- |
+| Base | 5, or what the rules of the campaign say |
+| Happy people | 0.2 for every population level at 100% happiness |
+| Economy | 0.15 for every population level at 100% employment and prosperity |
+| Propaganda | +1% of what the people give for every 2 campaign points in foreign provinces, up to +75% |
+| Political presence | +10% of what the people give for each policy and +5% for each government with a treaty, a pact or a coalition, up to +75% |
+| Government and policies | The bonus of the form and of the cards |
+| Talents | Points a day and up to +85% of what the people give |
+
+Lazio starts with about 11 a day. The numbers are in [politics.json](data/politics.json).
+
 ### Diplomacy and war
 
 Open **Diplomacy** (D) to see every government and the active coalitions. Create a coalition there, review applications and invite up to four other players. Select a government for relations and **Make a deal** to negotiate tribute, transfers or treaties.
@@ -558,7 +582,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] Opinion of your rule, directional relations between governments, third-party reactions, state visits, embargoes, pacts and goods exchange.
 - [x] Province and region edits, campaign rules, clock overrides, automatic saving and reset.
 - [x] Campaign tests and Windows browser checks. See [GUIDE.md](GUIDE.md).
-- [x] Forms of government and policy cards, regional budgets and tribute, and rankings.
+- [x] Forms of government and policy cards, political talents, influence from the people, regional budgets and tribute, and rankings.
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.

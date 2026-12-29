@@ -1,4 +1,4 @@
-//! The government screen. It always speaks for the whole region: what the government gives
+//! The government screen. Its other two pages are in `talents.rs`. It always speaks for the whole region: what the government gives
 //! now, one-tap plans, and a tile per part for players who want to choose themselves.
 use super::{
     art::{crest, icon},
@@ -115,7 +115,7 @@ fn same(a: &[Card], b: &[Card]) -> bool {
     a.len() == b.len() && a.iter().all(|c| b.contains(c))
 }
 /// Label, value, unit and whether less is better, for everything a government changes.
-fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 13] {
+fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 20] {
     [
         (t!("word.taxes"), m.tax, "%", false),
         (t!("cabinet.influence_day"), m.influence, "", false),
@@ -140,10 +140,17 @@ fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 13] {
             "%",
             true,
         ),
+        (t!("cabinet.influence_people"), m.people, "%", false),
+        (t!("cabinet.foreign_propaganda"), -m.shield, "%", true),
+        (t!("cabinet.building_time"), m.build, "%", true),
+        (t!("cabinet.training_time"), m.train, "%", true),
+        (t!("cabinet.conquest_time"), m.siege, "%", true),
+        (t!("cabinet.own_spy_risk"), -(m.cover as i64), "%", true),
+        (t!("cabinet.foreign_spy_risk"), m.watch as i64, "%", false),
     ]
 }
 /// The difference between two governments as short tags, or everything one gives.
-fn tags(from: &Modifiers, to: &Modifiers) -> String {
+pub(super) fn tags(from: &Modifiers, to: &Modifiers) -> String {
     let mut s = String::new();
     for ((label, a, unit, lower), (_, b, _, _)) in effects(from).into_iter().zip(effects(to)) {
         if a != b {
@@ -176,6 +183,14 @@ impl App {
         fill(plan.form, &cards)
     }
     pub fn government_view(&self) -> String {
+        self.wings()
+            + &match self.wing {
+                super::talents::TALENTS => self.talents_view(),
+                super::talents::INFLUENCE => self.influence_view(),
+                _ => self.cabinet_view(),
+            }
+    }
+    fn cabinet_view(&self) -> String {
         let g = &self.g;
         let r = g.region;
         let gov = g.government(r);
@@ -218,10 +233,17 @@ impl App {
                 t!("cabinet.average_happiness"),
             ),
         ] {
+            // Influence has a page of its own that says where it comes from.
+            let tag = if symbol == "crown" {
+                "button data-action='wing:2'"
+            } else {
+                "div"
+            };
             write!(
                 s,
-                "<div>{}<b>{value}</b><small>{label}</small></div>",
-                icon(symbol)
+                "<{tag}>{}<b>{value}</b><small>{label}</small></{}>",
+                icon(symbol),
+                &tag[..tag.find(' ').unwrap_or(tag.len())]
             )
             .unwrap()
         }
@@ -373,7 +395,7 @@ impl App {
         let r = g.region;
         let check = g.reform_check(form, cards);
         let cost = g.reform_cost(r, form, cards);
-        let mut changes = tags(&g.mods(r), &Game::modifiers(form, cards));
+        let mut changes = tags(&g.mods(r), &g.mods_with(r, form, cards));
         if changes.is_empty() {
             changes = format!(
                 "<span class='effect'>{}</span>",

@@ -293,9 +293,11 @@ fn daily_budget_and_custom_rules_work_at_midnight() {
     )
     .unwrap();
     let gold = g.regions[r].gold + g.income(r);
+    let power = g.regions[r].power + g.influence_income(r);
+    assert_eq!(g.influence(r).base, 5500);
     g.tick(&w, 1440 - g.now);
     assert_eq!(g.regions[r].gold, gold);
-    assert_eq!(g.regions[r].power, 175);
+    assert_eq!(g.regions[r].power, power);
     g.apply(
         &w,
         Send {

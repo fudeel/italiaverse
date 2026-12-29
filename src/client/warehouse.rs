@@ -107,7 +107,7 @@ impl App {
         let g = &self.g;
         let a = self.w.depot(i);
         let p = item(id);
-        let minutes = g.network.regions[g.region].minutes(p.minutes, true);
+        let minutes = g.work_minutes(g.region, p.minutes, true);
         let why = g.node_plan(&self.w, a, id).err();
         format!(
             "<div class='structure'>{picture}<div><b>{title}</b><small>{note}</small>{}{}</div><button class='tiny fill' data-action='{}' {}>{}</button></div>",

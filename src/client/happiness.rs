@@ -285,7 +285,7 @@ impl App {
             effect: if k == Project::Relief {
                 t!("happiness.once_day", effect)
             } else {
-                let time = g.network.regions[g.region].minutes(minutes, true);
+                let time = g.work_minutes(g.region, minutes, true);
                 format!("{effect} · {}", duration(time))
             },
             cost: t!("treaty.gold", k.price()),

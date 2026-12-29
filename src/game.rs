@@ -366,6 +366,10 @@ pub enum Command {
     ReadMessages(usize),
     /// Change the form of government and the policy cards together.
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
+    /// Spend political points on these talents, one point each, in this order.
+    Talents(Vec<String>),
+    /// Take every talent back and begin again without points.
+    ResetTalents,
     /// Rule from another province.
     Capital(usize),
     /// Take command of a free region in an online game.
@@ -782,6 +786,8 @@ impl Game {
             Message { to, text } => self.write_message(to, &text)?,
             ReadMessages(from) => self.read_messages(from),
             Reform(form, cards) => self.reform(form, cards)?,
+            Talents(new) => self.learn_talents(new)?,
+            ResetTalents => self.reset_talents()?,
             Capital(i) => self.move_capital(w, i)?,
             Join { region: n, name } => {
                 self.seat(n, &name, false)?;

@@ -215,7 +215,7 @@ impl App {
                 Some(u) => {
                     let time = g.camps[i]
                         .quote(Task::Train(slot), g.levels[owner])
-                        .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                        .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                     let mut s = product(
                         &barracks::model(MODELS[u]),
                         site.name(),
@@ -227,7 +227,7 @@ impl App {
                     {
                         let time = g.camps[i]
                             .quote(Task::Special(slot), g.levels[owner])
-                            .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                            .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                         s += &product(
                             &barracks::model(MODELS[v]),
                             t!("works.or"),
@@ -389,7 +389,7 @@ impl App {
         let p = item(id);
         let why = g.harbor_plan(&self.w, i, id).err();
         let button = self.harbor_button(action, "plus", t!("barracks.build"), "tiny fill");
-        let time = g.network.regions[g.region].minutes(p.minutes, true);
+        let time = g.work_minutes(g.region, p.minutes, true);
         format!(
             "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>",
             barracks::model(mesh),

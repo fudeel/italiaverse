@@ -113,14 +113,6 @@ impl Game {
         }
         l
     }
-    /// Influence a region gains at the next midnight.
-    pub fn influence_income(&self, r: usize) -> i64 {
-        self.influence_with(r, self.mods(r).influence)
-    }
-    /// The same with another bonus from the policies.
-    pub fn influence_with(&self, r: usize, bonus: i64) -> i64 {
-        (self.rules.influence_daily + bonus) * self.vigor(r, self.closing()) / 100
-    }
     /// The midnight budget of every region, then the end of lapsed tributes.
     pub(crate) fn settle_treasury(&mut self) {
         for r in 0..20 {
