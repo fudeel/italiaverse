@@ -381,6 +381,12 @@ pub enum Command {
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
     /// Spend political points on these talents, one point each, in this order.
     Talents(Vec<String>),
+    /// Both together: the whole draft of the government screen.
+    Govern(
+        crate::politics::Form,
+        Vec<crate::politics::Card>,
+        Vec<String>,
+    ),
     /// Take every talent back and begin again without points.
     ResetTalents,
     /// Rule from another province.
@@ -808,6 +814,7 @@ impl Game {
             ReadMessages(from) => self.read_messages(from),
             Reform(form, cards) => self.reform(form, cards)?,
             Talents(new) => self.learn_talents(new)?,
+            Govern(form, cards, new) => self.govern(form, cards, new)?,
             ResetTalents => self.reset_talents()?,
             Capital(i) => self.move_capital(w, i)?,
             Join { region: n, name } => {

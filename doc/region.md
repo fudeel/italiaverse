@@ -93,6 +93,7 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
 | Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
 | `points`, `points_per_row` | The most talent points a government can have, and how many in a branch open each further row. One point comes every midnight. |
+| Branch `slot` | The kind of policies above its talents: `Economic`, `Military`, `Diplomatic` or `Wildcard`. A kind that no branch names goes to the first one. |
 | Talent `row`, `column`, `ranks`, `requires` | Its place in the branch, its ranks, and a talent above it in the same column that needs all of its ranks first. Keep the `id`, because campaigns store it. |
 | Talent `gives` | What each rank adds, such as `tax`, `influence`, `people`, `happiness`, `attack` or `support`. Times such as `march`, `build`, `train` and `siege`, and `upkeep`, are negative. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
