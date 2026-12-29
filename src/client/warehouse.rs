@@ -11,17 +11,14 @@ use crate::{
     economy::{Deal, Quote},
     logistics::{Action as Trade, Payment},
     network::{Construction, RoadOrder, Site, SiteAction},
-    warehouse::{MAX_TRUCKS, TRUCK_LOAD, trucks_for},
+    warehouse::{MAX_TRUCKS, TRUCK_LOAD},
 };
 use std::fmt::Write;
 
-/// What to do with a good. The Trade tab buys and sells, the desk here sends.
+/// What to do with a good. The market buys and sells, the desk here sends.
 pub const BUY: usize = 0;
 pub const SEND: usize = 1;
 pub const SELL: usize = 2;
-fn side_name(side: usize) -> &'static str {
-    [t!("warehouse.buy"), t!("word.send"), t!("warehouse.sell")][side]
-}
 const AMOUNTS: [i64; 4] = [50, 100, 200, 500];
 /// Offers on the desk, and how many nearby towns are asked for one.
 const OFFERS: usize = 4;
@@ -224,21 +221,7 @@ impl App {
             button(&order(&raze), "close", t!("barracks.demolish"), "danger")
         )
     }
-    /// The own town that trades with a foreign one: the nearest with trucks to spare, or the
-    /// nearest of all.
-    fn trading_post(&self, other: usize, amount: i64) -> Option<usize> {
-        let g = &self.g;
-        let seat = self.w.places[other].seat;
-        (0..g.provinces.len())
-            .filter(|&j| g.owns(j))
-            .min_by_key(|&j| {
-                (
-                    g.free_trucks(&self.w, j) < trucks_for(amount),
-                    distance(self.w.places[j].seat, seat) as i64,
-                )
-            })
-    }
-    /// The best deals with towns for the selected good, or why there are none.
+    /// The best deals of an own town with others for the selected good, or why there are none.
     pub fn deals(
         &self,
         i: usize,
@@ -255,15 +238,8 @@ impl App {
             partner: g.provinces[other].owner,
             good: k,
             amount,
-            import: side == BUY,
+            import: false,
         };
-        if !g.owns(i) {
-            let home = self
-                .trading_post(i, amount)
-                .ok_or(t!("warehouse.region_needs_province_first"))?;
-            let d = deal(home, i);
-            return g.quote(&self.w, d).map(|q| vec![(d, q)]);
-        }
         let seat = self.w.places[i].seat;
         let mut towns: Vec<usize> = (0..g.provinces.len()).filter(|&j| j != i).collect();
         towns.sort_by_cached_key(|&j| distance(self.w.places[j].seat, seat) as i64);
@@ -273,8 +249,6 @@ impl App {
             let need = g.provinces[j].needs(j, g.scale)[k];
             match side {
                 SEND => g.owns(j),
-                BUY if g.owns(j) => held - amount >= need,
-                BUY => held - amount >= need / 5,
                 _ => !g.owns(j) && held + g.trade.incoming(j)[k] + amount <= 2 * need,
             }
         };
@@ -304,7 +278,6 @@ impl App {
             return Err(reason.unwrap_or_else(|| {
                 match side {
                     SEND => t!("warehouse.you_have_no_other"),
-                    BUY => t!("warehouse.no_town_nearby_has"),
                     _ => t!("warehouse.no_town_nearby_needs"),
                 }
                 .into()
@@ -318,16 +291,13 @@ impl App {
     }
     pub fn deal_row(&self, d: Deal, q: Quote, side: usize, daily: bool) -> String {
         let g = &self.g;
-        let foreign = !g.owns(self.selected);
-        let place = if foreign { d.home } else { d.other };
+        let place = d.other;
         let owner = g.provinces[place].owner;
         let net = q.net(d);
         let time = g
             .cargo_route(&self.w, d)
             .map_or(0, |trip| trip.duration(g.rules.travel_pct));
-        let mut note = if foreign {
-            t!("warehouse.nearest_town").to_owned()
-        } else if d.domestic() {
+        let mut note = if d.domestic() {
             let daily = g.daily_net(&self.w, d.other, d.good);
             format!(
                 "{} · {}",
@@ -342,11 +312,6 @@ impl App {
             write!(note, " · {}", t!("market.trucks")).unwrap()
         }
         let city = self.w.places[place].city();
-        let way = match (foreign, d.import) {
-            (true, true) => t!("warehouse.to", city),
-            (true, false) => t!("warehouse.from", city),
-            _ => city.into(),
-        };
         let price = match net {
             0 => t!("happiness.free").into(),
             n if n > 0 => t!("warehouse.gold", n),
@@ -364,10 +329,14 @@ impl App {
         };
         self.trade_row(
             lot,
-            &format!("{way} · {note}"),
+            &format!("{city} · {note}"),
             &format!("<strong class='{class}'>{price}{each}</strong>"),
             &order(&Command::Exchange(d, net, daily)),
-            side_name(side),
+            if side == SEND {
+                t!("word.send")
+            } else {
+                t!("warehouse.sell")
+            },
             None,
         )
     }

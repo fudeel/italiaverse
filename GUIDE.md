@@ -166,24 +166,38 @@ Troops that tear a port down have to stay until it is done. Besiegers can start 
 To reproduce this trip in a new Lazio campaign, open **Economy**, select **Roma** and the wood icon, then **Choose another town**. Select **Massa** under Toscana, import 100 units and confirm. Press Play to move both vehicles.
 
 1. Open **Economy** and select a province. **Production** shows an icon for each of the eight goods, with what the province gains or loses in a full day and what it has. Green with ▲ means it makes more than it uses, red with ▼ means it uses more, and 0 means it does neither. Choose an icon to see what is made and used, and to show that good on the map. The icons under the map do the same for every province.
-2. Below, **Send** moves food, wood or stone between your own towns. Pick 50, 100, 200 or 500 units, once or every day for a week. The **Trade** tab buys them from the towns of other governments and sells to them, in lots of 50. The lists show the best towns nearby, with the travel time and the total price. One press sends the goods. **Choose another town** opens the full plan with any town in Italy, once or every day, with the road and requests for passage.
+2. Below, **Send** moves food, wood or stone between your own towns. Pick 50, 100, 200 or 500 units, once or every day for a week. One press sends the goods. **Choose another town** opens the full plan with any town in Italy, also to buy from other governments or to sell to them, once or every day, with the road and requests for passage. To buy from others, the market below is the shorter way.
 3. Goods leave immediately and take up reserved space at the destination. The buyer pays at dispatch. The seller receives protected proceeds when the shipment arrives. A foreign seller keeps at least one fifth of daily demand. A foreign buyer keeps 100 gold and buys up to two days of demand. Full towns cannot receive shipments.
 4. **Every day for a week** sends one shipment now and six more at successive midnights, at the same price. **Daily routes** lists them and stops future deliveries. Lost ownership, a closed market, insufficient funds or unavailable goods or storage end a contract without charging for the missing shipment. Forecasts assume dispatches succeed. Goods still in transit at midnight cannot meet that night’s demand.
 
 Market prices respond to the foreign town's stock, demand and wealth. Freight costs 2 gold per lot plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
 
-**Trade between players.** Open **Trade** (M) in the menu on the left. It is the second tab of **Economy**.
+**The market.** Open **Trade** (M) in the menu on the left. It is about your whole region, so there is no province to select first.
 
-1. Under **Buy**, choose what you need, the quantity and what you pay: gold or any other good, never tokens. You cannot promise more than you have. Then choose who can accept: everyone on the market, your coalition only, or one player. **Post request** takes the payment at once.
-2. The others find your request under **Sell**. Requests for the coalition say **Coalition only**. A request for one player says **For you**, and a number on **Trade** in the menu tells that player about it. They can also decline it.
-3. Whoever presses **Accept** first receives the payment at once, and their goods set out for your town. Neither of you has to do anything else.
-4. It works the other way round as well. Under **Sell**, put goods up for sale at a price in gold or in any other good. Under **Buy**, everybody sees what is for sale. **Buy** pays the seller at once, and the goods set out for the buyer.
+To buy:
 
-Goods come from your warehouses first, then from the regional reserve and, for food, wood and stone, from your fullest towns. You need no warehouse to trade. What you promise is set aside, so it can always be delivered. A request or an offer stays open until somebody accepts it or you press **Withdraw**, which gives everything back. Goods from the market travel by truck and ship like any others, but every road is open to them. War, an embargo or an opinion of −50 closes the market between two governments.
+1. Under **Buy**, choose a resource. Each one shows its lowest price for one unit.
+2. Everything that others sell of it is listed below, from the lowest price to the highest, with how much there is. Offers priced in another good come after those in gold, and governments that do not trade with you come last.
+3. Enter the quantity. The button of every offer says how many units you get and what you pay. You can take a part of an offer, and the rest stays on the market at the same price for one unit.
+4. For food, wood and stone, **Delivered to** picks one of your towns. Without a choice the goods go to your capital.
+
+To sell:
+
+1. Under **Sell**, choose a resource. Each one shows how much of it you have.
+2. Enter the quantity and the total price in gold, and press **Put up for sale**. The line below the price says what one unit costs and what the lowest price on the market is.
+3. Everyone can buy it, unless you pick your coalition or one player under **Who can buy**. That player sees a number on **Trade** and can also decline.
+
+The seller gets the gold at once when somebody buys, and the goods leave on their own. If the warehouse that sends them has enough trucks at home, they take the goods and come back on arrival. Otherwise other carriers do, and the market never charges freight. **On the road** at the bottom lists what is on its way to you or from you.
+
+Goods come from your warehouses first, then from the regional reserve and, for food, wood and stone, from your fullest towns. You need no warehouse to trade. What you offer is set aside, so it can always be delivered. An offer stays open until it is sold out or you press **Withdraw**, which gives back what is left. Every road is open to goods from the market. War, an embargo or an opinion of −50 closes the market between two governments.
+
+Players could ask for goods before. Requests from that time stay open: accept those of others under **Sell**, and withdraw your own under **Buy**.
+
+**Sell at once.** Below the form, **Sell** also lists the towns nearby that buy food, wood or stone right away, with the travel time and the price.
 
 **Warehouse and trucks.** Every province can have one warehouse, and it stands only in the capital of the province, its main town. Build it from **Economy** or from **Region → Build**. It keeps 2,500 goods that your people do not use. **Store** on the same panel moves goods in and out. The warehouse builds up to ten trucks. Each carries 100 units and trades for free, because hired trucks are what freight pays for. A trade uses your trucks when enough of them are at home, and hires trucks for the whole load when not. A daily route keeps its trucks until the last delivery. Trucks lost with a town do not come back.
 
-**Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so there is nothing to send between your towns. Computer governments put part of what they have plenty of up for sale at midnight, for 48 hours. You find it under **Trade → Buy** with the offers of the players. Computer governments do not answer requests.
+**Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so there is nothing to send between your towns. Computer governments put part of what they have plenty of up for sale at midnight, for 48 hours, and food, wood and stone as well. The more they have, the less they ask. You find it under **Trade → Buy** with the offers of the players.
 
 **On the road** lists moving cargoes. Select any listed shipment or click a vehicle. The route follows roads between local areas and the sea lanes. Cargo may cross your areas and the partner's. Any other government's areas need its passage, so the exchange dialog shows the same route card and passage requests as the march plan. A contract ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
 
@@ -397,7 +411,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/chain.rs`, `tests/chain.rs` | Orders that follow one another: what the next step takes, when the troops leave for it and why they stay |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals with their price and message, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
-| `src/logistics.rs`, `src/client/trade.rs`, `tests/market.rs` | Requests and offers between players, who sees them, payments set aside, deliveries on their own, and the Trade tab |
+| `src/logistics.rs`, `src/client/trade.rs`, `tests/market.rs` | Offers of players and computer governments, purchases of a part, who sees what, goods set aside, deliveries on their own, and the market screen |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
 | `src/sea.rs`, `data/sea.json`, `scripts/sea-lanes.mjs` | Harbors, crossings and lanes, and the script that draws them |

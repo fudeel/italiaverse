@@ -1,5 +1,5 @@
 use super::{yard::Lot, *};
-use crate::{catalog::GOODS, network::RoadOrder};
+use crate::network::RoadOrder;
 
 impl App {
     pub fn placement_order(&self, a: usize, id: &str) -> Result<RoadOrder, String> {
@@ -130,22 +130,7 @@ impl App {
                     self.target = target
                 }
             }
-            "marketplace" => {
-                self.mode(1);
-                self.open_trade();
-                let i = if self.show && self.g.owns(self.selected) {
-                    self.selected
-                } else {
-                    self.g.home(&self.w)
-                };
-                self.pick(i, false)
-            }
-            "pool" => {
-                self.economy_tab = 1;
-                self.market_good = id.min(GOODS - 1);
-                self.trade_side = super::warehouse::BUY;
-                return self.panel();
-            }
+            "marketplace" => return self.open_market(),
             "choose" => {
                 if let Some((u, n)) = data.split_once(':')
                     && let (Ok(u), Ok(n)) = (u.parse::<usize>(), n.parse::<u32>())

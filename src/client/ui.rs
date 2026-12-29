@@ -76,6 +76,9 @@ impl App {
         if let Some(a) = self.node {
             return html("panel", &self.junction_panel(a));
         }
+        if self.layer == 1 && self.economy_tab == 1 && self.tracking.is_none() {
+            return html("panel", &self.market_panel());
+        }
         let building = map::settlement(place);
         let mut s = if let Some((id, _)) = self.tracking {
             let id = id + 1;
@@ -115,7 +118,6 @@ impl App {
             );
             for (j, key) in [
                 (0, t!("word.goods")),
-                (1, t!("word.trade")),
                 (2, t!("ui.budget")),
                 (LABOR, t!("word.workers")),
             ]
@@ -124,13 +126,8 @@ impl App {
             {
                 write!(
                     s,
-                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
-                    self.economy_tab == j,
-                    if j == 1 {
-                        trade::badge(self.invitations(None))
-                    } else {
-                        String::new()
-                    }
+                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}</button>",
+                    self.economy_tab == j
                 )
                 .unwrap();
             }
@@ -194,7 +191,6 @@ impl App {
             0 => body += &self.politics_panel(),
             1 if self.tracking.is_some() => body += &self.fleet_panel(),
             1 if self.economy_tab == 0 => body += &self.goods_panel(),
-            1 if self.economy_tab == 1 => body += &self.trade_panel(),
             1 if self.economy_tab == LABOR && own => body += &self.labor(),
             1 => {
                 for (k, v) in [

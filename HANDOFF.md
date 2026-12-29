@@ -22,7 +22,19 @@ The words leave the bar first when a window gets narrower, never a figure. An up
 
 The title of the landing page was wider than a phone, 496 pixels on 390, so the whole page slid sideways. A chapter there takes 118 instead of 150 hundredths of the screen on a phone.
 
-`tests/victory_view.mjs` checks the figures, the tokens, the Store and the account in every view. On 29 December 2026 all 300 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eleven Node checks passed. In headless Chrome every page of the website and thirty screens and panels of the game were measured at 390 and 360 pixels and on a phone on its side, for anything too wide, buttons too small and swipes that do not move, and the bar at ten sizes from 320 to 1440 pixels with small and with large numbers. The first steps of the eight tutorials mark the same buttons as before at both phone sizes. No tutorial was changed. **Not tried: a real phone or tablet.**
+`tests/victory_view.mjs` checks the figures, the tokens, the Store and the account in every view. On 29 December 2026, joined with the new market, all 304 Rust tests, formatting, native and WASM Clippy apart from the older lints, and the eleven Node checks passed. In headless Chrome every page of the website and thirty screens and panels of the game were measured at 390 and 360 pixels and on a phone on its side, for anything too wide, buttons too small and swipes that do not move, and the bar at ten sizes from 320 to 1440 pixels with small and with large numbers. The first steps of the eight tutorials mark the same buttons as before at both phone sizes. No tutorial was changed. **Not tried: a real phone or tablet.**
+
+### The market: a resource, its offers, a quantity
+
+Fadilino asked for a trade view without "what do you need" and without a province: choose a resource, see what others sell of it, the lowest price first, and say only how much. Selling is a resource, a quantity and a price. `App::market_panel` in `src/client/trade.rs` draws it in place of the panel of the province while `economy_tab` is 1, and a click on a province leaves it. **The arrows of the trade tutorial look for `goods:`, `trade-side:`, `act:{"Trade":{"Take"`, `#town-trades` and `form.post` with `input[name=price]`, so keep those.** The tutorial itself was not changed. Its last card still says that you can ask for goods, which the screen no longer offers.
+
+`Trade::Buy` takes a part of an offer and `Trade::Take` all of a listing. `Listing::part` gives the part at the same unit price, rounded up, and `Listing::posted` keeps the first quantity and price so that the rest does not drift. A request is all or nothing. **Nobody can post a request or a price in goods on the screen any more, but the host still takes both**, and those in running games stay until somebody accepts or withdraws them (`App::requests`, `App::own_listings`).
+
+`Game::deliver` sends the trucks of the warehouse where the goods come from, if enough are free. `Load.trucks` is 0 otherwise and for everybody but the seller.
+
+A market with only a few players would be empty, so computer governments now sell food, wood and stone too. `Game::surplus` finds the town that can spare most and keeps what its people need. `Game::finish_network` ends the old offers before it calls `sell_surplus`, or the market would be empty every second day. `Game::open_market` puts the first goods up when the host loads a game that never had them (`Commerce.open`), and is not part of `Game::new`, because rules tests count on an empty market. All new fields have defaults and `SAVE_VERSION` is unchanged.
+
+`tests/market.rs` and `tests/warehouse.rs` have the rules, `tests/victory_view.mjs` the list and its order. On 29 December 2026 all Rust tests, formatting, native and WASM Clippy apart from older lints, and the Node checks `map_view`, `map_gestures`, `victory_view`, `portal`, `accounts`, `launcher`, `hold`, `loading` and `text` passed. A game of three players was started with the program from before, with offers in gold and in goods, requests and a load on the road, and opened with the new one: all of them, and the gold, were unchanged. In headless Chrome, in Italian, 1366 and 390 pixels wide, goods were bought and put up for sale, and the trade tutorial was played to its end on both.
 
 ### Accounts at Firebase and payments at Stripe
 
@@ -353,11 +365,11 @@ On 24 December 2026 all 138 Rust tests, formatting, native and WASM Clippy, and 
 
 ### Economy panel, warehouses and trucks
 
-`src/client/warehouse.rs` draws the Goods tab below the balance sheet of `src/client/balance.rs`: the warehouse and its trucks, and one desk for Send and Store. Buying and selling are in the Trade tab, described below. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
+`src/client/warehouse.rs` draws the Goods tab below the balance sheet of `src/client/balance.rs`: the warehouse and its trucks, and one desk for Send and Store. Buying and selling are on the market screen, described below. `App::market_good` is the good on the desk and `App::goods` the good on the map, so the map can show wealth while the desk keeps a good. Each quote looks for a road, so `ASKED` limits how many towns the desk asks on every redraw. The dialog behind **Choose another town** is still `src/client/market.rs`.
 
-`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Deliveries between players do not use trucks and still have no freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock. `SAVE_VERSION` is unchanged.
+`src/warehouse.rs` holds the rules. A warehouse stands only at `World::depot`, the main town, and `Game::holds_town` decides who may build there. `Game::crew` answers how many own trucks take a trade, or 0 for hired ones that cost freight. `Route.trucks` and `Shipment.trucks` keep trucks busy, and `Game::park` frees them. Goods from the market take the trucks of the warehouse that sends them when enough are free (`Load.trucks` and `Load.base`), and never pay freight. `Game::move_warehouses` moves the warehouses of older saves from junctions into the town, with their stock. `SAVE_VERSION` is unchanged.
 
-`Game::sell_surplus` lets computer governments sell goods 3 to 7. Tests that count listings must leave their sellers out.
+`Game::sell_surplus` lets computer governments sell all eight goods. Tests that count listings must leave their sellers out.
 
 Run `cargo test --locked --test warehouse` for these rules. On 24 December 2026, with the reputation, capital, Government and Research work merged in, all 155 Rust tests, formatting, native and WASM Clippy, and the five Node checks passed. In an isolated campaign Roma built a warehouse and a truck, stored food, sent food to Rieti for seven days, bought food from Terni and oil from Toscana, and sold wood to Grosseto. The panel was read on a wide and a phone-sized window.
 
@@ -381,13 +393,15 @@ Run `cargo test --locked --test warehouse` and `node tests/victory_view.mjs` for
 
 ### Requests and offers between players
 
+The section **The market: a resource, its offers, a quantity** above describes the screen and what has changed since. This one still holds for `Listing`, the purse and who sees what.
+
 `src/logistics.rs` has one `Listing` for both sides of the market: `wanted` tells a request from an offer, and `audience` is everyone, the coalition or one player. `Listing::gives` is what the owner pays in when posting and gets back with **Withdraw**. `Listing::asks` is what the other side pays. `Trade::Take` settles the whole lot in one step: the payment arrives at once and `Game::deliver` puts the goods on the road as a `Load`. Nothing waits for a second click. `Payment` has a good or gold, and there is no way to name tokens in it.
 
 `Game::funds`, `charge` and `credit` treat warehouses, the reserve and the towns of a government as one purse, in that order, so nobody needs a warehouse to trade. `take_check` gives the reason why a listing cannot be taken, for the host and for the button. `sees_listing` decides who receives a listing at all, and `Game::view` uses it, so a request for one player never reaches the browser of another. `leave_market` ends the listings of a player who leaves or loses the last province.
 
-`src/client/trade.rs` draws the tab. `App::invitations` counts the listings for this player alone, for the numbers on **Trade**, on the tab and on Buy and Sell. The form keeps its price while the clock runs. A price above the treasury stays in the field (`data-exact` in `web/bridge.js`), so the form refuses it.
+`App::invitations` counts the listings for this player alone, for the numbers on **Trade**, on the tab and on Buy and Sell. The form keeps its price while the clock runs. A price above the treasury stays in the field (`data-exact` in `web/bridge.js`), so the form refuses it.
 
-This replaced the cooperation between warehouses, requests with a reward on arrival, and daily or weekly deliveries between players. `Game::upgrade_market` reads older saves: a price per unit becomes a price for the lot, and goods on the road pay their sender at once. `SAVE_VERSION` is unchanged. Computer governments sell for 48 hours but do not answer requests.
+This replaced the cooperation between warehouses, requests with a reward on arrival, and daily or weekly deliveries between players. `Game::upgrade_market` reads older saves: a price per unit becomes a price for the lot, and goods on the road pay their sender at once. `SAVE_VERSION` is unchanged. Computer governments sell for 48 hours.
 
 Run `cargo test --locked --test market` for these rules. On 25 December 2026 all 203 Rust tests, formatting, native and WASM Clippy, `tests/map_view.mjs`, `tests/map_gestures.mjs`, `tests/portal.mjs`, `tests/victory_view.mjs`, `tests/launcher.mjs`, `tests/hold.mjs` and `tests/text.mjs` passed. In headless Chrome without WebGL, three accounts played one game: a request for one player showed its number on **Trade** and was accepted, the truck left at once, an offer priced in wood was bought, an offer was declined, and a price above the treasury was refused. The tab was read in English and Italian, 1366 and 390 pixels wide.
 
