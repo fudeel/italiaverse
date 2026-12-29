@@ -71,7 +71,7 @@ impl App {
             "<h3>{}</h3><section class='esteem guard'><div class='line'><b>{}</b><strong>+{}%</strong></div><div class='posts'>",
             Care::Guard.title(),
             t!("trust.risk"),
-            g.watch(g.region) + g.guard(i)
+            g.watch_at(i)
         );
         for k in 0..GUARDS {
             s += if k < level {

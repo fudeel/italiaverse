@@ -640,6 +640,7 @@ impl App {
         if redraw
             || sky
             || !self.g.network.spies.is_empty()
+            || !self.g.network.agents.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
             || self.layer == 1

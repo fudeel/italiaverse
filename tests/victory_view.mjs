@@ -438,29 +438,36 @@ try {
   send("mode:0");
   send("pick:"+spyTarget);
   send("open:espionage");
-  // Every mission shows its risk, and what research still locks leads there.
-  const missions=[...overlay().matchAll(/<strong class='(?:low|fair|high)'>(\d+)%/g)].map(m=>+m[1]);
-  assert.equal(missions.length,5);
-  assert.ok(missions.every((risk,k)=>!k||risk>missions[k-1]));
+  // Every side a spy can watch and every mission shows its risk, and what research still locks
+  // leads there.
+  const risks=[...overlay().matchAll(/<strong class='(?:low|fair|high)'>(\d+)%/g)].map(m=>+m[1]);
+  assert.equal(risks.length,8);
+  assert.ok(risks.every((risk,k)=>!k||risk>risks[k-1]));
   assert.equal(overlay().match(/data-action='study:agents'/g).length,3);
   assert.match(overlay(),/2 spies free/);
-  // The host decides who is caught, so a few spies may be lost before a report arrives.
-  let intel;
-  for(let sent=0;!intel?.network.spies.length&&sent<12;sent++) {
-    const dispatched=await state(action(overlay().match(/data-action='(act:[^']+Recon[^']+)'/)[1]));
-    assert.equal(dispatched.network.spies[0].target,spyTarget);
-    assert.equal(dispatched.network.cipher,0);
-    assert.match(overlay(),/Under way/);
-    intel=await state({Advance:120});
-    if(intel.network.spies.length)break;
-    assert.match(intel.log[0].message,/^Spy caught in .+, sent by Valle d’Aosta$/);
-    await state(action(overlay().match(/data-action='(act:"TrainSpy")'/)[1]));
-    await state({Advance:240});
-  }
-  send("close");
-  assert.match(intel.network.spies[0].report,/infantry/);
+  // One press sends a spy to stay, another turns it, and the screen follows at once.
+  const press=(order,focus)=>state(action(overlay().match(`data-action='(act:{"${order}":\\[\\d+,"${focus}"\\]})'`)[1]));
+  const dispatched=await press("PostSpy","Economy");
+  assert.equal(dispatched.network.agents[0].target,spyTarget);
+  assert.equal(dispatched.network.cipher,0);
+  assert.match(overlay(),/Spy en route/);
+  assert.doesNotMatch(overlay(),/class='findings'/);
+  const reads=game=>!!game.books?.regions[11];
+  assert.ok(!reads(dispatched));
+  // Nobody is caught on the way.
+  const economy=await state({Advance:120});
+  assert.match(overlay(),/class='books'/);
+  assert.ok(reads(economy));
+  assert.ok(economy.books.provinces[spyTarget].made.some(n=>n>0));
+  assert.deepEqual(economy.camps[spyTarget].army,[0,0,0,0,0]);
+  const intel=await press("Refocus","Troops");
+  assert.equal(intel.now,economy.now);
+  assert.ok(!reads(intel));
   assert.ok(intel.camps[spyTarget].army.some(n=>n>0));
-  assert.match(html.get("panel"),/Scout troops/);
+  assert.match(overlay(),/class='findings'.+class='roll'/);
+  send("close");
+  assert.match(html.get("panel"),/aria-pressed='true'[^>]*>.{0,200}Troops/);
+  await state({RecallSpy:spyTarget});
   const later = await state({Advance:2880});
   assert.deepEqual(later.camps[spyTarget].army,[0,0,0,0,0]);
   assert.deepEqual(later.network.regions[1].completed,["ballistics"]);

@@ -601,6 +601,7 @@ impl Game {
         self.version = crate::game::SAVE_VERSION;
         self.number_orders();
         self.migrate_capitals(w)?;
+        self.settle_scouts();
         if self.camps.len() != self.provinces.len()
             || self
                 .camps

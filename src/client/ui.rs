@@ -290,7 +290,7 @@ impl App {
         format!("<p class='tip'>{tip}</p>")
     }
     /// The buildings of a foreign province in sight, and what is under way there.
-    fn estate(&self, i: usize) -> String {
+    pub(super) fn estate(&self, i: usize) -> String {
         use crate::network::Site;
         let g = &self.g;
         let c = &g.camps[i];

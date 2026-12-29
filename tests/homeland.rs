@@ -3,7 +3,7 @@
 use versalis::{
     borders::{Action, INSULT},
     economy::Deal,
-    espionage::{Operation, RISKS},
+    espionage::{DAILY_POINTS, Focus, Operation, RISKS},
     game::{Command::*, Game, Mission, SAVE_VERSION},
     geo::World,
     network::RoadOrder,
@@ -142,11 +142,12 @@ fn trust_brings_influence_and_keeps_other_governments_out() {
 }
 
 #[test]
-fn a_guard_grows_dearer_and_makes_every_mission_riskier() {
+fn a_guard_grows_dearer_and_makes_every_spy_riskier() {
     let (w, mut g) = setup();
     let i = w.id("RI");
-    let risk = |g: &Game| g.spy_risk(UMBRIA, i, Operation::Recon);
-    let bare = risk(&g);
+    let risk = |g: &Game| g.spy_risk(UMBRIA, i, Operation::Influence);
+    let daily = |g: &Game| g.daily_risk(UMBRIA, i, Focus::Troops);
+    let (bare, calm) = (risk(&g), daily(&g));
     let mut last = 0;
     for level in 1..=GUARDS {
         let (gold, power) = g.care_cost(i, Kind::Guard);
@@ -157,6 +158,7 @@ fn a_guard_grows_dearer_and_makes_every_mission_riskier() {
         g.apply(&w, Care(i, Kind::Guard)).unwrap();
         assert_eq!(g.regions[LAZIO].gold, before - gold);
         assert_eq!(risk(&g), (bare + level * GUARD_RISK).min(RISKS[1]));
+        assert_eq!(daily(&g), calm + level * GUARD_RISK / DAILY_POINTS);
     }
     assert!(
         g.apply(&w, Care(i, Kind::Guard)).is_err(),
@@ -164,6 +166,7 @@ fn a_guard_grows_dearer_and_makes_every_mission_riskier() {
     );
     // Whoever sends the spy reads the same risk, and other provinces have none of it.
     assert_eq!(risk(&g.view(UMBRIA)), risk(&g));
+    assert_eq!(daily(&g.view(UMBRIA)), daily(&g));
     assert_eq!(g.guard(w.id("RM")), 0);
     midnight(&w, &mut g);
     assert_eq!(g.provinces[i].guard, GUARDS, "it does not fade");

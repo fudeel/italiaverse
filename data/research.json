@@ -10,8 +10,8 @@
   {"id":"automation","name":"Factory automation","branch":"Industry","track":"Engineering","model":"works","level":3,"min_investment":1000,"requires":["engineering","logistics"],"unlocks":[],"build_pct":20,"train_pct":15},
   {"id":"amphibious","name":"Amphibious engineering","branch":"Army","track":"Weather troops","model":"amphibian","level":3,"min_investment":1000,"requires":["weathercraft"],"unlocks":["amphibians"]},
   {"id":"agents","name":"Field agents","branch":"Espionage","track":"Secret operations","model":"spy","level":1,"min_investment":0,"requires":[],"unlocks":["spy_influence","spy_sabotage"]},
-  {"id":"cover","name":"False identities","branch":"Espionage","track":"Secret operations","model":"spy","level":2,"min_investment":250,"requires":["agents"],"unlocks":[],"cover":10,"spies":1},
-  {"id":"subversion","name":"Subversion","branch":"Espionage","track":"Secret operations","model":"spy","level":3,"min_investment":1000,"requires":["cover"],"unlocks":["spy_revolt"],"cover":10,"spies":1},
+  {"id":"cover","name":"False identities","branch":"Espionage","track":"Secret operations","model":"spy","level":2,"min_investment":250,"requires":["agents"],"unlocks":[],"cover":10,"spies":2},
+  {"id":"subversion","name":"Subversion","branch":"Espionage","track":"Secret operations","model":"spy","level":3,"min_investment":1000,"requires":["cover"],"unlocks":["spy_revolt"],"cover":10,"spies":2},
   {"id":"informants","name":"Informants","branch":"Espionage","track":"Counter-espionage","model":"guard","level":1,"min_investment":0,"requires":[],"unlocks":[],"watch":15},
   {"id":"counterintelligence","name":"Counter-intelligence","branch":"Espionage","track":"Counter-espionage","model":"guard","level":2,"min_investment":250,"requires":["informants"],"unlocks":[],"watch":15},
   {"id":"double_agents","name":"Double agents","branch":"Espionage","track":"Counter-espionage","model":"guard","level":3,"min_investment":1000,"requires":["counterintelligence"],"unlocks":[],"watch":20,"turns":true}

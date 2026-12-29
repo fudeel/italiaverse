@@ -75,6 +75,8 @@ fn opinion_color(v: i16) -> &'static str {
         _ => "#099577",
     }
 }
+/// The land of regions whose books are closed to the player.
+const UNREAD: &str = "#4c6074";
 /// The fixed facts the 3D scene is planted from: towns, volcanoes and rivers.
 fn backdrop(w: &World) {
     let round = |v: f32| (v * 100.).round() / 100.;
@@ -494,6 +496,7 @@ impl App {
                     .unwrap();
                     opinion_color(v)
                 }
+                1 if self.goods.is_some() && !self.reads(i) => UNREAD,
                 1 if let Some(k) = self.goods => {
                     let v = self.g.daily_net(&self.w, i, k);
                     write!(
@@ -798,8 +801,13 @@ impl App {
             let size = city_scale(p, province.population, z);
             let height = if model { 32. + 80. * size } else { 34. };
             let cy = ty + if model { 26. - height * 0.5 } else { 16. };
-            let show_score =
-                (z > 1.05 || highlight) && self.layer != TROOPS && (self.layer != 0 || status != 0);
+            // Nobody knows what a town gains whose books are closed.
+            let show_score = (z > 1.05 || highlight)
+                && match self.layer {
+                    TROOPS => false,
+                    0 => status != 0,
+                    _ => self.reads(i),
+                };
             // A star marks the capital of every government.
             let star = if seat { "★ " } else { "" };
             // The Economy view names the good that the number counts.

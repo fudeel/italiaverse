@@ -32,11 +32,16 @@ fn cover(made: i64, used: i64) -> String {
 }
 
 impl App {
-    /// What the region gains or loses of every good in a day. A good opens on the map, with the
-    /// share of every province.
+    /// What a region gains or loses of every good in a day: the player's own, or the one of a
+    /// selected province whose books are open. A good opens on the map, with the share of every
+    /// province.
     pub fn region_balance(&self) -> String {
         let g = &self.g;
-        let r = g.region;
+        let r = if self.show && self.reads(self.selected) {
+            g.provinces[self.selected].owner
+        } else {
+            g.region
+        };
         if self.layer != 1 {
             return String::new();
         }
@@ -87,12 +92,12 @@ impl App {
         let i = self.selected;
         let own = self.g.owns(i);
         let mut s = self.on_the_way(i);
+        if !self.reads(i) {
+            return s + &self.spy_lock() + &self.trade_ties(self.g.provinces[i].owner);
+        }
         s += &self.development(i);
         if own && self.choosing {
             s += &self.choices(i)
-        }
-        if !self.reads(i) {
-            return s + &self.spy_lock() + &self.trade_ties(self.g.provinces[i].owner);
         }
         s += &self.balance_sheet(i);
         s += &self.figures(i);
@@ -185,7 +190,7 @@ impl App {
     /// and the one the player opens says where it comes from and how to get more.
     fn balance_sheet(&self, i: usize) -> String {
         let g = &self.g;
-        let own = g.owns(i);
+        let owner = g.provinces[i].owner;
         let product = g.product(&self.w, i);
         let some = |n: i64| if n == 0 { "–".into() } else { number(n) };
         let mut s = format!(
@@ -208,11 +213,7 @@ impl App {
             some(taxes),
             some(upkeep),
             signed(net),
-            if own {
-                number(g.regions[g.region].gold)
-            } else {
-                "?".into()
-            }
+            number(g.regions[owner].gold)
         )
         .unwrap();
         for (k, symbol) in GOOD_ICONS.iter().enumerate() {
@@ -220,11 +221,10 @@ impl App {
             let net = made - used;
             let (class, arrow) = trend(net);
             let open = self.goods == Some(k);
-            // What a foreign region shares among its provinces is its own business.
-            let held = (k < 3 || own).then(|| g.available_stock(g.region, i, k));
-            let mut stock = held.map_or("?".into(), number);
-            if let Some(n) = held.filter(|_| net < 0) {
-                write!(stock, "<small>{}</small>", t!("balance.lasts", n / -net)).unwrap()
+            let held = g.available_stock(owner, i, k);
+            let mut stock = number(held);
+            if net < 0 {
+                write!(stock, "<small>{}</small>", t!("balance.lasts", held / -net)).unwrap()
             }
             write!(
                 s,
@@ -359,12 +359,5 @@ impl App {
             council::score(g.diplomacy.opinion[b][g.region]),
             icon("right")
         )
-    }
-    /// Whether the player may read the accounts of a province.
-    pub fn reads(&self, _: usize) -> bool {
-        true
-    }
-    pub fn spy_lock(&self) -> String {
-        String::new()
     }
 }

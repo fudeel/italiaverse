@@ -1,11 +1,16 @@
-//! Spies: training, research on both sides, missions, and what happens when one is caught.
+//! Spies: training, research on both sides, what a spy that stays in a province tells about it,
+//! missions, and what happens when one is caught.
 use versalis::{
     catalog::{TREE, item},
-    espionage::{OPERATIONS, Operation::*, REVOLT, RISKS, SPIES, SUPPORT, WINDOW},
+    espionage::{
+        Assignment, DAILY, FOCUSES, Focus, OPERATIONS, Operation::*, POST, REVOLT, RISKS, SPIES,
+        SUPPORT, WINDOW,
+    },
     game::{Command, Game, Mission},
     geo::World,
     network::Node,
 };
+const LOMBARDIA: usize = 2;
 const UMBRIA: usize = 9;
 const LAZIO: usize = 11;
 
@@ -57,6 +62,9 @@ fn spies_take_gold_and_time_and_there_is_only_room_for_a_few() {
     assert_eq!(g.regions[LAZIO].gold, start - p.gold);
     // A spy in training takes up room but goes nowhere.
     assert_eq!(g.free_spies(LAZIO), 2);
+    for _ in 3..SPIES {
+        g.apply(&w, Command::TrainSpy).unwrap();
+    }
     let before = reload(&g, &w);
     assert_eq!(g, before);
     assert!(g.apply(&w, Command::TrainSpy).is_err());
@@ -65,10 +73,10 @@ fn spies_take_gold_and_time_and_there_is_only_room_for_a_few() {
     g.tick(&w, p.minutes - 1);
     assert_eq!(g.free_spies(LAZIO), 2);
     g.tick(&w, 1);
-    assert_eq!(g.free_spies(LAZIO), 3);
+    assert_eq!(g.free_spies(LAZIO), SPIES);
     // Research makes room for more, and an empty purse trains nobody.
     learn(&mut g, LAZIO, &branch("Secret operations"));
-    assert_eq!(g.spy_limit(LAZIO), SPIES + 2);
+    assert_eq!(g.spy_limit(LAZIO), SPIES + 4);
     g.regions[LAZIO].gold = p.gold - 1;
     assert!(g.apply(&w, Command::TrainSpy).is_err());
 }
@@ -76,18 +84,19 @@ fn spies_take_gold_and_time_and_there_is_only_room_for_a_few() {
 fn every_mission_keeps_one_spy_busy() {
     let (w, mut g) = setup();
     let (tr, pg) = (w.id("TR"), w.id("PG"));
-    g.apply(&w, Command::Spy(tr, Recon)).unwrap();
-    g.apply(&w, Command::Spy(pg, Secrets)).unwrap();
+    learn(&mut g, LAZIO, &["agents"]);
+    g.apply(&w, Command::Spy(tr, Influence)).unwrap();
+    g.apply(&w, Command::Spy(pg, Sabotage)).unwrap();
     assert_eq!(g.free_spies(LAZIO), 0);
-    assert!(g.apply(&w, Command::Spy(w.id("SI"), Recon)).is_err());
-    g.tick(&w, item("spy_recon").minutes);
+    assert!(g.apply(&w, Command::Spy(w.id("SI"), Influence)).is_err());
+    g.tick(&w, item("spy_influence").minutes);
     // The report stays, the spy is home.
-    assert!(g.intel(LAZIO, tr, Recon));
+    assert!(g.intel(LAZIO, tr, Influence));
     assert_eq!(g.free_spies(LAZIO), 1);
     // A province that changes hands sends the spy back.
     g.change_owner(pg, 8);
     assert_eq!(g.free_spies(LAZIO), 2);
-    assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
+    assert!(g.apply(&w, Command::Spy(w.id("FR"), Influence)).is_err());
 }
 #[test]
 fn the_branch_unlocks_missions_in_order() {
@@ -95,7 +104,7 @@ fn the_branch_unlocks_missions_in_order() {
     let i = w.id("TR");
     g.provinces[i].influence[LAZIO] = 40;
     for op in OPERATIONS {
-        assert_eq!(g.spy_check(i, op).is_ok(), matches!(op, Recon | Secrets));
+        assert!(!g.spy_check(i, op).is_ok());
     }
     for (id, op) in [("agents", Sabotage), ("agents", Influence)] {
         let mut g = g.clone();
@@ -135,7 +144,7 @@ fn research_on_both_sides_moves_the_risk() {
     }
     let mut g = Game::new(&w, LAZIO);
     learn(&mut g, LAZIO, &branch("Secret operations"));
-    assert_eq!(risk(&g, tr, Recon), RISKS[0], "No mission is safe");
+    assert_eq!(risk(&g, tr, Influence), RISKS[0], "No mission is safe");
 }
 #[test]
 fn a_caught_spy_is_lost_and_names_its_government() {
@@ -170,8 +179,9 @@ fn a_caught_spy_is_lost_and_names_its_government() {
 #[test]
 fn double_agents_change_sides() {
     let (w, mut g) = setup();
-    g.apply(&w, Command::Spy(w.id("TR"), Recon)).unwrap();
-    let hit = item("spy_recon").minutes;
+    learn(&mut g, LAZIO, &["agents"]);
+    g.apply(&w, Command::Spy(w.id("TR"), Influence)).unwrap();
+    let hit = item("spy_influence").minutes;
     assert_eq!(fated(&g, &w, hit, true).network.regions[UMBRIA].spies, 2);
     learn(&mut g, UMBRIA, &branch("Counter-espionage"));
     assert_eq!(fated(&g, &w, hit, true).network.regions[UMBRIA].spies, 3);
@@ -262,9 +272,9 @@ fn a_revolt_wins_a_province_without_a_war() {
         ..Default::default()
     };
     g.network.nodes.insert(*a, trap);
-    // A report from before the revolt is about the old government and ends with it.
-    g.apply(&w, Command::Spy(tr, Recon)).unwrap();
-    g.tick(&w, item("spy_recon").minutes);
+    // The spy who watched the province comes home when it is won.
+    g.apply(&w, Command::PostSpy(tr, Focus::Troops)).unwrap();
+    g.tick(&w, item(POST).minutes);
     g.apply(&w, Command::Spy(tr, Revolt)).unwrap();
     let hit = item("spy_revolt").minutes;
     let mut lost = g.clone();
@@ -272,7 +282,7 @@ fn a_revolt_wins_a_province_without_a_war() {
     g.tick(&w, hit);
     assert_eq!(g.provinces[tr].owner, LAZIO);
     assert!(!g.network.nodes[a].trap);
-    assert!(g.network.spies.is_empty());
+    assert!(g.network.spies.is_empty() && g.network.agents.is_empty());
     assert_eq!(g.free_spies(LAZIO), 2);
     assert!(g.diplomacy.wars.is_empty());
     assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], opinion);
@@ -282,7 +292,8 @@ fn a_revolt_wins_a_province_without_a_war() {
     lost.provinces[tr].happiness = 100;
     lost.tick(&w, hit);
     assert_eq!(lost.provinces[tr].owner, UMBRIA);
-    assert_eq!(lost.free_spies(LAZIO), 2);
+    assert_eq!(lost.free_spies(LAZIO), 1);
+    assert!(lost.watches(LAZIO, tr, Focus::Troops));
 }
 #[test]
 fn two_governments_cannot_win_the_same_province_at_once() {
@@ -300,23 +311,258 @@ fn two_governments_cannot_win_the_same_province_at_once() {
     assert_eq!(g.provinces[tr].owner, LAZIO);
 }
 #[test]
-fn older_campaigns_start_with_two_spies_and_keep_their_missions() {
+fn older_campaigns_keep_their_spies_and_those_who_scouted_stay() {
     let (w, mut g) = setup();
-    let i = w.id("TR");
-    g.apply(&w, Command::Spy(i, Recon)).unwrap();
+    let (tr, pg) = (w.id("TR"), w.id("PG"));
+    let mission = |target, op, end, report: Option<&str>| Assignment {
+        region: LAZIO,
+        target,
+        owner: UMBRIA,
+        op,
+        end,
+        report: report.map(Into::into),
+    };
+    let now = g.now;
+    g.network.spies = vec![
+        mission(pg, Secrets, now + WINDOW, Some("Research Lv 1")),
+        mission(tr, Recon, now + 60, None),
+        mission(w.id("SI"), Secrets, now + WINDOW, Some("Research Lv 1")),
+    ];
     let mut save = serde_json::to_value(&g).unwrap();
     let network = save["network"].as_object_mut().unwrap();
     network.remove("cipher").unwrap();
+    assert!(!network.contains_key("agents"));
     for d in network["regions"].as_array_mut().unwrap() {
         d.as_object_mut().unwrap().remove("spies").unwrap();
     }
     let mut old: Game = serde_json::from_value(save).unwrap();
     old.migrate(&w).unwrap();
-    assert_eq!(old, g);
-    assert_eq!(old.free_spies(LAZIO), 1);
-    old.tick(&w, item("spy_recon").minutes + WINDOW);
-    assert_eq!(old.free_spies(LAZIO), 2);
-    // A training that should be over never loads.
-    old.network.regions[LAZIO].recruits.push(old.now);
+    // There were two spies, so the third report has nobody to go on with it.
+    assert!(old.network.spies.is_empty());
+    assert_eq!(old.free_spies(LAZIO), 0);
+    assert!(old.watches(LAZIO, pg, Focus::Region));
+    assert!(!old.watches(LAZIO, tr, Focus::Troops));
+    old = reload(&old, &w);
+    old.tick(&w, 60);
+    assert!(old.watches(LAZIO, tr, Focus::Troops));
+    // A training that should be over never loads, and neither does a spy with a lost day.
+    let mut bad = old.clone();
+    bad.network.regions[LAZIO].recruits.push(old.now);
+    assert!(bad.migrate(&w).is_err());
+    old.network.agents[0].check = old.now;
     assert!(old.migrate(&w).is_err());
+}
+#[test]
+fn a_spy_stays_and_turns_to_another_side_at_once() {
+    let (w, mut g) = setup();
+    let tr = w.id("TR");
+    let gold = g.regions[LAZIO].gold;
+    g.apply(&w, Command::PostSpy(tr, Focus::Happiness)).unwrap();
+    assert_eq!(g.regions[LAZIO].gold, gold - item(POST).gold);
+    assert_eq!(g.free_spies(LAZIO), 1);
+    // One spy for each province, and only abroad.
+    let before = reload(&g, &w);
+    for i in [tr, w.id("FR"), usize::MAX] {
+        assert!(g.apply(&w, Command::PostSpy(i, Focus::Troops)).is_err());
+    }
+    assert!(
+        g.apply(&w, Command::Refocus(w.id("PG"), Focus::Troops))
+            .is_err()
+    );
+    assert_eq!(g, before);
+    // On the way it sees nothing, and can already be told something else.
+    g.apply(&w, Command::Refocus(tr, Focus::Region)).unwrap();
+    g.tick(&w, item(POST).minutes - 1);
+    assert!(FOCUSES.iter().all(|&f| !g.watches(LAZIO, tr, f)));
+    g.tick(&w, 1);
+    assert!(g.log[0].visible(LAZIO) && !g.log[0].visible(UMBRIA));
+    let gold = g.regions[LAZIO].gold;
+    for focus in FOCUSES {
+        g.apply(&w, Command::Refocus(tr, focus)).unwrap();
+        for f in FOCUSES {
+            assert_eq!(g.watches(LAZIO, tr, f), f == focus);
+        }
+    }
+    assert_eq!(g.regions[LAZIO].gold, gold);
+    // Weeks later it is still there. Without a cipher nobody is ever caught.
+    g.tick(&w, 30 * WINDOW);
+    assert!(g.watches(LAZIO, tr, Focus::Troops));
+    // Nobody else hears of it.
+    assert!(g.view(UMBRIA).network.agents.is_empty());
+    assert_eq!(g.view(LAZIO).network.agents, g.network.agents);
+    // Another conqueror is watched as well, the own government is not.
+    g.change_owner(tr, 8);
+    assert!(g.watches(LAZIO, tr, Focus::Troops));
+    let mut home = g.clone();
+    home.change_owner(tr, LAZIO);
+    assert_eq!(home.free_spies(LAZIO), 2);
+    g.apply(&w, Command::RecallSpy(tr)).unwrap();
+    assert_eq!(g.free_spies(LAZIO), 2);
+    assert!(g.apply(&w, Command::RecallSpy(tr)).is_err());
+}
+#[test]
+fn every_focus_tells_its_own_side_and_nothing_else() {
+    // Far from the troops of Lazio, which see for themselves.
+    let (w, mut g) = setup();
+    let bg = w.id("BG");
+    learn(&mut g, LOMBARDIA, &["ballistics"]);
+    let road = w.places[bg].areas.iter().find(|&&a| w.junction(a)).unwrap();
+    let node = Node {
+        province: bg,
+        trap: true,
+        army: [3, 0, 0, 0, 0],
+        ..Default::default()
+    };
+    g.network.nodes.insert(*road, node);
+    let army = g.camps[bg].army;
+    assert_ne!(army, [0; 5]);
+    let look = |g: &Game| g.look(&w, LAZIO);
+    let blind = look(&g);
+    assert!(!blind.knows_mood(LAZIO, bg) && !blind.books_open(LAZIO, LOMBARDIA));
+    g.apply(&w, Command::PostSpy(bg, Focus::Happiness)).unwrap();
+    g.tick(&w, item(POST).minutes);
+    for focus in FOCUSES {
+        g.apply(&w, Command::Refocus(bg, focus)).unwrap();
+        let v = look(&g);
+        let sees = |f| f == focus;
+        assert_eq!(v.knows_mood(LAZIO, bg), sees(Focus::Happiness));
+        assert_eq!(v.camps[bg].army == army, sees(Focus::Troops));
+        let there = v.network.nodes.get(road);
+        let trap = there.is_some_and(|n| n.trap);
+        let men = there.is_some_and(|n| n.army[0] == 3);
+        assert_eq!(trap, sees(Focus::Region));
+        assert_eq!(men, sees(Focus::Troops));
+        let known = v.network.regions[LOMBARDIA].completed.is_empty();
+        assert_eq!(!known, sees(Focus::Region));
+        assert_eq!(v.books_open(LAZIO, LOMBARDIA), sees(Focus::Economy));
+        assert_eq!(v.books.is_empty(), !sees(Focus::Economy));
+        assert!(!v.books_open(LAZIO, UMBRIA), "Only the region of the spy");
+    }
+}
+#[test]
+fn profit_and_loss_is_for_the_owner_friends_and_spies() {
+    let (w, mut g) = setup();
+    let (tr, pg) = (w.id("TR"), w.id("PG"));
+    let exact = |g: &Game| {
+        let v = g.look(&w, LAZIO);
+        assert!(v.books_open(LAZIO, UMBRIA));
+        // One spy opens the books of the whole region, to the last number.
+        for i in [tr, pg] {
+            for k in 0..8 {
+                assert_eq!(v.made(&w, i, k), g.made(&w, i, k));
+                assert_eq!(v.used(i, k), g.used(i, k));
+            }
+            assert_eq!(v.province_income(i), g.province_income(i));
+        }
+        for k in 0..8 {
+            assert_eq!(v.balance(&w, UMBRIA, k), g.balance(&w, UMBRIA, k));
+        }
+        assert_eq!(v.budget(UMBRIA), g.budget(UMBRIA));
+    };
+    let closed = |g: &Game| {
+        let v = g.look(&w, LAZIO);
+        assert!(!v.books_open(LAZIO, UMBRIA) && v.books.is_empty());
+        assert_eq!((v.camps[tr].assigned, v.camps[tr].fishing), ([0; 4], 0));
+        assert_eq!(v.budget(LAZIO), g.budget(LAZIO));
+    };
+    closed(&g);
+    let mut spied = g.clone();
+    let post = Command::PostSpy(tr, Focus::Economy);
+    spied.apply(&w, post).unwrap();
+    closed(&spied);
+    spied.tick(&w, item(POST).minutes);
+    exact(&spied);
+    spied
+        .apply(&w, Command::Refocus(tr, Focus::Troops))
+        .unwrap();
+    closed(&spied);
+    // Allies read each other without spies.
+    g.diplomacy.bonds.push(versalis::treaty::Bond {
+        a: UMBRIA,
+        b: LAZIO,
+        kind: versalis::treaty::Accord::Alliance,
+        until: g.now + 10 * WINDOW,
+    });
+    exact(&g);
+    assert_eq!(g.open_books(LAZIO), [UMBRIA]);
+    // The host itself keeps no copy.
+    assert!(g.books.is_empty());
+}
+#[test]
+fn what_a_spy_watches_decides_its_daily_risk() {
+    let (w, mut g) = setup();
+    let (tr, pg) = (w.id("TR"), w.id("PG"));
+    let risks = |g: &Game, i| FOCUSES.map(|f| g.daily_risk(LAZIO, i, f));
+    let base = risks(&g, tr);
+    assert_eq!(base, FOCUSES.map(Focus::risk));
+    assert!(base.is_sorted_by(|a, b| a < b), "{base:?}");
+    assert_eq!(FOCUSES[4], Focus::Troops);
+    assert_eq!(risks(&g, pg), base.map(|n| n + 1), "A capital is watched");
+    // The best counter-espionage costs a spy six more points a day, never more than the limit.
+    learn(&mut g, UMBRIA, &branch("Counter-espionage"));
+    assert_eq!(risks(&g, pg), base.map(|n| (n + 6).min(DAILY[1])));
+    learn(&mut g, LAZIO, &branch("Secret operations"));
+    assert_eq!(risks(&g, tr), base.map(|n| n + 3));
+    assert_eq!(risks(&g.view(LAZIO), tr), risks(&g, tr));
+}
+#[test]
+fn a_quick_look_at_the_troops_counts_for_the_whole_day() {
+    let (w, mut g) = setup();
+    let tr = w.id("TR");
+    g.apply(&w, Command::PostSpy(tr, Focus::Troops)).unwrap();
+    g.apply(&w, Command::Refocus(tr, Focus::Happiness)).unwrap();
+    let peak = |g: &Game| g.agent(LAZIO, tr).unwrap().peak;
+    // Nothing to see on the way, so nothing to risk.
+    assert_eq!(peak(&g), Focus::Happiness);
+    g.tick(&w, item(POST).minutes);
+    g.apply(&w, Command::Refocus(tr, Focus::Troops)).unwrap();
+    g.apply(&w, Command::Refocus(tr, Focus::Happiness)).unwrap();
+    assert_eq!(peak(&g), Focus::Troops);
+    g.tick(&w, WINDOW);
+    assert_eq!(peak(&g), Focus::Happiness);
+}
+#[test]
+fn spies_that_stay_are_hard_to_catch() {
+    let (w, mut g) = setup();
+    let tr = w.id("TR");
+    g.apply(&w, Command::PostSpy(tr, Focus::Troops)).unwrap();
+    g.tick(&w, item(POST).minutes);
+    let caught = |focus: Focus| {
+        let mut g = g.clone();
+        g.apply(&w, Command::Refocus(tr, focus)).unwrap();
+        // The next night decides with the riskiest side of the day.
+        g.network.agents[0].peak = focus;
+        let lost = (1..=600).filter(|&seed| {
+            let mut g = g.clone();
+            g.settle_cipher(seed);
+            g.tick(&w, WINDOW);
+            g.network.regions[LAZIO].spies == 1
+        });
+        lost.count()
+    };
+    let (mood, troops) = (caught(Focus::Happiness), caught(Focus::Troops));
+    // 1% and 6% of 600, give or take four standard deviations.
+    assert!(
+        mood <= 16 && (13..=59).contains(&troops),
+        "{mood}, {troops}"
+    );
+    assert!(mood < troops);
+    // A caught one names its government, like on a mission.
+    let bad = fated(&g, &w, WINDOW, true);
+    assert!(bad.network.agents.is_empty());
+    assert!(bad.diplomacy.opinion[UMBRIA][LAZIO] < g.diplomacy.opinion[UMBRIA][LAZIO]);
+    assert!(
+        bad.log
+            .iter()
+            .any(|e| e.notifies(UMBRIA) && e.message.contains("Lazio"))
+    );
+    // The same at every speed.
+    let mut slow = g.clone();
+    slow.settle_cipher(5);
+    let mut fast = slow.clone();
+    fast.tick(&w, 5 * WINDOW);
+    for _ in 0..5 * 24 {
+        slow.tick(&w, 60);
+    }
+    assert_eq!(slow.network.agents, fast.network.agents);
 }

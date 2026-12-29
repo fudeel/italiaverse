@@ -23,6 +23,9 @@ pub struct Network {
     pub commerce: Commerce,
     #[serde(default)]
     pub spies: Vec<crate::espionage::Assignment>,
+    /// Spies that stay in a province and what they watch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<crate::espionage::Agent>,
     /// Decides which spies are caught. No player sees it. With zero nobody is ever caught.
     #[serde(default)]
     pub cipher: u64,
@@ -37,6 +40,7 @@ impl Network {
         self.spies
             .iter()
             .map(|m| m.end)
+            .chain(self.agents.iter().map(|a| a.check))
             .chain(self.regions.iter().flat_map(|d| d.recruits.iter().copied()))
             .chain(
                 self.nodes
@@ -713,6 +717,11 @@ impl Game {
     pub(crate) fn lost_nodes(&mut self, i: usize, old: usize) {
         // Intelligence on the former government cannot reveal the new owner's forces.
         self.network.spies.retain(|m| m.target != i);
+        // A spy that stays watches the new government, unless that is its own.
+        let new = self.provinces[i].owner;
+        self.network
+            .agents
+            .retain(|a| a.target != i || a.region != new);
         self.lose_trucks(i);
         for n in self.network.nodes.values_mut().filter(|n| n.province == i) {
             if n.occupier != Some(self.provinces[i].owner) {
@@ -755,6 +764,14 @@ impl Game {
         self.check_guests(w)?;
         if self.network.spies.iter().any(|m| {
             m.region >= 20 || m.owner >= 20 || m.target >= self.provinces.len() || m.end <= self.now
+        }) || self.network.agents.iter().enumerate().any(|(n, a)| {
+            a.region >= 20
+                || a.target >= self.provinces.len()
+                || a.check <= self.now
+                || a.check < a.since
+                || self.network.agents[..n]
+                    .iter()
+                    .any(|b| (b.region, b.target) == (a.region, a.target))
         }) || self.camps.iter().enumerate().any(|(i, c)| {
             c.sites
                 .iter()

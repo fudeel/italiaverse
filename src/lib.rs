@@ -3,6 +3,7 @@
 pub mod language;
 
 pub mod areas;
+pub mod books;
 pub mod borders;
 pub mod calendar;
 pub mod camp;

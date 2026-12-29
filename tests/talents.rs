@@ -185,7 +185,7 @@ fn talents_change_what_their_words_say() {
     assert_eq!(gain(&kind), gain(&g) + 8);
     let spies = with(&[("border_guards", 2), ("secret_service", 2)]);
     assert_eq!(spies.watch(LAZIO), g.watch(LAZIO) + 10);
-    let op = versalis::espionage::Operation::Recon;
+    let op = versalis::espionage::Operation::Influence;
     assert!(spies.spy_risk(LAZIO, tr, op) <= g.spy_risk(LAZIO, tr, op));
     // Another government may know, because every forecast needs it.
     assert_eq!(strong.view(UMBRIA).mods(LAZIO), strong.mods(LAZIO));

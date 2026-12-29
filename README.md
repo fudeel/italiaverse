@@ -270,7 +270,7 @@ Borders move with the war. While troops occupy a province, the border of their r
 | Troops and radar posts after **Aerial reconnaissance** | 1 more again |
 
 
-A column on the road lights the land around it as it goes. From a harbor you see the nearest buoys, never the far shore. Allies in a coalition and a spy who scouts troops show you a province too.
+A column on the road lights the land around it as it goes. From a harbor you see the nearest buoys, never the far shore. Allies in a coalition and a spy who watches troops show you a province too.
 
 The people help a government they like. Above 90% reputation a province shows you its buildings, and from 95% its troops as well. An attack on troops you cannot see gives no forecast, and its card says so.
 
@@ -382,7 +382,7 @@ Select one of your provinces in **Political**.
 | --- | --- | --- |
 | Meet the people | +10% trust, more with a government or a policy that wins support | 40 gold and 4 influence, once a day |
 | Send aid | +8% to +48% trust, the most where jobs and wealth are missing | 150 gold, once a day |
-| Strengthen the guard | +10% risk for every foreign spy in this province, up to three times | 150 gold and 6 influence, then twice and three times as much |
+| Strengthen the guard | +10% risk for every foreign spy on a mission in this province and +1% a day for one that stays, up to three times | 150 gold and 6 influence, then twice and three times as much |
 
 Trust gives influence and makes it harder for other governments to win the province over. It falls by 3% a day, and a new owner starts from zero without a guard.
 
@@ -428,19 +428,33 @@ A warning opens before any order or answer that would end it. Trade on the marke
 
 ### Spies
 
-Open **More → Espionage**, or select a foreign province in **Happiness** and press **Send spy**. Every government starts with two spies and can have three. **Train a spy** costs 120 gold and 4 influence and takes four hours. Each mission keeps one spy busy until it is over, and its card shows the risk of being caught before you send anyone.
+Open **More → Espionage**, or select a foreign province in **Political**. Every government starts with two spies and can have six, or ten after research. **Train a spy** costs 120 gold and 4 influence and takes four hours.
+
+A spy stays in a province until you recall it or somebody catches it. Choose what it watches when you send it, for 90 gold and 4 influence, and choose something else whenever you like, at once and for free.
+
+| It watches | What you read | Risk per day |
+| --- | --- | ---: |
+| Happiness | Where the mood of the province is heading, and why | 1% |
+| Region | Buildings, works under way, traps, research and tokens | 2% |
+| Political | Government, influence, whom it likes, and whom the people there prefer | 3% |
+| Economy | What the whole region makes, uses, earns and spends in a day, and its reserves | 4% |
+| Troops | Every soldier in the province and on its roads, and what it trains | 6% |
+
+If you change what a spy watches, the riskiest side of the day counts. Even the best counter-espionage never brings the risk above 15% a day.
+
+**Profits and losses** are private. You read those of your own region, of your allies and of the regions where a spy of yours watches the economy. One such spy is enough for the whole region. Every other province shows a lock in their place.
+
+A mission is different. It keeps a spy busy until it is over, and its card shows the risk of being caught before you send anyone.
 
 | Mission | What it does | Risk |
 | --- | --- | ---: |
-| Scout troops | Shows the troops of the province for a day | 10% |
-| Steal secrets | Shows research, tokens, reserves and hidden traps | 15% |
 | Secret propaganda | Wins people over without your name, and helps your open propaganda for a day | 20% |
 | Sabotage infrastructure | Stops local production and fortifications for a day | 30% |
 | Start a revolt | The province joins you without a war. It needs 50% reputation there, and a capital never revolts | 40% |
 
 Nobody learns who sent a spy unless the spy is caught. A caught spy is lost, both governments read who sent it, and a computer government thinks 25 points less of you.
 
-The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the last three missions, lowers the risk of your spies and makes room for more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points, and in the end turns a caught spy into one of yours. You can also strengthen the guard of [one province](#your-own-provinces).
+The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the missions, lowers the risk of your spies and makes room for four more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points for a mission and 5 for a day of watching, and in the end turns a caught spy into one of yours. You can also strengthen the guard of [one province](#your-own-provinces).
 
 ### Messages to other players
 
@@ -604,7 +618,7 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.
 - [x] An opening peace whose length the creator chooses, with a penalty for whoever breaks it, and neutral countries.
-- [x] Trained spies with five missions and a risk of being caught, and a research branch for espionage and counter-espionage.
+- [x] Trained spies who stay in a province and watch one of five sides of it, three missions, a risk of being caught, and a research branch for espionage and counter-espionage.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Eight optional tutorials with arrows on the real screens, each with tokens as a gift.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.

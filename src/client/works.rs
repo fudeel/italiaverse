@@ -135,7 +135,10 @@ impl App {
     }
     /// What a building makes, as a grid of products.
     fn output(&self, b: Building) -> String {
+        let closed = |i: usize| !self.reads(i);
         let made = match b {
+            Building::Town(i) | Building::Farms(i) if closed(i) => self.unread(),
+            Building::Worksite(j) if closed(self.w.comuni[j].province) => self.unread(),
             Building::Town(i) => return self.town_output(i),
             Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),
@@ -175,6 +178,15 @@ impl App {
             },
         };
         format!("<div class='output'>{made}</div>")
+    }
+    /// What only friends and spies know about a town.
+    fn unread(&self) -> String {
+        product(
+            &icon("lock"),
+            t!("works.every_day"),
+            "?",
+            t!("espionage.needs_spy"),
+        )
     }
     /// The gold and the goods a town makes and uses in a day.
     pub fn town_output(&self, i: usize) -> String {

@@ -251,19 +251,24 @@ Speed at −60% means that a march takes two and a half times as long. What is s
 
 ### Spies and counter-espionage
 
-1. As Lazio, press **B** and open the **Espionage** tab. **Field agents** costs 250 gold and unlocks secret propaganda and sabotage. **Informants** adds 15 points to the risk of every foreign spy in your provinces.
-2. Open **More → Espionage** and press **Train a spy**. It costs 120 gold and 4 influence, and the spy is ready after four hours. Without research there is room for three.
-3. Select **Terni** in **Happiness** and press **Send spy**. Each mission shows its price, its time and its risk. Send **Secret propaganda**. The mission is listed under **In progress** and the screen stays open.
-4. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
-5. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
+1. As Lazio, select **Terni** in **Political** and press **Economy** on the card **Send spy**. It costs 90 gold and 4 influence, and the spy gets there after two hours.
+2. Skip two hours. The card lists what the whole of Umbria gains and loses in a day, with its stock below each number. In **Economy** the card in the corner of the map now shows Umbria while one of its provinces is selected.
+3. Press **Troops** on the same card. The spy turns at once and for free, and the books of Umbria close again. The risk today is now 6%, and it stays there until the next day if you go back to **Economy**.
+4. Open **More → Espionage** and press **Train a spy**. It costs 120 gold and 4 influence, and the spy is ready after four hours. Without research there is room for six. **Your spies** lists where they are, what they watch and the risk of each.
+5. Press **B** and open the **Espionage** tab. **Field agents** costs 250 gold and unlocks secret propaganda and sabotage. **Informants** adds 15 points to the risk of every foreign spy in your provinces.
+6. Go back to Terni and send **Secret propaganda**. The mission is listed under **In progress** and the screen stays open. It needs a second spy, because the first one stays where it is.
+7. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
+8. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
 
-The risk is the base of the mission plus the watch of the other government, plus the guard of the province with up to 30 points, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%.
+The risk of a mission is its base plus the watch of the other government, plus the guard of the province with up to 30 points, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%. A spy that stays runs its own small risk once a day: 1% for happiness, 2% for the region, 3% for politics, 4% for the economy and 6% for troops. Ten points of watch, guard or cover change it by one, and it stays between 1% and 15%.
+
+A province has room for one spy of yours that stays. It leaves by itself when the province becomes yours or joins your coalition. When another region conquers it, the spy stays and watches the new owner.
 
 | Project | Level | Effect |
 | --- | ---: | --- |
 | Field agents | 1 | Secret propaganda and sabotage |
-| False identities | 2 | −10 points of risk, room for one more spy |
-| Subversion | 3 | Revolts, −10 points of risk, room for one more spy |
+| False identities | 2 | −10 points of risk, room for two more spies |
+| Subversion | 3 | Revolts, −10 points of risk, room for two more spies |
 | Informants | 1 | +15 points of risk for foreign spies |
 | Counter-intelligence | 2 | +15 points of risk for foreign spies |
 | Double agents | 3 | +20 points of risk for foreign spies, and a caught one works for you if you have room |
@@ -387,7 +392,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/messages.rs`, `src/client/messages.rs`, `web/hold.js` | Messages between players: price, turns and privacy, the message screen, and the button that answers a long press. `tests/messages.rs` and `tests/hold.mjs` cover them |
 | `src/peace.rs`, `tests/peace.rs` | The opening peace: how long it lasts, who broke it and what that costs until it is over |
 | `src/neutrality.rs`, `src/client/neutrality.rs`, `tests/neutrality.rs` | Neutral countries: what they may do, how neutrality is lost, and the screens for both, with the warning before an order that ends it |
-| `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, missions, the risk of being caught and what follows from it, and their screen |
+| `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, what a spy that stays watches, missions, the risk of being caught and what follows from it, and their screen |
+| `src/books.rs` | Who may read the profits and losses of a region, and the numbers that the host sends to those who may |
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |

@@ -21,7 +21,7 @@ pub struct Treasury {
 }
 
 /// One region's daily accounts. Every number is in gold per day.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Budget {
     pub taxes: i64,
     pub upkeep: i64,
@@ -44,6 +44,9 @@ impl Budget {
 impl Game {
     /// Tax revenue of a province with its owner's policies.
     pub fn province_taxes(&self, i: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.taxes;
+        }
         self.taxes_at(i, self.provinces[i].taxes)
     }
     /// Tax revenue of a province at another tax rate, for the tax slider.
@@ -60,6 +63,9 @@ impl Game {
     }
     /// Garrison upkeep of a province with its owner's policies.
     pub fn province_upkeep(&self, i: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.upkeep;
+        }
         let p = &self.provinces[i];
         let m = self.mods(p.owner);
         let base = match self.scale {
@@ -74,6 +80,9 @@ impl Game {
         self.province_taxes(i) - self.province_upkeep(i)
     }
     pub fn budget(&self, r: usize) -> Budget {
+        if let Some(budget) = self.books.regions.get(&r) {
+            return *budget;
+        }
         let mut l = Budget {
             pacts: self.pact_income(r),
             ..Default::default()

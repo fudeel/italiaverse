@@ -686,6 +686,17 @@ impl App {
                 )
             }
         }
+        for a in &g.network.agents {
+            if a.region == r && a.since > g.now {
+                add(
+                    format!("quick:spy:{}", a.target),
+                    "search",
+                    a.focus.title(),
+                    city(a.target),
+                    a.since,
+                )
+            }
+        }
         for (&a, n) in &g.network.nodes {
             if let Some(job) = &n.job
                 && g.owns(n.province)
