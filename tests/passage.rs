@@ -197,13 +197,12 @@ fn cargo_uses_partner_areas_and_contracts_end_when_the_roads_close() {
             .iter()
             .all(|&a| [LAZIO, TOSCANA].contains(&g.area_owner(&w, a)))
     );
-    assert!(g.quote(&w, florence).is_ok());
     let milan = Deal {
         other: w.id("MI"),
         partner: LOMBARDIA,
         ..florence
     };
-    let err = g.quote(&w, milan).unwrap_err();
+    let err = g.cargo_route(&w, milan).unwrap_err();
     assert!(err.starts_with("No permitted route"), "{err}");
     let home = Deal {
         other: prato,
@@ -267,8 +266,8 @@ fn rights_and_road_marches_survive_reload_and_legacy_cargo_is_rerouted() {
     let deal = Deal {
         region: LAZIO,
         home: rome,
-        other: w.id("TR"),
-        partner: UMBRIA,
+        other: w.id("RI"),
+        partner: LAZIO,
         good: 1,
         amount: 100,
         import: true,

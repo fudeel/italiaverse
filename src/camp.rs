@@ -601,6 +601,7 @@ impl Game {
         self.version = crate::game::SAVE_VERSION;
         self.number_orders();
         self.migrate_capitals(w)?;
+        self.settle_scouts();
         if self.camps.len() != self.provinces.len()
             || self
                 .camps
@@ -676,6 +677,7 @@ impl Game {
         }
         self.move_warehouses(w);
         self.upgrade_market();
+        self.close_stalls();
         self.check_network(w)?;
         self.check_field()?;
         self.found_ports(w);
@@ -685,9 +687,11 @@ impl Game {
         self.check_diplomacy()?;
         self.check_treaties(w)?;
         self.check_politics(w)?;
+        self.settle_talents();
         self.check_treasury()?;
         self.check_peace()?;
         self.check_neutrals()?;
+        self.check_homes()?;
         self.check_players()?;
         self.check_messages()?;
         self.check_routes(w)?;
@@ -703,7 +707,7 @@ impl Game {
         } else {
             let f = Force::new(c.army, self.levels[p.owner], [100; BRANCHES]);
             let [men, vehicles] = [f.total(), f.vehicles]
-                .map(|v| v / points(self.scale) * (110 + p.happiness / 5) as u64 / 100);
+                .map(|v| v / points(self.scale) * u64::from(p.shelter()) / 100);
             (men + c.cover(self.scale) as u64, vehicles)
         };
         Force {
@@ -862,6 +866,7 @@ impl Game {
                 self.retire_region(old);
             }
             self.provinces[i].influence = [0; 20];
+            self.provinces[i].estrange();
             self.relocate(old);
             self.camps[i].post = None;
             // The new owner has to set the sites to work again.

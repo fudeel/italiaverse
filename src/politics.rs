@@ -156,11 +156,29 @@ impl Card {
             GoodNeighbors => t!("politics.foreign_service"),
         }
     }
+    pub fn icon(self) -> &'static str {
+        use Card::*;
+        match self {
+            TaxReform => "tax",
+            FreePorts => "anchor",
+            PublicWorks => "jobs",
+            CentralBank => "bank",
+            Welfare => "happy",
+            Conscription => "people",
+            Fortress => "shield",
+            Blitz => "fast",
+            Shock => "swords",
+            Exchange => "book",
+            Envoys => "mail",
+            TradeLeague => "deal",
+            GoodNeighbors => "globe",
+        }
+    }
     pub fn effect(self) -> &'static str {
         use Card::*;
         match self {
             TaxReform => t!("politics.10_tax_revenue"),
-            FreePorts => t!("politics.half_duty_1_freight"),
+            FreePorts => t!("politics.less_freight"),
             PublicWorks => t!("politics.fund_local_jobs_150"),
             CentralBank => t!("politics.5_tax_revenue_1"),
             Welfare => t!("politics.5_happiness_target_5"),
@@ -183,13 +201,24 @@ pub struct Government {
     /// When the form last changed.
     #[serde(default)]
     pub since: i64,
+    /// Every talent point spent, by the id of its talent, in the order of spending.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub talents: Vec<String>,
+    /// When the talents were last taken back. Points count from there.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reset: i64,
+}
+fn is_zero(v: &i64) -> bool {
+    *v == 0
 }
 pub fn governments() -> Vec<Government> {
     vec![Government::default(); 20]
 }
 
-/// Everything the form and its cards change, in percent or flat points.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Everything the form, its cards and the talents change, in percent or flat points. The names
+/// are also those of the effects in `data/politics.json`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Modifiers {
     pub tax: i64,
     pub upkeep: i64,
@@ -197,13 +226,67 @@ pub struct Modifiers {
     pub attack: i64,
     pub defense: i64,
     pub march: i64,
-    pub duty_half: bool,
     pub freight: i64,
     pub invest: i64,
     pub happiness: u32,
     pub support: u32,
     pub dividend: i64,
     pub goodwill: i16,
+    /// Influence that the people produce.
+    pub people: i64,
+    /// Foreign propaganda that nobody hears at home.
+    pub shield: i64,
+    /// Time of construction, training and conquests.
+    pub build: i64,
+    pub train: i64,
+    pub siege: i64,
+    /// Risk of the own spies abroad and of foreign spies at home.
+    pub cover: u32,
+    pub watch: u32,
+}
+impl Modifiers {
+    pub fn add(&mut self, m: &Modifiers) {
+        self.tax += m.tax;
+        self.upkeep += m.upkeep;
+        self.influence += m.influence;
+        self.attack += m.attack;
+        self.defense += m.defense;
+        self.march += m.march;
+        self.freight += m.freight;
+        self.invest += m.invest;
+        self.happiness += m.happiness;
+        self.support += m.support;
+        self.dividend += m.dividend;
+        self.goodwill += m.goodwill;
+        self.people += m.people;
+        self.shield += m.shield;
+        self.build += m.build;
+        self.train += m.train;
+        self.siege += m.siege;
+        self.cover += m.cover;
+        self.watch += m.watch
+    }
+    /// Whether the numbers of a file stay in a range that no formula turns around.
+    pub(crate) fn sensible(&self) -> bool {
+        let shares = [
+            self.tax,
+            self.attack,
+            self.defense,
+            self.people,
+            self.influence,
+            self.freight,
+            self.invest,
+            self.dividend,
+            self.shield,
+        ];
+        let less = [self.upkeep, self.march, self.build, self.train, self.siege];
+        shares.iter().all(|v| (0..=100).contains(v))
+            && less.iter().all(|v| (-20..=0).contains(v))
+            && [self.happiness, self.support, self.cover, self.watch]
+                .iter()
+                .all(|v| *v <= 100)
+            && (0..=100).contains(&self.goodwill)
+    }
 }
 
 /// Cards must fit the slots of the form: a wildcard slot takes any card.
@@ -231,7 +314,22 @@ impl Game {
     }
     pub fn mods(&self, r: usize) -> Modifiers {
         let g = &self.governments[r];
+        self.mods_with(r, g.form, &g.cards)
+    }
+    /// The same with another form and other cards. The talents stay.
+    pub fn mods_with(&self, r: usize, form: Form, cards: &[Card]) -> Modifiers {
+        let mut m = Self::modifiers(form, cards);
+        m.add(&self.talents(r));
+        m
+    }
+    /// What the form and its cards change, without the talents.
+    pub fn policies(&self, r: usize) -> Modifiers {
+        let g = &self.governments[r];
         Self::modifiers(g.form, &g.cards)
+    }
+    /// What the talents of a government change.
+    pub fn talents(&self, r: usize) -> Modifiers {
+        crate::talents::gifts(&self.governments[r].talents)
     }
     pub fn modifiers(form: Form, cards: &[Card]) -> Modifiers {
         let mut m = Modifiers::default();
@@ -245,10 +343,7 @@ impl Game {
             use Card::*;
             match c {
                 TaxReform => m.tax += 10,
-                FreePorts => {
-                    m.duty_half = true;
-                    m.freight += 1
-                }
+                FreePorts => m.freight += 2,
                 PublicWorks => m.invest += 50,
                 CentralBank => {
                     m.tax += 5;
@@ -358,10 +453,9 @@ impl Game {
     pub(crate) fn check_politics(&self, w: &World) -> Result<(), String> {
         let _ = w;
         if self.governments.len() != 20
-            || self
-                .governments
-                .iter()
-                .any(|g| !fits(g.form, &g.cards) || g.since < 0)
+            || self.governments.iter().any(|g| {
+                !fits(g.form, &g.cards) || g.since < 0 || g.reset < 0 || g.reset > self.now
+            })
         {
             return Err("Invalid government".into());
         }

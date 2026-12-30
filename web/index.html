@@ -73,20 +73,25 @@
 <div id="orders" role="dialog" aria-label="{{play.map_orders}}" hidden></div>
 <div id="peek" role="tooltip"></div>
 <div id="overlay"></div>
-<dialog id="campaign-menu" aria-labelledby="campaign-title">
-  <button id="leave-menu" aria-label="{{word.close}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
-  <small id="campaign-title">{{play.tokens}}</small>
-  <h2 id="coin-balance"></h2>
+<dialog id="campaign-menu" class="menu" aria-labelledby="campaign-title">
+  <button class="leave" aria-label="{{word.close}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <header><i class="portrait gold"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gem"/></svg></i><div><small id="campaign-title">{{play.tokens}}</small><h2 id="coin-balance"></h2></div>
+    <a id="buy-coins" class="primary" href="/game/credits"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-store"/></svg>{{word.store}}</a></header>
   <p id="wallet-info"></p>
   <div id="boost-list"></div>
   <output id="boost-result" role="status"></output>
-  <div class="campaign-links">
-    <a id="buy-coins" href="/game/credits">{{play.get_tokens}}</a>
-    <a id="manage-game" href="/game/manage">{{play.game}}</a>
-    <a href="/game">{{pages.my_games}}</a>
-    <a id="manage-world" href="/admin" hidden>{{pages.admin}}</a>
-  </div>
-  <div id="language" class="languages"></div>
+</dialog>
+<dialog id="account-menu" class="menu" aria-labelledby="account-name">
+  <button class="leave" aria-label="{{word.close}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <header><i class="portrait"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></i><div><h2 id="account-name"></h2><small id="account-email"></small></div></header>
+  <nav>
+    <a href="/game/account"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span><b>{{play.my_account}}</b><small>{{play.my_account_about}}</small></span></a>
+    <a id="account-store" href="/game/credits"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-store"/></svg><span><b>{{word.store}}</b><small>{{play.get_tokens}}</small></span></a>
+    <a href="/game"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flag"/></svg><span><b>{{pages.my_games}}</b></span></a>
+    <a id="manage-game" href="/game/manage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-podium"/></svg><span><b>{{play.game}}</b><small>{{play.game_about}}</small></span></a>
+    <a id="manage-world" href="/admin" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shield"/></svg><span><b>{{pages.admin}}</b></span></a>
+  </nav>
+  <footer><div id="language"></div><button id="sign-out" class="secondary"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-out"/></svg>{{pages.sign_out}}</button></footer>
 </dialog>
 <div role="status" id="toast"></div>
 <div id="coach-veil" aria-hidden="true"></div>

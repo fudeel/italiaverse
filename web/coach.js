@@ -157,7 +157,7 @@ export function startCoach(send,narrow,waiting){
         }
         else{
           // A row of a list keeps its color, so that its name can be read.
-          const row=target.closest(".structure,.row,.taxform,#action>*")||target,q=box(row);
+          const row=target.closest(".structure,.row,.sale,.labor,.taxform,#action>*")||target,q=box(row);
           hole=rect(q.left-5,q.top-5,q.width+10,q.height+10);
         }
         const ring=onMap?rect(x-30,y-30,60,60):rect(r.left-4,r.top-4,r.width+8,r.height+8);

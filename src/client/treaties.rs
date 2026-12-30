@@ -230,7 +230,8 @@ impl App {
             write!(s, "<section><h3>{title}</h3><div class='fields'>").unwrap();
             for (key, label) in amounts() {
                 let max = match key {
-                    "gold" => g.regions[owner].gold,
+                    "gold" if self.funds(owner) => g.regions[owner].gold,
+                    "gold" => g.trade.gold_limit(owner),
                     "tribute" => MAX_TRIBUTE,
                     _ => g.regions[owner].power,
                 };
@@ -243,10 +244,14 @@ impl App {
                 )
                 .unwrap()
             }
+            s += "</div><small class='tip'>";
+            if self.funds(owner) {
+                s += &t!("treaties.has_gold", number(g.regions[owner].gold));
+                s += " · "
+            }
             write!(
                 s,
-                "</div><small class='tip'>{} · {} · {}</small><div class='chips' data-scroll id='land-{side}'>",
-                t!("treaties.has_gold", number(g.regions[owner].gold)),
+                "{} · {}</small><div class='chips' data-scroll id='land-{side}'>",
                 t!("treaty.influence", number(g.regions[owner].power)),
                 t!("treaties.provinces")
             )
@@ -650,9 +655,16 @@ impl App {
         for (n, r) in g.ranking().into_iter().enumerate() {
             let land = g.provinces.iter().filter(|p| p.owner == r).count();
             let troops = g.garrisons(r);
+            // What others have in their treasury is their secret.
+            let gold = if self.funds(r) {
+                let gold = super::ui::compact(g.regions[r].gold);
+                format!(" · {}", t!("treaty.gold", gold))
+            } else {
+                String::new()
+            };
             write!(
                 s,
-                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} · {} · {}</small></div><strong>{}</strong></button>",
+                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} · {}{gold}</small></div><strong>{}</strong></button>",
                 if r == a { " own" } else { "" },
                 if r == a {
                     "open:government".into()
@@ -666,7 +678,6 @@ impl App {
                 g.government(r).form.title(),
                 t!("treaties.provinces_2", land),
                 t!("barracks.troops", super::ui::compact(troops)),
-                t!("treaty.gold", super::ui::compact(g.regions[r].gold)),
                 number(g.score(r))
             )
             .unwrap()

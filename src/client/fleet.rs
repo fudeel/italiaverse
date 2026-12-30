@@ -40,7 +40,6 @@ impl App {
             self.show = true;
             self.node = None;
             self.tracking = Some((id, gold && !s.deal.domestic()));
-            self.economy_tab = 0;
             self.market_good = s.deal.good;
             self.frame_shipment();
             self.view()
@@ -137,9 +136,9 @@ impl App {
                 "secondary",
             );
             out += &button(
-                "economy_tab:0",
-                "layers",
-                t!("fleet.back_town"),
+                &format!("economy_tab:{}", self.economy_tab),
+                "left",
+                t!("word.back"),
                 "secondary",
             );
             return out;

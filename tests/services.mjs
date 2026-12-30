@@ -12,7 +12,7 @@ export const account=JSON.stringify({type:"service_account",project_id:PROJECT,p
 export async function services() {
   const S={
     down:false,users:new Map(),documents:new Map(),mails:[],codes:new Map(),passes:new Set(),sites:["localhost"],
-    google:true,known:true,strict:true,calls:[],
+    google:true,known:true,strict:true,managed:true,calls:[],
     prices:[],sessions:new Map(),hooks:new Map(),refunds:[],keys:new Map(),refused:[]
   };
   const user=u=>S.users.get(u);
@@ -186,10 +186,13 @@ export async function services() {
       if(req.method==="POST"&&!one) {
         const price=S.prices.find(p=>p.id===b.line_items[0].price);
         if(!price?.active)sorry("resource_missing","The price specified is inactive.");
-        if(b.adaptive_pricing?.enabled!=="false")sorry("adaptive_pricing");
+        // New accounts have this on, and Stripe answers a request against it like this.
+        if((b.managed_payments?.enabled??String(S.managed))==="true"&&b.adaptive_pricing?.enabled==="false")
+          sorry(undefined,"adaptive_pricing[enabled] must be `true` when Managed Payments is enabled. Omit this parameter or pass adaptive_pricing[enabled]=true.");
+        if(S.unwilling)sorry(undefined,S.unwilling);
         for(const [k,v] of Object.entries(b.metadata))if(k.length>40||v.length>500)sorry("metadata");
         const s={id:"cs_test_"+id(10),object:"checkout.session",mode:b.mode,status:"open",payment_status:"unpaid",livemode:live,currency:price.currency,
-          amount_total:price.unit_amount,client_reference_id:b.client_reference_id,metadata:b.metadata,customer_email:b.customer_email,payment_intent:null,
+          amount_subtotal:price.unit_amount,amount_total:price.unit_amount,client_reference_id:b.client_reference_id,metadata:b.metadata,customer_email:b.customer_email,payment_intent:null,
           asked:b,url:"https://checkout.stripe.com/c/pay/"+id(4)};
         S.sessions.set(s.id,s);
         return keep(s);

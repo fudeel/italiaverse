@@ -41,14 +41,32 @@ back() {
 }
 trap back EXIT
 
-# A setting that the new file does not name stays as it is, such as the address of the website.
-names=$(sed -nE "s/^($SETTING)=.*/\1/p" "$WORK/keys" | paste -sd '|')
+# Each new value takes the place of the old one. A setting that the new file does not name stays as
+# it is, such as the address of the website. A value written by hand can go over many lines.
 touch "$SETTINGS"
-{
-    sed -e '$a\' "$WORK/keys"
-    grep -E "^[[:space:]]*$SETTING[[:space:]]*=" "$SETTINGS" |
-        grep -vE "^[[:space:]]*(${names:-#})[[:space:]]*=" || :
-} >"$WORK/env"
+awk -v new="$WORK/keys" '
+    function name_of(line) {
+        sub(/^[ \t]*/, "", line)
+        sub(/[ \t]*=.*/, "", line)
+        return line
+    }
+    BEGIN {
+        while ((getline line < new) > 0)
+            if (line ~ /^[A-Z_]+=/) { value[name_of(line)] = line; order[++n] = name_of(line) }
+    }
+    end != "" { if (index($0, end)) end = ""; next }
+    /^[ \t]*[A-Z_]+[ \t]*=/ && (name_of($0) in value) {
+        name = name_of($0)
+        if (!(name in done)) print value[name]
+        done[name] = 1
+        if ($0 ~ /=[ \t]*[{]/) end = "}"
+        if ($0 ~ /=[ \t"]*-----BEGIN/) end = "-----END"
+        if (end != "" && index($0, end)) end = ""
+        next
+    }
+    { print }
+    END { for (i = 1; i <= n; i++) if (!(order[i] in done)) { print value[order[i]]; done[order[i]] = 1 } }
+' "$SETTINGS" >"$WORK/env"
 install -m 600 -o risorgimento -g risorgimento "$WORK/env" "$SETTINGS"
 fields
 say "Trying the keys"
@@ -60,7 +78,7 @@ trap - EXIT
 
 # What is still missing in the consoles of Google and Stripe is in the log a moment later.
 heard() { journalctl -u risorgimento --since "$SINCE" -o cat --no-pager; }
-if grep -q '^FIREBASE_KEY=.' "$SETTINGS"; then
+if grep -qE '^FIREBASE_(PRIVATE_)?KEY=.' "$SETTINGS"; then
     for _ in {1..30}; do
         if [[ $(heard) == *"Firebase connected"* ]]; then break; fi
         sleep .5

@@ -120,7 +120,7 @@ impl App {
                 Some(k) => self.quote_label(i, Task::Build(0, k)),
                 None => {
                     let p = item(id);
-                    let time = g.network.regions[g.region].minutes(p.minutes, true);
+                    let time = g.work_minutes(g.region, p.minutes, true);
                     self.price_tag(i, p.gold, p.materials(), time)
                 }
             };

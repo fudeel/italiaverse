@@ -75,6 +75,8 @@ fn opinion_color(v: i16) -> &'static str {
         _ => "#099577",
     }
 }
+/// The land of regions whose books are closed to the player.
+const UNREAD: &str = "#4c6074";
 /// The fixed facts the 3D scene is planted from: towns, volcanoes and rivers.
 fn backdrop(w: &World) {
     let round = |v: f32| (v * 100.).round() / 100.;
@@ -494,6 +496,7 @@ impl App {
                     .unwrap();
                     opinion_color(v)
                 }
+                1 if !self.reads(i) => UNREAD,
                 1 if let Some(k) = self.goods => {
                     let v = self.g.daily_net(&self.w, i, k);
                     write!(
@@ -510,7 +513,8 @@ impl App {
                     write!(title, " · {}", sky.name()).unwrap();
                     super::sky::TONES[sky as usize]
                 }
-                2 => hue(p.happiness),
+                2 if self.feels(i) => hue(p.happiness),
+                2 => UNREAD,
                 _ => PALETTE[p.owner],
             };
             write!(s, r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
@@ -523,6 +527,12 @@ impl App {
                 if p.guest == self.g.region && self.g.passage_valid(&self.w, p) {
                     let i = self.w.areas[p.area].province;
                     write!(rights, r##"<use href="#a{}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.area, self.w.areas[p.area].name, t!("map.passage_until", super::date(&self.g, p.until))).unwrap()
+                }
+            }
+            // So may they cross every province that its government opened to them.
+            for (i, p) in self.w.places.iter().enumerate() {
+                if !self.g.owns(i) && self.gate(i) == Some("unlock") {
+                    write!(rights, r##"<use href="#p{i}" clip-path="url(#c{i})" fill="url(#granted)"><title>{} · {}</title></use>"##, p.city(), t!("borders.open_you")).unwrap()
                 }
             }
         }
@@ -792,16 +802,27 @@ impl App {
             let size = city_scale(p, province.population, z);
             let height = if model { 32. + 80. * size } else { 34. };
             let cy = ty + if model { 26. - height * 0.5 } else { 16. };
-            let show_score =
-                (z > 1.05 || highlight) && self.layer != TROOPS && (self.layer != 0 || status != 0);
+            // Nobody knows what a town gains whose books are closed.
+            let show_score = (z > 1.05 || highlight)
+                && match self.layer {
+                    TROOPS => false,
+                    0 => status != 0,
+                    _ => self.reads(i),
+                };
             // A star marks the capital of every government.
             let star = if seat { "★ " } else { "" };
             // The Economy view names the good that the number counts.
             let good = self.goods.filter(|_| show_score && self.layer == 1);
             let gap = if good.is_some() { 15. } else { 0. };
-            // Otherwise it shows in front of the name what the province makes.
-            let line = (self.layer == 1 && self.goods.is_none())
-                .then(|| art::GOOD_ICONS[self.g.product(&self.w, i)]);
+            // Otherwise it shows in front of the name what the province makes. The Political view
+            // has the border there, where somebody opened or closed it.
+            let line = match self.layer {
+                0 => self.gate(i),
+                1 if self.goods.is_none() && self.reads(i) => {
+                    Some(art::GOOD_ICONS[self.g.product(&self.w, i)])
+                }
+                _ => None,
+            };
             let front = if line.is_some() { 17. } else { 0. };
             let width = (city.chars().count() + star.chars().count()) as f32
                 * if highlight { 8. } else { 7. }
@@ -841,7 +862,7 @@ impl App {
             ));
             names += &group;
             if model {
-                let (key, action) = if self.layer == 0 {
+                let (key, action) = if self.layer == 0 || !self.reads(i) {
                     (settlement(p), "pick")
                 } else {
                     // What the province makes, or the good that the view compares.
@@ -1192,7 +1213,7 @@ impl App {
                     .unwrap()
                 }
             }
-            if draw && self.layer == 2 {
+            if draw && self.layer == 2 && self.feels(i) {
                 let value = format!("{}%", state.happiness);
                 let width = (value.len() as i32 * 7 + 14).max(43);
                 let dy = if town { -scale * 79. } else { 0. };
@@ -1904,13 +1925,19 @@ impl App {
                 5
             };
             let id = load.id;
+            let cargo = crate::logistics::Payment {
+                good: Some(load.terms.good),
+                amount: load.terms.qty,
+            }
+            .label();
+            let width = cargo.chars().count() * 6 + 16;
             let a = if load.sender == self.g.region {
                 load.from
             } else {
                 load.terms.to
             };
             write!(lines, r##"<path d="{d}" fill="none" stroke="#7cf7e1" stroke-width="3" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"/>"##).unwrap();
-            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-{heading}" class="model" transform="scale(.5)" data-azimuth="{}"/><text class="unitcount" y="12">#{id}</text></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, azimuth).unwrap()
+            write!(s, r##"<g class="town vehicle" data-action="{}" data-vehicle="warehouse-{id}" data-running="{}" transform="translate({} {})"><g transform="scale({})"><use href="#rig{rig}-{heading}" class="model" transform="scale(.5)" data-azimuth="{}"/><g transform="translate(0 17)"><rect x="-{}" y="-12" width="{width}" height="17" rx="8" fill="#153d35"/><text class="unitcount">{cargo}</text></g></g></g>"##, self.site_link(a), self.g.speed>0, x+(u-x)*f, y+(v-y)*f, 1./self.scale, azimuth, width / 2).unwrap()
         }
     }
 }

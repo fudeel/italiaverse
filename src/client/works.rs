@@ -112,6 +112,9 @@ impl App {
             Building::Port(i) => ("anchor", t!("harbor.port_of", city(i)), land(i).into()),
             Building::Worksite(j) => {
                 let c = &self.w.comuni[j];
+                if !self.reads(c.province) {
+                    return None;
+                }
                 let k = g.product(&self.w, c.province);
                 let name = t!("works.plant_in", plant(k), c.name);
                 let place = format!("{} · {}", self.w.places[c.province].name, land(c.province));
@@ -135,7 +138,9 @@ impl App {
     }
     /// What a building makes, as a grid of products.
     fn output(&self, b: Building) -> String {
+        let closed = |i: usize| !self.reads(i);
         let made = match b {
+            Building::Town(i) | Building::Farms(i) if closed(i) => self.unread(),
             Building::Town(i) => return self.town_output(i),
             Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),
@@ -176,6 +181,15 @@ impl App {
         };
         format!("<div class='output'>{made}</div>")
     }
+    /// What only friends and spies know about a town.
+    fn unread(&self) -> String {
+        product(
+            &icon("lock"),
+            t!("works.every_day"),
+            "?",
+            t!("espionage.needs_spy"),
+        )
+    }
     /// The gold and the goods a town makes and uses in a day.
     pub fn town_output(&self, i: usize) -> String {
         let g = &self.g;
@@ -215,7 +229,7 @@ impl App {
                 Some(u) => {
                     let time = g.camps[i]
                         .quote(Task::Train(slot), g.levels[owner])
-                        .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                        .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                     let mut s = product(
                         &barracks::model(MODELS[u]),
                         site.name(),
@@ -227,7 +241,7 @@ impl App {
                     {
                         let time = g.camps[i]
                             .quote(Task::Special(slot), g.levels[owner])
-                            .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                            .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                         s += &product(
                             &barracks::model(MODELS[v]),
                             t!("works.or"),
@@ -389,7 +403,7 @@ impl App {
         let p = item(id);
         let why = g.harbor_plan(&self.w, i, id).err();
         let button = self.harbor_button(action, "plus", t!("barracks.build"), "tiny fill");
-        let time = g.network.regions[g.region].minutes(p.minutes, true);
+        let time = g.work_minutes(g.region, p.minutes, true);
         format!(
             "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>",
             barracks::model(mesh),

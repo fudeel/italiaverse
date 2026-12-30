@@ -40,11 +40,15 @@ impl App {
         self.settle_worksites();
         self.follow_borders(true);
     }
-    /// Find where every province works, again only for those that turned to another good.
+    /// Find where every province works, again only for those that turned to another good. What a
+    /// region makes is secret as long as its books are closed, and so are its sites.
     pub fn settle_worksites(&mut self) {
         let old = std::mem::take(&mut self.worksites);
         self.worksites = (0..self.w.places.len())
             .map(|i| {
+                if !self.reads(i) {
+                    return (crate::catalog::GOODS, vec![]);
+                }
                 let k = self.g.product(&self.w, i);
                 match old.get(i) {
                     Some(known) if known.0 == k => known.clone(),

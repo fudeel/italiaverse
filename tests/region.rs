@@ -1,11 +1,12 @@
 use versalis::{
     camp::{Kind, Task},
-    catalog::{HOURS_48, TREE, item},
+    catalog::{TREE, item},
     coalitions::Action as Group,
     game::{Command, Game},
     geo::World,
     network::RoadOrder,
 };
+const HOURS_48: i64 = 2880;
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 fn setup() -> (World, Game) {
@@ -302,7 +303,7 @@ fn placements_validate_region_and_release_the_site_on_cancellation() {
 #[test]
 fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     use versalis::{
-        espionage::{Operation::*, SUPPORT, WINDOW},
+        espionage::{Focus, Operation::*, POST, SUPPORT, WINDOW},
         game::Mission,
     };
     let (w, mut g) = setup();
@@ -333,12 +334,12 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         );
     }
     assert!(!g.view(LAZIO).network.nodes[&a].trap);
-    assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
-    assert!(g.apply(&w, Command::Spy(usize::MAX, Secrets)).is_err());
+    assert!(g.apply(&w, Command::Spy(w.id("FR"), Influence)).is_err());
+    assert!(g.apply(&w, Command::Spy(usize::MAX, Influence)).is_err());
     g.network.regions[LAZIO].completed.push("agents".into());
     let base = g.mission_gain(i, LAZIO, Mission::Propaganda);
     let income = g.hourly(&w, i, 0);
-    for op in [Recon, Secrets, Influence, Sabotage] {
+    for op in [Influence, Sabotage] {
         g.apply(&w, Command::Spy(i, op)).unwrap();
         let before = reload(&g, &w);
         assert!(g.apply(&w, Command::Spy(i, op)).is_err());
@@ -349,11 +350,18 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         g.tick(&w, 1);
         assert!(g.intel(LAZIO, i, op));
     }
-    let v = g.view(LAZIO);
+    g.apply(&w, Command::PostSpy(i, Focus::Troops)).unwrap();
+    let mut watched = g.clone();
+    watched.tick(&w, item(POST).minutes);
+    let v = watched.view(LAZIO);
     assert_eq!(v.camps[i].army, g.camps[i].army);
     assert!(v.camps[i].masked_defense.is_none());
     assert_eq!(v.network.nodes[&a].army, [0, 1, 1, 0, 0]);
-    assert!(v.network.nodes[&a].trap);
+    assert!(!v.network.nodes[&a].trap);
+    let turn = Command::Refocus(i, Focus::Region);
+    watched.apply(&w, turn).unwrap();
+    assert!(watched.view(LAZIO).network.nodes[&a].trap);
+    g.apply(&w, Command::RecallSpy(i)).unwrap();
     assert!(!g.view(2).network.nodes[&a].trap);
     assert_eq!(
         g.mission_gain(i, LAZIO, Mission::Propaganda),
@@ -369,7 +377,7 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     assert!(g.view(LAZIO).camps[i].masked_defense.is_some());
     assert_eq!(
         g.mission_gain(i, LAZIO, Mission::Propaganda),
-        Mission::Propaganda.gain(&g.provinces[i]) * g.propaganda_pct(i) / 100
+        g.provinces[i].welcomes(Mission::Propaganda) * g.propaganda_pct(i) / 100
     );
 }
 #[test]

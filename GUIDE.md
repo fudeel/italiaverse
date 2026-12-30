@@ -25,9 +25,9 @@ The allocation happens once when a campaign begins. Joining later or switching s
 
 ## 2. Manage workers and armies
 
-Stay on **Region** and hold a province you own until the ring is full. Its panel lists its buildings and what you can build. The green **Build** button above the map views lists every building from anywhere. Choose one and hold the intersection where it goes, or hold a free intersection first and choose **Build** in its menu. Each intersection has room for one thing. Hold a barracks, a motor pool or an arsenal to train its troops and upgrade it in one list. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are a tab of **Economy** (4). The following practice steps are independent of the capture example below.
+Stay on **Region** and hold a province you own until the ring is full. Its panel lists its buildings and what you can build. The green **Build** button above the map views lists every building from anywhere. Choose one and hold the intersection where it goes, or hold a free intersection first and choose **Build** in its menu. Each intersection has room for one thing. Hold a barracks, a motor pool or an arsenal to train its troops and upgrade it in one list. Open **Troops** (2) for the same province and it has **Army** and **Attack and defense**, with the buildings that train and protect. Its **Workers** are under **Production** in **Economy** (4). The following practice steps are independent of the capture example below.
 
-1. Open **Economy** and choose **Workers** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
+1. Open **Economy** and choose **Workers** below the list of **Production** in Roma. Roma starts with a farmer, a builder and one idle worker. Click the town hall and then **Build sites** to assign the idle worker. Two builders finish an arsenal in 180 game minutes. At least one builder must remain during construction.
 2. Select an empty plot on the meadow. Choose **Build** beside the arsenal. Press **Play** or **Skip to completion** to advance the campaign clock. The top bar's double-chevron advances to the next event anywhere in Italy.
 3. Open **Troops**, choose **Army** and queue infantry and artillery. Production buildings operate independently while construction and hiring continue. Each building processes up to five orders in sequence, sharing its queue with unit research. The builders share one queue. The town hall hires workers up to a total of 24. Click the cross on a pending order to cancel it and reclaim its cost, subject to storage limits.
 4. To send newly trained troops to the frontier, click **Rally point** and select Rieti. New troops begin a normal reinforcement march upon completion. Selecting Roma again keeps them home. A full destination leaves the new troops at home. Losing either province clears the route.
@@ -117,7 +117,7 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **I
 | --- | --- |
 | State visit | Send 100 gold and spend 8 influence to improve a computer government's opinion by 20. Available once per day per recipient. |
 | Propose a deal to a player | Costs 50 gold when it is sent, whatever the answer, with an optional message of up to 300 characters. Requests for passage cost influence instead. |
-| Sign a trade pact | Make a deal with another player before exchanging goods. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts remove duties and pay both sides 12 gold daily. Negative opinion ends a pact. |
+| Sign a trade pact | Make a deal with another player. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts pay both sides 12 gold daily. Negative opinion ends a pact. |
 | Embargo | Spend 5 influence and close bilateral trade and pacts. Both governments must lift their own restrictions. |
 | Attack | An attack declares war unless already at war. Computer governments can react to an attack on a friend or rival. Players retain control of their stance. |
 
@@ -136,6 +136,8 @@ Hold a marching column to select it, and hold it once more to change its target,
 Crossing closed areas without passage is trespass. At dispatch each owner's opinion of you falls by 35, to −60 at best and −100 at worst, which closes trade and passage with them. If that owner is also the victim or a friend of the victim, the stronger reaction applies once. Cargo cannot trespass. Its route still needs passage.
 
 When a route is closed, the plan offers one request per government that owns a closed area. Each request costs 6 influence plus 2 per area, for up to 24 areas. The owner accepts when its opinion of you, plus 20 with a pact, minus 3 per requested area, is zero or better. The card shows that expected answer. A grant lasts seven days, until midnight after the seventh day. A refusal means that government will not hear you again for 24 hours. An embargo or mutual hostility at −50 closes all passage. Grants also end when the area changes hands or the owner revokes them, which costs 10 of the guest's opinion. **Political** (3) lists the local areas of the selected province, who may cross them and a passage request. A government's screen in **Diplomacy** shows passage in both directions and offers **Revoke passage** when you have granted any.
+
+The owner of a province can also [open or close its border](README.md#your-own-provinces) for each region. A closed border stops allies too, and grants there have no effect until it opens or the owner grants a new one. An open one needs no request.
 
 A closed route displays a request for passage. Computer governments weigh opinion, trade and the number of areas. Other players receive an offer. Check the march plan before confirming a trespass.
 
@@ -161,31 +163,36 @@ Troops that tear a port down have to stay until it is done. Besiegers can start 
 
 ### Exchange goods and manage shortages
 
-![Economy with a timber hauler traveling from Massa to Roma and an armored payment heading back to Massa](docs/Convoys.png)
+![The exchange page of Economy as Lazio: the warehouse of Roma, food on its way from Roma to Viterbo with the road on the map, the price and Send](docs/Convoys.png)
 
-To reproduce this trip in a new Lazio campaign, open **Economy**, select **Roma** and the wood icon, then **Choose another town**. Select **Massa** under Toscana, import 100 units and confirm. Press Play to move both vehicles.
+The panel of **Economy** has three pages: **Market** to buy and sell for gold, **Exchange** to swap goods and to move them between your provinces, and **Production** to see what a province makes and uses.
 
-1. Open **Economy** and select a province. **Production** shows an icon for each of the eight goods, with what the province gains or loses in a full day and what it has. Green with ▲ means it makes more than it uses, red with ▼ means it uses more, and 0 means it does neither. Choose an icon to see what is made and used, and to show that good on the map. The icons under the map do the same for every province.
-2. Below, **Send** moves food, wood or stone between your own towns. Pick 50, 100, 200 or 500 units, once or every day for a week. The **Trade** tab buys them from the towns of other governments and sells to them, in lots of 50. The lists show the best towns nearby, with the travel time and the total price. One press sends the goods. **Choose another town** opens the full plan with any town in Italy, once or every day, with the road and requests for passage.
-3. Goods leave immediately and take up reserved space at the destination. The buyer pays at dispatch. The seller receives protected proceeds when the shipment arrives. A foreign seller keeps at least one fifth of daily demand. A foreign buyer keeps 100 gold and buys up to two days of demand. Full towns cannot receive shipments.
-4. **Every day for a week** sends one shipment now and six more at successive midnights, at the same price. **Daily routes** lists them and stops future deliveries. Lost ownership, a closed market, insufficient funds or unavailable goods or storage end a contract without charging for the missing shipment. Forecasts assume dispatches succeed. Goods still in transit at midnight cannot meet that night’s demand.
+**Market.** **M**, or **Market** in the menu on the left, opens it from anywhere. It is about your whole region, so there is no province to select first.
 
-Market prices respond to the foreign town's stock, demand and wealth. Freight costs 2 gold per lot plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
+1. Under **Buy**, choose a good. Each one shows its lowest price for one unit. The offers of the other players are below, the cheapest first. Players who do not trade with you come last. A dash means that nobody sells it now.
+2. Press **Buy**. A small window opens under the offer with a quantity and what you pay for it. Food, wood and stone also have the town where they go. **OK** or Enter buys. What you leave stays on the market at the same price.
+3. Under **Sell**, choose a good. Each one shows how much of it you have. Enter the quantity and the price in gold, and press **Put up for sale**. Below stands what one unit costs, beside the cheapest offer of the others.
+4. What you put up stands under **Your offers**. It is sold when another player buys it, at your price.
 
-**Trade between players.** Open **Trade** (M) in the menu on the left. It is the second tab of **Economy**.
+The seller gets the gold at once when somebody buys, and the goods leave on their own. If the warehouse that sends them has enough trucks at home, they take the goods and come back on arrival. Otherwise other carriers do, and the market never charges freight. Goods come from your warehouses first, then from the regional reserve and, for food, wood and stone, from your fullest towns. What you offer is set aside, so it can always be delivered. An offer stays open until it is sold out or you withdraw it with the cross, which gives back what is left. Every road is open to goods from the market. War, an embargo or an opinion of −50 closes the market between two governments.
 
-1. Under **Buy**, choose what you need, the quantity and what you pay: gold or any other good, never tokens. You cannot promise more than you have. Then choose who can accept: everyone on the market, your coalition only, or one player. **Post request** takes the payment at once.
-2. The others find your request under **Sell**. Requests for the coalition say **Coalition only**. A request for one player says **For you**, and a number on **Trade** in the menu tells that player about it. They can also decline it.
-3. Whoever presses **Accept** first receives the payment at once, and their goods set out for your town. Neither of you has to do anything else.
-4. It works the other way round as well. Under **Sell**, put goods up for sale at a price in gold or in any other good. Under **Buy**, everybody sees what is for sale. **Buy** pays the seller at once, and the goods set out for the buyer.
+**Only players trade.** Computer governments put nothing on the market and buy nothing, and neither do their towns. To get goods from another region, somebody has to play it and decide to sell. **Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so they have no town.
 
-Goods come from your warehouses first, then from the regional reserve and, for food, wood and stone, from your fullest towns. You need no warehouse to trade. What you promise is set aside, so it can always be delivered. A request or an offer stays open until somebody accepts it or you press **Withdraw**, which gives everything back. Goods from the market travel by truck and ship like any others, but every road is open to them. War, an embargo or an opinion of −50 closes the market between two governments.
+**Exchange.** On top is the warehouse of the selected province. **It takes a warehouse, in any of your provinces, to pay with goods instead of gold.** The other side needs one too. Then choose with whom:
 
-**Warehouse and trucks.** Every province can have one warehouse, and it stands only in the capital of the province, its main town. Build it from **Economy** or from **Region → Build**. It keeps 2,500 goods that your people do not use. **Store** on the same panel moves goods in and out. The warehouse builds up to ten trucks. Each carries 100 units and trades for free, because hired trucks are what freight pays for. A trade uses your trucks when enough of them are at home, and hires trucks for the whole load when not. A daily route keeps its trucks until the last delivery. Trucks lost with a town do not come back.
+- **Everyone** offers a swap to all players. Choose what you give and what you get, and press **Propose**. Swaps that others offer stand above.
+- **My provinces** moves food, wood and stone between two of your own provinces. Below each town stand its stock and what it gains or loses in a day, and the map draws the road. Any quantity from 1 to 500 travels. It is free with your own trucks, and otherwise you pay the freight.
+- **Coalition** and every single player get a proposal of their own: a good for another good, or for gold. They see a number on **Market** and accept or decline with one press. Without a coalition the button opens the list of coalitions.
 
-**Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so there is nothing to send between your towns. Computer governments put part of what they have plenty of up for sale at midnight, for 48 hours. You find it under **Trade → Buy** with the offers of the players. Computer governments do not answer requests.
+**Warehouse and trucks.** Every province can have one warehouse, and it stands only in the capital of the province, its main town. Build it from **Exchange** or from **Region → Build**. It keeps 2,500 goods that your people do not use. Press it to put goods in or to take them out. It builds up to ten trucks. Each carries 100 units and trades for free, because hired trucks are what freight pays for. A trade uses your trucks when enough of them are at home, and hires trucks for the whole load when not. A daily route keeps its trucks until the last delivery. Trucks lost with a town do not come back.
 
-**On the road** lists moving cargoes. Select any listed shipment or click a vehicle. The route follows roads between local areas and the sea lanes. Cargo may cross your areas and the partner's. Any other government's areas need its passage, so the exchange dialog shows the same route card and passage requests as the march plan. A contract ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. Internal transfers pay freight only. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
+**Every day** repeats a load between your provinces on the next six midnights at the same price. Lost ownership, insufficient funds or unavailable goods or storage end it without charging for the missing shipment. Goods still in transit at midnight cannot meet that night’s demand.
+
+Freight costs 2 gold per lot of 50 plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one.
+
+**On the way**, at the bottom of both pages, lists what is traveling to you or from you and what leaves every day. Press a load of your own to follow it on the map. The route follows roads between local areas and the sea lanes. Cargo may cross your areas. Any other government's areas need its passage, and what is missing stands there with a button to ask for it. A daily route ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. Goods underway still reach the receiving warehouse, even if it has changed hands.
+
+**Production.** Select a province. On top is the good it works on, with **Change** to pick another one. **Profit and loss a day** lists gold and every good with what the province makes, uses, gains and has. Choose a line to see where the numbers come from, with **Buy**, **Sell** and **Move here** for that good. **Workers** is below the list. The icons under the map show one good for every province.
 
 Households and workshops consume local goods after arrivals and scheduled departures. Unmet food demand costs 3 happiness, a timber shortage costs 2 employment and a stone shortage costs 2 wealth. Daily demand varies with local specialization, population, troops, employment and wealth. Assign workers in **Army** to increase supply. Alternatively, spend 300 units once per good per day on community kitchens (+6 happiness), workshop grants (+6 employment) or road repairs (+6 wealth). This also makes space for imports in a full warehouse.
 
@@ -193,13 +200,13 @@ Households and workshops consume local goods after arrivals and scheduled depart
 
 In **Political** and **Economy**, hover a building to see what it makes and click it to keep the card open. The houses of a town show its gold, food, wood and stone for a day, with what the town uses below. Fields show food, a mine, well or plant its 24 units a day, and an army building the troops it trains or its defense. The card leads on to the town, its workers or the intersection.
 
-**Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. **Budget** shows the tax rate and opens Happiness to change it. A market hall, built from Happiness, costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
+**Economy** maps wealth by color and net daily gold by number. Accounts ranks your provinces by net income. **Production** ends with the employment, the wealth and the tax rate of the province. **Happiness** changes them. A market hall, built from Happiness, costs 320 gold and adds 18 employment and 14 wealth on completion after 12 hours, capped at 100. It can be built once.
 
-**Happiness** maps current happiness and holds everything that changes it. Select one of your provinces to see where its happiness is heading and why, then set its taxes, or those of every province at once. Below are food relief, community kitchens, workshop grants, road repairs, jobs, public fountains and the market hall, the **Welfare state** policy and your capital. **Unhappiest provinces** starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
+**Happiness** maps the happiness of your provinces and of those that allies or spies tell you about, and holds everything that changes it. The others are gray. Select one of your provinces to see where its happiness is heading and why, then set its taxes, or those of every province at once. Below are food relief, community kitchens, workshop grants, road repairs, jobs, public fountains and the market hall, the **Welfare state** policy and your capital. **Unhappiest provinces** starts with the lowest values. Food relief costs 80 gold and adds up to 8 points once per province per day. Public fountains cost 260 gold and permanently add 8 to the local target after 8 hours. Both public projects use separate timers and leave all six army plots free. They stay with the province.
 
 ### Government, ledger and rankings
 
-1. Press **G** or the crown button for **Government**. The top names your form of government, the provinces it rules and what it gives. Choose **Get rich**: the tiles fill with a merchant republic and its four policies, and the bar at the bottom lists the changes and the influence cost. Nothing is sent until you press **Apply**, and **Undo** drops the draft. Click a tile to choose that part yourself, and click a chosen policy again to take it out. When a choice is not allowed the bar says why, and how many days of influence are missing. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
+1. Press **G** or the crown button for **Government**. The bar at the bottom lists what your government gives now. Choose **Get rich**: the form changes to a merchant republic, its four policies appear above the talents of their branches with a dashed line, and the bar lists the changes and the influence cost. Nothing is sent until you press **Apply**, and **Undo** drops the draft. Click the form or a policy to choose it yourself, and click a chosen policy again to take it out. **No slot** in a branch leads to the forms that have one. When a choice is not allowed the bar says why, and how many days of influence are missing. **Technocracy** stays disabled until you hold eight provinces, and a new form waits three days after the last one.
 2. Press **B** for the **Ledger**. Tonight's income and expenses add up to the net shown in the top bar. **Borrow** adds 500 gold and a loan, and the interest line grows by 10. **Repay** returns it. Drag the army pay slider to 60%: the preview shows lower upkeep and combat strength at 80%. Release the slider to apply it, then check the attack plan of any army, whose forecast now uses the lower strength.
 3. When the midnight net is negative the ledger warns how many loans are left before bankruptcy. At midnight a shortfall takes emergency loans up to your limit of three plus one for every two provinces. With no credit left the region goes bankrupt: its loans and the tributes it owes are cancelled, every province loses 10 happiness and 5 wealth.
 4. Press **W** for **Rankings**. The score adds 100 per province, people, gold, and troops.
@@ -207,7 +214,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Card | Slot | Effect |
 | --- | --- | --- |
 | Tax reform | Economic | +10% tax revenue |
-| Free ports | Economic | Half duty and −1 freight per lot |
+| Free ports | Economic | −2 freight per lot |
 | Public works | Economic | Fund local jobs for 150 gold |
 | Central bank | Economic | Half loan interest, two more loans |
 | Welfare state | Economic | +5 happiness target, −5% tax |
@@ -219,6 +226,8 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Envoy corps | Diplomatic | +5 reputation per mission |
 | Trade league | Diplomatic | +6 gold a day per trade pact |
 | Good neighbors | Diplomatic | +15 with computer governments |
+
+To try the talents, skip a few days with **Admin → Simulation clock** and open **Government**. Tap **Street orators** three times: the row below opens and the arrow to **Political clubs** turns gold. Choose an economic policy as well: the button now names the points and the influence, and **Apply** sends both. Then open **Influence** to see what the talents add. **Take back** asks first, then leaves you with 0 points until the next midnight.
 
 ### Deals, wars and peace
 
@@ -242,19 +251,24 @@ Speed at −60% means that a march takes two and a half times as long. What is s
 
 ### Spies and counter-espionage
 
-1. As Lazio, press **B** and open the **Espionage** tab. **Field agents** costs 250 gold and unlocks secret propaganda and sabotage. **Informants** adds 15 points to the risk of every foreign spy in your provinces.
-2. Open **More → Espionage** and press **Train a spy**. It costs 120 gold and 4 influence, and the spy is ready after four hours. Without research there is room for three.
-3. Select **Terni** in **Happiness** and press **Send spy**. Each mission shows its price, its time and its risk. Send **Secret propaganda**. The mission is listed under **In progress** and the screen stays open.
-4. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
-5. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
+1. As Lazio, select **Terni** in **Political** and press **Economy** on the card **Send spy**. It costs 90 gold and 4 influence, and the spy gets there after two hours.
+2. Skip two hours. The card lists what the whole of Umbria gains and loses in a day, with its stock below each number. In **Economy** the card in the corner of the map now shows Umbria while one of its provinces is selected.
+3. Press **Troops** on the same card. The spy turns at once and for free, and the books of Umbria close again. The risk today is now 6%, and it stays there until the next day if you go back to **Economy**.
+4. Open **More → Espionage** and press **Train a spy**. It costs 120 gold and 4 influence, and the spy is ready after four hours. Without research there is room for six. **Your spies** lists where they are, what they watch and the risk of each.
+5. Press **B** and open the **Espionage** tab. **Field agents** costs 250 gold and unlocks secret propaganda and sabotage. **Informants** adds 15 points to the risk of every foreign spy in your provinces.
+6. Go back to Terni and send **Secret propaganda**. The mission is listed under **In progress** and the screen stays open. It needs a second spy, because the first one stays where it is.
+7. Skip three hours. Either your reputation in Terni went up as much as with open propaganda, or the spy was caught and Umbria knows it was you. A second try has its own luck.
+8. Fund **False identities** and **Subversion** too. **Start a revolt** needs 50% reputation, takes 12 hours and brings Terni over to you without a declaration of war.
 
-The risk is the base of the mission plus the watch of the other government, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%.
+The risk of a mission is its base plus the watch of the other government, plus the guard of the province with up to 30 points, plus 10 points in a capital, minus the cover of your own spies. It always stays between 5% and 95%. A spy that stays runs its own small risk once a day: 1% for happiness, 2% for the region, 3% for politics, 4% for the economy and 6% for troops. Ten points of watch, guard or cover change it by one, and it stays between 1% and 15%.
+
+A province has room for one spy of yours that stays. It leaves by itself when the province becomes yours or joins your coalition. When another region conquers it, the spy stays and watches the new owner.
 
 | Project | Level | Effect |
 | --- | ---: | --- |
 | Field agents | 1 | Secret propaganda and sabotage |
-| False identities | 2 | −10 points of risk, room for one more spy |
-| Subversion | 3 | Revolts, −10 points of risk, room for one more spy |
+| False identities | 2 | −10 points of risk, room for two more spies |
+| Subversion | 3 | Revolts, −10 points of risk, room for two more spies |
 | Informants | 1 | +15 points of risk for foreign spies |
 | Counter-intelligence | 2 | +15 points of risk for foreign spies |
 | Double agents | 3 | +20 points of risk for foreign spies, and a caught one works for you if you have room |
@@ -300,7 +314,7 @@ The light follows the campaign clock from dawn to night, when towns light their 
 3. **Regional reserves** — Take command of the region you want to change. In Admin, edit its gold and influence. The command applies immediately.
 4. **Campaign rules** — Adjust the reputation at which a province joins, defense percentage, travel time, tax revenue and daily influence. 100% is the base multiplier. 0% travel time schedules arrival one game minute later. Use Skip to next event for instant resolution. Existing orders retain their arrival times. Defense and support use the current rules at resolution.
 5. **Simulation clock** — Use custom speed, jump by hours, advance one or seven days, or resolve just the next group of simultaneous arrivals. One day is 1,440 game minutes. A jump does not change the play/pause setting.
-6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The default regional influence gain is 5 per day.
+6. **Economy** — On your own land, **Happiness** sets taxes or spends 200 gold on up to 12 employment points, 8 prosperity and 5 happiness. At midnight taxes above 55% cost one employment point. Rates below 20% create one. Happiness and prosperity move toward their targets by at most one point each day. The base influence is 5 per day, and the people add more: see **Government → Influence**.
 7. **Competing orders** — Dispatch a mission, pause and switch sides. Queue a response from the rival. The original sender stays attached to each order. Ties resolve in dispatch order. At midnight camp work, worker arrivals and civic projects complete first. The daily economy updates before troop and diplomatic arrivals.
 8. **Persistence** — Pause with an order in flight, stop the host and restart it. Verify that the order and edited values survive, and time is paused. The host writes through a temporary file before replacing the save.
 9. **Online play** — Open `/game` in two browser profiles. Create two accounts. Choose **Friends** for a new game in the first profile and copy the link from its page. Join with the second account and pick an unoccupied region. Declare war and propose peace for 200 gold. Check that the host sees the proposal and only the host of the game can pause the clock or change its speed. Restart and sign in again to check that both accounts keep their regions.
@@ -347,7 +361,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | Location | Responsibility |
 | --- | --- |
 | `src/platform/`, `migrations/` | Authentication, player games, SQLite, payments and wallets |
-| `src/platform/config.rs`, `.env.example` | Every key and setting of the server. No other file reads a key |
+| `src/platform/config.rs`, `risorgimento.env` | Every key and setting of the server. No other file reads a key |
 | `src/platform/members.rs`, `src/platform/google.rs`, `src/platform/firebase.rs` | Accounts at Firebase, signing in with Google, and the requests to both |
 | `src/platform/mirror.rs` | What Firestore and Firebase learn from the server, with a list of what still has to go out |
 | `src/platform/shop.rs`, `src/platform/billing.rs` | Products, prices and the webhook of Stripe, and orders, payments and wallets |
@@ -369,7 +383,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/field.rs`, `src/client/field.rs` | Civilian groups, projects, defensive positions, tactical view and selection |
 | `src/camp.rs` | Worker assignments, local stores, queues, upgrades, rally routes, army composition and battle previews |
 | `src/diplomacy.rs`, `src/client/council.rs` | Opinions, reaction forecasts, political actions and the relations screen |
-| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans |
+| `src/trust.rs`, `src/borders.rs`, `src/client/homeland.rs`, `tests/homeland.rs` | The own provinces in the Political view: trust of the people, guard against spies, and who may cross the border |
+| `src/politics.rs`, `src/client/cabinet.rs` | Forms of government, policy cards and their modifiers, rankings, and the government screen with its ready-made plans, policies and the bar that sends the draft |
 | `src/client/research.rs`, `data/research.json` | The research screen: a tab per branch, a row per track, a column per level and the selected project |
 | `src/victory.rs`, `src/client/victory.rs` | Victory requirements, civilian research, shared results and the trophy screen |
 | `src/treasury.rs` | Midnight budget, the ledger lines, loans, bankruptcy, army pay and tribute |
@@ -377,7 +392,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/messages.rs`, `src/client/messages.rs`, `web/hold.js` | Messages between players: price, turns and privacy, the message screen, and the button that answers a long press. `tests/messages.rs` and `tests/hold.mjs` cover them |
 | `src/peace.rs`, `tests/peace.rs` | The opening peace: how long it lasts, who broke it and what that costs until it is over |
 | `src/neutrality.rs`, `src/client/neutrality.rs`, `tests/neutrality.rs` | Neutral countries: what they may do, how neutrality is lost, and the screens for both, with the warning before an order that ends it |
-| `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, missions, the risk of being caught and what follows from it, and their screen |
+| `src/espionage.rs`, `src/client/spies.rs`, `tests/espionage.rs` | Spies: training, what a spy that stays watches, missions, the risk of being caught and what follows from it, and their screen |
+| `src/books.rs` | Who may read the profits and losses of a region, and the numbers that the host sends to those who may |
 | `src/sight.rs`, `tests/sight.rs` | Line of sight: what a government sees, and what the host leaves out of a player's world |
 | `src/frontier.rs`, `tests/frontier.rs` | Where the borders of the regions run on the map while a province is occupied, given back or handed over |
 | `src/weather.rs`, `src/client/sky.rs`, `tests/weather.rs` | The weather of every province, what it does to marches, attacks and sight, the Weather view, and tests for it, the specialists and conquest on foot |
@@ -397,7 +413,8 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/chain.rs`, `tests/chain.rs` | Orders that follow one another: what the next step takes, when the troops leave for it and why they stay |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals with their price and message, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
-| `src/logistics.rs`, `src/client/trade.rs`, `tests/market.rs` | Requests and offers between players, who sees them, payments set aside, deliveries on their own, and the Trade tab |
+| `src/logistics.rs`, `src/client/trade.rs`, `src/client/barter.rs`, `tests/market.rs` | Offers of players, purchases of a part, goods for goods, who sees what, goods set aside, deliveries on their own, and the pages Market and Exchange |
+| `src/client/economy.rs`, `src/client/balance.rs` | The three pages of the Economy panel, and what a province makes and uses |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |
 | `src/sea.rs`, `data/sea.json`, `scripts/sea-lanes.mjs` | Harbors, crossings and lanes, and the script that draws them |

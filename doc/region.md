@@ -18,12 +18,10 @@ A garrison guards its route. A barricade adds 15 defense and a trap removes one 
 
 ## Relations and conquest
 
-Select a foreign province in **Happiness**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. For espionage, choose **Send spy** and an assignment. [Spies and counter-espionage](../GUIDE.md#spies-and-counter-espionage) explains training, risk and research. A province can have one spy en route from your region. Each report or effect lasts 24 campaign hours after arrival.
+Select a foreign province in **Political**. [Reputation and your capital](../GUIDE.md#reputation-and-your-capital) explains what your reputation there does. The nearest city you control sends propaganda, aid or a diplomatic mission to the selected province. A spy stays there and watches the side you choose: happiness, region, politics, economy or troops. For anything more, press **Missions** and choose an assignment. [Spies and counter-espionage](../GUIDE.md#spies-and-counter-espionage) explains training, risk and research. A province can have one spy of yours that stays and one on an assignment. The effect of an assignment lasts 24 campaign hours.
 
 | Assignment | Effect |
 | --- | --- |
-| Steal secrets | Reveal completed research, campaign tokens, oil, iron and local traps. |
-| Scout troops | Report the garrison by unit type and reveal troops at road intersections. |
 | Sabotage infrastructure | Disable local production and fortifications while repairs are underway. |
 | Secret propaganda | Gain as much reputation as an open propaganda mission, and add 10 to each of your propaganda missions arriving in that province. |
 | Start a revolt | Take the province without a war from 50% reputation. A capital never revolts. |
@@ -53,31 +51,32 @@ Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment
 
 ## Trade and storage
 
-Open **Trade** (M), the second tab of **Economy**. All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains requests, offers and who sees them.
+Open **Market** (M). All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains how to buy and sell.
 
-- What you give is set aside when you post: the payment of a request, or the goods of an offer. It comes from your warehouses, then from the regional reserve and last from your fullest cities. **Withdraw** gives it back.
-- A price is gold or any other good. Account coins and campaign tokens never pay for goods.
-- Whoever accepts takes the whole lot. The payment arrives at once, and the goods travel to the city that the buyer has selected, or to the capital. They count for **Trade leadership** on arrival.
+- The goods of an offer are set aside when you post it. They come from your warehouses, then from the regional reserve and last from your fullest cities, down to the same level. **Withdraw** gives back what is left.
+- Everybody trades for gold. A government with a warehouse in any of its provinces also pays with goods, under **Exchange**. Players agree on what they like. Account coins and campaign tokens never pay for goods.
+- A buyer takes all of an offer or a part of it. A part costs its share, rounded up to a full coin. The payment arrives at once, and the goods travel to the city beside the quantity, or to the capital. They count for **Trade leadership** on arrival.
+- Trucks of the warehouse that sends the goods take them if enough are at home, one for every 100 units. They are busy until the goods arrive. Otherwise carriers do it for nothing.
 - Bought food, wood and stone go to that city. What does not fit goes to your other cities and then to the reserve.
-- You can have 100 open requests and offers. If you leave the game or lose your last province, they end. A request for you alone goes back to its sender.
-- Every midnight, computer governments that hold 200 or more of a good offer 50 of it for 48 hours.
+- You can have 100 open offers. If you leave the game or lose your last province, they end.
+- Only players trade. Computer governments put nothing up for sale and buy nothing. In a campaign from before, their offers went back to them.
 
-Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it from **Economy** to store and take out goods and to build trucks. Each warehouse adds its own storage space.
+Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it under **Exchange** in **Economy** to put goods in, to take them out and to build trucks. Each warehouse adds its own storage space.
 
 ## Change the balance
 
-Edit [prices.json](../data/prices.json), [research.json](../data/research.json) or [conquest.json](../data/conquest.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
+Edit [prices.json](../data/prices.json), [research.json](../data/research.json), [conquest.json](../data/conquest.json) or [politics.json](../data/politics.json) in the **data** directory beside the Windows executable. Restart the host and reload the game page. A standalone executable without these files uses its built-in defaults. Keep the files with the host for custom games.
 
 | Setting | Meaning |
 | --- | --- |
 | `items` | Each key is a unique ID. Keep the existing IDs so saved orders and research links remain valid. |
 | `gold`, `power` | Treasury money and influence. Use `bullion` for gold as a material. |
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
-| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. The five `spy_*` entries set mission fees and travel times, and `spy` the price and time of training a spy. |
+| `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. `spy_recon` sets the fee and the way of a spy that stays in a province, the other three `spy_*` entries those of the missions, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
-| `surplus_price` | Gold for one unit of each good that computer governments sell at midnight. 0 keeps a good off the market. |
+| `base_price` | What one unit of oil, iron, gold bullion, electronics and silicon counts for in the price that a form suggests. Players ask what they like. `surplus_price` from older files still works. |
 | `lesson` | Tokens in the account of a player who completes a tutorial, once for each. 0 gives none. |
-| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. On the market, players set their own prices. |
+| `exchange` | Freight between your own provinces, and what a lot of 50 units of food, wood and stone counts for in the price that a form suggests. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
 | Research `branch`, `track`, `model` | The tab, the row and the picture of the project. A project without a `track` joins the row of the project it requires. `model` is optional and names a mesh. |
@@ -90,6 +89,11 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json) 
 | `unlocks` | IDs of the units, buildings and items unlocked by this project. Place each unlock in just one project. |
 | `spies`, `cover` | Room for more spies, and points taken off the risk of your own. Completed projects add up. |
 | `watch`, `turns` | Points added to the risk of foreign spies in your provinces, and whether a caught one starts working for you. |
+| Politics `influence` | Hundredths of influence a day from 100,000 happy residents and from as many with work and prosperity, how many percent more the people of a province give at full trust, the campaign points for each percent of propaganda, the percent for each policy and each treaty, and the most that either can add. |
+| `points`, `points_per_row` | The most talent points a government can have, and how many in a branch open each further row. One point comes every midnight. |
+| Branch `slot` | The kind of policies above its talents: `Economic`, `Military`, `Diplomatic` or `Wildcard`. A kind that no branch names goes to the first one. |
+| Talent `row`, `column`, `ranks`, `requires` | Its place in the branch, its ranks, and a talent above it in the same column that needs all of its ranks first. Keep the `id`, because campaigns store it. |
+| Talent `gives` | What each rank adds, such as `tax`, `influence`, `people`, `happiness`, `attack` or `support`. Times such as `march`, `build`, `train` and `siege`, and `upkeep`, are negative. |
 | `build_pct`, `train_pct` | Percentage reductions in time. Completed projects stack up to an 80% reduction. |
 | `troop_sight`, `tower_sight` | Road intersections added to what troops and radar posts see. Completed projects add up. |
 

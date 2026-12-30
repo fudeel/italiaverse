@@ -2,10 +2,12 @@
 mod art;
 mod balance;
 mod barracks;
+mod barter;
 mod cabinet;
 mod coach;
 mod command;
 mod council;
+mod economy;
 mod fleet;
 mod ground;
 mod market;
@@ -21,9 +23,11 @@ mod field;
 mod flat;
 use crate::catalog::{good, some_good};
 use crate::field::*;
+use economy::{MARKET, PRODUCTION};
 use field::{LABOR, PEOPLE};
 use hud::TROOPS;
 mod happiness;
+mod homeland;
 mod hud;
 mod map;
 mod models;
@@ -33,6 +37,7 @@ mod props;
 mod roads;
 mod sky;
 mod spies;
+mod talents;
 mod towns;
 mod trade;
 mod treaties;
@@ -97,10 +102,8 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
             language::configure(vec![(code.into(), file.into())]);
             language::speak(code)
         } else if let Some(data) = s.strip_prefix("catalog:") {
-            if let Ok((prices, tree, conquest)) =
-                serde_json::from_str::<(String, String, String)>(data)
-            {
-                crate::catalog::configure(prices, tree, conquest)
+            if let Ok(sources) = serde_json::from_str(data) {
+                crate::catalog::configure(sources)
             }
         } else if let Some(view) = s.strip_prefix("view:") {
             let plain = view == "2d";
@@ -147,14 +150,14 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 group: None,
                 tax_draft: None,
                 goods: None,
-                deal: None,
                 weekly: false,
                 storing: false,
-                trade_qty: 100,
                 trade_side: warehouse::BUY,
                 bid: Default::default(),
+                till: None,
+                swap: Default::default(),
                 tracking: None,
-                economy_tab: 0,
+                economy_tab: PRODUCTION,
                 solid: !plain,
                 bearing: 0.,
                 elevation: 41.,
@@ -165,6 +168,7 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 siege: None,
                 building: None,
                 yard: false,
+                gates: false,
                 peek: None,
                 frontier: Default::default(),
                 worksites: vec![],
@@ -183,6 +187,10 @@ pub unsafe extern "C" fn event(ptr: *mut u8, len: usize, x: f32, y: f32, z: f32)
                 letter: None,
                 draft: Default::default(),
                 reform: None,
+                wing: 0,
+                learn: vec![],
+                talent: String::new(),
+                unlearn: false,
                 desk: None,
                 roads: false,
                 vow: None,
@@ -209,7 +217,7 @@ struct App {
     node: Option<usize>,
     /// The good selected in the Economy panel.
     market_good: usize,
-    /// The Goods tab lists what the province can turn to.
+    /// The Production page lists what the province can turn to.
     choosing: bool,
     /// The balance of the region shows its title only.
     folded: bool,
@@ -228,15 +236,17 @@ struct App {
     tax_draft: Option<u32>,
     /// The good on the Economy map, or wealth.
     goods: Option<usize>,
-    deal: Option<crate::economy::Deal>,
     /// Trade every day instead of once.
     weekly: bool,
-    /// The desk of the Goods tab stores the good instead of sending it, and how much of it.
+    /// The card of the warehouse is open, with its goods.
     storing: bool,
-    trade_qty: i64,
-    /// The Trade tab buys or sells, and the listing in its form.
+    /// The market buys or sells, and what its form says.
     trade_side: usize,
     bid: trade::Bid,
+    /// The small window with one number: what to buy, or to put into the warehouse.
+    till: Option<trade::Till>,
+    /// The exchange or the transport on the Exchange page.
+    swap: barter::Swap,
     tracking: Option<(u32, bool)>,
     economy_tab: usize,
     /// The map is the 3D world. Otherwise it is flat, with a sign for every model.
@@ -255,6 +265,8 @@ struct App {
     building: Option<works::Building>,
     /// The panel lists what can be built.
     yard: bool,
+    /// The panel lists who may cross the border of a province.
+    gates: bool,
     /// What the pointer rests on.
     peek: Option<peek::Peek>,
     /// Where the borders of the regions stand on the map, a little behind the news.
@@ -290,6 +302,14 @@ struct App {
     reform: Option<(crate::politics::Form, Vec<crate::politics::Card>)>,
     /// The part of the government whose choices are open: the form, then its slots.
     desk: Option<usize>,
+    /// The page of the government screen: the government or its influence.
+    wing: usize,
+    /// Talents that the player chose and did not learn yet, one entry for each point.
+    learn: Vec<String>,
+    /// The talent whose card is open.
+    talent: String,
+    /// The question before all talents go.
+    unlearn: bool,
     /// Whether the roads stay open in the neutrality that is being drafted.
     roads: bool,
     /// An order that waits because it ends the neutrality of the player.
@@ -347,6 +367,14 @@ fn date(g: &Game, at: i64) -> String {
         year += 1;
     }
 }
+/// The date in the top bar. A phone leaves out the year.
+fn today(g: &Game) -> String {
+    let day = date(g, g.now);
+    match day.rsplit_once(' ') {
+        Some((day, year)) => format!("{day}<i> {year}</i>"),
+        None => day,
+    }
+}
 impl App {
     fn receive(&mut self, s: &str, ok: bool) {
         let g: Game = serde_json::from_str(s).unwrap();
@@ -365,10 +393,13 @@ impl App {
         if switching {
             self.notes.clear();
             self.reform = None;
+            self.learn.clear();
             self.study.clear();
             self.draft = Default::default();
             self.letter = None;
             self.bid = Default::default();
+            self.swap = Default::default();
+            self.till = None;
         } else if !ok && !negotiated {
             let old = std::mem::take(&mut self.g.log);
             self.collect_notes(&old, &g);
@@ -376,6 +407,11 @@ impl App {
         }
         if negotiated {
             self.reform = None;
+            self.learn.clear();
+            self.unlearn = false;
+        }
+        if g.talents_check(&self.learn).is_err() {
+            self.learn.clear()
         }
         // The words went out with the deal. The next one starts without them.
         if ok && self.dialog == "deal" && g.diplomacy.pending(g.region, self.draft.to).is_some() {
@@ -383,6 +419,9 @@ impl App {
         }
         let mut own = g.network.commerce.listings.iter();
         if let Some(l) = own.rfind(|l| l.owner == g.region) {
+            if l.id > self.bid.last {
+                self.bid.price = 0
+            }
             self.bid.last = self.bid.last.max(l.id)
         }
         let orders = g.orders != self.g.orders
@@ -446,19 +485,6 @@ impl App {
                 .map(|o| o.id)
                 .or(self.column)
         });
-        let launched = if ok && self.dialog == "exchange" {
-            g.trade
-                .shipments
-                .iter()
-                .rev()
-                .find(|s| {
-                    Some(s.deal) == self.deal
-                        && !self.g.trade.shipments.iter().any(|old| old.id == s.id)
-                })
-                .map(|s| s.id)
-        } else {
-            None
-        };
         // A column that arrives goes on as a siege, and besiegers go on as a column.
         let (bound, camp) = (self.marching().cloned(), {
             let siege = self.siege.and_then(|i| self.g.siege(i, self.g.region));
@@ -471,8 +497,7 @@ impl App {
         if switching {
             self.placing = None;
             self.tracking = None;
-            self.economy_tab = 0;
-            self.deal = None;
+            self.economy_tab = PRODUCTION;
             self.goods = None;
             self.selected = self.g.home(&self.w);
             self.focus(self.selected);
@@ -483,9 +508,7 @@ impl App {
             self.node = None;
             self.reset_selection();
         }
-        if let Some(id) = launched {
-            self.follow(id, false);
-        } else if let Some((id, _)) = self.tracking
+        if let Some((id, _)) = self.tracking
             && self.g.trade.shipments.iter().all(|s| s.id != id)
         {
             self.tracking = None;
@@ -567,15 +590,6 @@ impl App {
         } else if ok || switching {
             self.tax_draft = None;
             self.open("")
-        } else if self.dialog == "exchange" {
-            if self.deal.is_some_and(|d| {
-                !self.g.owns(d.home) || self.g.provinces[d.other].owner != d.partner
-            }) {
-                self.open("");
-                notice(t!("app.control_changed_plan_again"));
-            } else {
-                html("terms", &self.terms());
-            }
         } else if self.dialog == "deal" {
             if !self.g.active_region(self.draft.to) {
                 self.open("diplomacy")
@@ -608,7 +622,7 @@ impl App {
             self.header();
             self.tools()
         } else {
-            html("date", &date(&self.g, self.g.now));
+            html("date", &today(&self.g));
             html("time", &time(&self.g, self.g.now));
             html("calm", &self.peace_clock())
         }
@@ -626,9 +640,10 @@ impl App {
         if redraw
             || sky
             || !self.g.network.spies.is_empty()
+            || !self.g.network.agents.is_empty()
             || self.g.camps[self.selected].disrupted_until > self.g.now
             || self.node.is_some()
-            || self.layer == 1 && self.economy_tab != 2
+            || self.layer == 1
             || self.g.provinces[self.selected].civic.market_end.is_some()
             || self.g.provinces[self.selected].civic.water_end.is_some()
             || fresh
@@ -658,11 +673,12 @@ impl App {
         self.tracking = None;
         self.weekly = false;
         self.choosing = false;
-        // Nobody sends the workers of others to work.
-        if self.economy_tab == LABOR && !self.g.owns(id) {
-            self.economy_tab = 0
+        // The market has no province. Nobody sends the workers or the goods of others around.
+        if self.economy_tab == MARKET || !self.g.owns(id) {
+            self.economy_tab = PRODUCTION
         }
-        if self.economy_tab == 0 {
+        self.till = None;
+        if self.economy_tab == PRODUCTION {
             self.market_good = self.goods.unwrap_or(self.g.product(&self.w, id))
         }
         self.reset_selection();
@@ -717,6 +733,8 @@ impl App {
         }
         self.negotiating = false;
         self.desk = None;
+        self.wing = 0;
+        self.unlearn = false;
         self.dialog = dialog.into();
         self.dialog_view();
         if self.initialized {
@@ -827,6 +845,10 @@ impl App {
             "key" => match data {
                 "Escape" if self.placing.is_some() => self.cancel_placement(),
                 "Escape" if !self.dialog.is_empty() => self.open(""),
+                "Escape" if self.till.is_some() => {
+                    self.till = None;
+                    self.panel()
+                }
                 // First drop the order in review, then the selection.
                 "Escape" => {
                     if self.target.take().is_none() {
@@ -908,10 +930,8 @@ impl App {
                 }
             }
             "trade-food" if self.g.owns(id) => {
-                self.layer = 1;
                 self.pick(id, true);
-                self.redraw();
-                self.start_trade(0)
+                self.feed(id)
             }
             "fit" => {
                 self.bearing = 0.;
@@ -938,10 +958,14 @@ impl App {
             }
             "act" => {
                 if let Ok(order) = serde_json::from_str::<Command>(data) {
-                    self.agree(order)
+                    self.agree(order);
+                    // The small window has done its work.
+                    if self.till.take().is_some() {
+                        self.panel()
+                    }
                 }
             }
-            "inspect-node" | "node" | "station" | "quick" | "choose" | "pool" | "marketplace" => {
+            "inspect-node" | "node" | "station" | "quick" | "choose" | "marketplace" => {
                 self.select_action(cmd, data, id)
             }
             "attack-now" | "move-now" | "half-now" | "enough-now" | "divert" | "sortie" => {
@@ -968,6 +992,10 @@ impl App {
                 self.camp_action("plot", id);
             }
             "yard" => self.open_yard(),
+            "gates" => {
+                self.gates = !self.gates;
+                self.panel()
+            }
             "place" => self.begin_placement(data),
             "place-at" => self.commit_placement(id),
             "cancel-placement" => self.cancel_placement(),
@@ -1015,7 +1043,7 @@ impl App {
             }
             "go" => {
                 match self.dialog.as_str() {
-                    "economy" => self.economy_tab = 2,
+                    "economy" => self.economy_tab = PRODUCTION,
                     // These lists lead to the orders that change them.
                     "peace" => self.mode(0),
                     "wellbeing" => self.mode(2),
@@ -1038,7 +1066,7 @@ impl App {
                 })
             }
             "economy_tab" => {
-                self.economy_tab = id;
+                self.turn_page(id);
                 if self.tracking.take().is_some() {
                     self.focus(self.selected);
                     self.view();
@@ -1096,6 +1124,7 @@ impl App {
             "plan" | "desk" | "regime" | "card" | "reform" | "reform-reset" => {
                 self.draft_reform(cmd, id)
             }
+            "wing" | "talent" | "unlearn" => self.use_talents(cmd, data),
             "lab" | "study" => self.browse_lab(cmd, data),
             "note" => self.open_note(id),
             "dismiss" => {
@@ -1119,18 +1148,29 @@ impl App {
             "goods" if id < crate::catalog::GOODS => {
                 self.market_good = id;
                 self.goods = Some(id);
+                self.till = None;
                 self.redraw()
             }
             "lens-goods" => {
                 self.goods = (id < crate::catalog::GOODS).then_some(id);
                 self.market_good = self.goods.unwrap_or(self.market_good);
+                self.till = None;
                 self.redraw()
             }
             "trade-side" => {
                 self.trade_side = id;
+                self.till = None;
                 self.panel()
             }
-            "bid-qty" | "bid-coin" | "bid-to" => self.edit_bid(cmd, id),
+            "till" => self.open_till(data),
+            "till-qty" | "bid-qty" | "bid-price" | "bid-town" => self.edit_bid(cmd, id),
+            "partner" | "pick-good" | "swap-good" | "move-good" | "move-from" | "move-to"
+            | "move-qty" => self.edit_swap(cmd, id),
+            "shelf" => {
+                self.storing = !self.storing;
+                self.till = None;
+                self.panel()
+            }
             "choose-product" => {
                 self.choosing = !self.choosing;
                 self.panel()
@@ -1139,40 +1179,34 @@ impl App {
                 self.folded = !self.folded;
                 self.tools()
             }
-            "storing" => {
-                self.storing = id == 1;
-                self.panel()
-            }
-            "trade-qty" if id > 0 => {
-                self.trade_qty = id as i64;
-                self.panel()
-            }
             "trade-daily" => {
                 self.weekly = id == 1;
                 self.panel()
             }
-            "plan-trade" => self.plan_trade(id),
-            "trade" => self.start_trade(id),
-            "stockroom" => {
+            // The buttons of a province in the Happiness and the Economy view are about it.
+            "trade" | "sell" => {
+                let here = matches!(self.layer, 1 | 2) && self.g.owns(self.selected);
+                self.start_trade(id, here.then_some(self.selected));
+                if cmd == "sell" {
+                    self.trade_side = warehouse::SELL;
+                    self.panel()
+                }
+            }
+            "barter" if self.g.human(id) => self.swap_with(id),
+            "stockroom" | "bring" => {
                 if let Some((i, k)) = data.split_once(':')
                     && let (Ok(i), Ok(k)) = (i.parse(), k.parse())
                     && self.g.owns(i)
                     && k < 3
                 {
-                    self.market_good = k;
+                    if cmd == "bring" {
+                        return self.bring(i, k);
+                    }
                     self.goods = Some(k);
                     self.layer = 1;
-                    self.economy_tab = 0;
+                    self.economy_tab = PRODUCTION;
                     self.pick(i, true);
                     self.redraw();
-                }
-            }
-            "dealhome" | "dealer" | "cargo" | "lots" | "direction" | "weekly" | "best" => {
-                self.trade_change(cmd, id)
-            }
-            "exchange" => {
-                if let (Some(d), Ok(net)) = (self.deal, data.parse()) {
-                    send(Command::Exchange(d, net, self.weekly));
                 }
             }
             "endroute" => send(Command::EndRoute(id as u32)),
@@ -1271,8 +1305,27 @@ impl App {
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or_default()
         };
+        let known = |s: &str| f.get(s).and_then(|v| v.parse::<u32>().ok());
         let id = self.selected;
+        let amount = |s: &str| {
+            let n = f.get(s).and_then(|v| v.parse::<i64>().ok());
+            n.unwrap_or_default()
+        };
         send(match f["form"].as_str() {
+            // Enter in the small window is its OK, and in the form for a transport its button.
+            "till" => match self.till_order() {
+                Some(cmd) => {
+                    self.agree(cmd);
+                    self.till = None;
+                    return self.panel();
+                }
+                None => return,
+            },
+            "swap" => return self.agree(self.swap_order(amount("qty"), amount("amount"))),
+            "move" => match self.move_order() {
+                Some(Ok((d, net))) => Command::Exchange(d, net, self.weekly),
+                _ => return,
+            },
             "objectives" => {
                 let path = v("path") as usize;
                 Command::VictoryFocus(
@@ -1299,10 +1352,10 @@ impl App {
                 owner: v("owner") as usize,
                 population: v("pop"),
                 troops: v("men"),
-                jobs: v("jobs"),
-                happiness: v("happy"),
-                taxes: v("tax"),
-                wealth: v("wealth"),
+                jobs: known("jobs"),
+                happiness: known("happy"),
+                taxes: known("tax"),
+                wealth: known("wealth"),
                 support: v("support"),
                 whole: f.contains_key("whole"),
             },

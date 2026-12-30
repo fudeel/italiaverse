@@ -42,7 +42,7 @@ let server,said="";
 async function start(extra={},...args){
   said="";
   server=spawn(file,["--no-open","--port",String(port),...args],{cwd:dir,windowsHide:true,env:{
-    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",FIREBASE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_WEATHER_URL:sky,...extra
+    ...process.env,IV_DATABASE_PATH:"test.sqlite3",IV_PUBLIC_URL:"",FIREBASE_KEY:"",FIREBASE_PRIVATE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_WEATHER_URL:sky,...extra
   }});
   for(const s of [server.stdout,server.stderr])s.on("data",b=>said+=b);
   for(let i=0;i<120;i++){

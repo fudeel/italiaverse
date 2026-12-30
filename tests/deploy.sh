@@ -175,13 +175,17 @@ echo "Passed moving the database, updates, broken versions, deleted software, re
 
 echo "The keys of Firebase and Stripe"
 node --input-type=module -e '
-import {writeFileSync} from "node:fs";
+import {renameSync,writeFileSync} from "node:fs";
 import {services,account} from "./tests/services.mjs";
 const S=await services(),work=process.argv[1];
 S.product("10Token",799);
 writeFileSync(work+"/account",account);
 writeFileSync(work+"/services",S.url);
-setInterval(()=>writeFileSync(work+"/users",[...S.documents.keys()].join("\n")),200);
+// In one step, so that nobody reads a file that is only half there.
+setInterval(()=>{
+  writeFileSync(work+"/users.new",[...S.documents.keys()].join("\n"));
+  renameSync(work+"/users.new",work+"/users");
+},200);
 ' "$WORK" &
 trap 'kill $(jobs -p)' EXIT
 for _ in {1..50}; do
@@ -195,7 +199,7 @@ chown risorgimento:risorgimento "$SETTINGS"
 
 task "" 0 env
 grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
-for name in IV_PUBLIC_URL FIREBASE_KEY IV_ADMIN_EMAIL STRIPE_SECRET_KEY IV_WEATHER_URL; do
+for name in IV_PUBLIC_URL FIREBASE_PRIVATE_KEY IV_ADMIN_EMAIL STRIPE_SECRET_KEY IV_WEATHER_URL; do
     [ "$(grep -c "^@env $name=\$" "$WORK/log")" = 1 ] || die "$name has no line of its own"
 done
 [ "$(grep '^STRIPE_WEBHOOK' "$SETTINGS")" = STRIPE_WEBHOOK_SECRET=whsec_old ] || die "a setting got lost"
@@ -218,25 +222,41 @@ said "A live key needs a site with HTTPS."
 cmp "$SETTINGS" "$WORK/settings" || die "a wrong key changed the settings"
 same "wrong keys change nothing"
 
-KEYS=$(ACCOUNT=$(cat "$WORK/account") perl -pe \
-    's/^(FIREBASE_KEY=)$/$1$ENV{ACCOUNT}/; s/^(IV_ADMIN_EMAIL=)$/$1boss\@test.invalid/' "$SETTINGS")
+# The way the key is in the JSON, with \n for every line end. Somebody wrote another one by hand,
+# over many lines, and the new one takes the place of all of it.
+KEYS="FIREBASE_PROJECT_ID=sample-project
+FIREBASE_CLIENT_EMAIL=server@sample-project.test
+FIREBASE_PRIVATE_KEY=$(sed -E 's/.*"private_key":"([^"]*)".*/\1/' "$WORK/account")
+IV_ADMIN_EMAIL=boss@test.invalid"
+perl -0pi -e 's/^FIREBASE_PRIVATE_KEY=$/FIREBASE_PRIVATE_KEY=-----BEGIN old\nIV_X=\n-----END old/m' "$SETTINGS"
 task "" 0 keys
 said "Firebase: the project sample-project answers."
 grep -q '^@done 8123' "$WORK/log" || die "no result for the program on the PC"
 ! grep -q "PRIVATE KEY" "$WORK/log" || die "the key is on the screen"
 [ "$(stat -c '%a %U' "$SETTINGS")" = "600 risorgimento" ] || die "others can read the keys"
+! grep -qE '^(IV_X|-)' "$SETTINGS" || die "a part of the old key is left"
+[ "$(grep -A 1 '^# The text after' "$SETTINGS" | cut -c 1-21)" = "$(printf '# The text after "pri\nFIREBASE_PRIVATE_KEY=')" ] ||
+    die "the new key is in another place"
 grep -q '^# mine$' "$SETTINGS" && grep -q '^STRIPE_WEBHOOK_SECRET=whsec_old$' "$SETTINGS" || die "other settings are gone"
-sleep 1
-grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] || die "Firebase does not know the players"
+# What does not get through at once goes out again after ten seconds.
+for _ in {1..30}; do
+    sleep .5
+    if grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ]; then break; fi
+done
+grep -q '^admin/' "$WORK/users" && [ "$(grep -c '^users/' "$WORK/users")" = 2 ] || {
+    cat "$WORK/users"
+    journalctl -u risorgimento -n 20 --no-pager -o cat
+    die "Firebase does not know the players"
+}
 same "the key of Firebase"
 KEYS=IV_ADMIN_EMAIL=chief@test.invalid
 task "" 0 keys
-[ "$(grep -c IV_ADMIN_EMAIL "$SETTINGS")" = 1 ] && grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "one setting replaced another"
+[ "$(grep -c IV_ADMIN_EMAIL "$SETTINGS")" = 1 ] && grep -q '^FIREBASE_PRIVATE_KEY=-' "$SETTINGS" || die "one setting replaced another"
 same "one key alone"
 KEYS=
 printf '  ' | cat "$GAME" - >"$WORK/newest"
 deploy with-keys "$WORK/newest" 0
-grep -q '^FIREBASE_KEY={' "$SETTINGS" || die "an update lost the keys"
+grep -q '^FIREBASE_PRIVATE_KEY=-' "$SETTINGS" || die "an update lost the keys"
 same "an update keeps the keys"
 echo "Passed setting keys, wrong keys and an update with keys."
 [ -n "$PEBBLE" ] || exit 0

@@ -110,8 +110,11 @@ fields() {
     done <<'END'
 # The address of the website with HTTPS. The numbers 2 to 4 of risorgimento-deploy.exe set it.
 IV_PUBLIC_URL=
-# FIREBASE: all of the JSON file of the service account, from { to }.
-FIREBASE_KEY=
+# FIREBASE: the project and the address of its service account.
+FIREBASE_PROJECT_ID=risorgimento-app
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-fbsvc@risorgimento-app.iam.gserviceaccount.com
+# The text after "private_key": in the JSON file, from -----BEGIN to KEY-----\n
+FIREBASE_PRIVATE_KEY=
 # The email address of the administrator, whose user name is admin.
 IV_ADMIN_EMAIL=
 # STRIPE: the secret key, which begins with sk_live_ or sk_test_.

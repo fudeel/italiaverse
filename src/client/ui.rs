@@ -23,11 +23,6 @@ pub fn compact(v: i64) -> String {
         number(v)
     }
 }
-fn gauge(label: &str, n: u32) -> String {
-    format!(
-        "<div class='gauge'><span>{label}</span><div class='track'><i style='width:{n}%'></i></div><b>{n}%</b></div>"
-    )
-}
 pub(super) fn pair(label: &str, v: impl std::fmt::Display) -> String {
     format!("<div class='datum'><span>{label}</span><b>{v}</b></div>")
 }
@@ -76,6 +71,9 @@ impl App {
         if let Some(a) = self.node {
             return html("panel", &self.junction_panel(a));
         }
+        if self.layer == 1 && self.tracking.is_none() {
+            return html("panel", &self.economy_panel());
+        }
         let building = map::settlement(place);
         let mut s = if let Some((id, _)) = self.tracking {
             let id = id + 1;
@@ -108,57 +106,7 @@ impl App {
                 )
             )
         };
-        if self.layer == 1 {
-            s += &format!(
-                "<nav class='economy_tab' aria-label='{}'>",
-                t!("word.economy")
-            );
-            for (j, key) in [
-                (0, t!("word.goods")),
-                (1, t!("word.trade")),
-                (2, t!("ui.budget")),
-                (LABOR, t!("word.workers")),
-            ]
-            .into_iter()
-            .filter(|&(j, _)| own || j != LABOR)
-            {
-                write!(
-                    s,
-                    "<button data-action='economy_tab:{j}' aria-pressed='{}'>{key}{}</button>",
-                    self.economy_tab == j,
-                    if j == 1 {
-                        trade::badge(self.invitations(None))
-                    } else {
-                        String::new()
-                    }
-                )
-                .unwrap();
-            }
-            s += "</nav>"
-        }
-        let mut body = String::new();
-        // Everything on its way here that the player can look at or stop.
-        for o in g.orders.iter().filter(|o| {
-            self.layer == hud::view_of(o.kind)
-                && (o.to == i || o.from == i && o.region == r)
-                && (o.region == r || own)
-        }) {
-            body += &link(
-                &format!("column:{}", o.id),
-                o.kind.icon(),
-                &if o.kind.armed() {
-                    format!(
-                        "{} · {}",
-                        o.kind.title(),
-                        t!("barracks.troops", number(o.men as i64))
-                    )
-                } else {
-                    o.kind.title().into()
-                },
-                &self.order_route(o),
-                &duration(o.end - g.now),
-            )
-        }
+        let mut body = self.on_the_way(i);
         for siege in g
             .sieges
             .iter()
@@ -177,39 +125,9 @@ impl App {
                 },
             )
         }
-        let offline = match self.layer {
-            1 => Some(t!("ui.production_offline")),
-            3 | TROOPS => Some(t!("ui.fortifications_offline")),
-            _ => None,
-        };
-        if let Some(offline) = offline.filter(|_| g.camps[i].disrupted_until > g.now) {
-            write!(
-                body,
-                "<p class='missing'>{offline} · {}</p>",
-                t!("ui.repairs", duration(g.camps[i].disrupted_until - g.now))
-            )
-            .unwrap()
-        }
         match self.layer {
             0 => body += &self.politics_panel(),
-            1 if self.tracking.is_some() => body += &self.fleet_panel(),
-            1 if self.economy_tab == 0 => body += &self.goods_panel(),
-            1 if self.economy_tab == 1 => body += &self.trade_panel(),
-            1 if self.economy_tab == LABOR && own => body += &self.labor(),
-            1 => {
-                for (k, v) in [
-                    (t!("word.taxes"), g.province_taxes(i)),
-                    (t!("ui.upkeep"), -g.province_upkeep(i)),
-                    (t!("works.every_day"), g.province_income(i)),
-                ] {
-                    body += &pair(k, t!("treaty.gold", format_args!("{:+}", v)))
-                }
-                body += &gauge(t!("word.jobs"), p.jobs);
-                body += &gauge(t!("word.wealth"), p.wealth);
-                if own {
-                    body += &pair(t!("happiness.tax_rate"), format!("{}%", p.taxes))
-                }
-            }
+            1 => body += &self.fleet_panel(),
             4 => body += &self.skies(i),
             2 => body += &self.happiness_panel(),
             _ if own => {
@@ -232,6 +150,49 @@ impl App {
         )
         .unwrap();
         html("panel", &s);
+    }
+    /// Everything on its way to a province that the player can look at or stop, and whether an
+    /// attack holds up its work.
+    pub fn on_the_way(&self, i: usize) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let own = g.owns(i);
+        let mut s = String::new();
+        for o in g.orders.iter().filter(|o| {
+            self.layer == hud::view_of(o.kind)
+                && (o.to == i || o.from == i && o.region == r)
+                && (o.region == r || own)
+        }) {
+            s += &link(
+                &format!("column:{}", o.id),
+                o.kind.icon(),
+                &if o.kind.armed() {
+                    format!(
+                        "{} · {}",
+                        o.kind.title(),
+                        t!("barracks.troops", number(o.men as i64))
+                    )
+                } else {
+                    o.kind.title().into()
+                },
+                &self.order_route(o),
+                &duration(o.end - g.now),
+            )
+        }
+        let offline = match self.layer {
+            1 => t!("ui.production_offline"),
+            3 | TROOPS => t!("ui.fortifications_offline"),
+            _ => return s,
+        };
+        if g.camps[i].disrupted_until > g.now {
+            write!(
+                s,
+                "<p class='missing'>{offline} · {}</p>",
+                t!("ui.repairs", duration(g.camps[i].disrupted_until - g.now))
+            )
+            .unwrap()
+        }
+        s
     }
     /// A foreign town in the Region view: what stands there.
     fn foreign_town(&self) -> String {
@@ -329,7 +290,7 @@ impl App {
         format!("<p class='tip'>{tip}</p>")
     }
     /// The buildings of a foreign province in sight, and what is under way there.
-    fn estate(&self, i: usize) -> String {
+    pub(super) fn estate(&self, i: usize) -> String {
         use crate::network::Site;
         let g = &self.g;
         let c = &g.camps[i];

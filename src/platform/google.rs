@@ -135,6 +135,7 @@ pub(super) fn sign_in(
     cfg: &Config,
     v: &Value,
     cookies: &str,
+    language: &str,
     out: &mut Option<String>,
 ) -> Result<Value> {
     let fb = cfg.firebase.as_ref().filter(|_| ready(cfg));
@@ -194,7 +195,7 @@ pub(super) fn sign_in(
                 })?;
             let claims = read(field(&answer, "id_token")?, &client, nonce).ok_or_else(failed)?;
             let next = visit.next.clone();
-            if let Some((id, replaced)) = member(db, fb, &claims)? {
+            if let Some((id, replaced)) = member(db, fb, &claims, language)? {
                 let tx = transaction(db)?;
                 let mut result = auth::admit(&tx, cfg, &id, out)?;
                 tx.commit()?;
@@ -228,15 +229,19 @@ pub(super) fn sign_in(
             }
             let id = crypto::random();
             let who = (id.as_str(), claims.email.as_str(), name);
-            let p = members::found(db, fb, who, true, None)?;
-            link(fb, &p.uid, claims, json!({})).map_err(members::refused)?;
+            let p = members::found(db, fb, who, false, None)?;
+            link(fb, &p.uid, claims, json!({"emailVerified":p.verified}))
+                .map_err(members::refused)?;
             let tx = transaction(db)?;
             auth::insert(&tx, &id, &claims.email, name, members::KEPT)?;
             members::note(&tx, &id, &p)?;
             tx.execute(
-                "UPDATE identities SET google=?1,verified=1 WHERE account_id=?2",
+                "UPDATE identities SET google=?1 WHERE account_id=?2",
                 params![claims.sub, id],
             )?;
+            if !p.verified {
+                mirror::touch(&tx, "verify", &id, language)?;
+            }
             mirror::touch(&tx, "user", &id, "")?;
             let mut result = auth::admit(&tx, cfg, &id, out)?;
             tx.commit()?;
@@ -272,7 +277,13 @@ fn link(fb: &Firebase, uid: &str, claims: &Claims, mut fields: Value) -> web::An
     fb.update(uid, fields)
 }
 /// The account of whoever comes from Google, and whether its old password ended with this.
-fn member(db: &mut Connection, fb: &Firebase, claims: &Claims) -> Result<Option<(String, bool)>> {
+/// Google opens the account, but only the link in the email makes its address a verified one.
+fn member(
+    db: &mut Connection,
+    fb: &Firebase,
+    claims: &Claims,
+    language: &str,
+) -> Result<Option<(String, bool)>> {
     let known = "SELECT i.account_id FROM identities i JOIN accounts a ON a.id=i.account_id WHERE i.google=?1 AND a.password_hash<>''";
     let known: Option<String> = db
         .query_row(known, [&claims.sub], |r| r.get(0))
@@ -298,12 +309,12 @@ fn member(db: &mut Connection, fb: &Firebase, claims: &Claims) -> Result<Option<
     let fields = if proven {
         json!({})
     } else {
-        json!({"emailVerified":true,"deleteProvider":["password"]})
+        json!({"emailVerified":false,"deleteProvider":["password"]})
     };
     link(fb, &uid, claims, fields).map_err(members::refused)?;
     let tx = transaction(db)?;
     tx.execute(
-        "UPDATE identities SET google=?1,verified=1 WHERE account_id=?2",
+        "UPDATE identities SET google=?1 WHERE account_id=?2",
         params![claims.sub, id],
     )?;
     if !proven {
@@ -312,7 +323,7 @@ fn member(db: &mut Connection, fb: &Firebase, claims: &Claims) -> Result<Option<
             "UPDATE identities SET password=0 WHERE account_id=?1",
             [&id],
         )?;
-        tx.execute("DELETE FROM outbox WHERE kind='verify' AND id=?1", [&id])?;
+        mirror::touch(&tx, "verify", &id, language)?;
         mirror::touch(&tx, "user", &id, "")?;
     }
     tx.commit()?;

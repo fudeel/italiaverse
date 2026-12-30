@@ -1,5 +1,6 @@
 //! The Happiness view. Everything that changes the mood of a province is ordered here: taxes,
-//! jobs, services, the welfare policy and the capital. Abroad it only tells how people feel.
+//! jobs, services, the welfare policy and the capital. How people feel abroad is a secret that
+//! only friends and spies know.
 use super::{
     art::icon,
     ui::{button, link},
@@ -59,6 +60,9 @@ fn settled(symbol: &str, title: &str, effect: &str) -> String {
 }
 impl App {
     pub fn happiness_panel(&self) -> String {
+        if !self.feels(self.selected) {
+            return self.spy_lock();
+        }
         let mut s = self.mood() + &self.reasons();
         if self.g.owns(self.selected) {
             s += &self.tax_form();
@@ -83,7 +87,8 @@ impl App {
         }
         s
     }
-    fn mood(&self) -> String {
+    /// How people feel, and where that is heading.
+    pub(super) fn mood(&self) -> String {
         let g = &self.g;
         let i = self.selected;
         let p = &g.provinces[i];
@@ -107,12 +112,17 @@ impl App {
                 "<p class='shortage'>{}</p>",
                 t!("happiness.food_runs_out_tonight")
             );
-            s += &button("trade:0", "food", t!("happiness.get_food"), "secondary")
+            s += &button(
+                &format!("trade-food:{i}"),
+                "food",
+                t!("happiness.get_food"),
+                "secondary",
+            )
         }
         s
     }
     /// What the happiness target is made of, one chip each.
-    fn reasons(&self) -> String {
+    pub(super) fn reasons(&self) -> String {
         let g = &self.g;
         let i = self.selected;
         let p = &g.provinces[i];
@@ -285,7 +295,7 @@ impl App {
             effect: if k == Project::Relief {
                 t!("happiness.once_day", effect)
             } else {
-                let time = g.network.regions[g.region].minutes(minutes, true);
+                let time = g.work_minutes(g.region, minutes, true);
                 format!("{effect} · {}", duration(time))
             },
             cost: t!("treaty.gold", k.price()),

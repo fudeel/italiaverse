@@ -266,6 +266,17 @@ fn refused(e: web::Refusal) -> Error {
     eprintln!("Stripe refused a request: {e}");
     unavailable()
 }
+/// The same before anybody paid. An administrator reads the reason on the page as well.
+fn not_begun(e: web::Refusal, u: &User) -> Error {
+    let why = e.to_string();
+    eprintln!("Stripe refused a purchase: {why}");
+    let mut text = t!("billing.purchase_did_not_begin").to_owned();
+    if u.admin {
+        text += " ";
+        text += &t!("billing.stripe_says", why);
+    }
+    Error(503, text)
+}
 fn session(cfg: &Config, sid: &str) -> Result<Value> {
     stripe(cfg, "GET", &format!("checkout/sessions/{sid}"), &[], "").map_err(refused)
 }
@@ -363,8 +374,8 @@ pub(super) fn checkout(
         ("cancel_url", format!("{page}&cancelled=1")),
         ("line_items[0][price]", offer.price.clone()),
         ("line_items[0][quantity]", "1".into()),
-        // What the player saw is what they pay, in the same currency.
-        ("adaptive_pricing[enabled]", "false".into()),
+        // Nothing here about taxes or other currencies. The owner decides about them in the
+        // dashboard, and with Managed Payments on Stripe refuses a request that differs.
         ("locale", locale.into()),
     ]
     .map(|(k, v)| (k.to_owned(), v))
@@ -382,7 +393,8 @@ pub(super) fn checkout(
         ));
         fields.push((format!("metadata[{name}]"), value));
     }
-    let response = stripe(cfg, "POST", "checkout/sessions", &fields, &key).map_err(refused)?;
+    let response =
+        stripe(cfg, "POST", "checkout/sessions", &fields, &key).map_err(|e| not_begun(e, u))?;
     let url = field(&response, "url")?;
     let checkout = field(&response, "id")?;
     if !url.starts_with("http")
@@ -458,11 +470,16 @@ fn settle(db: &mut Connection, cfg: &Config, session: &Value) -> Result<Value> {
     let cents = session["amount_total"]
         .as_i64()
         .ok_or_else(|| Error::invalid(t!("billing.missing_payment_amount")))?;
+    // Stripe can add a tax to the price. It never comes to less than what the player saw.
+    let price = session["amount_subtotal"]
+        .as_i64()
+        .filter(|price| *price < cents)
+        .unwrap_or(cents);
     let coins: i64 = tx
         .query_row(
             "SELECT p.coins FROM purchases p LEFT JOIN orders o ON o.purchase_id=p.id
-            WHERE p.id=?1 AND p.checkout=?2 AND p.cents=?3 AND p.mode=?4 AND COALESCE(o.currency,'eur')=?5",
-            params![key, sid, cents, cfg.mode, session["currency"].as_str()],
+            WHERE p.id=?1 AND p.checkout=?2 AND p.cents IN (?3,?6) AND p.mode=?4 AND COALESCE(o.currency,'eur')=?5",
+            params![key, sid, cents, cfg.mode, session["currency"].as_str(), price],
             |r| r.get(0),
         )
         .optional()?
@@ -676,6 +693,13 @@ mod tests {
             let mut wrong = payment.clone();
             wrong[field] = bad;
             assert!(settle(&mut db, &cfg, &wrong).is_err());
+        }
+        // A tax on top of the price is fine, a discount that nobody gave is not.
+        for (subtotal, total, fine) in [(199, 215, true), (199, 150, false), (150, 215, false)] {
+            let mut taxed = payment.clone();
+            taxed["payment_status"] = json!("unpaid");
+            (taxed["amount_subtotal"], taxed["amount_total"]) = (json!(subtotal), json!(total));
+            assert_eq!(settle(&mut db, &cfg, &taxed).is_ok(), fine);
         }
         let event =
             json!({"type":"checkout.session.completed","data":{"object":payment}}).to_string();

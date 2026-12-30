@@ -32,11 +32,14 @@ impl Game {
         let n = self.network.nodes.get(&w.depot(i))?;
         n.warehouse.then_some(n)
     }
-    /// Trucks of a province on the road or kept by its daily routes.
+    /// Trucks of a province on the road, also with goods from the market, or kept by its daily
+    /// routes.
     pub fn trucks_out(&self, i: usize) -> u32 {
         let t = &self.trade;
         let sent = t.shipments.iter().map(|s| (s.deal.home, s.trucks));
+        let sold = self.network.commerce.loads.iter();
         sent.chain(t.routes.iter().map(|r| (r.deal.home, r.trucks)))
+            .chain(sold.map(|l| (l.base, l.trucks)))
             .filter(|&(home, _)| home == i)
             .map(|(_, n)| n)
             .sum()
@@ -77,14 +80,24 @@ impl Game {
         for r in t.routes.iter_mut().filter(|r| r.deal.home == i) {
             r.trucks = 0
         }
+        let loads = self.network.commerce.loads.iter_mut();
+        for l in loads.filter(|l| l.base == i) {
+            l.trucks = 0
+        }
     }
     /// What a province makes of a good in a full day: its workers and its production sites.
     pub fn made(&self, w: &World, i: usize, k: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.made[k];
+        }
         let town = if k < 3 { self.crafted(i, k) * 24 } else { 0 };
         town + self.produced(w, i, k)
     }
     /// What its people and troops use of a good at midnight.
     pub fn used(&self, i: usize, k: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.used[k];
+        }
         let p = &self.provinces[i];
         let needs = p.needs(i, self.scale);
         needs.get(k).copied().unwrap_or(0) * self.appetite(p.owner) / 100

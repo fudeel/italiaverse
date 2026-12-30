@@ -232,13 +232,21 @@ fn read_email(text: &str) -> Option<&str> {
     (!name.is_empty() && site.contains('.') && format!("{name}{site}").chars().all(plain))
         .then_some(text)
 }
-/// A `.env` as people write it, in the form that the server takes: one line for each setting. The
-/// JSON of Firebase may be there over many lines, or as the name of its file in this folder. A
-/// name that the server has already, in `known`, is a file there.
-fn read_settings(text: &str, folder: &Path, known: &str) -> Result<String, String> {
+/// The private key of Firebase on one line, from whatever part of the JSON file it came with.
+fn read_private(text: &str) -> Option<String> {
+    let text = text.replace('\n', "\\n");
+    let text = &text[text.find("-----BEGIN")?..];
+    let (key, _) = text.split_once("-----END")?;
+    let whole = key.matches("PRIVATE KEY-----\\n").count() == 1 && key.ends_with("\\n");
+    let plain = |c: char| c.is_ascii_alphanumeric() || "+/=\\- ".contains(c);
+    (whole && key.chars().all(plain)).then(|| format!("{key}-----END PRIVATE KEY-----\\n"))
+}
+/// The settings as people write them, in the form that the server takes: one line for each. The
+/// key of Firebase may be there over many lines.
+fn read_settings(text: &str) -> Result<String, String> {
     let text = text.trim_start_matches('\u{feff}').replace('\t', " ");
     let mut lines = text.lines().map(str::trim).peekable();
-    let (mut all, mut gap, mut n) = (String::new(), String::new(), 0);
+    let (mut all, mut n) = (String::new(), 0);
     while let Some(line) = lines.next() {
         n += 1;
         if line.is_empty() || line.starts_with('#') {
@@ -251,43 +259,43 @@ fn read_settings(text: &str, folder: &Path, known: &str) -> Result<String, Strin
         ))?;
         let name = name.trim();
         let mut value = value.trim().trim_matches(['"', '\'']).trim().to_owned();
-        if name == "FIREBASE_KEY" {
-            // It can also stand below its name.
-            while value.is_empty() && lines.next_if(|l| l.is_empty()).is_some() {
-                n += 1;
-                gap.push('\n');
-            }
-            if value.is_empty()
-                && let Some(line) = lines.next_if(|l| l.starts_with('{'))
-            {
-                (value, n) = (line.into(), n + 1);
-            }
-            while value.starts_with('{') && !value.ends_with('}') {
-                let Some(line) = lines.next() else { break };
-                (value, n) = (format!("{value} {line}"), n + 1);
-            }
-            let line = format!("FIREBASE_KEY={value}");
-            if known.lines().any(|l| l == line) {
-                all += &format!("{line}\n{gap}");
-                gap.clear();
-                continue;
-            }
-            if !value.is_empty() && !value.starts_with('{') {
-                value = fs::read_to_string(folder.join(&value)).map_err(|e| {
-                    format!(
-                        "FIREBASE_KEY is not the text of the JSON file, and there is no file with \
-                         this name ({e}).\nOpen the JSON file with Notepad, copy all of it and \
-                         paste it after FIREBASE_KEY="
-                    )
-                })?;
-            }
+        let firebase = matches!(name, "FIREBASE_KEY" | "FIREBASE_PRIVATE_KEY");
+        // It can also stand below its name.
+        let mut gap = String::new();
+        while firebase && value.is_empty() && lines.next_if(|l| l.is_empty()).is_some() {
+            n += 1;
+            gap.push('\n');
+        }
+        let begins = |l: &str| l.starts_with(['{']) || l.starts_with("-----BEGIN");
+        if firebase
+            && value.is_empty()
+            && let Some(line) = lines.next_if(|l| begins(l))
+        {
+            (value, n) = (line.into(), n + 1);
+        }
+        let end = match value.as_str() {
+            _ if !firebase => "",
+            v if v.starts_with('{') => "}",
+            v if v.starts_with("-----BEGIN") => "-----END",
+            _ => "",
+        };
+        while !value.contains(end) {
+            let Some(line) = lines.next() else { break };
+            (value, n) = (format!("{value}\n{line}"), n + 1);
         }
         let value = match name {
             _ if value.is_empty() => value,
-            "FIREBASE_KEY" => read_firebase(&value).ok_or(
-                "FIREBASE_KEY is not the whole file of a service account. In the Firebase console,\n\
-                 open Project settings > Service accounts and choose Generate new private key.\n\
-                 Copy everything in that file, from { to }.",
+            // All of the JSON file does as well.
+            "FIREBASE_KEY" | "FIREBASE_PRIVATE_KEY" if value.starts_with('{') => {
+                read_firebase(&value).ok_or(format!(
+                    "{name} is not the whole file of a service account. In the Firebase console,\n\
+                     open Project settings > Service accounts and choose Generate new private key.\n\
+                     Copy everything in that file, from {{ to }}."
+                ))?
+            }
+            "FIREBASE_PRIVATE_KEY" => read_private(&value).ok_or(
+                "FIREBASE_PRIVATE_KEY is not complete. In the JSON file of Firebase it is the long\n\
+                 text after \"private_key\": and has to be there from -----BEGIN to KEY-----\\n",
             )?,
             "STRIPE_SECRET_KEY" => read_stripe(&value)?.to_owned(),
             "IV_ADMIN_EMAIL" => read_email(&value)
@@ -296,27 +304,73 @@ fn read_settings(text: &str, folder: &Path, known: &str) -> Result<String, Strin
             _ => value,
         };
         all += &format!("{name}={value}\n{gap}");
-        gap.clear();
     }
     Ok(all)
 }
+/// What a file on this computer has for the server: the settings with a value, without those
+/// that are only for a game on this computer.
+fn for_server(settings: &str) -> String {
+    let here = ["IV_DATABASE_PATH", "IV_ALLOW_DEMO_ONLINE"];
+    let there = |l: &&str| {
+        !l.starts_with('#')
+            && l.split_once('=')
+                .is_some_and(|(name, value)| !value.is_empty() && !here.contains(&name))
+    };
+    let lines = settings.lines().filter(there);
+    lines.map(|l| format!("{l}\n")).collect()
+}
 
-/// Open the settings of the server in Notepad and send them back when they changed. They are on
-/// this computer only meanwhile.
+const FILE: &str = "risorgimento.env";
+/// The file with the settings in the folder of the project: beside this program, in the current
+/// folder, or in one above them.
+fn project_file() -> Option<PathBuf> {
+    let program = env::current_exe().ok();
+    let folders = [program, env::current_dir().ok().map(|d| d.join(FILE))];
+    let mut above = folders
+        .iter()
+        .flatten()
+        .flat_map(|f| f.ancestors().skip(1).take(4));
+    above.find_map(|d| Some(d.join(FILE)).filter(|f| f.is_file()))
+}
+/// Make git leave out what somebody writes into this file, so that no key gets into the
+/// repository by accident.
+fn keep_private(file: &Path) {
+    let folder = file.parent().filter(|f| !f.as_os_str().is_empty());
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(folder.unwrap_or(Path::new(".")))
+        .args(["update-index", "--skip-worktree", FILE])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if done.is_ok_and(|s| s.success()) {
+        println!("Git leaves out what you write into this file, so no key is ever pushed.\n");
+    }
+}
+
+/// Open the settings in Notepad and send them to the server. They are in the file of the project,
+/// or without one in the file of the server, which is on this computer only meanwhile.
 fn edit(settings: &mut Settings, server: &Address, key: &str) -> Result<(), String> {
-    let file = Settings::file().ok_or("There is no folder for the file .env on this PC.")?;
-    let file = file.with_file_name("risorgimento.env");
+    if let Some(file) = project_file() {
+        println!("The settings and keys are in {}", file.display());
+        keep_private(&file);
+        return edit_file(&file, None, settings, server, key);
+    }
+    let file = Settings::file().ok_or("There is no folder for the settings on this PC.")?;
+    let file = file.with_file_name(FILE);
     let before = connect(settings, server, key, &Task::Env)?.env;
+    println!("These are the settings and keys on the server.");
     let done = fs::create_dir_all(file.parent().unwrap())
         .and_then(|()| fs::write(&file, &before))
-        .map_err(|e| format!("The file .env cannot be opened on this PC ({e})."))
-        .and_then(|()| edit_file(&file, &before, settings, server, key));
+        .map_err(|e| format!("The settings cannot be opened on this PC ({e})."))
+        .and_then(|()| edit_file(&file, Some(&before), settings, server, key));
     let _ = fs::remove_file(&file);
     done
 }
+/// `before` is what the server has, if the file came from there.
 fn edit_file(
     file: &Path,
-    before: &str,
+    before: Option<&str>,
     settings: &mut Settings,
     server: &Address,
     key: &str,
@@ -330,15 +384,12 @@ fn edit_file(
         println!("Open this file with Notepad: {}\n", file.display());
     }
     println!(
-        "Notepad shows the file .env of the server, the only place with keys and settings.\n\
-         \n  1. Write or paste each value right after its = sign.\n     \
-           FIREBASE_KEY takes all the text of the JSON file, from {{ to }}.\n  \
+        "\n  1. In Notepad, write or paste each value right after its = sign.\n  \
            2. Save with Ctrl+S.\n  \
            3. Come back to this window.\n"
     );
-    let folder = file.parent().unwrap();
     loop {
-        let answer = ask("Press Enter when the file is saved, or type n to change nothing: ");
+        let answer = ask("Press Enter to send the file to the server, or type n to stop: ");
         if answer.is_none_or(|a| a.to_lowercase().starts_with('n')) {
             println!("\nNothing was changed on the server.");
             return Ok(());
@@ -346,10 +397,17 @@ fn edit_file(
         println!();
         let sent = fs::read_to_string(file)
             .map_err(|e| format!("The file cannot be read ({e})."))
-            .and_then(|text| read_settings(&text, folder, before))
+            .and_then(|text| read_settings(&text))
             .and_then(|text| {
-                if read_settings(before, folder, before).is_ok_and(|b| b == text) {
-                    return Err("The file is the same as before. Did you save it?".into());
+                let text = match before {
+                    Some(b) if read_settings(b).is_ok_and(|b| b == text) => {
+                        return Err("The file is the same as before. Did you save it?".into());
+                    }
+                    Some(_) => text,
+                    None => for_server(&text),
+                };
+                if before.is_none() && !text.contains("_KEY=") {
+                    return Err("There is no key in the file yet. Did you save it?".into());
                 }
                 perform(settings, server, key, &Task::Keys(text))
             });
@@ -616,7 +674,7 @@ fn perform(
     };
     println!("\nDONE. The game is at {site}/ and the administration at {site}/admin");
     if matches!(task, Task::Keys(_)) {
-        println!("The keys are in the file .env on the server. To see or change them, choose 5.");
+        println!("The server uses these settings now. To change them, choose 5 again.");
     }
     if matches!(task, Task::Https(..) | Task::Http) {
         println!(
@@ -699,15 +757,14 @@ fn dropped() -> Result<Option<Task>, String> {
         return Ok(Some(Task::Update(bytes)));
     }
     let text = String::from_utf8(bytes).unwrap_or_default();
-    if !["FIREBASE_KEY", "STRIPE_SECRET_KEY"]
-        .iter()
-        .any(|n| text.contains(n))
-    {
-        return Err("This is neither risorgimento-linux.run nor a file .env for the game.".into());
+    if !["FIREBASE_", "STRIPE_"].iter().any(|n| text.contains(n)) {
+        return Err(format!(
+            "This is neither risorgimento-linux.run nor {FILE}."
+        ));
     }
     println!("Using the settings in {}\n", file.display());
-    let folder = file.parent().unwrap_or(Path::new("."));
-    read_settings(&text, folder, "").map(|text| Some(Task::Keys(text)))
+    keep_private(file);
+    read_settings(&text).map(|text| Some(Task::Keys(for_server(&text))))
 }
 fn show(result: Result<(), String>) -> bool {
     if let Err(e) = &result {
@@ -753,7 +810,7 @@ fn run() -> Result<bool, String> {
         println!("  2  Turn on HTTPS without a domain, for the IP address");
         println!("  3  Turn on HTTPS for your own domain, or change the domain");
         println!("  4  Turn HTTPS off");
-        println!("  5  Open .env, the file with the keys of Firebase and Stripe");
+        println!("  5  Open risorgimento.env with the keys, and send it to the server");
         println!();
         let enter = match last {
             None => "to install or update",
@@ -931,28 +988,37 @@ mod tests {
     }
     #[test]
     fn reads_the_settings_as_people_write_them() {
-        let folder = env::temp_dir().join(format!("risorgimento-test-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
         let json = "{\r\n  \"type\": \"service_account\",\r\n  \"private_key\": \"-A=\\n\",\r\n  \"client_email\": \"a@b.c\"\r\n}\r\n";
         let one =
             r#"{ "type": "service_account", "private_key": "-A=\n", "client_email": "a@b.c" }"#;
-        fs::write(folder.join("key.json"), json).unwrap();
-        let read = |text: &str| read_settings(text, &folder, "FIREBASE_KEY=there.json\n");
         let good = format!("# mine\nFIREBASE_KEY={one}\nIV_ADMIN_EMAIL=a@b.org\nIV_X=1\n");
         for text in [
             format!("\u{feff}# mine\r\nFIREBASE_KEY={json}IV_ADMIN_EMAIL = a@b.org \r\nIV_X='1'"),
             format!("# mine\nFIREBASE_KEY=\n{json}IV_ADMIN_EMAIL=a@b.org\nIV_X=1"),
-            "# mine\nFIREBASE_KEY=\"key.json\"\nIV_ADMIN_EMAIL=a@b.org\nIV_X=1".into(),
             good.clone(),
         ] {
-            assert_eq!(read(&text).as_deref(), Ok(good.as_str()), "{text}");
+            assert_eq!(read_settings(&text).as_deref(), Ok(good.as_str()), "{text}");
         }
-        let blank = "FIREBASE_KEY=\n\n# note\nSTRIPE_SECRET_KEY=\n";
-        assert_eq!(read(blank).as_deref(), Ok(blank));
-        let there = "FIREBASE_KEY=there.json\nIV_X=1\n";
-        assert_eq!(read(there).as_deref(), Ok(there));
+        // Not a whole key, so that nothing looks for one in the repository.
+        let (begin, end) = (
+            ["-----BEGIN", "PRIVATE KEY-----"].join(" "),
+            "-----END PRIVATE KEY-----",
+        );
+        let good = format!("FIREBASE_PRIVATE_KEY={begin}\\nA+/=\\n{end}\\n\nIV_X=1\n");
+        for text in [
+            good.clone(),
+            format!("FIREBASE_PRIVATE_KEY=\"{begin}\\nA+/=\\n{end}\\n\",\nIV_X=1"),
+            format!("FIREBASE_PRIVATE_KEY=\"private_key\": \"{begin}\\nA+/=\\n{end}\\n\",\nIV_X=1"),
+            format!("FIREBASE_PRIVATE_KEY={begin}\r\nA+/=\r\n{end}\r\nIV_X=1"),
+            format!("FIREBASE_PRIVATE_KEY=\n{begin}\nA+/=\n{end}\nIV_X=1"),
+        ] {
+            assert_eq!(read_settings(&text).as_deref(), Ok(good.as_str()), "{text}");
+        }
+        let blank = "FIREBASE_PRIVATE_KEY=\n\n# note\nSTRIPE_SECRET_KEY=\n";
+        assert_eq!(read_settings(blank).as_deref(), Ok(blank));
         for (wrong, why) in [
-            ("FIREBASE_KEY=none.json", "no file with this name"),
+            ("FIREBASE_PRIVATE_KEY=eddb64d1", "not complete"),
+            ("FIREBASE_PRIVATE_KEY=-----BEGIN secret", "not complete"),
             (
                 "FIREBASE_KEY={\n\"type\": \"service_account\"",
                 "whole file",
@@ -961,10 +1027,29 @@ mod tests {
             ("STRIPE_SECRET_KEY=pk_live_a1", "publishable"),
             ("IV_ADMIN_EMAIL=admin", "not an email address"),
         ] {
-            let said = read(wrong).unwrap_err();
+            let said = read_settings(wrong).unwrap_err();
             assert!(said.contains(why) && !said.contains("secret\""), "{said}");
         }
-        fs::remove_dir_all(folder).unwrap();
+        let mine = "# note\nIV_PUBLIC_URL=\nIV_DATABASE_PATH=x\nSTRIPE_SECRET_KEY=sk_test_a\n";
+        assert_eq!(for_server(mine), "STRIPE_SECRET_KEY=sk_test_a\n");
+    }
+    #[test]
+    fn the_file_of_the_project_and_of_the_server_have_the_same_settings() {
+        // Only the names: whoever runs this can have keys in the file.
+        let names = |text: &str| -> Vec<String> {
+            let lines = text.lines().filter(|l| !l.starts_with('#'));
+            let mut all: Vec<_> = lines
+                .filter_map(|l| Some(l.split_once('=')?.0.to_owned()))
+                .filter(|n| !["IV_DATABASE_PATH", "IV_ALLOW_DEMO_ONLINE"].contains(&n.as_str()))
+                .collect();
+            all.sort();
+            all
+        };
+        let project = fs::read_to_string(Path::new("..").join(FILE)).unwrap();
+        let there = SERVER.split("<<'END'\n").nth(1).unwrap();
+        let there = there.split("\nEND").next().unwrap();
+        assert_eq!(names(&project), names(there));
+        assert!(names(there).contains(&"FIREBASE_PRIVATE_KEY".to_owned()));
     }
     #[test]
     fn says_which_record_a_domain_needs() {

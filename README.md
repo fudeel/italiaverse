@@ -155,23 +155,29 @@ Create a file named `.env` beside `risorgimento-linux.run`, or in the data folde
 
 Without keys everything works on the server alone, and nobody can buy tokens. With the key of Firebase, players sign in with an email or with Google, get an email that confirms their address, and set a forgotten password themselves. With the key of Stripe they buy tokens. Turn HTTPS on first.
 
-**All keys are in one place:** the file `.env` in `/var/lib/risorgimento` on the server, which only the game and root can read. It has a line for every setting, and number **5** of `risorgimento-deploy.exe` opens it in Notepad. No page, log or release has a key in it. **Never put a key into this repository, a chat or an email.** Whoever sees one can use it.
+**All settings and keys are in one file: [`risorgimento.env`](risorgimento.env) in the folder of the project.** The game reads it when it lies beside the program, as `risorgimento.exe` does after `update.ps1`. For the server, number **5** of `risorgimento-deploy.exe` sends it there. The repository has the file without the keys. **Never push it with a key in it, and never put one into a chat or an email.** Whoever sees one can use it. `update.ps1` and number 5 tell git to leave out what you write into the file, and so does this command:
 
-1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file.
-2. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key**. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
-3. Start `risorgimento-deploy.exe` and choose **5**. Notepad opens `.env`. Paste all the text of the JSON file after `FIREBASE_KEY=`, paste the secret key after `STRIPE_SECRET_KEY=` and write the email address of the administrator after `IV_ADMIN_EMAIL=`. Save, and press Enter in the window of the program.
-4. Delete the JSON file, or keep it where nobody else can read it.
+```sh
+git update-index --skip-worktree risorgimento.env
+```
 
-The game tries the keys before it restarts. If one does not work, the window says why, the server goes on as before, and Notepad still has your text to correct. To replace a key later, do the same again and delete the old one in the console it came from.
+1. In the [Firebase console](https://console.firebase.google.com), open **Project settings → Service accounts** and choose **Generate new private key**. You get a JSON file. Open it with Notepad.
+2. In `risorgimento.env`, write what the JSON file has after `"private_key":` right after `FIREBASE_PRIVATE_KEY=`. It goes from `-----BEGIN` to `KEY-----\n`, and it does not matter if the quotes come along. `FIREBASE_PROJECT_ID` and `FIREBASE_CLIENT_EMAIL` are there already. For another project they are in the same JSON file.
+3. In the [Stripe dashboard](https://dashboard.stripe.com/apikeys), copy the **secret key** and write it after `STRIPE_SECRET_KEY=`. It begins with `sk_live_`, or with `sk_test_` for pretend money. The game does not need the publishable key.
+4. Write the email address of the administrator after `IV_ADMIN_EMAIL=` and save.
+5. Start `risorgimento-deploy.exe` in the same folder, choose **5** and press Enter. You can also drag `risorgimento.env` onto the program, wherever it is.
 
-You can also write a file such as `risorgimento.env` on your PC, from [`.env.example`](.env.example), and drag it onto `risorgimento-deploy.exe`. Settings that it does not name stay as they are. Whoever works on the server itself can change `/var/lib/risorgimento/.env` there and run `systemctl restart risorgimento`.
+The game tries the keys before it restarts. If one does not work, the window says why and the server goes on as before. A setting that is blank in your file stays as it is on the server. There the file is `/var/lib/risorgimento/.env`, which only the game and root can read. Without `risorgimento.env` beside it, number 5 opens that one in Notepad.
+
+To replace a key later, do the same again and delete the old one in the console it came from. A game that you start on your PC with the keys uses the same Firebase as the server, so its players are the same people there. Leave `FIREBASE_PRIVATE_KEY` blank to play and test alone.
 
 What only you can do, once:
 
 - **Firebase → Authentication → Sign-in method:** turn on **Email/Password** and **Google**.
 - **Google Cloud → APIs and services → [Credentials](https://console.cloud.google.com/apis/credentials):** open the web client and add `https://YOUR-ADDRESS/game/google` to **Authorized redirect URIs**. Until then the button of Google stays hidden. The window of step 3 says so and shows the address.
 - **Firebase → Project settings → Public-facing name:** the name that the emails show.
-- **Stripe → Products:** one product for each pack, with a one-time price. The number in the name is the number of tokens, such as `10Token`. A product with another name needs `tokens` in its metadata. Everything you change there arrives in the game by itself.
+- **Stripe → Products:** one product for each pack, with a one-time price. The number in the name is the number of tokens, such as `10Token`. A product with another name needs `tokens` in its metadata. Everything you change there arrives in the game by itself. Let the price include the tax, so nobody pays more than the store says.
+- **Stripe → [Managed Payments](https://dashboard.stripe.com/settings/managed-payments):** with it Stripe takes care of VAT and complaints, for a fee on each sale. It is on for new accounts. The game works with and without it.
 
 The server tells Stripe by itself where to report payments. **Administration → Server → Connected services** shows whether everything answers. [The platform guide](doc/player-platform.md#accounts-at-firebase) has the details.
 
@@ -205,7 +211,7 @@ chmod +x risorgimento-linux.run
 sudo systemctl restart risorgimento
 ```
 
-`./risorgimento-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `.env`.
+`./risorgimento-linux.run --help` lists all commands. The [platform guide](doc/player-platform.md) covers payments and the settings in `risorgimento.env`.
 
 ## Update the game
 
@@ -237,15 +243,15 @@ The first victory stops the clock. An administrator in the simulation can keep t
 
 ### The six map views
 
-The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Every view shows its own subject and nothing of the others: on the map, in the top bar and in the panel of a province. Press 1 to 6 to switch. Your selection stays.
+The game opens on **Region**, where you build. **Troops** is for war, and the other four views color the same map by one subject and change what a province offers. Every view shows its own subject and nothing of the others, on the map and in the panel of a province. The top bar is the same in all of them. Press 1 to 6 to switch. Your selection stays.
 
 | View | What it is for | A first order to try |
 | --- | --- | --- |
 | 1 · Region | Cities, intersections, all buildings and the borders of every region | Press **Build**, choose a barracks and hold an intersection. |
 | 2 · Troops | Armies, who is friend and foe, attack and defense, the army buildings, barricades, traps and ports, and what the weather does to each kind of troops | Hold a troop marker until the ring is full, then hold a city or an intersection. |
-| 3 · Political | Opinion of your rule, treaties, envoys and your reputation abroad | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
+| 3 · Political | Opinion of your rule, treaties, envoys, your reputation abroad and the borders of your provinces | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
 | 4 · Economy | Wealth, goods, production sites, shipments and workers | Select Roma, choose Food and check tonight's demand. |
-| 5 · Happiness | How people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
+| 5 · Happiness | How your people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
 | 6 · Weather | The sky over every province and the next 24 hours, with clouds, rain, snow and fog on the 3D map | Click a province you want to attack and wait for a clear day. |
 
 ### Line of sight
@@ -264,7 +270,7 @@ Borders move with the war. While troops occupy a province, the border of their r
 | Troops and radar posts after **Aerial reconnaissance** | 1 more again |
 
 
-A column on the road lights the land around it as it goes. From a harbor you see the nearest buoys, never the far shore. Allies in a coalition and a spy who scouts troops show you a province too.
+A column on the road lights the land around it as it goes. From a harbor you see the nearest buoys, never the far shore. Allies in a coalition and a spy who watches troops show you a province too.
 
 The people help a government they like. Above 90% reputation a province shows you its buildings, and from 95% its troops as well. An attack on troops you cannot see gives no forecast, and its card says so.
 
@@ -325,13 +331,13 @@ A port goes to whoever takes its city. Lazio has its port in Latina, because Rom
 
 ![The campaign screen as Lazio: balances along the top, the main screens on the left, map views at the bottom left, speed and Play at the bottom right and an attack card for the selected army](docs/HUD.png)
 
-The top bar shows the date and what you have of the subject of the view: provinces and tokens in Region, soldiers in Troops, influence in Political, gold in Economy and the average happiness in Happiness. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Trade** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
+The top bar always shows your gold and influence with what every day adds, the average happiness, your soldiers and, below the name of your region, its provinces. Click a figure to open its screen. The tokens stand apart in a golden frame: those of your region in this game, those of your account and the **Store** that sells them. Your name at the far right opens the account, your games, the language and **Sign out**. The website has your account in the same corner, from the home page on. On a phone the figures have a line of their own, and gold, influence and tokens stay in sight above an open screen. The six buttons on the left open **Government**, **Diplomacy**, **Messages**, **Research**, **Market** and **Victory**. **More** holds the rest. Map views sit at the bottom left and speed is beside **Play**. In the Political view, governments you are at war with, have a treaty with or owe an answer appear as crests under the date. In the Economy view, small chips point at idle workers or a hungry province. Click one to go there.
 
 ### Government
 
-Open **Government** (G). Your government rules every province of your region. The top shows what it gives you now. Pick a goal, **Get rich**, **Attack**, **Defend** or **Win friends**, check the changes and press **Apply**.
+Open **Government** (G). Your government rules every province of your region. One page has all of it: your points and the form of government at the top, a goal for each taste below, and four branches, **Propaganda**, **Economy**, **Diplomacy** and **Army**. Each branch has its policies above its talents. Whatever you tap is explained in the bar at the bottom and joins one draft. **Apply** sends it with its price, and **Undo** drops it.
 
-To decide each part yourself, click a tile below the goals. The first is the form of government and the others are its policy slots. Each form has economic, military, diplomatic and wildcard slots, and a wildcard slot takes any card. **Welfare state** is switched in the Happiness view.
+The quickest way is a goal: **Get rich**, **Attack**, **Defend** or **Win friends** fills in a form and its policies. To decide each part yourself, click the form or a policy slot. Economic policies are in Economy, diplomatic ones in Diplomacy, military ones in Army, and Propaganda has the slot that takes any policy. The form decides how many slots there are. **Welfare state** is switched in the Happiness view.
 
 | Form | Slots | Bonus |
 | --- | --- | --- |
@@ -341,7 +347,48 @@ To decide each part yourself, click a tile below the goals. The first is the for
 | Military junta | 1 economic, 2 military, 1 wildcard | +5% defense |
 | Technocracy | 2 economic, 1 military, 1 diplomatic, 1 wildcard | Needs 8 provinces |
 
-The cards change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new card, and a new form costs 60 more. After a change of form the next one waits three days. Cards can change at any time.
+The policies change taxes, upkeep, freight, happiness, reputation from missions, attack, defense and march time. Enacting a reform costs 10 influence for each new policy, and a new form costs 60 more. After a change of form the next one waits three days. Policies can change at any time.
+
+### Political talents
+
+Policies cost influence, talents cost points. You get one point at every midnight of the game, up to 10. Tap a talent in **Government** to read it and to add a point, then press **Apply**.
+
+A talent has one to three ranks, and each costs a point. A row opens when you have spent 2 points in the same branch for every row above it. An arrow leads to a talent that needs all ranks of the one above. The last talent of a branch takes 7 points, so nobody can have two of them.
+
+**Take back** clears all talents. Your points go back to 0 as well, and you get one again at every midnight.
+
+### Where influence comes from
+
+**Government → Influence** lists every source of the influence that you receive at midnight:
+
+| Source | Influence a day |
+| --- | --- |
+| Base | 5, or what the rules of the campaign say |
+| Happy people | 0.2 for every population level at 100% happiness |
+| Economy | 0.15 for every population level at 100% employment and prosperity |
+| Trust of the people | Up to +50% of what the people of a province give, at 100% trust there |
+| Propaganda | +1% of what the people give for every 2 campaign points in foreign provinces, up to +75% |
+| Political presence | +10% of what the people give for each policy and +5% for each government with a treaty, a pact or a coalition, up to +75% |
+| Government and policies | The bonus of the form and of the policies |
+| Talents | Points a day and up to +85% of what the people give |
+
+Lazio starts with about 11 a day. The numbers are in [politics.json](data/politics.json).
+
+### Your own provinces
+
+Select one of your provinces in **Political**.
+
+| Order | What it does | Price |
+| --- | --- | --- |
+| Meet the people | +10% trust, more with a government or a policy that wins support | 40 gold and 4 influence, once a day |
+| Send aid | +8% to +48% trust, the most where jobs and wealth are missing | 150 gold, once a day |
+| Strengthen the guard | +10% risk for every foreign spy on a mission in this province and +1% a day for one that stays, up to three times | 150 gold and 6 influence, then twice and three times as much |
+
+Trust gives influence and makes it harder for other governments to win the province over. It falls by 3% a day, and a new owner starts from zero without a guard.
+
+**Borders** decides for each province whether the troops and cargoes of the other regions may cross it: **Open** to all, **Closed** to all, or **By treaty**, which is how every province starts. **Choose the regions** opens or closes it for one region at a time, and **Use in all my provinces** copies the choice. To let everybody through one province only, close it, copy that to all, and open the one you want. In **Political** a lock on the map marks a province that nobody may cross, and an open lock one that somebody may.
+
+Your choice counts more than a treaty. A computer government that had the right to cross thinks 10 points less of you when you close a province to it. Closed borders never stop an enemy at war, and a neutral country opens or closes its whole land at once.
 
 ### Diplomacy and war
 
@@ -381,19 +428,33 @@ A warning opens before any order or answer that would end it. Trade on the marke
 
 ### Spies
 
-Open **More → Espionage**, or select a foreign province in **Happiness** and press **Send spy**. Every government starts with two spies and can have three. **Train a spy** costs 120 gold and 4 influence and takes four hours. Each mission keeps one spy busy until it is over, and its card shows the risk of being caught before you send anyone.
+Open **More → Espionage**, or select a foreign province in **Political**. Every government starts with two spies and can have six, or ten after research. **Train a spy** costs 120 gold and 4 influence and takes four hours.
+
+A spy stays in a province until you recall it or somebody catches it. Choose what it watches when you send it, for 90 gold and 4 influence, and choose something else whenever you like, at once and for free.
+
+| It watches | What you read | Risk per day |
+| --- | --- | ---: |
+| Happiness | How people feel, where that is heading, and why | 1% |
+| Region | Buildings, works under way, traps, research and tokens | 2% |
+| Political | Government, influence, whom it likes, and whom the people there prefer | 3% |
+| Economy | What the whole region makes, uses, earns and spends in a day, its wealth, its treasury and its reserves | 4% |
+| Troops | Every soldier in the province and on its roads, and what it trains | 6% |
+
+If you change what a spy watches, the riskiest side of the day counts. Even the best counter-espionage never brings the risk above 15% a day.
+
+**Happiness and the economy of others** are secret. You read those of your own region and of your allies, and what a spy of yours watches. A spy on happiness tells about its province. One on the economy is enough for the whole region: wealth, jobs, taxes, what each province makes, profits and losses, and the treasury. All other provinces are gray in **Economy** and **Happiness**, and their panel shows a lock.
+
+A mission is different. It keeps a spy busy until it is over, and its card shows the risk of being caught before you send anyone.
 
 | Mission | What it does | Risk |
 | --- | --- | ---: |
-| Scout troops | Shows the troops of the province for a day | 10% |
-| Steal secrets | Shows research, tokens, reserves and hidden traps | 15% |
 | Secret propaganda | Wins people over without your name, and helps your open propaganda for a day | 20% |
 | Sabotage infrastructure | Stops local production and fortifications for a day | 30% |
 | Start a revolt | The province joins you without a war. It needs 50% reputation there, and a capital never revolts | 40% |
 
 Nobody learns who sent a spy unless the spy is caught. A caught spy is lost, both governments read who sent it, and a computer government thinks 25 points less of you.
 
-The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the last three missions, lowers the risk of your spies and makes room for more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points, and in the end turns a caught spy into one of yours.
+The **Espionage** tab in **Research** has two rows. **Secret operations** unlocks the missions, lowers the risk of your spies and makes room for four more. **Counter-espionage** raises the risk of every foreign spy in your provinces, by up to 50 points for a mission and 5 for a day of watching, and in the end turns a caught spy into one of yours. You can also strengthen the guard of [one province](#your-own-provinces).
 
 ### Messages to other players
 
@@ -403,7 +464,7 @@ Each message costs 50 gold, answers included. After a message to a player you wa
 
 ### Production
 
-Open **Economy** and select one of your provinces. The headline says which good it is developing. **Change production** shows what else it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
+Open **Economy** and select one of your provinces. **Production** starts with the good it works on. **Change** shows what else it can make, and a click puts the whole province to work on that good. Its farms, logging camps or mines appear in some of its towns.
 
 | Good | Rich land or deposit | Other provinces |
 | --- | --- | --- |
@@ -414,21 +475,21 @@ Open **Economy** and select one of your provinces. The headline says which good 
 | Silicon | 72 a day | locked |
 | Gold bullion | 48 a day | locked |
 
-New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. Workers, in the **Workers** tab of the Economy view, still add to food, wood and stone.
+New sites start after six hours. Food, wood and stone stay in the town of the province. Everything else goes to the reserve of your region at midnight. **Workers**, below the list on the same page, still add to food, wood and stone.
 
 Below the headline, **Profit and loss a day** lists what the province makes, uses, gains and has in stock of every good. A good that loses shows for how many days its stock lasts. The card in the bottom right corner of the map adds up your whole region. Click a good there to see the share of every province on the map, or click its title to fold it.
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. For trade between players, open **Trade** (M). Ask for goods under **Buy** and pay with gold or any other good, or accept what others ask for under **Sell**. Requests and offers go to everyone, to your coalition or to one player, who sees a number on **Trade**. The payment is immediate and the goods set out on their own. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. To buy and sell, open **Market** (M). Under **Buy**, choose a good, find what other players sell of it with the lowest price first, press **Buy**, enter how much and press **OK**. Under **Sell**, choose a good, a quantity and a price, and wait for a player to buy. Computer governments neither sell nor buy. The payment is immediate and the trucks leave on their own. **Exchange**, beside it, swaps goods for goods with all players, your coalition or one player, which takes a warehouse, and moves food, wood and stone between your own provinces. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
-The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
+Goods between your own provinces travel with your trucks or for a freight, once or every day.
 
 To follow a shipment:
 
-1. Open **Economy**, select a province and the wood icon, then press one of the offers under **Send**, or under **Buy** or **Sell** in the **Trade** tab. **Choose another town** plans a trade with any town.
-2. Select the truck on the map or under **On the road**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
-3. **Daily routes** lists the deliveries that repeat for a week, and **Stop** ends one.
+1. Open **Exchange** in **Economy** and choose **My provinces** to send goods to another town of yours.
+2. Select the truck on the map or under **On the way**. The dotted line runs from A (departure) to B (arrival). The simulation also lets you skip to arrival.
+3. **Every day** repeats a delivery for a week. **On the way** lists it, and the cross ends it.
 
 ### Exploring the 3D map
 
@@ -475,7 +536,7 @@ The happiest provinces celebrate with party balloons and fireworks, and the very
 | Click a building in Political or Economy | See what a town, a farm, a mine or an army building makes. Hover it for a quick look. |
 | Hold a place with nothing selected | Open the orders of what stands there. |
 | 1–6 | Region, Troops, Political, Economy, Happiness and Weather. |
-| G, D, B, M, V and W | Government, Diplomacy, Research, Trade, Victory paths and World rankings. |
+| G, D, B, M, V and W | Government, Diplomacy, Research, Market, Victory paths and World rankings. |
 | More | Under way, World rankings, Find a town, History, Help and, in account games, your campaigns. |
 | Token button, in account games | Spend tokens on this game, get more, open the page of the game or, for administrators, its administration. |
 | Upper-left region button | Choose a free region in the same campaign. Changing regions does not replenish troops or workers. |
@@ -552,12 +613,12 @@ The host defaults to loopback. Sign-in uses expiring session cookies and server-
 - [x] Opinion of your rule, directional relations between governments, third-party reactions, state visits, embargoes, pacts and goods exchange.
 - [x] Province and region edits, campaign rules, clock overrides, automatic saving and reset.
 - [x] Campaign tests and Windows browser checks. See [GUIDE.md](GUIDE.md).
-- [x] Forms of government and policy cards, regional budgets and tribute, and rankings.
+- [x] Forms of government and policy cards, political talents, influence from the people, regional budgets and tribute, and rankings.
 - [x] Declared wars with a casus belli, war score, allies who join, truces, and deals with gold, tribute, provinces and treaties.
 - [x] A heads-up display after Civilization VI with a leader ribbon, treaty lens, notifications and an action button.
 - [x] Online play with one seat per region, private proposals and notifications, and a continuous clock.
 - [x] An opening peace whose length the creator chooses, with a penalty for whoever breaks it, and neutral countries.
-- [x] Trained spies with five missions and a risk of being caught, and a research branch for espionage and counter-espionage.
+- [x] Trained spies who stay in a province and watch one of five sides of it, three missions, a risk of being caught, and a research branch for espionage and counter-espionage.
 - [x] Private messages between players, paid with gold, one at a time until the other side answers.
 - [x] Eight optional tutorials with arrows on the real screens, each with tokens as a gift.
 - [x] Player accounts, recovery, active games, invitations, archiving and private campaign seats.

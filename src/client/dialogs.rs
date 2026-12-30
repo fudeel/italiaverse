@@ -12,6 +12,12 @@ fn field(name: &str, title: &str, v: impl std::fmt::Display, min: u32, max: u32)
         r#"<label>{title}<input required type="number" name="{name}" min="{min}" max="{max}" value="{v}"></label>"#
     )
 }
+/// A number that nobody has to write.
+fn blank(name: &str, title: &str, max: u32) -> String {
+    format!(
+        r#"<label>{title}<input type="number" name="{name}" min="0" max="{max}" placeholder="?"></label>"#
+    )
+}
 fn form(key: &str, fields: String, submit: &str) -> String {
     format!(
         r#"<form><input type="hidden" name="form" value="{key}"><div class="fields">{fields}</div><button class="primary" type="submit">{submit}</button></form>"#
@@ -58,7 +64,7 @@ impl App {
                     "<a class='secondary' href='/game'>{}</a>",
                     t!("dialogs.back_campaigns")
                 );
-                t!("hud.campaign_menu").into()
+                t!("play.game").into()
             }
             "governments" | "diplomacy" => {
                 s += &self.diplomacy_screen();
@@ -165,10 +171,6 @@ impl App {
                 }
                 s += &btn("open:victory", "trophy", t!("dialogs.view_paths"));
                 t!("dialogs.victory_rules").into()
-            }
-            "exchange" => {
-                s += &self.exchange_ui();
-                t!("dialogs.goods_exchange").into()
             }
             "routes" => {
                 s += &self.manifest(false);
@@ -368,7 +370,12 @@ impl App {
                     ("tax", t!("dialogs.tax_rate"), p.taxes),
                     ("wealth", t!("dialogs.prosperity"), p.wealth),
                 ] {
-                    fields += &field(key, label, v, 0, 100)
+                    // What the player may not read stays as it is, unless a number is written.
+                    fields += &if p.veil.is_some() {
+                        blank(key, label, 100)
+                    } else {
+                        field(key, label, v, 0, 100)
+                    }
                 }
                 write!(
                     fields,
@@ -690,6 +697,17 @@ impl App {
                 )
             }
         }
+        for a in &g.network.agents {
+            if a.region == r && a.since > g.now {
+                add(
+                    format!("quick:spy:{}", a.target),
+                    "search",
+                    a.focus.title(),
+                    city(a.target),
+                    a.since,
+                )
+            }
+        }
         for (&a, n) in &g.network.nodes {
             if let Some(job) = &n.job
                 && g.owns(n.province)
@@ -758,15 +776,13 @@ impl App {
             format!("inspect-node:{a}")
         }
     }
-    /// Mount a dialog. Route planners dock over the inspector so the whole road stays in view.
+    /// Mount a dialog.
     fn show_dialog(&self, title: String, s: String) {
         html(
             "overlay",
             &format!(
                 r#"<section class="frame dialog{}" role="dialog" aria-modal="true" aria-label="{title}"><div class="title"><h2>{title}</h2>{}</div><div class="content" data-scroll id="dialog-{}">{s}</div></section>"#,
-                if self.planned().is_some() {
-                    " planner"
-                } else if matches!(
+                if matches!(
                     self.dialog.as_str(),
                     "government"
                         | "diplomacy"

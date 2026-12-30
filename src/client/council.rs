@@ -65,17 +65,17 @@ impl App {
         } else {
             t!("council.make_coalition")
         };
+        s += "<div class='political-links'>";
         if p.owner == r {
-            s += &button("open:coalitions", "branch", coalition, "primary");
+            s += &button("open:coalitions", "branch", coalition, "secondary");
             s += &button(
                 "open:government",
                 "crown",
                 t!("word.government"),
                 "secondary",
             );
-            return s;
+            return s + "</div>" + &self.homeland();
         }
-        s += "<div class='political-links'>";
         s += &button(
             &format!("peer:{}", p.owner),
             "branch",
@@ -88,7 +88,7 @@ impl App {
             t!("council.make_deal"),
             "secondary",
         );
-        s + "</div>" + &self.courtship()
+        s + "</div>" + &self.gate_line() + &self.courtship()
     }
     /// What the people of a foreign province think of the player, and how to change it.
     fn courtship(&self) -> String {
@@ -200,13 +200,14 @@ impl App {
             .unwrap()
         }
         if !g.partners(r, owner) {
+            s += &self.lookout();
+            s += &self.spy_reports();
             s += &button(
                 "open:espionage",
-                "search",
-                t!("council.send_spy"),
+                "eye",
+                t!("espionage.missions"),
                 "secondary",
-            );
-            s += &self.spy_reports()
+            )
         }
         s + &button(
             "open:peace",
@@ -224,8 +225,10 @@ impl App {
             t!("council.trade_closed")
         } else if d.pact(a, b) {
             t!("treaty.trade_pact")
-        } else {
+        } else if self.g.human(b) {
             t!("council.open_trade")
+        } else {
+            t!("word.trade")
         }
     }
     pub fn relations(&self) -> String {
@@ -266,7 +269,7 @@ impl App {
         if g.human(b) {
             s += &format!(
                 "<p class='tip'>{}</p>",
-                t!("council.player_make_deal_trade")
+                t!("council.player_sells_on_market")
             );
         }
         let freight = g
@@ -289,9 +292,9 @@ impl App {
         write!(s, "<h3>{}</h3>", self.trade_state(b)).unwrap();
         if let Some(reason) = d.block(a, b) {
             write!(s, "<p>{reason}. </p>").unwrap()
-        } else if !g.human(b) || d.pact(a, b) {
+        } else if g.human(b) {
             s += &button(
-                "trade:0",
+                &format!("barter:{b}"),
                 "coins",
                 t!("council.exchange_goods"),
                 "secondary",
@@ -312,7 +315,7 @@ impl App {
         let pact = format!(
             "{} · {}",
             t!("treaty.influence", Policy::Pact.cost().1),
-            t!("council.no_duties_12_gold")
+            t!("council.pact_gold")
         );
         let embargo = format!(
             "{} · {}",
@@ -322,11 +325,7 @@ impl App {
         for (key, k, description) in [
             ("visit", Policy::Visit, visit.as_str()),
             if d.pact(a, b) {
-                (
-                    "leave",
-                    Policy::Withdraw,
-                    t!("council.lose_duty_free_trade"),
-                )
+                ("leave", Policy::Withdraw, t!("council.lose_pact_gold"))
             } else {
                 ("pact", Policy::Pact, pact.as_str())
             },

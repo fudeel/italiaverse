@@ -3,6 +3,8 @@
 pub mod language;
 
 pub mod areas;
+pub mod books;
+pub mod borders;
 pub mod calendar;
 pub mod camp;
 pub mod capital;
@@ -20,6 +22,7 @@ pub mod game;
 pub mod geo;
 pub mod guests;
 pub mod harbor;
+pub mod influence;
 pub mod lobby;
 pub mod logistics;
 pub mod messages;
@@ -37,8 +40,10 @@ pub mod shipping;
 pub mod siege;
 pub mod sight;
 pub mod steward;
+pub mod talents;
 pub mod treasury;
 pub mod treaty;
+pub mod trust;
 pub mod tutorial;
 pub mod victory;
 pub mod warehouse;

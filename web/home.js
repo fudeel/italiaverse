@@ -1,5 +1,5 @@
 // The home page: seven scenes of one flight. Scrolling moves the camera from one to the next.
-import {$,$$,t,esc,api,icon,logo,foot,tongue,message,money,number,count,noun,play,calm} from "./kit.js";
+import {$,$$,t,esc,api,icon,logo,person,foot,tongue,message,money,number,count,noun,play,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
 import {consent} from "./consent.js";
@@ -142,7 +142,7 @@ async function session() {
   user=s.user;
   // Every Play leads to My games, with the sign-up on the way for new players.
   const home=user?"/game":"/game/register";
-  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.tokens")}</a>`:""}</nav>
+  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.store")}</a>`:""}</nav>
     <div class="tools">${user?`<a class="gold small" href="${home}">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="${home}">${t("word.play")}</a>`}</div>`;
   $$("[data-play]").forEach(a=>{a.href=home;if(user)a.innerHTML=icon("play")+t("pages.my_games")});
   if(game)offer();
@@ -152,6 +152,7 @@ async function session() {
   $("#tokens").hidden=!s.store;
   $("#foot").innerHTML=foot(s);
   tongue($("#mast .tools"));
+  if(user)$("#mast .tools").insertAdjacentHTML("beforeend",person(user));
 }
 $("#mast").innerHTML=logo("/");
 session().catch(()=>{});

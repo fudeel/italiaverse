@@ -53,11 +53,12 @@ fn a_form_of_government_and_its_cards_change_the_budget_and_the_clock_of_reform(
     assert!(g.taxes_at(rome, rate + 10) > g.province_taxes(rome));
     assert!(after.upkeep < before.upkeep);
     assert_eq!(g.income(LAZIO), after.total());
-    // Influence grows by the daily rule plus the cultural exchange card.
-    let power = g.regions[LAZIO].power;
+    // Influence grows by what the government screen says, with the cultural exchange card.
+    let power = g.regions[LAZIO].power + g.influence_income(LAZIO);
+    assert_eq!(g.influence(LAZIO).policies, 300);
     let gold = g.regions[LAZIO].gold + g.income(LAZIO);
     midnight(&w, &mut g);
-    assert_eq!(g.regions[LAZIO].power, power + g.rules.influence_daily + 3);
+    assert_eq!(g.regions[LAZIO].power, power);
     assert_eq!(g.regions[LAZIO].gold, gold);
     // A new form waits three days. Cards change at any time.
     assert!(g.apply(&w, Reform(Form::Junta, vec![])).is_err());

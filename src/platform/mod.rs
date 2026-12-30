@@ -440,7 +440,9 @@ fn api(
             return auth::sign_in(db, cfg, &path, &v, language, cookie);
         }
         "/api/forgot" => return auth::forgot(db, cfg, &v, language),
-        "/api/google" => return google::sign_in(db, cfg, &v, header(req, "Cookie"), cookie),
+        "/api/google" => {
+            return google::sign_in(db, cfg, &v, header(req, "Cookie"), language, cookie);
+        }
         "/api/logout" => return auth::logout(db, cfg, &session, cookie),
         _ => (),
     }

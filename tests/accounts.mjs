@@ -18,7 +18,7 @@ await once(socket,"listening");
 const {port}=socket.address();
 socket.close();
 await once(socket,"close");
-const url="http://127.0.0.1:"+port,none={FIREBASE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_ADMIN_EMAIL:"",IV_PUBLIC_URL:"",IV_DATABASE_PATH:"test.sqlite3"};
+const url="http://127.0.0.1:"+port,none={FIREBASE_KEY:"",FIREBASE_PRIVATE_KEY:"",STRIPE_SECRET_KEY:"",STRIPE_WEBHOOK_SECRET:"",IV_ADMIN_EMAIL:"",IV_PUBLIC_URL:"",IV_DATABASE_PATH:"test.sqlite3"};
 const keys={FIREBASE_KEY:account,IV_GOOGLE_URL:S.url,STRIPE_SECRET_KEY:"sk_test_sample",IV_STRIPE_URL:S.url+"/stripe",IV_ADMIN_EMAIL:"boss@test.invalid"};
 let server,said="",logs="";
 async function start(extra={}) {
@@ -205,8 +205,8 @@ try {
   const book=await until("the payment is in Firestore",()=>documents("payments")[0]);
   assert.deepEqual([book.id,book.uid,book.name,book.email,book.tokens,book.amountCents,book.currency,book.status,book.product,book.stripePayment,book.live],
     [sold.client_reference_id,uid,"Anna","anna@test.invalid",10,799,"eur","paid",ten.product.id,"pi_one",false]);
-  // The return page alone is enough when no report arrives.
-  sold=pay(await buy(anna,one),"pi_two");
+  // The return page alone is enough when no report arrives, also when Stripe adds a tax.
+  sold=Object.assign(pay(await buy(anna,one),"pi_two"),{amount_total:107});
   assert.equal((await anna("confirm",{order:sold.client_reference_id})).status,"paid");
   assert.equal((await anna("wallet")).balance,11);
   // A card that is refused, a second try, and somebody who gives up.
@@ -244,6 +244,18 @@ try {
   await admin("save-settings",{store:false});
   await anna("checkout",order(ten),503);
   await admin("save-settings",{store:true});
+  // Stripe says no. Only an administrator reads why, and the owner of the account decides about
+  // Managed Payments.
+  S.unwilling="A reason for the owner";
+  const no=(await anna("checkout",order(ten),503)).error;
+  assert.match(no,/you paid nothing/);
+  assert.doesNotMatch(no,/reason/);
+  S.follow(mails("boss@test.invalid")[0].code);
+  assert.match((await boss("checkout",order(ten),503)).error,/you paid nothing.*Stripe answered: 400 A reason for the owner/);
+  S.unwilling="";
+  S.managed=false;
+  await buy(boss,ten);
+  S.managed=true;
   // Refunds and disputes take the tokens back, here and in the books.
   const annaId=(await list()).find(u=>u.name==="Anna").id;
   const [paid]=(await admin("user",{user:annaId})).wallet.entries.filter(e=>e.cents===799);
@@ -318,10 +330,20 @@ try {
   await visitor("google",{op:"register",ticket:found.ticket,name:"Thief"},422);
   back=await google(gina,card);
   found=await gina("google",back);
-  assert.equal((await gina("google",{op:"register",ticket:found.ticket,name:"Regina"})).next,"/game");
+  assert.equal((await gina("google",{op:"register",ticket:found.ticket,name:"Regina"},200,it)).next,"/game");
   me=(await gina("session")).user;
-  assert.deepEqual([me.name,me.verified,me.password,me.google,me.fresh],["Regina",true,false,true,true]);
-  assert.deepEqual([user("gina@test.invalid").google,user("gina@test.invalid").verified,mails("gina@test.invalid").length],["1001",true,0]);
+  assert.deepEqual([me.name,me.verified,me.password,me.google,me.fresh],["Regina",false,false,true,true]);
+  assert.equal(me.unconfirmed,true,"every page tells her about the email");
+  // Google alone is not enough to buy. The link of Firebase is.
+  const [hers]=await until("the email to Gina",()=>mails("gina@test.invalid").length&&mails("gina@test.invalid"));
+  assert.deepEqual([hers.type,hers.language],["VERIFY_EMAIL","it"]);
+  assert.deepEqual([user("gina@test.invalid").google,user("gina@test.invalid").verified],["1001",false]);
+  await gina("checkout",order(one),403);
+  back=await google(gina,card);
+  await gina("google",back);
+  await gina("checkout",order(one),403);
+  S.follow(hers.code);
+  assert.equal((await gina("verify",{})).verified,true);
   await until("Regina is in Firestore",()=>documents("users").find(u=>u.name==="Regina"&&u.emailVerified));
   await gina("checkout",order(one));
   // Without a password only a new visit to Google proves who it is.
@@ -345,10 +367,14 @@ try {
   assert.equal((await visitor("games"))[0].id,game,"the games are still there");
   await giulia("games",undefined,401);
   await client()("login",login("Giulia"),401);
+  assert.equal((await visitor("session")).user.verified,false,"she has a link to open too");
+  await until("the email to Giulia",()=>mails("giulia@test.invalid","VERIFY_EMAIL").length);
+  await visitor("checkout",order(one),403);
   // Anna did, so she keeps hers.
   const other=client();
   back=await google(other,{sub:"1003",email:"anna@test.invalid"});
   assert.equal((await other("google",back)).replaced,false);
+  assert.equal((await other("session")).user.verified,true,"she opened a link before");
   await client()("login",login("Anna"));
   await anna("games");
   // Google itself says that an address is not proven.
@@ -391,7 +417,7 @@ try {
   await anna("login",login("Anna"));
   const bundle=await anna("my-data");
   assert.deepEqual([bundle.account.firebase_user,bundle.account.email_verified],[uid,1]);
-  assert.deepEqual(bundle.purchases.map(p=>p.status).sort(),["cancelled","cancelled","failed","paid","refunded"]);
+  assert.deepEqual(bundle.purchases.map(p=>p.status).sort(),["cancelled","cancelled","failed","open","paid","refunded"]);
   await anna("delete-account",{current:"not the password"},422);
   await anna("delete-account",{current:password});
   await until("Anna is gone",()=>!user("anna@test.invalid")&&!S.documents.has("users/"+uid));
@@ -401,6 +427,29 @@ try {
   await anna("register",person("Anna"));
   assert.notEqual(user("anna@test.invalid").uid,uid);
   await stop();
+
+  /* Whoever counted as verified through Google alone gets the email, once */
+  if(DatabaseSync) {
+    const db=new DatabaseSync(join(dir,"test.sqlite3"));
+    db.exec("DELETE FROM settings WHERE name='google_links'; UPDATE identities SET verified=1 WHERE google='1002'");
+    db.close();
+    user("giulia@test.invalid").verified=true;
+    const before=mails("giulia@test.invalid").length;
+    for(let i=0;i<2;i++) {
+      await start(keys);
+      await until("another email to Giulia",()=>mails("giulia@test.invalid").length===before+1&&!user("giulia@test.invalid").verified);
+      await until("Firestore has her without a verified address",()=>documents("users").find(u=>u.email==="giulia@test.invalid")?.emailVerified===false);
+      assert.equal((await visitor("session")).user.verified,false);
+      await delay(700);
+      await stop();
+    }
+    assert.equal(mails("giulia@test.invalid").length,before+1);
+    await start(keys);
+    S.follow(mails("giulia@test.invalid").at(-1).code);
+    await visitor("checkout",order(one));
+    S.follow(mails("gina@test.invalid").at(-1).code);
+    await stop();
+  }
 
   /* The live site */
   const live={...keys,STRIPE_SECRET_KEY:"sk_live_sample",IV_PUBLIC_URL:"https://127.0.0.1:"+port};

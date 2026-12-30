@@ -120,6 +120,23 @@ pub fn definitions() -> String {
             "token",
             r##"<circle cx="12" cy="12" r="10" fill="#7a5cf0" stroke="#cabfff"/><path fill="#fff" stroke="none" d="M12 6L14 10L18 12L14 14L12 18L10 14L6 12L10 10Z"/>"##,
         ),
+        // The tokens of the account, as the website draws them.
+        (
+            "gem",
+            r##"<path fill="#ffc44d" stroke="#fff0bd" stroke-width="1.4" d="M12 1.6L21 6.8V17.2L12 22.4L3 17.2V6.8Z"/><path stroke="#7a4b06" stroke-width="2.2" d="M8 9L12 16L16 9"/>"##,
+        ),
+        (
+            "store",
+            r#"<path d="M4.5 8H19.5L20.5 21.5H3.5ZM8.5 11V6.5A3.5 3.5 0 0 1 15.5 6.5V11"/>"#,
+        ),
+        (
+            "user",
+            r#"<circle cx="12" cy="8" r="4.4"/><path d="M3.5 21C4 16.5 7.5 14.5 12 14.5S20 16.5 20.5 21"/>"#,
+        ),
+        (
+            "out",
+            r#"<path d="M10 4H4V20H10M9 12H21M16 7L21 12L16 17"/>"#,
+        ),
         (
             "stop",
             r#"<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/>"#,
@@ -134,6 +151,19 @@ pub fn definitions() -> String {
         ),
         ("chev", r#"<path d="M6 9L12 15L18 9"/>"#),
         ("right", r#"<path d="M9 6L15 12L9 18"/>"#),
+        ("left", r#"<path d="M15 6L9 12L15 18"/>"#),
+        (
+            "market",
+            r#"<path d="M4 3H20L22 9H2ZM2 9A3.3 3.3 0 0 0 8.7 9A3.3 3.3 0 0 0 15.3 9A3.3 3.3 0 0 0 22 9M4 12.5V21H20V12.5M9 21V15.5H15V21"/>"#,
+        ),
+        (
+            "swap",
+            r#"<path d="M3 8H20M15 3L20 8L15 13M21 16H4M9 11L4 16L9 21"/>"#,
+        ),
+        (
+            "repeat",
+            r#"<path d="M4 11V10A4 4 0 0 1 8 6H20M16 2L20 6L16 10M20 13V14A4 4 0 0 1 16 18H4M8 14L4 18L8 22"/>"#,
+        ),
         ("plus", r#"<path d="M5 12H19M12 5V19"/>"#),
         ("minus", r#"<path d="M5 12H19"/>"#),
         ("close", r#"<path d="M5 5L19 19M19 5L5 19"/>"#),
@@ -242,6 +272,10 @@ pub fn definitions() -> String {
         (
             "lock",
             r#"<path d="M7 11V8A5 5 0 0 1 17 8V11"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
+        ),
+        (
+            "unlock",
+            r#"<path d="M7 11V7A5 5 0 0 1 16.6 5"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
         ),
         (
             "deal",

@@ -1,6 +1,8 @@
 //! Planned routes, passage rights and negotiation. Previews use the same rules as the host.
 use super::{
     art::crest,
+    barter::Partner,
+    economy::BARTER,
     map::{ASSAULT, MARCH},
     peek::Peek,
     *,
@@ -28,15 +30,19 @@ impl App {
         let to = o.junction.unwrap_or_else(|| self.w.depot(o.to));
         format!("{} → {}", self.place(from), self.place(to))
     }
-    /// The cargo route of the exchange being drafted.
-    pub fn planned(&self) -> Option<(Travel, usize, usize)> {
-        let d = self.deal.filter(|_| self.dialog == "exchange")?;
-        let (a, b) = d.endpoints();
+    /// The road between the two own provinces in the form that moves goods.
+    fn planned(&self) -> Option<(Travel, usize, usize)> {
+        let open = self.layer == 1 && self.show && self.economy_tab == BARTER;
+        if !open || self.tracking.is_some() || self.swap.with != Partner::Own {
+            return None;
+        }
+        let (from, to) = self.leg()?;
+        let r = self.g.region;
         let travel = Travel::Cargo {
-            region: d.region,
-            partner: d.partner,
+            region: r,
+            partner: r,
         };
-        Some((travel, a, b))
+        Some((travel, from, to))
     }
     /// Color of the leg that enters an area: a trespass, an attack or a march, like the lines of
     /// troops on their way.
@@ -248,7 +254,7 @@ impl App {
             write!(line, r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · {}</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##, self.w.areas[a].name, REGIONS[self.g.area_owner(&self.w,a)], t!("roads.no_passage")).unwrap();
         }
     }
-    /// Fit the whole planned route into the map. Plans dock over the inspector, beside it.
+    /// Fit the whole road between the two provinces into the map, beside the panel.
     pub fn frame_route(&mut self) {
         let Some((travel, from, to)) = self.planned() else {
             return;
@@ -260,43 +266,6 @@ impl App {
         self.labels();
         self.movement()
     }
-    fn stops(&self, trip: &Trip, closed: &[usize]) -> String {
-        let g = &self.g;
-        trip.stops
-            .iter()
-            .map(|&a| {
-                let owner = g.area_owner(&self.w, a);
-                let sea = self.w.ground(a) == crate::areas::Ground::Sea;
-                let class = if closed.contains(&a) {
-                    "closed"
-                } else if sea {
-                    "sea"
-                } else if owner == g.region {
-                    "own"
-                } else {
-                    "foreign"
-                };
-                format!(
-                    r#"<span class="{class}" title="{}">{}</span>"#,
-                    if sea {
-                        t!("roads.open_sea")
-                    } else {
-                        REGIONS[owner]
-                    },
-                    self.w.areas[a].name
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("<i>›</i>")
-    }
-    /// Every stop, folded away. The map already draws them.
-    fn stop_list(&self, trip: &Trip, closed: &[usize]) -> String {
-        format!(
-            "<details class='stops'><summary>{}</summary><p>{}</p></details>",
-            t!("count.stops", trip.stops.len()),
-            self.stops(trip, closed)
-        )
-    }
     /// One passage request to every government whose areas are closed.
     pub fn offers(&self, closed: &[usize]) -> String {
         self.g
@@ -304,10 +273,6 @@ impl App {
             .into_iter()
             .map(|(owner, areas)| self.passage_offer(owner, &areas))
             .collect()
-    }
-    /// The stops of a route, then one request to every owner whose areas are closed.
-    pub fn waypoints(&self, trip: &Trip, closed: &[usize]) -> String {
-        self.stop_list(trip, closed) + &self.offers(closed)
     }
     /// One request to a government, with its expected answer.
     pub fn passage_offer(&self, owner: usize, areas: &[usize]) -> String {

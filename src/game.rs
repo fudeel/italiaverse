@@ -104,6 +104,21 @@ pub struct Province {
     pub taxes: u32,
     pub wealth: u32,
     pub influence: [u32; 20],
+    /// How far the people trust their own government, from 0 to 100.
+    #[serde(default)]
+    pub trust: u32,
+    /// How often their government invested in counter-espionage here.
+    #[serde(default)]
+    pub guard: u32,
+    /// The days of the last meeting with the people and of the last aid.
+    #[serde(default)]
+    pub cared: [Option<i64>; 2],
+    /// Who may cross the province, apart from what the treaties say.
+    #[serde(default)]
+    pub border: crate::borders::Border,
+    /// In a player's world, what the host tells instead of a mood and a wealth that are secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub veil: Option<crate::books::Veil>,
 }
 impl Province {
     pub(crate) fn revenue(&self, scale: Scale) -> i64 {
@@ -111,14 +126,10 @@ impl Province {
             i64::from(self.population) * if scale == Scale::Units { 100_000 } else { 1 };
         residents * self.taxes as i64 * self.jobs as i64 * self.wealth as i64 / 1_000_000_000
     }
-    /// Hardship and the campaign points of a government. `Game::reputation` caps it at 100.
+    /// Hardship and the campaign points of a foreign government, less the trust of the people in
+    /// their own. `Game::reputation` caps it at 100.
     pub fn support(&self, r: usize) -> u32 {
-        ((100 - self.happiness) * 30
-            + (100 - self.jobs) * 20
-            + self.taxes * 20
-            + (100 - self.wealth) * 10)
-            / 100
-            + self.influence[r]
+        (self.hardship() + self.influence[r]).saturating_sub(self.loyalty())
     }
     pub fn target(&self) -> u32 {
         self.target_with(0)
@@ -187,14 +198,6 @@ impl Mission {
             Self::Diplomacy => crate::catalog::item("diplomacy").cost(),
             Self::Propaganda => crate::catalog::item("propaganda").cost(),
             Self::Aid => crate::catalog::item("aid").cost(),
-        }
-    }
-    pub fn gain(self, p: &Province) -> u32 {
-        match self {
-            Self::Diplomacy => 20 + p.taxes / 5,
-            Self::Propaganda => 14 + (100 - p.happiness) / 4,
-            Self::Aid => 18 + (100 - p.jobs) / 4 + (100 - p.wealth) / 6,
-            _ => 0,
         }
     }
     pub fn duration(self, w: &World, from: usize, to: usize) -> i64 {
@@ -328,6 +331,9 @@ pub struct Game {
     /// Garrison troops of each region that a player's map leaves out. The host keeps none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unseen: Vec<u32>,
+    /// Profit and loss of others that a player may read. The host keeps none.
+    #[serde(default, skip_serializing_if = "crate::books::Books::is_empty")]
+    pub books: crate::books::Books,
     pub log: Vec<Event>,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -337,6 +343,11 @@ pub enum Command {
     InvestTech(String, i64, i64),
     Spy(usize, crate::espionage::Operation),
     TrainSpy,
+    /// Send a spy to stay in a province and watch one side of it.
+    PostSpy(usize, crate::espionage::Focus),
+    /// Let the spy in a province watch another side of it.
+    Refocus(usize, crate::espionage::Focus),
+    RecallSpy(usize),
     Rush(usize, u32),
     Junction(crate::network::RoadOrder),
     Harbor(crate::harbor::Action),
@@ -366,6 +377,16 @@ pub enum Command {
     ReadMessages(usize),
     /// Change the form of government and the policy cards together.
     Reform(crate::politics::Form, Vec<crate::politics::Card>),
+    /// Spend political points on these talents, one point each, in this order.
+    Talents(Vec<String>),
+    /// Both together: the whole draft of the government screen.
+    Govern(
+        crate::politics::Form,
+        Vec<crate::politics::Card>,
+        Vec<String>,
+    ),
+    /// Take every talent back and begin again without points.
+    ResetTalents,
     /// Rule from another province.
     Capital(usize),
     /// Take command of a free region in an online game.
@@ -441,6 +462,10 @@ pub enum Command {
     Tax(usize, u32),
     /// One tax rate in every province of the commanding region.
     TaxRegion(u32),
+    /// Win the trust of a province of one's own, or guard it against spies.
+    Care(usize, crate::trust::Care),
+    /// Open or close the border of a province to other governments.
+    Border(crate::borders::Action),
     Send {
         from: usize,
         to: usize,
@@ -452,10 +477,15 @@ pub enum Command {
         owner: usize,
         population: u32,
         troops: u32,
-        jobs: u32,
-        happiness: u32,
-        taxes: u32,
-        wealth: u32,
+        /// These four stay as they are without a number, for whoever cannot read them.
+        #[serde(default)]
+        jobs: Option<u32>,
+        #[serde(default)]
+        happiness: Option<u32>,
+        #[serde(default)]
+        taxes: Option<u32>,
+        #[serde(default)]
+        wealth: Option<u32>,
         support: u32,
         whole: bool,
     },
@@ -534,6 +564,11 @@ impl Game {
                     taxes: 16 + n % 21,
                     wealth: 40 + n % 51,
                     influence: [0; 20],
+                    trust: 0,
+                    guard: 0,
+                    cared: [None; 2],
+                    border: Default::default(),
+                    veil: None,
                 };
                 match p.code.as_str() {
                     "RM" => {
@@ -602,6 +637,7 @@ impl Game {
             neutrals: vec![],
             harbors: Default::default(),
             unseen: vec![],
+            books: Default::default(),
             log: vec![],
         };
         for d in &mut g.network.regions {
@@ -746,6 +782,9 @@ impl Game {
             InvestTech(id, n, paid) => self.invest_tech(id, n, paid)?,
             Spy(i, op) => self.send_spy(w, i, op)?,
             TrainSpy => self.train_spy()?,
+            PostSpy(i, focus) => self.post_spy(w, i, focus)?,
+            Refocus(i, focus) => self.refocus(i, focus)?,
+            RecallSpy(i) => self.recall_spy(i)?,
             Rush(i, key) => self.rush(w, i, key)?,
             Junction(order) => self.road_order(w, order)?,
             Harbor(action) => self.harbor_order(w, action)?,
@@ -782,6 +821,9 @@ impl Game {
             Message { to, text } => self.write_message(to, &text)?,
             ReadMessages(from) => self.read_messages(from),
             Reform(form, cards) => self.reform(form, cards)?,
+            Talents(new) => self.learn_talents(new)?,
+            Govern(form, cards, new) => self.govern(form, cards, new)?,
+            ResetTalents => self.reset_talents()?,
             Capital(i) => self.move_capital(w, i)?,
             Join { region: n, name } => {
                 self.seat(n, &name, false)?;
@@ -917,6 +959,8 @@ impl Game {
                 }
                 self.note("coins", t!("game.taxes_set_every_province", v), None);
             }
+            Care(i, care) => self.care(w, i, care)?,
+            Border(action) => self.draw_border(w, action)?,
             Send {
                 from,
                 to,
@@ -945,8 +989,9 @@ impl Game {
                 valid(target)?;
                 region(owner)?;
                 check(
-                    [jobs, happiness, taxes, wealth, support]
+                    [jobs, happiness, taxes, wealth, Some(support)]
                         .into_iter()
+                        .flatten()
                         .all(|v| v <= 100),
                     t!("game.percentages_campaign_points_must"),
                 )?;
@@ -968,10 +1013,10 @@ impl Game {
                             p.population = population;
                             p.influence[r] = support
                         }
-                        p.jobs = jobs;
-                        p.happiness = happiness;
-                        p.taxes = taxes;
-                        p.wealth = wealth;
+                        p.jobs = jobs.unwrap_or(p.jobs);
+                        p.happiness = happiness.unwrap_or(p.happiness);
+                        p.taxes = taxes.unwrap_or(p.taxes);
+                        p.wealth = wealth.unwrap_or(p.wealth);
                     }
                 }
                 let name = if whole {
@@ -1017,7 +1062,6 @@ impl Game {
             self.finish_harbors(w);
             if self.now == night {
                 self.trade.yesterday = std::mem::take(&mut self.trade.today);
-                self.trade.partners = [0; 20];
             }
             self.unload(w);
             if self.now == night {

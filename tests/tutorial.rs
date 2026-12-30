@@ -176,25 +176,23 @@ fn trade() {
     let mut c = Class::begin(Lesson::Trade);
     let i = c.id(HOME);
     let mut iron = c.g.network.commerce.listings.iter().filter(|l| l.good == 4);
-    let listing = iron.next().expect("Somebody sells iron").id;
+    let listing = iron.next().expect("A player sells iron").id;
     let take = Trade::Take {
         listing,
         province: i,
     };
     c.order(Command::Trade(take), 1);
-    // Some town nearby buys wood.
-    let deal = |other: usize| Deal {
+    // Wood goes to the other province.
+    let deal = Deal {
         region: REGION,
         home: i,
-        other,
-        partner: c.g.provinces[other].owner,
+        other: c.id(SECOND),
+        partner: REGION,
         good: 1,
         amount: 100,
         import: false,
     };
-    let towns = (0..c.w.places.len()).filter(|&j| !c.g.owns(j)).map(deal);
-    let mut quotes = towns.filter_map(|d| Some((d, c.g.quote(&c.w, d).ok()?.net(d))));
-    let (deal, net) = quotes.find(|q| q.1 > 0).expect("A town that buys wood");
+    let net = c.g.quote(&c.w, deal).unwrap().net(deal);
     c.order(Command::Exchange(deal, net, false), 1);
     let post = Trade::Post {
         province: i,

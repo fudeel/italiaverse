@@ -2,7 +2,9 @@
 //! thing to press from what is on the screen, so a player who wanders off is led back, and
 //! `web/coach.js` points at it and takes the color out of everything else.
 use super::{
+    barter::Partner,
     command::Source,
+    economy::{BARTER, MARKET},
     warehouse::{BUY, SELL},
     *,
 };
@@ -271,7 +273,10 @@ impl App {
                     "#panel [data-action='choose-product']",
                     t!("production.change"),
                 );
-                v.press("#panel [data-action='economy_tab:0']", t!("word.goods"))
+                v.press(
+                    &format!("#panel [data-action='economy_tab:{PRODUCTION}']"),
+                    t!("economy.production"),
+                )
             }
             (Lesson::Economy, 1) => {
                 if self.astray(&mut v, 1) || self.elsewhere(&mut v, home) {
@@ -481,19 +486,28 @@ impl App {
         }
     }
     fn to_trade(&self, v: &mut Cues, goal: usize) {
-        if !self.dialog.is_empty() && self.dialog != "exchange" {
+        if !self.dialog.is_empty() {
             self.astray(v, 1);
             return;
         }
-        let open = self.layer == 1 && self.show && self.economy_tab == 1;
-        if !open {
-            return v.press("[data-action='marketplace']", t!("word.trade"));
+        let (page, label) = match goal {
+            1 => (BARTER, t!("economy.exchange")),
+            _ => (MARKET, t!("economy.market")),
+        };
+        if self.layer != 1 || !self.show {
+            return v.press("[data-action='marketplace']", t!("economy.market"));
+        }
+        if self.economy_tab != page {
+            return v.press(
+                &format!("#panel nav [data-action='economy_tab:{page}']"),
+                label,
+            );
         }
         let buying = self.trade_side == BUY;
         let side = |v: &mut Cues, side: usize, label: &str| {
             v.press(&format!("#panel [data-action='trade-side:{side}']"), label)
         };
-        // Iron to buy, wood for a town nearby and stone for everybody.
+        // Iron to buy, wood for the other province and stone for everybody.
         let good_at = [4, 1, 2][goal.min(2)];
         let ware = |v: &mut Cues| {
             v.say(
@@ -504,16 +518,21 @@ impl App {
         match goal {
             0 if !buying => side(v, BUY, t!("warehouse.buy")),
             0 if self.market_good != good_at => ware(v),
+            0 if self.till.is_some() => v.press("#panel form.till .primary:not([disabled])", "OK"),
             0 => v.say(
-                &format!("#panel {}", act("{\"Trade\":{\"Take\"")),
+                "#panel [data-action^='till:buy:']:not([disabled])",
                 t!("tutorial.buy_this"),
             ),
+            1 if self.swap.with != Partner::Own => {
+                v.press("#panel [data-action='partner:0']", t!("trade.my_provinces"))
+            }
+            1 if self.swap.load != good_at => v.say(
+                &format!("#panel [data-action='move-good:{good_at}']"),
+                &t!("tutorial.choose", good(good_at)),
+            ),
+            1 => v.press("#move-out .primary:not([disabled])", t!("word.send")),
             _ if buying => side(v, SELL, t!("warehouse.sell")),
             _ if self.market_good != good_at => ware(v),
-            1 => v.say(
-                &format!("#town-trades {}", act("{\"Exchange\"")),
-                t!("tutorial.sell_this"),
-            ),
             _ => {
                 v.say(
                     "#panel form.post input[name=price]:invalid",

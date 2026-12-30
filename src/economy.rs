@@ -2,7 +2,6 @@
 use crate::{
     camp::{Camp, MAX_STOCK},
     catalog::{good, some_good},
-    diplomacy::FRIEND,
     game::{Game, Province, Scale},
     geo::{REGIONS, World},
     passage::Travel,
@@ -14,7 +13,6 @@ use serde::{Deserialize, Serialize};
 pub const LOT: i64 = 50;
 pub const MAX_LOTS: i64 = 10;
 pub const DELIVERIES: u8 = 7;
-pub const GOODWILL: i16 = 3;
 /// What a town does with its food, wood or stone.
 pub fn program(k: usize) -> &'static str {
     [
@@ -47,6 +45,9 @@ impl Deal {
     }
     pub fn domestic(self) -> bool {
         self.region == self.partner
+    }
+    fn sized(self) -> bool {
+        (1..=LOT * MAX_LOTS).contains(&self.amount)
     }
 }
 
@@ -81,7 +82,6 @@ pub struct Trade {
     next_id: u32,
     pub today: [i64; 20],
     pub yesterday: [i64; 20],
-    pub partners: [u32; 20],
 }
 
 impl Camp {
@@ -195,6 +195,7 @@ impl Game {
         for (i, (c, p)) in self.camps.iter_mut().zip(&mut self.provinces).enumerate() {
             let needs = demand[i];
             p.day(bonus[i]);
+            p.forget();
             for (k, need) in needs.into_iter().enumerate() {
                 c.stores[k] -= need * 5;
                 if c.stores[k] < 0 {
@@ -239,17 +240,12 @@ impl Game {
         if self.provinces[d.home].owner != d.region || self.provinces[d.other].owner != d.partner {
             return Err(t!("economy.control_changed_choose_new").into());
         }
-        if d.amount < LOT || d.amount > LOT * MAX_LOTS || d.amount % LOT != 0 {
+        // Other regions sell and buy on the market, when their players want to.
+        if !d.domestic() {
+            return Err(t!("economy.only_own_provinces").into());
+        }
+        if !d.sized() {
             return Err(t!("economy.trade_50_500_units").into());
-        }
-        if d.partner != d.region
-            && self.human(d.partner)
-            && !self.diplomacy.pact(d.region, d.partner)
-        {
-            return Err(t!("economy.negotiate_trade_pact_player").into());
-        }
-        if let Some(reason) = self.diplomacy.block(d.region, d.partner) {
-            return Err(reason.into());
         }
         Ok(())
     }
@@ -269,35 +265,12 @@ impl Game {
         if room < d.amount {
             return Err(t!("economy.only_spaces_left_at", room));
         }
-        if !d.domestic() {
-            let reserve = self.provinces[d.other].needs(d.other, self.scale)[k];
-            if d.import && stock - d.amount < reserve / 5 {
-                return Err(t!("economy.seller_keeps_units_reserve", reserve / 5));
-            }
-            if !d.import && self.camps[dst].stores[k] / 5 + inbound + d.amount > 2 * reserve {
-                return Err(t!("economy.buyer_already_has_two").into());
-            }
-            let partner = self.regions[d.partner].gold + if d.import { q.value } else { -q.value };
-            if partner > self.trade.gold_limit(d.partner) {
-                return Err(t!("economy.partner_treasury_full").into());
-            }
-            if !d.import && partner < 100 {
-                return Err(t!("economy.buyer_needs_keep_100").into());
-            }
-        }
-        if !d.domestic() && q.proceeds(d) <= 0 {
-            return Err(t!("economy.freight_exceeds_sale_price").into());
-        }
-        let treasury = self.regions[d.region].gold + q.net(d);
-        if treasury < 0 {
+        if self.regions[d.region].gold + q.net(d) < 0 {
             return Err(t!("economy.not_enough_gold_shipment").into());
-        }
-        if treasury > self.trade.gold_limit(d.region) {
-            return Err(t!("economy.treasury_full").into());
         }
         Ok(())
     }
-    /// Cargo may cross the areas of both partners and passage either one holds.
+    /// Cargo may cross the own areas and those that others open to it.
     pub fn cargo_route(&self, w: &World, d: Deal) -> Result<Trip, String> {
         let (src, dst) = d.endpoints();
         let travel = Travel::Cargo {
@@ -308,14 +281,14 @@ impl Game {
     }
     pub fn quote(&self, w: &World, d: Deal) -> Result<Quote, String> {
         self.check_deal(d)?;
-        let lots = d.amount / LOT;
+        let lots = (d.amount + LOT - 1) / LOT;
         let trip = self.cargo_route(w, d)?;
         let x = &crate::catalog::PRICES.exchange;
         let distance_fee = i64::from(trip.km) / x.km_per_gold + trip.crossings(w) as i64;
         let halls = i64::from(self.provinces[d.home].civic.market)
             + i64::from(self.provinces[d.other].civic.market);
         let m = self.mods(d.region);
-        let mut q = Quote {
+        let q = Quote {
             value: 0,
             freight: if self.crew(w, d) > 0 {
                 0
@@ -324,39 +297,8 @@ impl Game {
             },
             duty: 0,
         };
-        if !d.domestic() {
-            let merchant = &self.provinces[d.other];
-            let demand = merchant.needs(d.other, self.scale)[d.good];
-            let stock =
-                self.camps[d.other].stores[d.good] / 5 + self.trade.incoming(d.other)[d.good];
-            // Price each lot at its midpoint so selling it back cannot exploit a price step.
-            for lot in 0..lots {
-                let step = LOT * lot + LOT / 2;
-                let mid = stock + if d.import { -step } else { step };
-                let scarcity = ((demand - mid) * 12 / demand).clamp(-12, 12);
-                let base = [x.food_lot, x.wood_lot, x.stone_lot][d.good]
-                    + merchant.wealth as i64 / 15
-                    + scarcity;
-                q.value += (base + if d.import { x.spread } else { -x.spread }).max(1);
-            }
-            let ties = &self.diplomacy;
-            let rate = if ties.pact(d.region, d.partner) {
-                0
-            } else if ties.mutual(d.region, d.partner) >= FRIEND {
-                x.friendly_duty_pct
-            } else if ties.mutual(d.region, d.partner) < 0 {
-                x.hostile_duty_pct
-            } else {
-                x.neutral_duty_pct
-            };
-            let rate = if m.duty_half { rate / 2 } else { rate };
-            q.duty = (q.value * rate + 99) / 100;
-        }
         self.available(d, q)?;
         Ok(q)
-    }
-    pub fn goodwill_available(&self, d: Deal) -> bool {
-        !d.domestic() && self.trade.partners[d.region] & (1 << d.partner) == 0
     }
     pub(crate) fn exchange(
         &mut self,
@@ -487,8 +429,7 @@ impl Game {
                 || d.region >= 20
                 || d.partner >= 20
                 || d.good >= 3
-                || !(LOT..=MAX_LOTS * LOT).contains(&d.amount)
-                || d.amount % LOT != 0
+                || !d.sized()
                 || s.id >= self.trade.next_shipment
                 || last.is_some_and(|id| id >= s.id)
                 || s.start < 0

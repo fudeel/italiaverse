@@ -1,5 +1,5 @@
 // The players' own pages: games, one game, a new game, the token store and the account.
-import {$,$$,t,locale,esc,money,number,count,noun,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,real,weatherSwitch,nonce,play,icon,crest,logo,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
+import {$,$$,t,locale,esc,money,number,count,noun,date,gameDate,gameDay,gameYear,gameTime,ago,pacing,real,weatherSwitch,nonce,play,icon,crest,logo,person,foot,tongue,message,ask,api as call,submit,actions,copy,input,button} from "./kit.js";
 import {HUES,SEATS} from "./regions.js";
 import {draw,regions as shapes} from "./atlas.js";
 import {raise} from "./stage.js";
@@ -22,7 +22,7 @@ async function api(name,data) {
   }
 }
 function header() {
-  const nav=user?[["/game","flag",t("pages.my_games")],["/game/credits","token",t("word.tokens")],["/game/account","user",t("pages.account")],...(session.admin?[["/admin","shield",t("pages.admin")]]:[])]:[];
+  const nav=user?[["/game","flag",t("pages.my_games")],["/game/credits","store",t("word.store")],...(session.admin?[["/admin","shield",t("pages.admin")]]:[])]:[];
   const here=path.startsWith("/game/")&&!/credits|account/.test(path)?"/game":path;
   $("#mast").innerHTML=`${logo("/")}<nav aria-label="${t("portal.main")}">${nav.map(([url,k,label])=>`<a class="${here===url?"on":""}" ${here===url?'aria-current="page"':""} href="${url}">${icon(k)}${label}</a>`).join("")}</nav>
     <div class="tools">${user?`<a class="purse" href="/game/credits" aria-label="${t("portal.tokens")}">${icon("token")}<b id="balance">${number(session.balance)}</b></a>`:
@@ -34,6 +34,7 @@ function header() {
   if(session.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(session.notice)}</p>`);
   $("#foot").innerHTML=foot(session);
   tongue($("#mast .tools"));
+  if(user)$("#mast .tools").insertAdjacentHTML("beforeend",person(user,here.endsWith("/account")));
 }
 function page(title,html,{lead="",controls="",back=""}={}) {
   document.title=t("pages.title",title);
@@ -409,7 +410,7 @@ async function store(result) {
   const locked=mails&&!user.verified;
   const unit=p=>p.cents/p.coins,dear=Math.max(...packs.map(unit)),best=packs.reduce((a,b)=>unit(b)<unit(a)?b:a,packs[0]);
   const how={local:t("portal.test_store_nothing_charged"),test:t("portal.test_store_pay_stripe"),live:t("portal.one_payment_through")}[mode];
-  page(t("word.tokens"),`${result?receipt(result):""}<section class="card"><div class="head"><div class="big-number">${icon("token")}<span id="held">${number(wallet.balance)}</span></div>
+  page(t("word.store"),`${result?receipt(result):""}<section class="card"><div class="head"><div class="big-number">${icon("token")}<span id="held">${number(wallet.balance)}</span></div>
       <a class="${result?.status==="paid"?"gold":"ghost"}" href="${/^[a-f0-9]{64}$/.test(asked)?play(asked):"/game"}">${icon("play")}${/^[a-f0-9]{64}$/.test(asked)?t("portal.back_game"):t("pages.my_games")}</a></div>${note?`<br><p class="gain" role="status">${esc(note)}</p>`:""}</section>
     <h2 class="section-title">${t("portal.get_more")}</h2>
     ${open&&locked?`<section class="card confirm"><h2>${icon("mail")}${t("portal.confirm_to_buy")}</h2>${user.email.includes("@")?`<p>${esc(t("portal.confirm_to_buy_why",user.email))}</p><br><div class="line"><button class="gold small" id="mail">${t("portal.send_mail")}</button><button class="ghost small" id="done">${t("portal.have_confirmed")}</button></div>`:

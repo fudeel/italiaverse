@@ -52,10 +52,10 @@ impl Game {
         let d = &self.diplomacy;
         let mut passage = d.passage.iter().filter(|p| p.until > self.now);
         let mut guests = self.network.guests.iter();
+        let uninvited = |i: usize| self.provinces[i].owner == b && !self.admits(i, a);
         !self.friends(a, b)
-            && !d.open_borders(b, a)
             && !passage.any(|p| (p.owner, p.guest) == (b, a))
-            && guests.any(|g| g.region == a && self.provinces[g.province].owner == b)
+            && guests.any(|g| g.region == a && uninvited(g.province))
     }
     /// Everywhere a government has guests, by local area.
     pub fn lodgings(&self, w: &World, r: usize) -> Vec<usize> {
@@ -112,7 +112,7 @@ impl Game {
     /// What the friends of a garrison add to it against an attacker, from the same shelter.
     pub(crate) fn backing(&self, i: usize, attacker: usize, when: i64) -> Force {
         let foes = self.rivals(i, None, attacker);
-        let shelter = (110 + self.provinces[i].happiness / 5) as u64;
+        let shelter = u64::from(self.provinces[i].shelter());
         let mut all = Force::default();
         for g in &self.network.guests {
             if (g.province, g.junction) == (i, None) && foes.contains(&g.region) {

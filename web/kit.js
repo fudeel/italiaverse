@@ -41,6 +41,7 @@ const paths={
   play:"M7 4 20 12 7 20Z",arrow:"M4 12H20M13 5 20 12 13 19",back:"M20 12H4M11 5 4 12 11 19",down:"M12 4V20M5 13 12 20 19 13",
   user:"M5 21v-2a7 5 0 0 1 14 0v2M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   token:"M12 2 21 7V17L12 22 3 17V7ZM8 9l4 7 4-7",
+  store:"M4.5 8H19.5L20.5 21.5H3.5ZM8.5 11V6.5a3.5 3.5 0 0 1 7 0V11",
   add:"M12 4V20M4 12H20",check:"M4 12l5 5L20 6",close:"M5 5 19 19M19 5 5 19",copy:"M8 8H20V21H8ZM4 16V3H15",link:"M10 14 14 10M8 11l-3 3a4 4 0 0 0 5.5 5.5l3-3M16 13l3-3A4 4 0 0 0 13.5 4.500l-3 3",
   flag:"M5 22V3M5 4c6-5 8 4 15 0v10c-7 4-9-5-15 0",shield:"M12 2 21 6v5q0 7-9 11Q3 18 3 11V6ZM8 12l3 3 5-6",
   bank:"M2 9 12 3 22 9ZM3 21H21M5 18V11M10 18V11M14 18V11M19 18V11",
@@ -68,6 +69,9 @@ ${[1,-1].map(s=>`<g transform="translate(${s===1?0:54}) scale(${s} 1)" fill="cur
 ${[[-1,0],[1,1],[2,2],[4,3],[7,4],[12,5]].map(([x,i])=>`<path transform="translate(${8+x+(i-2)**2*.38} ${20+5*i}) rotate(${-8-13*i})" d="M0 5Q-6 0-5-6Q1-3 0 5"/>`).join("")}</g>`).join("")}
 </svg>`;
 export const logo=(href="/",clip)=>`<a class="brand" href="${href}" aria-label="${t("pages.home")}">${crest(clip)}<span>risorgimento</span></a>`;
+
+// The way to the account at the end of every header, where the bar of the game has it too.
+export const person=(user,on)=>`<a class="person ${on?"on":""}" ${on?'aria-current="page"':""} href="/game/account" aria-label="${t("pages.account")}"><i>${icon("user")}</i><span><b>${esc(user.name)}</b><small>${t("pages.account")}</small></span></a>`;
 
 // The choice of a language in a header, which has room for its code only.
 export function tongue(root) {

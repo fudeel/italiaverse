@@ -23,7 +23,7 @@ The browser remembers its region in the simulation under the address you used, s
 1. Create a player account. Without [Firebase](#accounts-at-firebase) the email is only a name to sign in with, and nothing is ever sent to it. Use **Account → Create a code** and save the one-use recovery code privately. Regenerating it or changing your password invalidates the previous code. Without Firebase and without the code nobody can set a forgotten password themselves.
 2. **My games** opens. To play with everybody, choose a free region of the live game on top or of any other public game. A region picked on the home page is already chosen. For a game of your own, select **New private game**. Each new region starts with the existing 15 troops and 12 workers. Select **Friends** to allow other players. The host of the game copies its invite link from the page of the game. Friends open the link, or sign in on the same host, select **Join with a code** and enter the code. Players cannot open public games.
 3. The clock starts on creation, on the date and the time in Italy. With **Fast**, one simulated minute takes one real second and a full day 24 minutes. With **Real time** the game stays on the Italian clock, and a switch gives it the real weather. The host of the game can pause the clock for everyone, change to real time or run it at 2×, 5× or 10×. After a break a game in real time goes on at the current time. Use **V** to track victory. Archive hides a game on your own dashboard while the game continues.
-4. Open the token button in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
+4. Open the tokens beside the **Store** in the top bar. Pick a boost, check its cost and confirm. Tokens belong to the account, while the reward belongs to that player's region in the selected campaign. The game records the boost in public history.
 5. The host measures elapsed time from the saved timestamp. Opening the dashboard or a campaign, joining, or submitting an order processes every intervening event and midnight, even after a restart. Finished games retain their final result.
 
 ### Hosting a game
@@ -71,7 +71,7 @@ Without Firebase, passwords use a unique salt and PBKDF2-HMAC-SHA256 with 600,00
 
 ## Accounts at Firebase
 
-With `FIREBASE_KEY` the passwords are at Firebase Authentication. The game keeps its own accounts, sessions and games, and the server alone talks to Google: no page loads anything from there, and no key ever reaches a browser. Firestore gets a copy for the owner to read. **Nothing in the game reads Firestore, so a change made there changes nothing here.** Its rules can stay closed to everybody.
+With `FIREBASE_PRIVATE_KEY` the passwords are at Firebase Authentication. The game keeps its own accounts, sessions and games, and the server alone talks to Google: no page loads anything from there, and no key ever reaches a browser. Firestore gets a copy for the owner to read. **Nothing in the game reads Firestore, so a change made there changes nothing here.** Its rules can stay closed to everybody.
 
 | Collection | A document is | What is in it |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ With `FIREBASE_KEY` the passwords are at Firebase Authentication. The game keeps
 
 **Signing up** sends an email with a link, and a line on top of the pages says so until the address is confirmed. A new address has to be confirmed again. A new password signs every other device out, also one that was set with an email.
 
-**Google.** The browser goes to Google and comes back to `/game/google` with a code, which the server exchanges. An address that has an account already opens that account. If nobody ever confirmed it, its old password, recovery code and sessions end, because Google has just proved whose address it is. Whoever has only Google confirms something important by coming from there again, within ten minutes.
+**Google.** The browser goes to Google and comes back to `/game/google` with a code, which the server exchanges. An address that has an account already opens that account. If nobody ever confirmed it, its old password, recovery code and sessions end, because Google has just proved whose address it is. **Google opens an account and does not confirm its address:** players who come from there get the same email as everybody else, and buy only after they open its link. Players whom Google alone had confirmed before that rule got the email at the first start with it. Whoever has only Google confirms something important by coming from there again, within ten minutes.
 
 **The administrator** begins with the user name `admin` and no address, so Firebase cannot know them. `IV_ADMIN_EMAIL` gives them one, once. The user name still works for signing in. A password under 12 characters, such as the first one, never moves to Firebase.
 
@@ -93,13 +93,15 @@ Delete accounts here, not in the console of Firebase. A deleted account leaves A
 
 ## Configuration
 
-Copy `.env.example` to `.env` next to the executable if configuration is needed. Every key and setting is there, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. The JSON of Firebase can stand there over many lines, as its console gives it. On a server, 5 in the menu of `risorgimento-deploy.exe` opens this file in Notepad. `--check` tries them and changes nothing. Environment variables override the file. Restart after changes. Keep this file and exports out of version control and outside public static directories.
+Every key and setting is in `risorgimento.env` next to the executable, one per line, with no trailing comments, and `src/platform/config.rs` is the only file that reads them. The repository has this file without the keys. On a server the file is `.env` in the data folder, and 5 in the menu of `risorgimento-deploy.exe` sends the settings there. `--check` tries them and changes nothing. Environment variables override both files, and `risorgimento.env` overrides `.env`. Restart after changes. Never commit a key, and keep exports out of version control and outside public static directories.
 
 | Variable | Default and purpose |
 | --- | --- |
 | `IV_DATABASE_PATH` | `saves/italia.sqlite3` relative to the executable. Use a persistent local volume for a server. |
 | `IV_PUBLIC_URL` | Blank locally. Use an HTTPS origin such as `https://play.example.org` behind a reverse proxy. |
-| `FIREBASE_KEY` | The service account of Firebase: the name of its JSON file, or the JSON itself on one line. Blank keeps the accounts on this server alone. |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` | The project of Firebase and the address of its service account, from the JSON file of that account. |
+| `FIREBASE_PRIVATE_KEY` | Its private key, as in the JSON file. Blank keeps the accounts on this server alone. |
+| `FIREBASE_KEY` | Instead of these three: all of the JSON, or the name of its file. |
 | `IV_ADMIN_EMAIL` | The address for the first administrator, whose user name is `admin`. Used once, while they have none. |
 | `STRIPE_SECRET_KEY` | The secret or restricted key of Stripe. A live one needs `IV_PUBLIC_URL`. |
 | `STRIPE_WEBHOOK_SECRET` | Usually blank, because the server makes its own webhook. Set it only for one made by hand or for `stripe listen`. |
@@ -121,12 +123,14 @@ With live keys the store stays closed until the server has Firebase, an administ
 
 50 tokens buy 500 regional gold, 30 buy 25 influence and 10 buy 10 construction tokens. Change the boosts under **Administration → Token store**. Each of the eight tutorials on the dashboard gives 5 tokens the first time that a player completes it, so an account gets 40 at most. The number is `lesson` in `data/prices.json`.
 
-1. Only a player with a confirmed address can buy. The server checks it, not only the page.
+1. Only a player who opened the link in the email can buy, with a password or with Google. The server checks it, not only the page.
 2. The player pays on the page of Stripe. The session and the payment carry who buys what in their metadata: the number of the order, the UID, the number of the account, name, email, whether it is confirmed, whether Google is linked, the date they joined, product, price, tokens and site. So a dispute can be answered from the dashboard of Stripe alone.
-3. The server registers its webhook at `/api/stripe/webhook` by itself, keeps the secret in the database and makes a new one when somebody deleted it. It checks the signature over the raw body within five minutes, then the session, the reference, the currency, the amount, the status and live or test mode.
+3. The server registers its webhook at `/api/stripe/webhook` by itself, keeps the secret in the database and makes a new one when somebody deleted it. It checks the signature over the raw body within five minutes, then the session, the reference, the currency, the price, the status and live or test mode. A tax that Stripe adds to the price is fine.
 4. The tokens come in once, through whatever is first: the webhook, the page the player returns to, or a question of the server every five minutes about orders without an end. The page says **Payment complete**, **failed**, **cancelled** or that the bank takes its time, and goes on by itself when that changes. In a game a line says that new tokens came in.
 5. A full refund or a dispute takes the tokens of that purchase back, also when the player already spent some, so a balance can go below zero. A dispute you win returns them. A refund from the page of a player is sent to Stripe as well. Partial refunds and spent boosts are left as they are.
-6. Try it with a test key first, and with the card 4242 4242 4242 4242.
+6. The dashboard decides about [Managed Payments](https://dashboard.stripe.com/settings/managed-payments), which is on for new accounts. With it Stripe is the seller, takes care of VAT and shows the price in the money of the player, for a fee of its own. The game sends nothing about taxes or currencies, so it works with and without. A price without the tax in it gets the tax on top on the page of Stripe.
+7. When Stripe refuses a purchase, the player reads that nothing was paid. An administrator who tries to buy reads the reason too, and it is in the log.
+8. Try it with a test key first, and with the card 4242 4242 4242 4242.
 
 ## Linux
 

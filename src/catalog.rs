@@ -6,7 +6,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
-pub const HOURS_48: i64 = 2880;
 /// How many goods there are. Food, wood and stone, the first three, are the supplies of a town.
 pub const GOODS: usize = 8;
 /// The name of a good.
@@ -57,6 +56,37 @@ pub fn known(name: &str) -> &str {
         "Informants" => t!("research.informants"),
         "Counter-intelligence" => t!("research.counterintelligence"),
         "Double agents" => t!("research.double_agents"),
+        "Propaganda" => t!("mission.propaganda"),
+        "Economy" => t!("word.economy"),
+        "Diplomacy" => t!("word.diplomacy"),
+        "Patriotic press" => t!("talents.press"),
+        "Street orators" => t!("talents.orators"),
+        "Public rallies" => t!("talents.rallies"),
+        "Counter-propaganda" => t!("talents.rebuttal"),
+        "Political clubs" => t!("talents.clubs"),
+        "Songs and flags" => t!("talents.anthems"),
+        "Voice of the nation" => t!("talents.voice"),
+        "Fair taxes" => t!("talents.fair_taxes"),
+        "Good administration" => t!("talents.thrift"),
+        "Cooperatives" => t!("talents.cooperatives"),
+        "Master builders" => t!("talents.builders"),
+        "Public schools" => t!("talents.schools"),
+        "Chambers of commerce" => t!("talents.chambers"),
+        "Economic miracle" => t!("talents.boom"),
+        "Consulates" => t!("talents.consuls"),
+        "Good manners" => t!("talents.manners"),
+        "Border guards" => t!("talents.border_guards"),
+        "Trade treaties" => t!("talents.trade_treaties"),
+        "Secret service" => t!("talents.secret_service"),
+        "Permanent embassies" => t!("talents.embassies"),
+        "Concert of nations" => t!("talents.concert"),
+        "National guard" => t!("talents.national_guard"),
+        "Drill" => t!("talents.drill"),
+        "Army supply" => t!("talents.supply"),
+        "Forced marches" => t!("talents.forced_marches"),
+        "Chosen officers" => t!("talents.officers"),
+        "Military engineers" => t!("talents.sappers"),
+        "Spirit of the Thousand" => t!("talents.thousand"),
         "Treasury grant" => t!("boost.treasury_grant"),
         "Diplomatic support" => t!("boost.diplomatic_support"),
         "Construction tokens" => t!("boost.construction_tokens"),
@@ -129,18 +159,15 @@ pub struct Boost {
     #[serde(default)]
     pub tokens: i64,
 }
+/// Freight between own provinces, and what 50 units of a good are worth. Older files also have
+/// the duties of the time when towns abroad traded.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Exchange {
     pub food_lot: i64,
     pub wood_lot: i64,
     pub stone_lot: i64,
-    pub spread: i64,
     pub base_freight: i64,
     pub km_per_gold: i64,
-    pub friendly_duty_pct: i64,
-    pub neutral_duty_pct: i64,
-    pub hostile_duty_pct: i64,
 }
 /// Units a province makes in a day of the good it works on. The goods without a common yield are
 /// rare: only the provinces with a deposit make them.
@@ -166,9 +193,9 @@ pub struct Catalog {
     pub warehouse_capacity: i64,
     #[serde(default)]
     pub production: Production,
-    /// Gold for one unit where computer governments sell their surplus. They keep what costs 0.
-    #[serde(default)]
-    pub surplus_price: Stock,
+    /// What one unit is worth in gold, to suggest a price for goods against goods.
+    #[serde(default, alias = "surplus_price")]
+    pub base_price: Stock,
     /// Tokens for a player who completes a tutorial, once for each.
     #[serde(default = "lesson_tokens")]
     pub lesson: i64,
@@ -182,14 +209,21 @@ fn lesson_tokens() -> i64 {
 const DEFAULT_PRICES: &str = include_str!("../data/prices.json");
 const DEFAULT_TREE: &str = include_str!("../data/research.json");
 const DEFAULT_CONQUEST: &str = include_str!("../data/conquest.json");
-static SOURCES: std::sync::OnceLock<(String, String, String)> = std::sync::OnceLock::new();
+const DEFAULT_POLITICS: &str = include_str!("../data/politics.json");
+/// The files as the browser gets them: prices, research, conquest and politics.
+pub type Sources = (String, String, String, String);
+static SOURCES: std::sync::OnceLock<Sources> = std::sync::OnceLock::new();
+pub(crate) fn politics_source() -> &'static str {
+    SOURCES.get().map_or(DEFAULT_POLITICS, |v| &v.3)
+}
 /// The browser receives a snapshot before constructing the world. Game commands
 /// never supply prices. A portable binary also works without the data directory.
-pub fn configure(prices: String, research: String, conquest: String) {
-    if SOURCES.set((prices, research, conquest)).is_ok() {
+pub fn configure(sources: Sources) {
+    if SOURCES.set(sources).is_ok() {
         LazyLock::force(&PRICES);
         LazyLock::force(&TREE);
         LazyLock::force(&CONQUEST);
+        LazyLock::force(&crate::talents::POLITICS);
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -201,15 +235,15 @@ pub fn load_files() {
             Err(e) => panic!("Cannot load {path}: {e}"),
         }
     }
-    configure(
+    configure((
         read("data/prices.json", DEFAULT_PRICES),
         read("data/research.json", DEFAULT_TREE),
         read("data/conquest.json", DEFAULT_CONQUEST),
-    )
+        read("data/politics.json", DEFAULT_POLITICS),
+    ))
 }
 pub fn snapshot() -> String {
-    let (p, t, c) = SOURCES.get().expect("Load catalogue first");
-    serde_json::to_string(&(p, t, c)).unwrap()
+    serde_json::to_string(SOURCES.get().expect("Load catalogue first")).unwrap()
 }
 pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     let c: Catalog = serde_json::from_str(SOURCES.get().map_or(DEFAULT_PRICES, |v| &v.0))
@@ -218,18 +252,9 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     let x = &c.exchange;
     assert!(
         (1..=1_000_000).contains(&x.km_per_gold)
-            && [
-                x.food_lot,
-                x.wood_lot,
-                x.stone_lot,
-                x.spread,
-                x.base_freight
-            ]
-            .iter()
-            .all(|v| (0..=1_000_000).contains(v))
-            && [x.friendly_duty_pct, x.neutral_duty_pct, x.hostile_duty_pct]
+            && [x.food_lot, x.wood_lot, x.stone_lot, x.base_freight]
                 .iter()
-                .all(|v| (0..=100).contains(v)),
+                .all(|v| (0..=1_000_000).contains(v)),
         "Invalid exchange prices"
     );
     // Custom files may leave out research projects.
@@ -252,7 +277,7 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
             && (c.production.common.iter().chain(&c.production.rich))
                 .all(|v| (0..=1_000_000).contains(v))
             && (0..=1_000_000).contains(&c.production.setup_minutes)
-            && c.surplus_price.iter().all(|v| (0..=10_000).contains(v))
+            && c.base_price.iter().all(|v| (0..=10_000).contains(v))
             && (0..=1_000_000).contains(&c.starting_tokens)
             && (0..=1_000_000).contains(&c.lesson)
     );
@@ -536,11 +561,16 @@ impl Development {
             .sum::<i64>()
             .clamp(0, 80)
     }
-    pub fn minutes(&self, minutes: i64, build: bool) -> i64 {
-        ((minutes * (100 - self.bonus(build)) + 99) / 100).max(1)
-    }
 }
 impl Game {
+    /// Minutes that a construction or a training takes with the research and the talents of a
+    /// government.
+    pub fn work_minutes(&self, r: usize, minutes: i64, build: bool) -> i64 {
+        let m = self.mods(r);
+        let talent = if build { m.build } else { m.train };
+        let less = (self.network.regions[r].bonus(build) - talent).clamp(0, 80);
+        ((minutes * (100 - less) + 99) / 100).max(1)
+    }
     pub fn study_check(&self, t: &Technology) -> Result<(), String> {
         let r = self.region;
         let d = &self.network.regions[r];
@@ -617,7 +647,7 @@ impl Game {
         let minutes = if matches!(t, Task::Research(_)) {
             0
         } else {
-            self.network.regions[self.region].minutes(minutes, t.construction())
+            self.work_minutes(self.region, minutes, t.construction())
         };
         Ok((price, extra, minutes))
     }
