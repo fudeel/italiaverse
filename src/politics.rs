@@ -178,7 +178,7 @@ impl Card {
         use Card::*;
         match self {
             TaxReform => t!("politics.10_tax_revenue"),
-            FreePorts => t!("politics.half_duty_1_freight"),
+            FreePorts => t!("politics.less_freight"),
             PublicWorks => t!("politics.fund_local_jobs_150"),
             CentralBank => t!("politics.5_tax_revenue_1"),
             Welfare => t!("politics.5_happiness_target_5"),
@@ -226,7 +226,6 @@ pub struct Modifiers {
     pub attack: i64,
     pub defense: i64,
     pub march: i64,
-    pub duty_half: bool,
     pub freight: i64,
     pub invest: i64,
     pub happiness: u32,
@@ -253,7 +252,6 @@ impl Modifiers {
         self.attack += m.attack;
         self.defense += m.defense;
         self.march += m.march;
-        self.duty_half |= m.duty_half;
         self.freight += m.freight;
         self.invest += m.invest;
         self.happiness += m.happiness;
@@ -345,10 +343,7 @@ impl Game {
             use Card::*;
             match c {
                 TaxReform => m.tax += 10,
-                FreePorts => {
-                    m.duty_half = true;
-                    m.freight += 1
-                }
+                FreePorts => m.freight += 2,
                 PublicWorks => m.invest += 50,
                 CentralBank => {
                     m.tax += 5;

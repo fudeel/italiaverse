@@ -122,7 +122,7 @@ fn same(a: &[Card], b: &[Card]) -> bool {
     a.len() == b.len() && a.iter().all(|c| b.contains(c))
 }
 /// Label, value, unit and whether less is better, for everything a government changes.
-fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 20] {
+fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 19] {
     [
         (t!("word.taxes"), m.tax, "%", false),
         (t!("cabinet.influence_day"), m.influence, "", false),
@@ -141,12 +141,6 @@ fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 20] {
         (t!("cabinet.ai_governments"), m.goodwill as i64, "", false),
         (t!("cabinet.gold_cost_local_jobs"), -m.invest, "", true),
         (t!("cabinet.gold_freight_per_lot"), -m.freight, "", true),
-        (
-            t!("cabinet.trade_duty"),
-            -50 * m.duty_half as i64,
-            "%",
-            true,
-        ),
         (t!("cabinet.influence_people"), m.people, "%", false),
         (t!("cabinet.foreign_propaganda"), -m.shield, "%", true),
         (t!("cabinet.building_time"), m.build, "%", true),

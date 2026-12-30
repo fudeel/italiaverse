@@ -6,12 +6,11 @@
     "rich": [1152, 1152, 1152, 96, 120, 48, 64, 72],
     "setup_minutes": 360
   },
-  "surplus_price": [0, 0, 0, 6, 5, 12, 9, 8],
+  "base_price": [0, 0, 0, 6, 5, 12, 9, 8],
   "lesson": 5,
   "exchange": {
     "food_lot":24, "wood_lot":30, "stone_lot":36,
-    "spread":2, "base_freight":2, "km_per_gold":140,
-    "friendly_duty_pct":4, "neutral_duty_pct":10, "hostile_duty_pct":20
+    "base_freight":2, "km_per_gold":140
   },
   "packs": [
     {"code":"pocket", "coins":100, "cents":199},

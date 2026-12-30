@@ -156,7 +156,7 @@ impl Pledge {
     pub fn detail(self) -> &'static str {
         match self {
             Self::Peace => t!("treaty.end_war_5_day"),
-            Self::Pact => t!("treaty.no_duties_12_gold"),
+            Self::Pact => t!("treaty.pact_gold"),
             Self::Access => t!("treaty.troops_cargo_cross_both"),
             Self::NonAggression => t!("treaty.neither_side_may_declare"),
             Self::Alliance => t!("treaty.each_joins_others_defensive"),

@@ -532,7 +532,7 @@
     "your_offers": "Le tue offerte",
     "price": "Prezzo totale in oro",
     "delivered_to": "Consegna a",
-    "nobody_sells": "Nessuno lo vende adesso",
+    "nobody_sells": "Nessun giocatore lo vende adesso",
     "withdraw": "Ritira",
     "daily": "Ogni giorno",
     "daily_note": "Si ripete a mezzanotte per una settimana",
@@ -547,8 +547,7 @@
     "others": "Gli altri:",
     "proposals": "Proposte ricevute",
     "propose": "Proponi",
-    "sell_now": "Vendi subito",
-    "swap": "Scambia"
+    "everyone": "Tutti"
   },
   "network": {
     "warehouse_ready": "Magazzino pronto",
@@ -753,8 +752,7 @@
     "used": "Usati {0} di {1}",
     "choose_two_different_provinces": "Scegli due province diverse e una merce",
     "control_changed_choose_new": "Il controllo è cambiato. Scegli un altro partner commerciale",
-    "trade_50_500_units": "Scambia da 50 a 500 unità, a lotti di 50",
-    "negotiate_trade_pact_player": "Prima di scambiare merci firma un patto commerciale con questo giocatore.",
+    "trade_50_500_units": "Sposta da 1 a 500 unità",
     "shipment_limit_reached": "Limite di spedizioni raggiunto",
     "only_units_available_at": {
       "one": "Solo {0} unità disponibile alla partenza",
@@ -764,13 +762,7 @@
       "one": "Solo {0} posto libero a destinazione",
       "other": "Solo {0} posti liberi a destinazione"
     },
-    "seller_keeps_units_reserve": "Chi vende tiene {0} unità di riserva",
-    "buyer_already_has_two": "Chi compra ha già scorte per due giorni o la vendita supera questo limite",
-    "partner_treasury_full": "Il tesoro dell’altra regione è pieno",
-    "buyer_needs_keep_100": "Chi compra deve tenere 100 d’oro di riserva",
-    "freight_exceeds_sale_price": "Il trasporto costa più di quanto rende la vendita",
     "not_enough_gold_shipment": "Oro insufficiente per questa spedizione",
-    "treasury_full": "Il tuo tesoro è pieno",
     "command_region_changed": "La regione al comando è cambiata",
     "price_changed_review_current": "Il prezzo è cambiato. Ricontrolla l’offerta attuale",
     "already_scheduled_good_direction": "Già in programma per questa merce e direzione",
@@ -785,7 +777,8 @@
     "program_stone": "Riparazione delle strade",
     "market": "Mercato",
     "exchange": "Scambi",
-    "production": "Produzione"
+    "production": "Produzione",
+    "only_own_provinces": "Con gli altri giocatori si commercia sul Mercato"
   },
   "game": {
     "settings_outside_simulation_limits": "Impostazioni fuori dai limiti della simulazione",
@@ -980,7 +973,6 @@
     "trade_league": "Lega commerciale",
     "foreign_service": "Servizio estero",
     "10_tax_revenue": "+10% di entrate fiscali",
-    "half_duty_1_freight": "Dazi dimezzati e −1 di trasporto per lotto",
     "fund_local_jobs_150": "Finanzia l’occupazione locale con 150 d’oro",
     "5_tax_revenue_1": "+5% di entrate fiscali e +1 influenza al giorno",
     "5_happiness_target_5": "+5 all’obiettivo di felicità · −5% di tasse",
@@ -1002,14 +994,14 @@
     "changed_its_policies": "{0|has} cambiato le sue politiche",
     "5_defense": "+5% di difesa",
     "10_defense": "+10% di difesa",
-    "10_attack": "+10% di attacco"
+    "10_attack": "+10% di attacco",
+    "less_freight": "−2 di trasporto per lotto"
   },
   "shipping": {
     "dispatched": "{0} di {1} in partenza",
     "gold": "{0} +{1} d’oro",
     "cargo_seized_by": "carico sequestrato {0|from}",
-    "delivered": "{0} di {1}: consegna completata",
-    "goodwill": "benevolenza +{0}"
+    "delivered": "{0} di {1}: consegna completata"
   },
   "siege": {
     "troops_joined_siege": {
@@ -1086,7 +1078,6 @@
     "peace_treaty": "Trattato di pace",
     "trade_pact": "Patto commerciale",
     "end_war_5_day": "Fine della guerra · 5 giorni di tregua",
-    "no_duties_12_gold": "Niente dazi · +12 d’oro al giorno a testa",
     "troops_cargo_cross_both": "Truppe e carichi attraversano entrambi i territori · 10 giorni",
     "neither_side_may_declare": "Nessuna delle due parti può dichiarare guerra · 10 giorni",
     "each_joins_others_defensive": "Ognuno entra nelle guerre difensive dell’altro · confini aperti",
@@ -1145,7 +1136,8 @@
     "proposal_no_longer_open": "Questa proposta non è più aperta",
     "withdrew_proposal": "{0} ha ritirato una proposta",
     "proposal_from_expired": "È scaduta una proposta {0|of} {1|to}",
-    "ended_its": "{0|the} ha chiuso con {2|the}: {1}"
+    "ended_its": "{0|the} ha chiuso con {2|the}: {1}",
+    "pact_gold": "+12 d’oro al giorno a testa"
   },
   "victory": {
     "trade_leadership": "Primato commerciale",
@@ -1375,7 +1367,6 @@
     "ai_governments": "con i governi del computer",
     "gold_cost_local_jobs": "oro per creare occupazione",
     "gold_freight_per_lot": "oro di trasporto per lotto",
-    "trade_duty": "dazi commerciali",
     "choose_goal": "Scegli un obiettivo",
     "same_bonuses_as_now": "Gli stessi bonus di adesso",
     "you_have_about_days": "ne hai {0}, mancano circa {1} giorni",
@@ -1534,7 +1525,6 @@
     "oppose": "Contrasta",
     "support": "Sostieni",
     "mutual_support_helps_diplomatic": "Il sostegno reciproco aiuta la vittoria diplomatica. Contrastare un partner chiude il vostro patto commerciale.",
-    "player_make_deal_trade": "Un giocatore. Fai un accordo per commerciare.",
     "shipments_transit": "Spedizioni in viaggio",
     "they_arrive_even_under": "Arrivano anche con un embargo",
     "they_stop_defending_you": "Non ti difenderanno più",
@@ -1544,13 +1534,14 @@
     "gold_influence": "{0} d’oro e {1} di influenza",
     "opinion_20": "opinione +20",
     "once_day": "una volta al giorno",
-    "no_duties_12_gold": "niente dazi, +12 d’oro al giorno per entrambi",
     "no_more_trade_them": "niente più commercio con loro",
-    "lose_duty_free_trade": "Perdi il commercio senza dazi e 12 d’oro al giorno",
     "remove_our_restriction": "Togli la nostra restrizione",
     "all_governments": "Tutti i governi",
     "if_you_attack": "Se attacchi",
-    "finisce": "{0}"
+    "finisce": "{0}",
+    "player_sells_on_market": "Un giocatore. Vende le sue merci sul Mercato.",
+    "pact_gold": "+12 d’oro al giorno per entrambi",
+    "lose_pact_gold": "Perdi 12 d’oro al giorno"
   },
   "works": {
     "or": "oppure",
@@ -2171,17 +2162,14 @@
     "stores_goods_runs_own": "Conserva {0} unità e gestisce i tuoi camion",
     "demolish_warehouse": "Demolisci il magazzino",
     "must_be_empty_every": "Deve essere vuoto, con tutti i camion a casa. Non riavrai niente in cambio.",
-    "daily_routes_already_run": "Le tue rotte giornaliere vanno già lì",
     "you_have_no_other": "Non hai altre città",
-    "no_town_nearby_needs": "Nessuna città vicina ne ha bisogno di così tanto",
     "take_out": "Preleva",
-    "trade_without_duty": "Commercio senza dazi",
-    "needs_trade_pact": "Serve un patto commerciale",
     "open_trade": "Aperto al commercio",
     "region_needs_province_first_2": "Prima la tua regione deve avere una provincia.",
     "perk_swap": "Scambia merci con merci, senza oro",
     "perk_trucks": "Camion tuoi: trasporto gratis",
-    "perk_stock": "{0} unità al sicuro"
+    "perk_stock": "{0} unità al sicuro",
+    "computer": "Guidata dal computer"
   },
   "peek": {
     "left": "{0}ancora {1}",
@@ -3434,14 +3422,13 @@
     "trade_line": "Compra quello che manca e vendi quello che avanza.",
     "trade_about": "All’Umbria manca il ferro ma avanzano legno e pietra. Con il commercio trasformi le merci in oro, e l’oro in quello che ti serve.",
     "trade_1": "Compra del ferro",
-    "trade_1_why": "Altri governi vendono qui le loro merci. Il prezzo sta accanto a ogni offerta.",
-    "trade_2": "Vendi legno a una città vicina",
-    "trade_2_why": "Le città vicine comprano subito. L’oro arriva con la consegna.",
+    "trade_1_why": "Gli altri giocatori vendono qui le loro merci. Il prezzo sta accanto a ogni offerta.",
+    "trade_2": "Sposta legno tra le tue province",
+    "trade_2_why": "Una provincia aiuta l’altra quando le manca qualcosa. Il costo sta accanto al pulsante.",
     "trade_3": "Metti in vendita la tua pietra",
     "trade_3_why": "Decidi tu il prezzo. Gli altri giocatori vedono l’offerta e possono accettarla.",
     "trade_end": "Le merci viaggiano sulle strade: un carico può essere fermato in guerra. Puoi anche comprare solo una parte di un’offerta.",
     "buy_this": "Compra questa offerta",
-    "sell_this": "Vendi qui",
     "type_price": "Scrivi quanto oro vuoi, per esempio 300",
     "happiness": "Rendere felice la gente",
     "happiness_line": "Abbassa le tasse e costruisci servizi pubblici.",

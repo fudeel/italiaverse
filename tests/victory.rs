@@ -4,6 +4,7 @@ use versalis::{
     field::Project::{Market, Relief, Water},
     game::{Command::*, Game, Mission, SAVE_VERSION},
     geo::World,
+    logistics::{Action, Audience, Payment},
     politics::{Card, Form},
     treaty::{Offer, Pledge, Term},
     victory::{
@@ -163,50 +164,72 @@ fn a_single_province_can_win_by_services_and_jobs_but_unemployment_resets_the_st
     peaceful_win(&w, &g, Prosperity, 1);
 }
 
-fn shipment(w: &World, g: &mut Game, code: &str, good: usize, import: bool) {
-    let other = w.id(code);
-    let d = Deal {
-        region: LAZIO,
-        home: w.id("RM"),
-        other,
-        partner: g.provinces[other].owner,
-        good,
-        amount: 250,
-        import,
+/// The player of Lazio and another one trade on the market.
+fn sale(w: &World, g: &mut Game, other: usize, good: usize, import: bool) {
+    let (seller, buyer) = if import {
+        (other, LAZIO)
+    } else {
+        (LAZIO, other)
     };
-    let price = g.quote(w, d).unwrap().net(d);
-    g.apply(w, Exchange(d, price, false)).unwrap();
+    g.region = seller;
+    let offer = Action::Post {
+        province: g.capital(seller),
+        wanted: false,
+        good,
+        qty: 250,
+        price: Payment {
+            good: None,
+            amount: 100,
+        },
+        audience: Audience::Market,
+    };
+    g.apply(w, Trade(offer)).unwrap();
+    let listing = g.network.commerce.listings[0].id;
+    g.region = buyer;
+    let province = g.capital(buyer);
+    g.apply(w, Trade(Action::Take { listing, province }))
+        .unwrap();
+    g.region = LAZIO;
 }
 
 #[test]
 fn commerce_counts_actual_foreign_deliveries_both_ways_even_on_the_same_day() {
     let (w, mut g) = campaign(LAZIO);
     g.tick(&w, 5 * 60);
-    for (i, code) in ["TR", "GR", "AQ", "CE"].iter().enumerate() {
-        shipment(&w, &mut g, code, 0, true);
-        shipment(&w, &mut g, code, 1, i != 0);
+    for other in [LAZIO, 8, 9, 10, 12] {
+        g.seat(other, "Player", other == LAZIO).unwrap()
+    }
+    for other in [8, 9, 10, 12] {
+        sale(&w, &mut g, other, 0, true);
+        sale(&w, &mut g, other, 1, false);
     }
     assert_eq!(g.victory.progress[LAZIO].goods, 0);
-    let end = g.trade.shipments.iter().map(|s| s.end).max().unwrap();
+    let loads = g.network.commerce.loads.iter();
+    let end = loads.map(|l| l.end).max().unwrap();
     g.tick(&w, end - g.now);
     let p = g.victory.progress[LAZIO];
     assert_eq!((p.goods, p.partners.count_ones()), (2000, 4));
     assert_eq!(g.victory.progress[9].goods, 500);
     let mut g = reload(&w, &g);
-    g.apply(&w, Switch(9)).unwrap();
+    g.region = 9;
     nights(&w, &mut g, 5);
     peaceful_win(&w, &g, Commerce, LAZIO);
 }
 
 #[test]
-fn seized_and_domestic_goods_never_count_and_elimination_clears_progress() {
+fn domestic_goods_never_count_and_elimination_clears_progress() {
     let (w, mut g) = campaign(LAZIO);
-    g.tick(&w, 5 * 60);
-    shipment(&w, &mut g, "RI", 0, true);
-    shipment(&w, &mut g, "TR", 1, false);
-    shipment(&w, &mut g, "AQ", 2, true);
-    g.change_owner(w.id("TR"), 8);
-    g.change_owner(w.id("AQ"), 8);
+    let d = Deal {
+        region: LAZIO,
+        home: w.id("RM"),
+        other: w.id("RI"),
+        partner: LAZIO,
+        good: 0,
+        amount: 250,
+        import: true,
+    };
+    let price = g.quote(&w, d).unwrap().net(d);
+    g.apply(&w, Exchange(d, price, false)).unwrap();
     g.tick(&w, 5 * DAY);
     assert!(g.trade.shipments.is_empty());
     assert!(g.victory.progress.iter().all(|p| p.goods == 0));

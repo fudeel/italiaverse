@@ -49,9 +49,6 @@ pub struct Veil {
     heard: u32,
     /// Strength of a garrison behind its walls, in percent.
     shelter: u32,
-    /// What decides the price of food, wood and stone between two regions.
-    pub(crate) needs: [i64; 3],
-    purse: i64,
 }
 const PEACEFUL: [Mission; 3] = [Mission::Diplomacy, Mission::Propaganda, Mission::Aid];
 
@@ -93,13 +90,8 @@ impl Province {
         let mood = || 110 + self.happiness / 5;
         self.veil.as_ref().map_or_else(mood, |v| v.shelter)
     }
-    /// What the wealth of a town adds to the price of a lot.
-    pub fn purse(&self) -> i64 {
-        let wealth = || i64::from(self.wealth) / 15;
-        self.veil.as_ref().map_or_else(wealth, |v| v.purse)
-    }
     /// Leave out the mood, the living conditions or both, and tell what follows from them.
-    pub(crate) fn cover_up(&mut self, needs: [i64; 3], mood: bool, living: bool) {
+    pub(crate) fn cover_up(&mut self, mood: bool, living: bool) {
         if !mood && !living {
             return;
         }
@@ -109,8 +101,6 @@ impl Province {
             pace: self.pace(),
             heard: self.heard(),
             shelter: self.shelter(),
-            needs,
-            purse: self.purse(),
         });
         if mood {
             self.happiness = 0

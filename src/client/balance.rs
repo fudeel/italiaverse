@@ -341,16 +341,14 @@ impl App {
         }
         s + "</div>"
     }
-    /// The government of a foreign province, and whether goods pass between it and the player.
+    /// The government of a foreign province, and whether it trades with the player.
     fn trade_ties(&self, b: usize) -> String {
         let g = &self.g;
         let (class, note) = match g.diplomacy.block(g.region, b) {
             Some(why) => ("missing", why),
-            None if g.diplomacy.pact(g.region, b) => {
-                ("positive", t!("warehouse.trade_without_duty"))
-            }
-            None if g.human(b) => ("missing", t!("warehouse.needs_trade_pact")),
-            None => ("", t!("warehouse.open_trade")),
+            None if g.human(b) => ("", t!("warehouse.open_trade")),
+            // Only players trade.
+            None => ("", t!("warehouse.computer")),
         };
         format!(
             "<button class='diplomat' data-action='peer:{b}'>{}<span><b>{}</b><small class='{class}'>{note}</small></span><strong>{}</strong>{}</button>",

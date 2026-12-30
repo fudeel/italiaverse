@@ -112,7 +112,12 @@ impl App {
                 "<p class='shortage'>{}</p>",
                 t!("happiness.food_runs_out_tonight")
             );
-            s += &button("trade:0", "food", t!("happiness.get_food"), "secondary")
+            s += &button(
+                &format!("trade-food:{i}"),
+                "food",
+                t!("happiness.get_food"),
+                "secondary",
+            )
         }
         s
     }

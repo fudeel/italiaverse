@@ -755,10 +755,6 @@ impl Game {
             }
         }
         self.finish_commerce(w);
-        // Offers that nobody took have just ended, so new ones take their place at once.
-        if midnight {
-            self.sell_surplus(w, false)
-        }
     }
     pub(crate) fn check_network(&self, w: &World) -> Result {
         self.check_guests(w)?;

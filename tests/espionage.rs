@@ -2,7 +2,6 @@
 //! missions, and what happens when one is caught.
 use versalis::{
     catalog::{TREE, item},
-    economy::Deal,
     espionage::{
         Assignment, DAILY, FOCUSES, Focus, OPERATIONS, Operation::*, POST, REVOLT, RISKS, SPIES,
         SUPPORT, WINDOW,
@@ -514,20 +513,6 @@ fn mood_and_wealth_abroad_stay_secret_without_a_spy() {
             for k in [Mission::Diplomacy, Mission::Propaganda, Mission::Aid] {
                 assert_eq!(v.mission_gain(i, LAZIO, k), g.mission_gain(i, LAZIO, k));
             }
-            if g.provinces[i].owner != LAZIO && v.provinces[i].veil.is_some() {
-                for good in 0..3 {
-                    let deal = Deal {
-                        region: LAZIO,
-                        home: w.id("RI"),
-                        other: i,
-                        partner: g.provinces[i].owner,
-                        good,
-                        amount: 50,
-                        import: false,
-                    };
-                    assert_eq!(v.quote(&w, deal), g.quote(&w, deal));
-                }
-            }
             if g.provinces[i].owner == LAZIO {
                 assert_eq!((feels(&v, i), lives(&v, i)), (feels(g, i), lives(g, i)));
                 assert!(v.provinces[i].veil.is_none());
@@ -538,7 +523,7 @@ fn mood_and_wealth_abroad_stay_secret_without_a_spy() {
     let v = look(&g);
     for i in (0..w.places.len()).filter(|&i| g.provinces[i].owner != LAZIO) {
         assert_eq!((feels(&v, i), lives(&v, i)), (0, [0; 3]));
-        assert_eq!(v.camps[i].product, None);
+        assert_eq!((v.camps[i].product, v.camps[i].stores), (None, [0; 3]));
     }
     g.apply(&w, Command::PostSpy(tr, Focus::Happiness)).unwrap();
     g.tick(&w, item(POST).minutes);

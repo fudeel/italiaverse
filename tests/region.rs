@@ -1,11 +1,12 @@
 use versalis::{
     camp::{Kind, Task},
-    catalog::{HOURS_48, TREE, item},
+    catalog::{TREE, item},
     coalitions::Action as Group,
     game::{Command, Game},
     geo::World,
     network::RoadOrder,
 };
+const HOURS_48: i64 = 2880;
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 fn setup() -> (World, Game) {

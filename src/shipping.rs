@@ -3,7 +3,7 @@
 use crate::{
     areas::Way,
     catalog::some_good,
-    economy::{Deal, GOODWILL, Quote, Trade},
+    economy::{Deal, Quote, Trade},
     game::{Game, MAX_FUNDS},
     geo::{REGIONS, World},
 };
@@ -307,17 +307,8 @@ impl Game {
                         REGIONS[self.provinces[dst].owner]
                     )
                 );
-            } else if self.provinces[src].owner == d.seller()
-                && self.diplomacy.block(d.region, d.partner).is_none()
-                && self.goodwill_available(d)
-            {
-                for (a, b) in [(d.region, d.partner), (d.partner, d.region)] {
-                    self.trade.partners[a] |= 1 << b;
-                    self.adjust_opinion(a, b, GOODWILL);
-                }
-                note += &format!(" · {}", t!("shipping.goodwill", GOODWILL));
             }
-            // Count each fulfilled foreign shipment, independently of daily goodwill.
+            // Shipments between governments are from before only players traded.
             if !d.domestic()
                 && self.provinces[src].owner == d.seller()
                 && self.provinces[dst].owner == d.buyer()

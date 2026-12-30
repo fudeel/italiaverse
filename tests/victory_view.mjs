@@ -347,12 +347,6 @@ try {
   assert.equal((await guest({Trade:{Take:{province:buyer,listing:proposal}}})).status,200);
   ready=await state();
   assert.equal(ready.network.regions[1].reserve[4],offered.network.regions[1].reserve[4]+4);
-  // Computer governments take goods instead of gold at once.
-  send("marketplace");send("economy_tab:2");send("pick-good:0");send("swap-good:4");send("pick-good:1");send("swap-good:1");
-  send(html.get("panel").match(/data-action='(till:swap:\d+)'/)[1]);send("till-qty:20");
-  const pay=()=>action(html.get("till-out").match(/data-action='(act:[^']+)'/)[1]).Trade;
-  const barter=pay().Swap;
-  assert.deepEqual([barter.province,barter.qty,barter.good],[aosta,20,4]);
   // The production page lists eight goods, and the headline names what the province develops.
   send("quick:stock:"+aosta);
   assert.equal(html.get("panel").match(/data-action='lens-goods:\d'/g).length,8);
@@ -391,17 +385,26 @@ try {
   assert.match(html.get("panel"),/class='ledger'.*data-action="trade:1".*data-action="sell:1"/s);
   send("sell:1");
   assert.match(html.get("panel"),/class='operations post'/);
+  // Computer governments sell nothing: the market waits for a player.
+  send("marketplace");send("trade-side:0");send("goods:1");
+  assert.match(html.get("panel"),/No player sells it now/);
+  const own=new Set(ready.players.map(p=>p.region));
+  assert.ok(ready.network.commerce.listings.every(l=>own.has(l.owner)));
+  assert.equal((await guest({Trade:{Post:{province:buyer,wanted:false,good:1,qty:60,price:{good:null,amount:55},audience:"Market"}}})).status,200);
+  assert.equal((await guest({Trade:{Post:{province:buyer,wanted:false,good:1,qty:40,price:{good:null,amount:22},audience:"Market"}}})).status,200);
+  ready=await state();
   // The market lists what others sell of a good, the cheapest first. A buyer only says how much.
   send("marketplace");send("trade-side:0");send("goods:1");
   assert.match(html.get("panel"),/<h1>Valle d.Aosta<\/h1>/);
   const offers=()=>[...html.get("panel").matchAll(/data-action='till:buy:(\d+)'/g)].map(m=>+m[1]);
   const wood=ready.network.commerce.listings.filter(l=>l.good===1).sort((a,b)=>a.price.amount/a.qty-b.price.amount/b.qty);
-  assert.ok(wood.length>=10);
-  assert.deepEqual(offers().map(id=>wood.find(l=>l.id===id)).map(l=>l.price.amount/l.qty),wood.map(l=>l.price.amount/l.qty));
+  assert.equal(wood.length,2);
+  assert.deepEqual(offers(),wood.map(l=>l.id));
   const cheapest=wood.find(l=>l.id===offers()[0]);
   assert.doesNotMatch(html.get("panel"),/class='operations till'/);
   send("till:buy:"+cheapest.id);
   // The window shows what the number costs, and OK. Enter does the same.
+  const pay=()=>action(html.get("till-out").match(/data-action='(act:[^']+)'/)[1]).Trade;
   send("till-qty:30");
   assert.ok(html.get("till-out").includes(">"+Math.ceil(cheapest.price.amount*30/cheapest.qty)+"<"));
   assert.deepEqual(pay().Buy,{listing:cheapest.id,province:aosta,qty:30});
@@ -409,14 +412,16 @@ try {
   assert.deepEqual(action('form:{"form":"till","qty":"30"}').Trade.Buy,{listing:cheapest.id,province:aosta,qty:30});
   send("till:buy:"+cheapest.id);send("till-qty:99999");
   assert.deepEqual(pay().Take,{listing:cheapest.id,province:aosta});
-  // Towns nearby buy in one press at the price on the button, once or every day.
-  const nearby = () => action(html.get("town-trades").match(/data-action='(act:[^']+Exchange[^']*)'/)[1]).Exchange;
-  send("trade-side:2");send("bid-qty:120");
-  assert.deepEqual([nearby()[0].import,nearby()[0].amount],[false,150]);
-  assert.equal(nearby()[2],false);
-  send("trade-daily:1");send("bid-qty:120");
-  assert.equal(nearby()[2],true);
-  send("trade-daily:0");send("bid-qty:100");
+  // A sale has one form, and nothing next to it buys on its own.
+  send("trade-side:2");
+  assert.match(html.get("panel"),/class='operations post'/);
+  assert.doesNotMatch(html.get("panel"),/"Exchange"/);
+  // Goods move at once between own provinces only.
+  const abroad={region:1,home:aosta,other:buyer,partner:2,good:1,amount:50,import:false};
+  assert.equal((await fetch(url+"/api/command",{headers,method:"POST",body:JSON.stringify({Exchange:[abroad,0,false]})})).status,422);
+  // The seller takes the offers back, and the market is empty again.
+  for(const lot of wood)assert.equal((await guest({Trade:{Close:lot.id}})).status,200);
+  ready=await state();
   // Goods go in and out of the warehouse from its card.
   send("economy_tab:2");send("shelf");send("till:shelf:1");send("till-qty:50");
   assert.deepEqual(pay().Store,{area:depot,good:1,qty:50,withdraw:false});
@@ -493,8 +498,8 @@ try {
   const later = await state({Advance:2880});
   assert.deepEqual(later.camps[spyTarget].army,[0,0,0,0,0]);
   assert.deepEqual(later.network.regions[1].completed,["ballistics"]);
-  // Only the offers of computer governments are left.
-  assert.ok(later.network.commerce.listings.every(l=>![1,2].includes(l.owner)));
+  // Days later computer governments still offer nothing.
+  assert.deepEqual(later.network.commerce.listings,[]);
   assert.ok(later.network.regions[1].reserve[3] >= ready.network.regions[1].reserve[3]);
   // Run the same WASM client as a campaign owner. No clock path should submit anything.
   wasm = (await WebAssembly.instantiate(binary,{host})).instance.exports;
