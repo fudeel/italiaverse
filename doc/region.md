@@ -54,12 +54,12 @@ Open **Diplomacy** (D) and its coalitions to set a name, charter and recruitment
 Open **Market** (M). All eight goods trade on one market. [Exchange goods and manage shortages](../GUIDE.md#exchange-goods-and-manage-shortages) explains how to buy and sell.
 
 - The goods of an offer are set aside when you post it. They come from your warehouses, then from the regional reserve and last from your fullest cities, down to the same level. **Withdraw** gives back what is left.
-- Everybody trades for gold. A government with a warehouse in any of its provinces also pays with goods, under **Exchange**. A computer government counts a good at its base price, so a swap there and back always costs something. Players agree on what they like. Account coins and campaign tokens never pay for goods.
+- Everybody trades for gold. A government with a warehouse in any of its provinces also pays with goods, under **Exchange**. Players agree on what they like. Account coins and campaign tokens never pay for goods.
 - A buyer takes all of an offer or a part of it. A part costs its share, rounded up to a full coin. The payment arrives at once, and the goods travel to the city beside the quantity, or to the capital. They count for **Trade leadership** on arrival.
 - Trucks of the warehouse that sends the goods take them if enough are at home, one for every 100 units. They are busy until the goods arrive. Otherwise carriers do it for nothing.
 - Bought food, wood and stone go to that city. What does not fit goes to your other cities and then to the reserve.
 - You can have 100 open offers. If you leave the game or lose your last province, they end.
-- Every midnight, computer governments that hold 200 or more of oil, iron, gold bullion, electronics or silicon offer 50 of it for 48 hours. They also offer up to 500 units of food, wood and stone from the city that can spare most. What is left of an offer that somebody bought from goes home at midnight, and a full one takes its place.
+- Only players trade. Computer governments put nothing up for sale and buy nothing. In a campaign from before, their offers went back to them.
 
 Build a **Warehouse** in the capital of a province you control, its main town. It cannot stand at an intersection. Open it under **Exchange** in **Economy** to put goods in, to take them out and to build trucks. Each warehouse adds its own storage space.
 
@@ -74,9 +74,9 @@ Edit [prices.json](../data/prices.json), [research.json](../data/research.json),
 | `food`, `wood`, `stone`, `oil`, `iron`, `bullion`, `electronics`, `silicon` | Material quantities for production and construction. Omitted quantities are zero. |
 | `minutes`, `rush_tokens` | Base duration and price for immediately finishing construction. `spy_recon` sets the fee and the way of a spy that stays in a province, the other three `spy_*` entries those of the missions, and `spy` the price and time of training a spy. |
 | `starting_tokens`, `warehouse_capacity`, `deposit_per_day` | New region allowance, capacity per warehouse and daily output per deposit. |
-| `surplus_price` | Gold for one unit of oil, iron, gold bullion, electronics and silicon that computer governments sell at midnight. 0 keeps a good off the market. The price falls to this value as their stock grows to 1,000, and it is almost twice as high when they have little. |
+| `base_price` | What one unit of oil, iron, gold bullion, electronics and silicon counts for in the price that a form suggests. Players ask what they like. `surplus_price` from older files still works. |
 | `lesson` | Tokens in the account of a player who completes a tutorial, once for each. 0 gives none. |
-| `exchange` | Freight, duties and base prices per 50-unit lot in the separate city exchange. Computer governments also price their food, wood and stone on the market by the lot prices, players set their own. |
+| `exchange` | Freight between your own provinces, and what a lot of 50 units of food, wood and stone counts for in the price that a form suggests. |
 | `packs`, `boosts` | Account credit packs and the cost and reward of each wallet purchase. |
 | Research `id`, `level`, `requires` | Link the project to its price ID, minimum research level and prerequisite project IDs. |
 | Research `branch`, `track`, `model` | The tab, the row and the picture of the project. A project without a `track` joins the row of the project it requires. `model` is optional and names a mesh. |

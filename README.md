@@ -481,14 +481,14 @@ Below the headline, **Profit and loss a day** lists what the province makes, use
 
 ### Politics and trade
 
-Choose a foreign province in **Political** to send a mission directly. To buy and sell, open **Market** (M). Under **Buy**, choose a good, find what others sell of it with the lowest price first, press **Buy**, enter how much and press **OK**. Under **Sell**, choose a good, a quantity and a price. The payment is immediate and the trucks leave on their own. **Exchange**, beside it, swaps goods for goods with other regions, your coalition or one player, which takes a warehouse, and moves food, wood and stone between your own provinces. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
+Choose a foreign province in **Political** to send a mission directly. To buy and sell, open **Market** (M). Under **Buy**, choose a good, find what other players sell of it with the lowest price first, press **Buy**, enter how much and press **OK**. Under **Sell**, choose a good, a quantity and a price, and wait for a player to buy. Computer governments neither sell nor buy. The payment is immediate and the trucks leave on their own. **Exchange**, beside it, swaps goods for goods with all players, your coalition or one player, which takes a warehouse, and moves food, wood and stone between your own provinces. **Happiness** controls local taxes and investments. Regional balances settle at midnight and stop at zero.
 
-The separate freight system also supports trade pacts and scheduled deliveries. To follow one of these shipments, use the steps below.
+Goods between your own provinces travel with your trucks or for a freight, once or every day.
 
 To follow a shipment:
 
-1. Open **Exchange** in **Economy** and choose **My provinces** to send goods to another town of yours, or open **Market** (M) and sell to a town under **Sell now**.
-2. Select the truck on the map or under **On the way**. The dotted line runs from A (departure) to B (arrival). Click the protected payment to follow the armored truck back. The simulation also lets you skip to arrival.
+1. Open **Exchange** in **Economy** and choose **My provinces** to send goods to another town of yours.
+2. Select the truck on the map or under **On the way**. The dotted line runs from A (departure) to B (arrival). The simulation also lets you skip to arrival.
 3. **Every day** repeats a delivery for a week. **On the way** lists it, and the cross ends it.
 
 ### Exploring the 3D map

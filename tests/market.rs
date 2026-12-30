@@ -554,8 +554,28 @@ fn goods_of_computer_governments_leave_the_market_of_older_campaigns() {
         Audience::Market,
     )
     .unwrap();
+    // Umbria has a player now, but its computer government put this up before, for 48 hours.
+    let before = g.funds(UMBRIA, Some(IRON));
+    let left = post(
+        &w,
+        &mut g,
+        UMBRIA,
+        false,
+        units(IRON, 30),
+        gold(80),
+        Audience::Market,
+    )
+    .unwrap();
     g.region = LAZIO;
     let mut old: Value = serde_json::to_value(&g).unwrap();
+    for l in old["network"]["commerce"]["listings"]
+        .as_array_mut()
+        .unwrap()
+    {
+        if l["id"] != mine {
+            l["until"] = (g.now + HOURS_48).into()
+        }
+    }
     old["network"]["commerce"]["open"] = true.into();
     old["trade"]["next_id"] = 2.into();
     let route = |id: u32, other: usize, value: i64| {
@@ -567,11 +587,14 @@ fn goods_of_computer_governments_leave_the_market_of_older_campaigns() {
     };
     old["trade"]["routes"] = vec![route(0, w.id("RI"), 0), route(1, w.id("AQ"), 30)].into();
     let mut g: Game = serde_json::from_value(old).unwrap();
-    assert!(g.network.commerce.listings.iter().any(|l| l.id == theirs));
+    for id in [theirs, left] {
+        assert!(g.network.commerce.listings.iter().any(|l| l.id == id));
+    }
     g.migrate(&w).unwrap();
     let listings = &g.network.commerce.listings;
     assert_eq!(listings.iter().map(|l| l.id).collect::<Vec<_>>(), [mine]);
     assert_eq!(g.funds(PUGLIA, Some(OIL)), held);
+    assert_eq!(g.funds(UMBRIA, Some(IRON)), before);
     let routes = g.trade.routes.iter().map(|r| r.id);
     assert_eq!(routes.collect::<Vec<_>>(), [0]);
     let once = g.clone();
