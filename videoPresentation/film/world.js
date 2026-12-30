@@ -265,7 +265,7 @@ export async function world(canvas) {
     draw(f,w,h,ratio) {
       const {t}=f,on=act=>f.acts?.[act]??0;
       const pitch=Math.sin(f.tilt*RAD),yaw=f.yaw*RAD,c=Math.cos(yaw),s=Math.sin(yaw),zoom=f.zoom*w/1920;
-      const view={w,h,zoom,pitch,yaw,c,s,left:f.x*c-f.z*s-w*f.sx/zoom,top:(f.x*s+f.z*c)*pitch-h*f.sy/zoom,natural:true};
+      const view={w,h,zoom,pitch,yaw,c,s,left:f.x*c-f.z*s-w*f.sx/zoom,top:(f.x*s+f.z*c)*pitch-h*f.sy/zoom,natural:true,sky:true};
       seen=view;
       const {left,top}=view;
       view.rise=(x,z)=>{
@@ -303,6 +303,8 @@ export async function world(canvas) {
         gl.uniform1i(shader.shade,3);
         if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,f.calm??0);gl.uniform1f(shader.bold,bold);gl.uniform4f(shader.tintFrame,...claim.box)}
         if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claim.box)}
+        if(shader.dusk)gl.uniform1f(shader.dusk,bold);
+        if(shader.overcast)gl.uniform1f(shader.overcast,1);
         if(shader.politics)gl.uniform1f(shader.politics,f.tint??.4);
       };
       const points=[],flat=(x,z)=>[(x*c-z*s-left)*zoom,(x*s+z*c-top/pitch)*zoom];

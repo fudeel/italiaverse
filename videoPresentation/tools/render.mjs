@@ -27,7 +27,7 @@ export async function studio(folder,then) {
 const load=async(b,url)=>{
   const page=await b.page({width:800,height:450});
   await page.go(url);
-  await page.until("window.ready",90000).catch(e=>{throw Error("The film did not open. "+e.message)});
+  await page.until("window.ready",90000,true).catch(e=>{throw Error("The film did not open. "+e.message)});
   return page;
 };
 const read=file=>{const b=readFileSync(file),n=b.readUInt32BE(0);return {...JSON.parse(b.toString("utf8",4,4+n)),data:b.subarray(4+n)}};

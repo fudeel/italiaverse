@@ -65,7 +65,11 @@ export async function camera(browser,url,{width=1920,height=1080,scale=1}={}) {
   // Two small changes on the way to the browser, never in the game: a line that hands the crew
   // the page's own messenger, and more pixels than a live game can afford.
   await cdp("Fetch.enable",{patterns:["*/bridge.js","*/scene.js"].map(urlPattern=>({urlPattern,requestStage:"Response"}))});
-  on("Fetch.requestPaused",async m=>{
+  let trouble;
+  const lost=new Promise((_,fail)=>trouble=fail);
+  lost.catch(()=>{});
+  on("Fetch.requestPaused",m=>change(m).catch(trouble));
+  const change=async m=>{
     const {body,base64Encoded}=await cdp("Fetch.getResponseBody",{requestId:m.requestId});
     let text=Buffer.from(body,base64Encoded?"base64":"utf8").toString();
     const edit=(from,to)=>{
@@ -73,12 +77,12 @@ export async function camera(browser,url,{width=1920,height=1080,scale=1}={}) {
       text=text.replace(from,to);
     };
     if(m.request.url.endsWith("bridge.js")) {
-      edit("function notify(text) {","Object.assign(__crew,{send,busy:()=>busy,player:()=>player});\nfunction notify(text) {");
+      edit("function notify(","Object.assign(__crew,{send,busy:()=>busy,player:()=>player});\nfunction notify(");
       edit("{duration:390,","{duration:1,");
     } else edit("ratio:1.75,pixels:3200000,shadow:2048","ratio:2,pixels:8300000,shadow:4096");
     await cdp("Fetch.fulfillRequest",{requestId:m.requestId,responseCode:200,
       responseHeaders:[{name:"Content-Type",value:"text/javascript"}],body:Buffer.from(text).toString("base64")});
-  });
+  };
   // The film shows the simulation, which opens for administrators. This copy of the game is new,
   // so its administrator still has the first password.
   await page.go(url+"/admin");
@@ -86,16 +90,16 @@ export async function camera(browser,url,{width=1920,height=1080,scale=1}={}) {
     body:'{"email":"admin","password":"admin"}'}).then(r=>r.ok)`);
   if(!signed)throw Error("The administrator could not sign in to the copy of the game");
   await page.go(url+"/admin/game-simulation");
-  await page.until(`!document.querySelector("#load")&&!!window.__crew?.send`);
+  await Promise.race([page.until(`!document.querySelector("#load")&&!!window.__crew?.send`),lost]);
   await page.eval(POINTER);
 
   const crew={page,
     send:(message,x=0,y=0,z=0)=>page.eval(`__crew.send(${JSON.stringify(message)},${x},${y},${z})`),
     settle:()=>page.until("!__crew.busy()"),
-    // An order to the host, as the page would send it. The answer is the new world.
-    async order(command) {
+    // An order to the host, as the page would send it, or as the page of another player would.
+    async order(command,guest) {
       const text=await page.eval(`fetch("/api/command",{method:"POST",body:${JSON.stringify(JSON.stringify(command))},
-        headers:{"Content-Type":"application/json","X-Player":__crew.player()}}).then(async r=>r.ok?"":r.status+" "+await r.text())`);
+        headers:{"Content-Type":"application/json","X-Player":${guest===undefined?"__crew.player()":`"film-guest-of-region-${guest}"`}}}).then(async r=>r.ok?"":r.status+" "+await r.text())`);
       if(text)throw Error(JSON.stringify(command).slice(0,120)+": "+text);
     },
     world:()=>page.eval(`fetch("/api/game",{headers:{"X-Player":__crew.player()}}).then(r=>r.json())`),
@@ -106,7 +110,10 @@ export async function camera(browser,url,{width=1920,height=1080,scale=1}={}) {
     },
     // Where an element is on the screen.
     spot:(selector,dx=.5,dy=.5)=>page.eval(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width*${dx},r.y+r.height*${dy}]})()`),
-    mouse:(type,x,y,more={})=>cdp("Input.dispatchMouseEvent",{type,x,y,...more})
+    mouse:(type,x,y,more={})=>cdp("Input.dispatchMouseEvent",{type,x,y,...more}),
+    press:(x,y)=>crew.mouse("mousePressed",x,y,{button:"left",clickCount:1}),
+    lift:(x,y)=>crew.mouse("mouseReleased",x,y,{button:"left",clickCount:1}),
+    write:text=>cdp("Input.insertText",{text})
   };
   return crew;
 }

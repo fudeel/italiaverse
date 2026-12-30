@@ -12,14 +12,15 @@ You need Node 22 or newer and Chrome or Edge. There is nothing to install.
 node make.mjs
 ```
 
-The video appears in `output/`, 2560 by 1440 at 60 pictures a second. The first run films the game and takes up to ten minutes. Later runs only draw the film, in about two.
+The video appears in `output/`, 2560 by 1440 at 60 pictures a second. The first run films the game and takes up to ten minutes. Later runs only draw the film, in about two. When `risorgimento.exe` has changed, the next run films it again by itself, so the film always shows the game that is in the folder.
 
 | Option | What it does |
 | --- | --- |
 | `--lang it` | Uses the words of `texts/it.json` |
 | `--size 1080` | Makes a lighter file. `1440` is the usual size, `2160` the largest, and `720` stays below 20 MB for a message |
 | `--stills` | Saves one picture of every scene to `output/stills-en/` instead of a video |
-| `--fresh` | Films the game again, after the game has changed |
+| `--keep` | Uses the pictures that are already filmed, although the game has changed |
+| `--fresh` | Films the game again in any case |
 | `--workers 2` | Uses fewer browsers at once, for a smaller computer |
 
 If Chrome is in an unusual place, set `CHROME` to its path.
@@ -56,6 +57,8 @@ For an alphabet that Cinzel and DM Sans do not have, name two fonts of your comp
 | `music/score.js`, `music/synth.js` | The music and the sounds, and the instruments that play them |
 | `tools/render.mjs`, `tools/mp4.mjs` | Drawing the pictures and writing the video file |
 | `tools/check.mjs` | Compares a finished video with the film |
+
+The film presses the same buttons as a player. When a screen of the game changes, a take can stop with a message such as `economy: nothing to press at …`. Change that step in `tools/takes.mjs` and look at a few pictures of the take, which takes seconds: `node tools/record.mjs --takes economy --only 10,130,250` saves them in `work/stills/`.
 
 The music follows the cut. If you make a scene longer in `film/cut.js`, change its section in `music/score.js` too. `work/` holds the filmed pictures and can be deleted at any time.
 
