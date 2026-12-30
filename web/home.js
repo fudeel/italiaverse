@@ -1,21 +1,23 @@
 // The home page: seven scenes of one flight. Scrolling moves the camera from one to the next.
-import {$,$$,esc,api,icon,logo,foot,money,calm} from "./kit.js";
+import {$,$$,t,esc,api,icon,logo,person,foot,tongue,message,money,number,count,noun,play,calm} from "./kit.js";
 import {SEATS} from "./regions.js";
 import {raise} from "./stage.js";
+import {consent} from "./consent.js";
 
 const WAYS=[
-  ["hands","Diplomacy","Eight friends and four trade pacts, at peace for five nights."],
-  ["goods","Trade","Sell 2,000 goods abroad and trade with four partners."],
-  ["star","Culture","Win over six governments and keep your people happy."],
-  ["heart","Prosperity","Markets and fountains everywhere, work and joy for all."],
-  ["flask","Science","Finish the three satellite projects in peace."],
-  ["people","Coalition","Hold 126 points together with your allies."],
-  ["swords","Dominance","Hold 106 points of land for three nights."],
-  ["flag","Unification","Bring all 110 provinces under one flag."],
-  ["trophy","World score","Lead the ranking on 1 January 2027."]
+  ["hands",t("word.diplomacy"),t("home.eight_friends_four_trade")],
+  ["goods",t("word.trade"),t("home.sell_2_000_goods")],
+  ["star",t("home.culture"),t("home.win_over_six_governments")],
+  ["heart",t("home.prosperity"),t("home.markets_fountains_everywhere_work")],
+  ["flask",t("home.science"),t("home.finish_three_satellite_projects")],
+  ["people",t("home.coalition"),t("home.hold_126_points_together")],
+  ["swords",t("home.dominance"),t("home.hold_106_points_land")],
+  ["flag",t("home.unification"),t("home.bring_all_110_provinces")],
+  ["trophy",t("home.world_score"),t("home.lead_ranking_1_january")]
 ];
-const body=document.body,scenes=$$(".scene"),names=["Italy","Regions","Economy","Army","Sea","Friends","Victory"];
-let region=11,regions=[],provinces;
+const body=document.body,scenes=$$(".scene"),names=[t("home.italy"),t("word.regions"),t("word.economy"),t("home.army"),t("home.sea"),t("home.friends"),t("word.victory")];
+// `game` is the live game: the public one that new players join from this page. Null without one.
+let region=11,regions=[],provinces,game=null,user=null;
 
 body.classList.add("ready");
 $("h1").innerHTML=$$("h1 span").map((word,k)=>`<span aria-hidden="true">${[...word.textContent].map((c,i)=>`<i style="--i:${i+k*6}">${c}</i>`).join("")}</span>`).join("");
@@ -26,19 +28,48 @@ $("#rail").innerHTML=scenes.map((s,i)=>`<a href="#${s.id}" aria-label="${names[i
 const world=raise($("#world"),{goal:0,region},message=>{
   if(message.provinces){provinces=message.provinces;show(region)}
   if("over" in message)hover(message.over,message.click);
-  if(message.fail)$("#region-help").textContent="Flip through all twenty.";
+  if(message.fail)$("#region-help").textContent=t("home.flip");
 });
 
+const free=r=>!game||game.free.includes((r+40)%20);
 function show(next) {
-  region=(next+20)%20;
+  region=game?.joined?game.region:(next+40)%20;
   const name=regions[region]||"Lazio";
   $("#region-name").textContent=name;
-  $("#region-seat").textContent=SEATS[region]+(provinces?" · "+provinces[region]+(provinces[region]===1?" province":" provinces"):"");
-  $("#region-play").innerHTML=icon("play")+"Play as "+esc(name);
-  $("#region-play").href="/game/new?region="+region;
+  $("#region-seat").textContent=SEATS[region]+(provinces?" · "+count("provinces",provinces[region]):"");
   world.send({region});
+  if(game&&(game.joined||!game.free.length))return;
+  $("#region-play").innerHTML=icon("play")+esc(t("home.play_as",name));
+  // Whoever is not signed in finds the pick on My games afterwards. A player goes on into the live game.
+  const pick=`?${game?`game=${game.id}&`:""}region=${region}`;
+  $("#region-play").href=user?(game?"/game/join":"/game")+pick:"/game/register?next="+encodeURIComponent("/game"+pick);
 }
-$$("[data-step]").forEach(b=>b.onclick=()=>show(region+Number(b.dataset.step)));
+$$("[data-step]").forEach(b=>b.onclick=()=>{
+  const by=Number(b.dataset.step);
+  let next=region+by;
+  // Flip past the regions of other players.
+  if(game?.free.length)while(!free(next))next+=by;
+  show(next);
+});
+// The next page takes the region without another question, unless there has to be a sign-in first.
+$("#region-play").onclick=()=>{if(user&&game?.free.length)sessionStorage.setItem("iv-seat",game.id+":"+region)};
+
+// The live game: its name at the top, and its regions in the chapter with the map.
+function offer() {
+  const full=!game.free.length&&!game.joined,seats=t("word.of",number(game.players),count("players",game.places));
+  const pill=game.pace?`<span class="pill live">${t("pages.live")}</span>`:`<span class="pill cool">${icon("pause")}${t("word.paused")}</span>`;
+  $("#live").innerHTML=`${pill}<b>${esc(game.title)}</b><small>${seats}</small>`;
+  $("#live").hidden=false;
+  $("#region-help").innerHTML=game.joined?esc(t("home.you_play_in",regions[game.region],game.title)):
+    `<b>${esc(game.title)}</b> · ${seats}<br>${full?t("pages.game_takes_no_more"):count("free_regions",game.free.length)}`;
+  $("#pick").hidden=game.joined||full;
+  if(game.joined)$("#region-title").textContent=t("home.your_region");
+  if(game.joined||full) {
+    $("#region-play").href=game.joined?play(game.id):user?"/game":"/game/register";
+    $("#region-play").innerHTML=game.joined?icon("play")+t("home.keep_playing"):icon("globe")+t("home.other_games");
+  }
+  for(let i=0;i<20&&!full&&!game.joined&&!free(region);i++)region=(region+1)%20;
+}
 
 // Where the page stands between two scenes, from 0 to 6. A scene rests while its words do.
 let scene=0,p=-1;
@@ -84,8 +115,8 @@ function hover(over,click) {
   const on=scene===1&&over>=0;
   body.classList.toggle("over",on);
   tip.classList.toggle("on",on&&over!==region);
-  if(on){tip.textContent=regions[over];tip.style.transform=`translate(${spot[0]}px,${spot[1]}px)`}
-  if(click&&on)show(over);
+  if(on){tip.textContent=game?.joined||free(over)?regions[over]:t("pages.taken",regions[over]);tip.style.transform=`translate(${spot[0]}px,${spot[1]}px)`}
+  if(click&&on&&!game?.joined)free(over)?show(over):message(t("pages.taken",regions[over]));
 }
 
 function ways() {
@@ -105,17 +136,24 @@ function ways() {
 ways();
 
 async function session() {
-  const s=await api("session");
+  const [s,live]=await Promise.all([api("session"),api("live").catch(()=>null)]);
   regions=s.regions;
+  game=live;
+  user=s.user;
+  // Every Play leads to My games, with the sign-up on the way for new players.
+  const home=user?"/game":"/game/register";
+  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">${t("word.regions")}</a><a href="#victory">${t("pages.ways")}</a>${s.store?`<a href="#tokens">${t("word.store")}</a>`:""}</nav>
+    <div class="tools">${user?`<a class="gold small" href="${home}">${icon("play")}${t("pages.my_games")}</a>`:`<a class="plain" href="/game/login">${t("pages.sign_in")}</a><a class="gold small" href="${home}">${t("word.play")}</a>`}</div>`;
+  $$("[data-play]").forEach(a=>{a.href=home;if(user)a.innerHTML=icon("play")+t("pages.my_games")});
+  if(game)offer();
   show(region);
-  const home=s.user?"/game":"/game/register";
-  $("#mast").innerHTML=`${logo("/")}<nav><a href="#region">Regions</a><a href="#victory">Ways to win</a>${s.store?'<a href="#tokens">Tokens</a>':""}</nav>
-    <div class="tools">${s.user?`<a class="gold small" href="/game">${icon("play")}My games</a>`:`<a class="plain" href="/game/login">Sign in</a><a class="gold small" href="/game/register">Play</a>`}</div>`;
-  $$("[data-play]").forEach(a=>{a.href=home;if(s.user)a.innerHTML=icon("play")+"My games"});
   if(s.notice)$("#mast").insertAdjacentHTML("beforebegin",`<p class="banner">${icon("bell")}${esc(s.notice)}</p>`);
-  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${q.coins}</b><span>tokens</span><small>${money(q.cents)}</small></a>`).join("");
+  $("#offers").innerHTML=s.packs.map(q=>`<a class="offer" href="/game/credits"><i class="gem">${icon("token")}</i><b>${number(q.coins)}</b><span>${noun("tokens",q.coins)}</span><small>${money(q.cents,q.currency)}</small></a>`).join("");
   $("#tokens").hidden=!s.store;
   $("#foot").innerHTML=foot(s);
+  tongue($("#mast .tools"));
+  if(user)$("#mast .tools").insertAdjacentHTML("beforeend",person(user));
 }
 $("#mast").innerHTML=logo("/");
 session().catch(()=>{});
+consent();

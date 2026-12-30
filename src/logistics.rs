@@ -1,97 +1,176 @@
-//! Immediate public sales and private, routed warehouse deliveries.
+//! The market between governments. Whoever asks for goods sets the payment aside at once, and
+//! whoever sells sets the goods aside. Buyers take as much of an offer as they like. Anyone who
+//! takes the other side settles the trade with one click, and the goods set out on their own.
+//! Everybody trades for gold. A region with a warehouse also trades one good for another.
+//! Only players trade. Computer governments neither sell nor buy anything.
 use crate::{
     camp::MAX_STOCK,
-    catalog::{GOODS, HOURS_48, PRICES},
-    game::Game,
+    catalog::{GOODS, PRICES, some_good},
+    economy::LOT,
+    game::{Game, MAX_FUNDS, number},
     geo::{REGIONS, World},
+    language::readable,
     network::Result,
-    passage::Travel,
     shipping::Trip,
+    warehouse::{MAX_TRUCKS, trucks_for},
 };
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct Commerce {
     pub listings: Vec<Listing>,
-    pub links: Vec<[usize; 2]>,
-    pub pending: Vec<[usize; 2]>,
-    pub offers: Vec<Offer>,
-    pub routes: Vec<Schedule>,
     pub loads: Vec<Load>,
 }
+/// Gold of the treasury, or units of a good. Nobody trades tokens.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Payment {
+    pub good: Option<usize>,
+    pub amount: i64,
+}
+impl Payment {
+    pub fn label(self) -> String {
+        match self.good {
+            Some(k) => t!("logistics.lot", number(self.amount), some_good(k)),
+            None => t!("treaty.gold", number(self.amount)),
+        }
+    }
+    fn valid(self) -> bool {
+        let most = self.good.map_or(MAX_FUNDS, |_| MAX_STOCK);
+        self.good.is_none_or(|k| k < GOODS) && (1..=most).contains(&self.amount)
+    }
+}
+/// Who sees a listing and may take it.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub enum Audience {
+    #[default]
+    Market,
+    Coalition,
+    Player(usize),
+}
+/// Goods for sale, or goods that somebody asks for.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Listing {
     pub id: u32,
-    pub seller: usize,
+    #[serde(alias = "seller")]
+    pub owner: usize,
+    /// The owner asks for the goods and pays the price. Otherwise the goods are for sale.
+    #[serde(default)]
+    pub wanted: bool,
+    /// Where the goods arrive or leave from.
     pub province: usize,
     pub good: usize,
     pub qty: i64,
-    pub unit: i64,
+    /// For all the goods together.
+    #[serde(default)]
+    pub price: Payment,
+    /// How many units the offer had and what they cost, once somebody has bought a part of it.
+    /// The rest keeps the price of a unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posted: Option<(i64, i64)>,
+    #[serde(default)]
+    pub audience: Audience,
+    /// Without an end since only players trade: they withdraw a listing or leave it open.
     pub until: i64,
+    /// Older campaigns asked for gold by the unit.
+    #[serde(default, skip_serializing)]
+    unit: i64,
 }
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
-pub enum Currency {
-    Money,
-    Bullion,
-    Tokens,
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Offer {
-    pub id: u32,
-    pub receiver: usize,
-    pub province: usize,
-    pub to: usize,
-    pub good: usize,
-    pub qty: i64,
-    pub pay: Currency,
-    pub reward: i64,
-}
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
-pub enum Frequency {
-    Once,
-    Daily,
-    Weekly,
-}
-impl Frequency {
-    pub fn interval(self) -> i64 {
-        match self {
-            Self::Once => 0,
-            Self::Daily => 1440,
-            Self::Weekly => 10080,
+impl Listing {
+    /// What its owner has set aside.
+    pub fn gives(&self) -> Payment {
+        if self.wanted { self.price } else { self.lot() }
+    }
+    /// What it takes to accept it.
+    pub fn asks(&self) -> Payment {
+        if self.wanted { self.lot() } else { self.price }
+    }
+    pub fn lot(&self) -> Payment {
+        Payment {
+            good: Some(self.good),
+            amount: self.qty,
         }
     }
+    fn rate(&self) -> (i64, i64) {
+        self.posted.unwrap_or((self.qty, self.price.amount))
+    }
+    /// The price of one unit.
+    pub fn unit_price(&self) -> f64 {
+        let (qty, amount) = self.rate();
+        amount as f64 / qty as f64
+    }
+    /// A part of an offer, at the same price for a unit. A request takes everything or nothing.
+    pub fn part(&self, qty: i64) -> Option<Self> {
+        if qty == self.qty {
+            return Some(self.clone());
+        }
+        if self.wanted || !(1..self.qty).contains(&qty) {
+            return None;
+        }
+        let (all, amount) = self.rate();
+        Some(Self {
+            qty,
+            price: Payment {
+                amount: (amount * qty + all - 1) / all,
+                ..self.price
+            },
+            posted: Some((all, amount)),
+            ..self.clone()
+        })
+    }
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Schedule {
-    pub id: u32,
-    pub sender: usize,
-    pub from: usize,
-    pub offer: u32,
-    pub frequency: Frequency,
-    pub next: i64,
-}
+/// Goods on the road to whoever bought them.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Load {
     pub id: u32,
     pub sender: usize,
     pub from: usize,
-    pub terms: Offer,
+    pub terms: Terms,
     pub start: i64,
     pub end: i64,
     pub trip: Trip,
+    /// The trucks of the warehouse that sends the goods, and its province. Without enough of them
+    /// at home, carriers take the goods.
+    #[serde(default)]
+    pub trucks: u32,
+    #[serde(default)]
+    pub base: usize,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Terms {
+    pub receiver: usize,
+    pub province: usize,
+    pub to: usize,
+    pub good: usize,
+    pub qty: i64,
+    /// Older campaigns paid the sender on arrival.
+    #[serde(default, skip_serializing)]
+    pay: String,
+    #[serde(default, skip_serializing)]
+    reward: i64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Action {
-    Sell {
+    /// Ask for goods, or offer them. What the player gives is set aside at once.
+    Post {
         province: usize,
+        wanted: bool,
         good: usize,
         qty: i64,
-        unit: i64,
+        price: Payment,
+        audience: Audience,
     },
-    Buy {
-        province: usize,
+    /// Buy what a listing sells or send what it asks for. Bought goods go to the province.
+    Take {
         listing: u32,
+        province: usize,
+    },
+    /// Buy a part of what a listing sells.
+    Buy {
+        listing: u32,
+        province: usize,
         qty: i64,
     },
+    /// Withdraw an own listing, or decline one for this player alone.
+    Close(u32),
     Claim(usize, usize),
     Store {
         area: usize,
@@ -99,23 +178,6 @@ pub enum Action {
         qty: i64,
         withdraw: bool,
     },
-    Apply(usize),
-    Reply(usize, bool),
-    End(usize),
-    Request {
-        to: usize,
-        good: usize,
-        qty: i64,
-        pay: Currency,
-        reward: i64,
-    },
-    Close(u32),
-    Ship {
-        from: usize,
-        offer: u32,
-        frequency: Frequency,
-    },
-    Stop(u32),
 }
 impl Commerce {
     pub fn next(&self) -> Option<i64> {
@@ -123,53 +185,180 @@ impl Commerce {
         self.listings
             .iter()
             .map(|l| l.until)
-            .filter(|t| t % 1440 != 0)
-            .chain(self.routes.iter().map(|r| r.next))
+            .filter(|&t| t < i64::MAX && t % 1440 != 0)
             .chain(self.loads.iter().map(|l| l.end))
             .min()
     }
-    pub fn linked(&self, a: usize, b: usize) -> bool {
-        self.links
-            .iter()
-            .any(|pair| pair.contains(&a) && pair.contains(&b) && a != b)
-    }
-    /// Goods on the road to the warehouse of a province.
-    pub fn reserved(&self, i: usize) -> i64 {
-        self.loads
-            .iter()
-            .filter(|l| l.terms.province == i)
-            .map(|l| l.terms.qty)
-            .sum()
+    /// What a player has to answer: the listings for this player alone.
+    pub fn addressed(&self, r: usize) -> impl Iterator<Item = &Listing> {
+        let own = move |l: &&Listing| l.audience == Audience::Player(r);
+        self.listings.iter().filter(own)
     }
 }
-/// What a computer government keeps of a good before it sells any, and how much it offers.
-const SURPLUS: i64 = 150;
-const PARCEL: i64 = 50;
+/// Listings that one government keeps open.
+const LISTINGS: usize = 100;
+/// What a good is worth: gold for a number of units.
+fn worth(k: usize) -> Option<(i64, i64)> {
+    let x = &PRICES.exchange;
+    let (gold, units) = match k {
+        0..3 => ([x.food_lot, x.wood_lot, x.stone_lot][k], LOT),
+        _ => (*PRICES.base_price.get(k)?, 1),
+    };
+    (gold > 0).then_some((gold, units))
+}
+/// How much of one good, or of gold, is worth as much as an amount of another good. It is only a
+/// suggestion. Players agree on what they like.
+pub fn fair(n: i64, good: usize, other: Option<usize>) -> Option<i64> {
+    let (gold, units) = worth(good)?;
+    let (price, per) = other.map_or(Some((1, 1)), worth)?;
+    Some((n * gold * per / (units * price)).max(1))
+}
 fn amount(k: usize, n: i64) -> Result {
-    if k >= GOODS.len() || !(1..=MAX_STOCK).contains(&n) {
-        return Err("Choose a resource and a positive quantity up to 9,999".into());
+    if k >= GOODS || !(1..=MAX_STOCK).contains(&n) {
+        return Err(t!("logistics.choose_resource_positive_quantity").into());
     }
     Ok(())
 }
 impl Game {
-    pub fn cooperating(&self, r: usize, b: usize) -> bool {
-        r != b
-            && self.active_region(r)
-            && self.active_region(b)
-            && self.human(r)
-            && self.human(b)
-            && self.diplomacy.block(r, b).is_none()
-            && (self.network.commerce.linked(r, b) || self.partners(r, b))
+    /// Whether a government sees a listing of another one.
+    pub fn sees_listing(&self, r: usize, l: &Listing) -> bool {
+        match l.audience {
+            Audience::Market => true,
+            Audience::Coalition => self.partners(l.owner, r),
+            Audience::Player(b) => b == r,
+        }
+    }
+    /// Whether a government trades goods for goods. It takes a warehouse in any of its provinces.
+    pub fn barters(&self, r: usize) -> bool {
+        let mut depots = self.network.nodes.values().filter(|n| n.warehouse);
+        depots.any(|n| self.provinces[n.province].owner == r)
+    }
+    /// All that a government can pay with: gold, or a good in its towns, its warehouses and
+    /// the reserve of the region.
+    pub fn funds(&self, r: usize, good: Option<usize>) -> i64 {
+        let Some(k) = good else {
+            return self.regions[r].gold.max(0);
+        };
+        let own = |i: usize| self.provinces[i].owner == r;
+        let towns = self.camps.iter().enumerate().filter(|&(i, _)| own(i));
+        let towns: i64 = match k {
+            0..3 => towns.map(|(_, c)| c.stores[k] / 5).sum(),
+            _ => 0,
+        };
+        let kept = self.network.nodes.values().filter(|n| own(n.province));
+        self.network.regions[r].reserve[k] + towns + kept.map(|n| n.stock[k]).sum::<i64>()
+    }
+    /// Take a payment from a government and name the town that sends it. Warehouses give first,
+    /// because nobody lives on what they keep. Then the towns that have most give, down to the
+    /// same level, so that none of them is left with nothing while another is full.
+    fn charge(&mut self, r: usize, i: usize, p: Payment) -> usize {
+        let Some(k) = p.good else {
+            self.regions[r].gold -= p.amount;
+            self.trade.today[r] -= p.amount;
+            return i;
+        };
+        let mut left = p.amount;
+        let mut from = None;
+        let mut give = |town: usize, held: &mut i64, unit: i64, keep: i64| {
+            let n = left.min(*held / unit - keep).max(0);
+            *held -= n * unit;
+            left -= n;
+            if n > 0 {
+                from.get_or_insert(town);
+            }
+            left
+        };
+        let own = |i: usize| self.provinces[i].owner == r;
+        for n in self.network.nodes.values_mut() {
+            if own(n.province) {
+                give(n.province, &mut n.stock[k], 1, 0);
+            }
+        }
+        let rest = give(i, &mut self.network.regions[r].reserve[k], 1, 0);
+        if k < 3 {
+            let mut towns: Vec<_> = self.camps.iter_mut().enumerate().collect();
+            towns.retain(|&(j, _)| own(j));
+            towns.sort_by_key(|(_, c)| std::cmp::Reverse(c.stores[k]));
+            let (mut keep, mut over) = (0, MAX_STOCK + 1);
+            while over - keep > 1 {
+                let level = (keep + over) / 2;
+                let above = towns.iter().map(|(_, c)| (c.stores[k] / 5 - level).max(0));
+                if above.sum::<i64>() >= rest {
+                    keep = level
+                } else {
+                    over = level
+                }
+            }
+            for (j, c) in towns {
+                give(j, &mut c.stores[k], 5, keep);
+            }
+        }
+        from.unwrap_or(i)
+    }
+    /// Give a payment to a government. Food, wood and stone go to the town, then to any other
+    /// with room, and the rest waits in the reserve of the region.
+    fn credit(&mut self, r: usize, i: usize, p: Payment) {
+        let Some(k) = p.good else {
+            let v = &mut self.regions[r].gold;
+            *v = (*v + p.amount).min(self.trade.gold_limit(r));
+            self.trade.today[r] += p.amount;
+            return;
+        };
+        let mut left = p.amount;
+        if k < 3 {
+            for j in std::iter::once(i).chain(0..self.camps.len()) {
+                if self.provinces[j].owner == r {
+                    let stock = &mut self.camps[j].stores[k];
+                    let room = MAX_STOCK - self.trade.incoming(j)[k] - (*stock + 4) / 5;
+                    let n = left.min(room.max(0));
+                    *stock += 5 * n;
+                    left -= n
+                }
+            }
+        }
+        self.network.regions[r].reserve[k] += left
+    }
+    /// The town of a listing, or the capital once that town is lost.
+    fn branch(&self, l: &Listing) -> usize {
+        if self.provinces[l.province].owner == l.owner {
+            l.province
+        } else {
+            self.capital(l.owner)
+        }
+    }
+    /// Give the owner back what a listing has set aside.
+    fn refund(&mut self, l: &Listing) {
+        self.credit(l.owner, l.province, l.gives())
+    }
+    /// The listings of a government that has lost its player or its last province, and those for
+    /// it alone, go back to their owners.
+    pub(crate) fn leave_market(&mut self, r: usize) {
+        for l in std::mem::take(&mut self.network.commerce.listings) {
+            if l.owner != r && l.audience != Audience::Player(r) {
+                self.network.commerce.listings.push(l);
+                continue;
+            }
+            self.refund(&l);
+            if l.owner != r {
+                let text = t!("logistics.came_back", l.gives().label());
+                self.whisper("coins", text, None, &[l.owner])
+            }
+        }
+    }
+    /// Goods on their way to a province from the market.
+    pub fn arriving(&self, i: usize, k: usize) -> i64 {
+        let loads = self.network.commerce.loads.iter().map(|l| &l.terms);
+        loads
+            .filter(|o| o.province == i && o.good == k)
+            .map(|o| o.qty)
+            .sum()
     }
     pub fn storage_room(&self, a: usize) -> i64 {
-        let n = &self.network.nodes[&a];
-        PRICES.warehouse_capacity
-            - n.stock.iter().sum::<i64>()
-            - self.network.commerce.reserved(n.province)
+        PRICES.warehouse_capacity - self.network.nodes[&a].stock.iter().sum::<i64>()
     }
     fn depot_check(&self, w: &World, a: usize, r: usize) -> Result<usize> {
         if !self.network.nodes.get(&a).is_some_and(|n| n.warehouse) || self.area_owner(w, a) != r {
-            return Err("Select a completed warehouse you control".into());
+            return Err(t!("logistics.select_completed_warehouse_you").into());
         }
         Ok(w.areas[a].province)
     }
@@ -177,7 +366,7 @@ impl Game {
         if k < 3 && (self.camps[i].stores[k] + 4) / 5 + self.trade.incoming(i)[k] + n > MAX_STOCK
             || k >= 3 && self.network.regions[self.region].reserve[k] + n > MAX_STOCK
         {
-            return Err("Insufficient space. Move stock to a warehouse first".into());
+            return Err(t!("logistics.insufficient_space_move_stock").into());
         }
         Ok(())
     }
@@ -185,93 +374,101 @@ impl Game {
         use Action::*;
         let r = self.region;
         match order {
-            Sell {
-                province: i,
-                good: k,
+            Post {
+                province,
+                wanted,
+                good,
                 qty,
-                unit,
+                price,
+                audience,
             } => {
-                amount(k, qty)?;
-                if !self.owns(i)
-                    || !(1..=100_000).contains(&unit)
-                    || self.available_stock(r, i, k) < qty
-                {
-                    return Err("Check ownership, quantity and unit price".into());
+                amount(good, qty)?;
+                if !self.owns(province) || !price.valid() || price.good == Some(good) {
+                    return Err(t!("logistics.choose_price").into());
                 }
-                if self
-                    .network
-                    .commerce
-                    .listings
-                    .iter()
-                    .filter(|l| l.seller == r)
-                    .count()
-                    >= 100
-                {
-                    return Err("100 active listings".into());
+                if price.good.is_some() && !self.barters(r) {
+                    return Err(t!("logistics.needs_warehouse").into());
                 }
-                self.take_stock(r, i, k, qty);
-                let id = self.network.key();
-                let listings = &mut self.network.commerce.listings;
-                listings.push(Listing {
-                    id,
-                    seller: r,
-                    province: i,
-                    good: k,
+                match audience {
+                    Audience::Market => (),
+                    Audience::Coalition => {
+                        if !(0..REGIONS.len()).any(|b| self.partners(r, b)) {
+                            return Err(t!("logistics.nobody_else_coalition").into());
+                        }
+                    }
+                    Audience::Player(b) => {
+                        if b == r || !self.human(b) || !self.active_region(b) {
+                            return Err(t!("logistics.choose_another_player").into());
+                        }
+                        if let Some(why) = self.diplomacy.block(r, b) {
+                            return Err(why.into());
+                        }
+                    }
+                }
+                let own = |l: &&Listing| l.owner == r;
+                if self.network.commerce.listings.iter().filter(own).count() >= LISTINGS {
+                    return Err(t!("logistics.close_one_first", LISTINGS));
+                }
+                let mut l = Listing {
+                    id: 0,
+                    owner: r,
+                    wanted,
+                    province,
+                    good,
                     qty,
-                    unit,
-                    until: self.now + HOURS_48,
-                });
-                listings.sort_by_key(|l| (l.unit, l.id));
-                self.note(
-                    "coins",
-                    format!("Listed {qty} {} for 48h", GOODS[k]),
-                    Some(i),
-                )
+                    price,
+                    audience,
+                    until: i64::MAX,
+                    posted: None,
+                    unit: 0,
+                };
+                self.afford(l.gives())?;
+                l.id = self.network.key();
+                let from = self.charge(r, province, l.gives());
+                if !wanted {
+                    l.province = from
+                }
+                let (lot, price) = (l.lot().label(), l.price.label());
+                self.network.commerce.listings.push(l);
+                let text = if wanted {
+                    t!("logistics.asked", lot, price)
+                } else {
+                    t!("logistics.offered", lot, price)
+                };
+                self.note("coins", text, Some(province));
+                if let Audience::Player(b) = audience {
+                    let text = if wanted {
+                        t!("logistics.asks_you", REGIONS[r], lot, price)
+                    } else {
+                        t!("logistics.offers_you", REGIONS[r], lot, price)
+                    };
+                    self.whisper("coins", text, None, &[b])
+                }
             }
+            Take { listing, province } => self.take(w, listing, province, None)?,
             Buy {
-                province: i,
                 listing,
+                province,
                 qty,
-            } => {
-                let idx = self
-                    .network
-                    .commerce
-                    .listings
-                    .iter()
-                    .position(|l| l.id == listing)
-                    .ok_or("Listing unavailable")?;
-                let l = &self.network.commerce.listings[idx];
-                let (k, b) = (l.good, l.seller);
-                amount(k, qty)?;
-                if !self.owns(i) || b == r || l.until <= self.now || qty > l.qty {
-                    return Err("Choose an available quantity from another seller".into());
+            } => self.take(w, listing, province, Some(qty))?,
+            Close(id) => {
+                let c = &mut self.network.commerce;
+                let mine = |l: &Listing| l.owner == r || l.audience == Audience::Player(r);
+                let at = c.listings.iter().position(|l| l.id == id && mine(l));
+                let at = at.ok_or(t!("logistics.listing_unavailable"))?;
+                let l = c.listings.remove(at);
+                self.refund(&l);
+                let back = t!("logistics.came_back", l.gives().label());
+                if l.owner == r {
+                    self.note("coins", back, None)
+                } else {
+                    let text = format!("{} · {back}", t!("logistics.declined", REGIONS[r]));
+                    self.whisper("coins", text, None, &[l.owner])
                 }
-                self.check_room(i, k, qty)?;
-                let total = l.unit * qty;
-                if self.regions[b].gold + total > self.trade.gold_limit(b) {
-                    return Err("Seller treasury full".into());
-                }
-                self.pay((total, 0))?;
-                self.regions[b].gold += total;
-                self.return_stock(r, i, k, qty);
-                let listings = &mut self.network.commerce.listings;
-                listings[idx].qty -= qty;
-                if listings[idx].qty == 0 {
-                    listings.remove(idx);
-                }
-                self.whisper(
-                    "coins",
-                    format!(
-                        "{} bought {qty} {} from {} for {total} gold",
-                        REGIONS[r], GOODS[k], REGIONS[b]
-                    ),
-                    Some(i),
-                    &[b, r],
-                )
             }
             Claim(i, k) => {
                 if !self.owns(i) || k >= 3 {
-                    return Err("Choose a local reserve".into());
+                    return Err(t!("logistics.choose_local_reserve").into());
                 }
                 let qty = self.network.regions[r].reserve[k];
                 self.network.regions[r].reserve[k] = 0;
@@ -287,253 +484,162 @@ impl Game {
                 let i = self.depot_check(w, a, r)?;
                 if withdraw {
                     if self.network.nodes[&a].stock[k] < qty {
-                        return Err("Insufficient warehouse stock".into());
+                        return Err(t!("logistics.insufficient_warehouse_stock").into());
                     }
                     self.check_room(i, k, qty)?;
                     self.network.nodes.get_mut(&a).unwrap().stock[k] -= qty;
                     self.return_stock(r, i, k, qty)
                 } else {
                     if self.available_stock(r, i, k) < qty || self.storage_room(a) < qty {
-                        return Err("Check stock and available warehouse space".into());
+                        return Err(t!("logistics.check_stock_available_warehouse").into());
                     }
                     self.take_stock(r, i, k, qty);
                     self.network.nodes.get_mut(&a).unwrap().stock[k] += qty;
                 }
             }
-            Apply(b) | Reply(b, _) | End(b) => {
-                if b >= 20 || r == b || !self.human(r) || !self.human(b) {
-                    return Err("Choose another player".into());
-                }
-                let c = &mut self.network.commerce;
-                let text = match order {
-                    Apply(_)
-                        if !c.linked(r, b)
-                            && !c.pending.contains(&[r, b])
-                            && !c.pending.contains(&[b, r]) =>
-                    {
-                        c.pending.push([r, b]);
-                        "requested cooperation"
-                    }
-                    Reply(_, yes) if c.pending.contains(&[b, r]) => {
-                        c.pending.retain(|p| *p != [b, r]);
-                        if yes {
-                            c.links.push([b, r]);
-                            "accepted cooperation"
-                        } else {
-                            "declined cooperation"
-                        }
-                    }
-                    End(_) if c.linked(r, b) || c.pending.contains(&[r, b]) => {
-                        c.links.retain(|p| !p.contains(&b) || !p.contains(&r));
-                        c.pending.retain(|p| *p != [r, b]);
-                        "ended cooperation"
-                    }
-                    _ => return Err("Cooperation status changed".into()),
-                };
-                self.whisper(
-                    "branch",
-                    format!("{} {text} · {}", REGIONS[r], REGIONS[b]),
-                    None,
-                    &[b, r],
-                )
-            }
-            Request {
-                to,
-                good,
-                qty,
-                pay,
-                reward,
-            } => {
-                amount(good, qty)?;
-                let province = self.depot_check(w, to, r)?;
-                if !(0..=1_000_000).contains(&reward) || qty > self.storage_room(to) {
-                    return Err("Check reward and available storage".into());
-                }
-                if self
-                    .network
-                    .commerce
-                    .offers
-                    .iter()
-                    .any(|o| o.to == to && o.good == good)
-                {
-                    return Err("Close the previous request for this resource".into());
-                }
-                let id = self.network.key();
-                self.network.commerce.offers.push(Offer {
-                    id,
-                    receiver: r,
-                    province,
-                    to,
-                    good,
-                    qty,
-                    pay,
-                    reward,
-                });
-            }
-            Close(id) => {
-                let c = &mut self.network.commerce;
-                if !c.offers.iter().any(|o| o.id == id && o.receiver == r) {
-                    return Err("Unknown warehouse request".into());
-                }
-                c.offers.retain(|o| o.id != id);
-                c.routes.retain(|s| s.offer != id);
-            }
-            Ship {
-                from,
-                offer,
-                frequency,
-            } => {
-                if frequency != Frequency::Once
-                    && self
-                        .network
-                        .commerce
-                        .routes
-                        .iter()
-                        .any(|s| s.offer == offer && s.from == from)
-                {
-                    return Err("Already scheduled".into());
-                }
-                self.ship(w, r, from, offer)?;
-                if frequency != Frequency::Once {
-                    let id = self.network.key();
-                    self.network.commerce.routes.push(Schedule {
-                        id,
-                        sender: r,
-                        from,
-                        offer,
-                        frequency,
-                        next: self.now + frequency.interval(),
-                    });
-                }
-            }
-            Stop(id) => {
-                let c = &mut self.network.commerce;
-                if !c.routes.iter().any(|s| s.id == id && s.sender == r) {
-                    return Err("Unknown schedule".into());
-                }
-                c.routes.retain(|s| s.id != id);
-            }
         }
         Ok(())
     }
-    /// Computer governments offer some of what they have plenty of, so every good is for sale.
-    /// The more they have, the less they ask.
-    pub(crate) fn sell_surplus(&mut self) {
-        for r in 0..20 {
-            if r == self.region || self.human(r) {
-                continue;
-            }
-            let Some(province) = self.provinces.iter().position(|p| p.owner == r) else {
-                continue;
-            };
-            for (good, price) in PRICES.surplus_price.into_iter().enumerate().skip(3) {
-                let held = self.network.regions[r].reserve[good];
-                let c = &self.network.commerce;
-                if price == 0
-                    || held < SURPLUS + PARCEL
-                    || c.listings.iter().any(|l| l.seller == r && l.good == good)
-                {
-                    continue;
-                }
-                self.network.regions[r].reserve[good] -= PARCEL;
-                let id = self.network.key();
-                self.network.commerce.listings.push(Listing {
-                    id,
-                    seller: r,
-                    province,
-                    good,
-                    qty: PARCEL,
-                    unit: (price * (200 - held.min(1000) / 10) / 100).max(1),
-                    until: self.now + HOURS_48,
-                })
-            }
+    /// Settle a listing with the commanding government, all of it or a part of an offer.
+    fn take(&mut self, w: &World, listing: u32, province: usize, qty: Option<i64>) -> Result {
+        let r = self.region;
+        let gone = t!("logistics.listing_unavailable");
+        let listings = &self.network.commerce.listings;
+        let at = listings.iter().position(|l| l.id == listing).ok_or(gone)?;
+        let all = &listings[at];
+        let l = all.part(qty.unwrap_or(all.qty)).ok_or(gone)?;
+        let rest = all.part(all.qty - l.qty);
+        self.take_check(&l)?;
+        if !self.owns(province) {
+            return Err(t!("game.select_province_you_control").into());
         }
-        self.network
-            .commerce
-            .listings
-            .sort_by_key(|l| (l.unit, l.id))
+        let listings = &mut self.network.commerce.listings;
+        match rest {
+            Some(rest) => listings[at] = rest,
+            None => _ = listings.remove(at),
+        }
+        let (b, there) = (l.owner, self.branch(&l));
+        let paid = self.charge(r, province, l.asks());
+        if l.wanted {
+            self.credit(r, province, l.price);
+            self.deliver(w, &l, (r, paid), (b, there))
+        } else {
+            self.credit(b, there, l.price);
+            self.deliver(w, &l, (b, there), (r, province))
+        }
+        Ok(())
     }
-    fn wallet(&mut self, r: usize, pay: Currency) -> &mut i64 {
-        match pay {
-            Currency::Money => &mut self.regions[r].gold,
-            Currency::Bullion => &mut self.network.regions[r].reserve[5],
-            Currency::Tokens => &mut self.network.regions[r].tokens,
+    /// Whether the commanding government has that much to give.
+    fn afford(&self, p: Payment) -> Result {
+        let amount = self.funds(self.region, p.good);
+        if amount < p.amount {
+            let held = Payment { amount, ..p };
+            return Err(t!("logistics.you_have", held.label()));
         }
+        Ok(())
     }
-    fn ship(&mut self, w: &World, r: usize, from: usize, offer: u32) -> Result {
-        let o = self
-            .network
-            .commerce
-            .offers
-            .iter()
-            .find(|o| o.id == offer)
-            .cloned()
-            .ok_or("Request closed")?;
-        let b = o.receiver;
-        self.depot_check(w, from, r)?;
-        self.depot_check(w, o.to, b)?;
-        if !self.cooperating(r, b) {
-            return Err("Cooperation required".into());
+    /// Whether the commanding government can take a listing now. The screen shows the reason.
+    pub fn take_check(&self, l: &Listing) -> Result {
+        let r = self.region;
+        if l.owner == r || !self.sees_listing(r, l) || l.until <= self.now {
+            return Err(t!("logistics.listing_unavailable").into());
         }
-        if self.network.nodes[&from].stock[o.good] < o.qty {
-            return Err("Deposit the requested goods in this warehouse first".into());
+        if let Some(why) = self.diplomacy.block(r, l.owner) {
+            return Err(why.into());
         }
-        if self.storage_room(o.to) < o.qty {
-            return Err("Receiving warehouse full".into());
+        if l.price.good.is_some() && !self.barters(r) {
+            return Err(t!("logistics.needs_warehouse").into());
         }
-        let (trip, blocked) = w.path(
-            from,
-            o.to,
-            &self.open_areas(
-                w,
-                Travel::Cargo {
-                    region: r,
-                    partner: b,
-                },
-            ),
-        );
-        if !blocked.is_empty() {
-            return Err(format!("Passage needed · {}", self.closure(w, &blocked)));
+        self.afford(l.asks())?;
+        let paid = if l.wanted { r } else { l.owner };
+        if l.price.good.is_none()
+            && self.regions[paid].gold + l.price.amount > self.trade.gold_limit(paid)
+        {
+            return Err(t!("logistics.treasury_full").into());
         }
-        let funds = self.wallet(b, o.pay);
-        if *funds < o.reward {
-            return Err("Receiver cannot fund this shipment".into());
-        }
-        *funds -= o.reward;
-        self.network.nodes.get_mut(&from).unwrap().stock[o.good] -= o.qty;
+        Ok(())
+    }
+    /// Send traded goods from the town of one government to the town of another. Merchants may
+    /// use every road, so nothing holds them up.
+    fn deliver(
+        &mut self,
+        w: &World,
+        l: &Listing,
+        (sender, from): (usize, usize),
+        (receiver, to): (usize, usize),
+    ) {
+        let trip = w.itinerary(from, to);
+        let needed = trucks_for(l.qty);
+        let trucks = if self.free_trucks(w, from) >= needed {
+            needed
+        } else {
+            0
+        };
         let id = self.network.key();
         self.network.commerce.loads.push(Load {
             id,
-            sender: r,
-            from,
-            terms: o,
+            sender,
+            from: w.depot(from),
+            terms: Terms {
+                receiver,
+                province: to,
+                to: w.depot(to),
+                good: l.good,
+                qty: l.qty,
+                pay: String::new(),
+                reward: 0,
+            },
             start: self.now,
             end: self.now + trip.duration(self.rules.travel_pct),
             trip,
+            trucks,
+            base: from,
         });
         self.whisper(
             "truck",
-            format!("Shipment #{id} dispatched · payment reserved"),
-            Some(w.areas[from].province),
-            &[r, b],
-        );
-        Ok(())
+            t!(
+                "logistics.traded",
+                REGIONS[sender],
+                l.lot().label(),
+                REGIONS[receiver],
+                l.price.label()
+            ),
+            Some(to),
+            &[sender, receiver],
+        )
+    }
+    /// Only players trade. In campaigns from before, computer governments sold goods, and their
+    /// towns bought and sold on their own. What they still have for sale goes home, and the daily
+    /// deliveries between two governments end. What is on the road arrives and is paid. Only
+    /// computer governments sold for a time, also in regions that have a player by now.
+    pub fn close_stalls(&mut self) {
+        let alone = self.players.is_empty();
+        for l in std::mem::take(&mut self.network.commerce.listings) {
+            let stands = l.until == i64::MAX;
+            if stands && (self.human(l.owner) || alone && l.owner == self.region) {
+                self.network.commerce.listings.push(l)
+            } else {
+                self.refund(&l)
+            }
+        }
+        for r in std::mem::take(&mut self.trade.routes) {
+            if r.deal.domestic() {
+                self.trade.routes.push(r)
+            } else {
+                self.park(&r)
+            }
+        }
     }
     pub(crate) fn finish_commerce(&mut self, w: &World) {
         for l in std::mem::take(&mut self.network.commerce.listings) {
-            if l.until <= self.now {
-                self.return_stock(l.seller, l.province, l.good, l.qty);
-                if !self.human(l.seller) {
-                    continue;
-                }
-                self.whisper(
-                    "coins",
-                    format!("Sale expired · {} {} returned", l.qty, GOODS[l.good]),
-                    None,
-                    &[l.seller],
-                )
-            } else {
-                self.network.commerce.listings.push(l)
+            if l.until > self.now {
+                self.network.commerce.listings.push(l);
+                continue;
+            }
+            self.refund(&l);
+            if self.human(l.owner) {
+                let text = t!("logistics.came_back", l.gives().label());
+                self.whisper("coins", text, None, &[l.owner])
             }
         }
         for load in std::mem::take(&mut self.network.commerce.loads) {
@@ -542,95 +648,72 @@ impl Game {
                 continue;
             }
             let o = load.terms;
-            let (r, b) = (load.sender, o.receiver);
-            // Older deliveries left from and headed for a warehouse beside the road.
-            let from = w.depot(w.areas[load.from].province);
-            let to = w.depot(o.province);
-            let ok = self.depot_check(w, to, b).is_ok()
-                && (!matches!(o.pay, Currency::Money)
-                    || self.regions[r].gold + o.reward <= self.trade.gold_limit(r));
-            if ok {
-                self.network.nodes.get_mut(&to).unwrap().stock[o.good] += o.qty;
-                *self.wallet(r, o.pay) += o.reward;
-                for (a, peer) in [(r, b), (b, r)] {
-                    let p = &mut self.victory.progress[a];
-                    p.goods += o.qty as u64;
-                    p.partners |= 1 << peer;
-                }
-            } else {
-                *self.wallet(b, o.pay) += o.reward;
-                if self.depot_check(w, from, r).is_ok() && self.storage_room(from) >= o.qty {
-                    self.network.nodes.get_mut(&from).unwrap().stock[o.good] += o.qty;
-                } else {
-                    self.return_stock(r, w.areas[load.from].province, o.good, o.qty)
-                }
-            }
+            let lot = Payment {
+                good: Some(o.good),
+                amount: o.qty,
+            };
+            self.credit(o.receiver, o.province, lot);
+            self.victory.delivery(load.sender, o.receiver, o.qty as u64);
             self.whisper(
                 "truck",
-                format!(
-                    "Shipment #{} · {} {} · {}",
-                    load.id,
-                    o.qty,
-                    GOODS[o.good],
-                    if ok {
-                        "delivered and paid"
-                    } else {
-                        "returned and refunded"
-                    }
+                t!(
+                    "logistics.arrived",
+                    lot.label(),
+                    REGIONS[load.sender],
+                    w.places[o.province].city()
                 ),
                 Some(o.province),
-                &[r, b],
+                &[o.receiver],
             )
         }
-        for mut s in std::mem::take(&mut self.network.commerce.routes) {
-            if s.next <= self.now {
-                if let Err(why) = self.ship(w, s.sender, s.from, s.offer) {
-                    self.whisper(
-                        "truck",
-                        format!("Schedule #{} stopped · {why}", s.id),
-                        None,
-                        &[s.sender],
-                    );
-                    continue;
-                }
-                s.next += s.frequency.interval()
+    }
+    /// Older campaigns priced each unit in gold and paid for a delivery when it arrived. Their
+    /// history also tells of agreements that no longer exist.
+    pub(crate) fn upgrade_market(&mut self) {
+        self.log.retain(|e| readable(&e.message));
+        for l in &mut self.network.commerce.listings {
+            if l.unit > 0 {
+                l.price.amount += std::mem::take(&mut l.unit) * l.qty;
+                l.until = i64::MAX
             }
-            self.network.commerce.routes.push(s)
+        }
+        for i in 0..self.network.commerce.loads.len() {
+            let load = &mut self.network.commerce.loads[i];
+            let (r, i) = (load.sender, load.terms.province);
+            let amount = std::mem::take(&mut load.terms.reward);
+            match std::mem::take(&mut load.terms.pay).as_str() {
+                "Money" => self.credit(r, i, Payment { good: None, amount }),
+                "Bullion" => self.network.regions[r].reserve[5] += amount,
+                "Tokens" => self.network.regions[r].tokens += amount,
+                _ => (),
+            }
         }
     }
     pub fn check_commerce(&self, w: &World) -> Result {
         let c = &self.network.commerce;
         let place = |a: usize| w.junction(a) || w.town(a);
-        let invalid = |o: &Offer| {
-            o.receiver >= 20
-                || !place(o.to)
-                || o.province != w.areas[o.to].province
-                || amount(o.good, o.qty).is_err()
-                || !(0..=1_000_000).contains(&o.reward)
-        };
         if c.listings.iter().any(|l| {
-            l.seller >= 20
+            l.owner >= 20
                 || l.province >= self.provinces.len()
                 || l.until <= self.now
                 || amount(l.good, l.qty).is_err()
-                || !(1..=100_000).contains(&l.unit)
-        }) || c.offers.iter().any(|o| invalid(o) || !w.town(o.to))
-            || c.loads.iter().any(|l| {
-                l.sender >= 20
-                    || invalid(&l.terms)
-                    || !place(l.from)
-                    || l.end <= self.now
-                    || !w.valid_path(&l.trip, l.from, l.terms.to)
-            })
-            || c.routes.iter().any(|s| {
-                s.sender >= 20
-                    || !w.town(s.from)
-                    || s.frequency == Frequency::Once
-                    || s.next <= self.now
-            })
-            || c.links.iter().chain(&c.pending).flatten().any(|&r| r >= 20)
-        {
-            return Err("Invalid market or warehouse orders".into());
+                || !l.price.valid()
+                || l.posted
+                    .is_some_and(|(n, price)| n < l.qty || price < l.price.amount)
+                || matches!(l.audience, Audience::Player(b) if b >= 20)
+        }) || c.loads.iter().any(|l| {
+            l.sender >= 20
+                || l.terms.receiver >= 20
+                || !place(l.from)
+                || !place(l.terms.to)
+                || l.terms.province != w.areas[l.terms.to].province
+                || amount(l.terms.good, l.terms.qty).is_err()
+                || l.end <= self.now
+                || l.trucks > MAX_TRUCKS
+                || l.base >= self.provinces.len()
+                || !w.valid_path(&l.trip, l.from, l.terms.to)
+        }) {
+            return Err("Invalid market orders".into());
         }
         Ok(())
     }

@@ -150,14 +150,14 @@ fn a_column_changes_course_from_where_it_is() {
 }
 
 #[test]
-fn a_column_in_enemy_land_walks_back_to_its_own() {
+fn a_column_stops_in_enemy_land_too() {
     let (w, mut g) = setup();
     let (ri, pg) = (w.id("RI"), w.id("PG"));
     let deep = *w.places[pg]
         .areas
         .iter()
         .filter(|&&a| w.junction(a))
-        .max_by_key(|&&a| g.road_route(&w, w.depot(ri), a).0.km)
+        .max_by_key(|&&a| g.road_route(&w, w.depot(ri), a, true).0.km)
         .unwrap();
     g.apply(&w, march(w.depot(ri), deep, [5, 0, 0, 0, 0], true))
         .unwrap();
@@ -168,13 +168,14 @@ fn a_column_in_enemy_land_walks_back_to_its_own() {
     assert_eq!(g.area_owner(&w, t.stops[t.stops.len() - 2]), UMBRIA);
     g.apply(&w, Command::Halt(o.id)).unwrap();
     let mut g = reload(&g, &w);
-    let back = g.order(o.id).unwrap().clone();
-    let stop = *back.trip.as_ref().unwrap().stops.last().unwrap();
-    assert_eq!(g.military_owner(&w, stop), LAZIO);
-    assert!(back.end - g.now > 30);
-    g.tick(&w, back.end - g.now);
+    let halt = g.order(o.id).unwrap().clone();
+    let stop = *halt.trip.as_ref().unwrap().stops.last().unwrap();
+    // The nearest intersection or city, whoever holds it. Nobody is attacked there.
+    assert!(t.stops.contains(&stop) && halt.kind == Mission::Transfer);
+    g.tick(&w, halt.end - g.now);
     assert!(g.sieges.is_empty() && g.orders.is_empty());
-    assert_eq!(g.at_node(&w, stop)[0], 5);
+    assert_eq!(g.military_owner(&w, stop), UMBRIA);
+    assert_eq!(g.troops_of(&w, stop, LAZIO)[0], 5);
 }
 
 #[test]

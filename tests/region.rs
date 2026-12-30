@@ -1,12 +1,12 @@
 use versalis::{
     camp::{Kind, Task},
-    catalog::{HOURS_48, TREE, item},
+    catalog::{TREE, item},
     coalitions::Action as Group,
-    game::{Command, Game, MAX_FUNDS},
+    game::{Command, Game},
     geo::World,
-    logistics::{Action as Trade, Currency, Frequency},
     network::RoadOrder,
 };
+const HOURS_48: i64 = 2880;
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 fn setup() -> (World, Game) {
@@ -75,7 +75,7 @@ fn construction_refunds_half_materials_and_rushing_is_exactly_once() {
 #[test]
 fn technology_is_funded_and_prerequisites_are_authoritative() {
     let (w, mut g) = setup();
-    assert_eq!(TREE.len(), 10);
+    assert_eq!(TREE.len(), 16);
     // Every project tells the player what it gives.
     assert!(TREE.iter().all(|t| !t.effects().is_empty()));
     let i = w.id("RM");
@@ -142,63 +142,6 @@ fn road_marches_follow_real_stops_and_survive_restart() {
     for r in 0..20 {
         assert!((0..w.areas.len()).any(|a| w.junction(a) && g.area_owner(&w, a) == r))
     }
-    for k in [1, 3, 4, 5, 6, 7] {
-        assert!((0..w.areas.len()).any(|a| w.deposit(a) == Some(k)))
-    }
-}
-#[test]
-fn market_orders_are_price_sorted_partial_immediate_and_expire() {
-    let (w, mut g) = setup();
-    let i = w.id("RM");
-    let j = w.id("TR");
-    let start = g.network.regions[LAZIO].reserve[3];
-    for unit in [9, 2, 4] {
-        g.apply(
-            &w,
-            Command::Trade(Trade::Sell {
-                province: i,
-                good: 3,
-                qty: 10,
-                unit,
-            }),
-        )
-        .unwrap();
-    }
-    assert_eq!(g.network.regions[LAZIO].reserve[3], start - 30);
-    let listings = &g.network.commerce.listings;
-    assert_eq!(
-        listings.iter().map(|l| l.unit).collect::<Vec<_>>(),
-        [2, 4, 9]
-    );
-    let listing = listings[0].id;
-    g.region = UMBRIA;
-    let buy = Command::Trade(Trade::Buy {
-        province: j,
-        listing,
-        qty: 7,
-    });
-    let before = g.clone();
-    g.apply(&w, buy.clone()).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, before.regions[LAZIO].gold + 14);
-    assert_eq!(g.regions[UMBRIA].gold, before.regions[UMBRIA].gold - 14);
-    assert_eq!(
-        g.network.regions[UMBRIA].reserve[3],
-        before.network.regions[UMBRIA].reserve[3] + 7
-    );
-    let unchanged = reload(&g, &w);
-    assert!(g.apply(&w, buy).is_err());
-    assert_eq!(g, unchanged);
-    // Computer governments sell their own surplus on the same market.
-    let own = |g: &Game| {
-        let listings = g.network.commerce.listings.iter();
-        listings.filter(|l| g.human(l.seller)).count()
-    };
-    g.tick(&w, HOURS_48 - 1);
-    assert_eq!(own(&g), 3);
-    let stock = g.network.regions[LAZIO].reserve[3];
-    g.tick(&w, 1);
-    assert_eq!(own(&g), 0);
-    assert_eq!(g.network.regions[LAZIO].reserve[3], stock + 23);
 }
 #[test]
 fn five_member_limit_applies_to_approvals_and_invitations() {
@@ -251,105 +194,6 @@ fn five_member_limit_applies_to_approvals_and_invitations() {
         .unwrap();
     assert_eq!(g.membership(UMBRIA).unwrap().members[0], UMBRIA);
 }
-#[test]
-fn shipment_pays_on_arrival_repeats_and_refunds_on_capture() {
-    let (w, mut g) = setup();
-    let a = w.depot(w.id("RI"));
-    let b = w.depot(w.id("TR"));
-    warehouse(&w, &mut g, a);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: a,
-            good: 0,
-            qty: 120,
-            withdraw: false,
-        }),
-    )
-    .unwrap();
-    g.region = UMBRIA;
-    warehouse(&w, &mut g, b);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Request {
-            to: b,
-            good: 0,
-            qty: 40,
-            pay: Currency::Tokens,
-            reward: 5,
-        }),
-    )
-    .unwrap();
-    let offer = g.network.commerce.offers[0].id;
-    let send = Command::Trade(Trade::Ship {
-        from: a,
-        offer,
-        frequency: Frequency::Daily,
-    });
-    let receiver = g.network.regions[UMBRIA].tokens;
-    g.region = LAZIO;
-    assert!(g.apply(&w, send.clone()).is_err());
-    g.apply(&w, Command::Trade(Trade::Apply(UMBRIA))).unwrap();
-    g.region = UMBRIA;
-    g.apply(&w, Command::Trade(Trade::Reply(LAZIO, true)))
-        .unwrap();
-    g.region = LAZIO;
-    let sender = g.network.regions[LAZIO].tokens;
-    g.apply(&w, send).unwrap();
-    assert_eq!(g.network.regions[LAZIO].tokens, sender);
-    assert_eq!(g.network.regions[UMBRIA].tokens, receiver - 5);
-    assert_eq!(g.network.nodes[&a].stock[0], 80);
-    assert_eq!(g.network.nodes[&b].stock[0], 0);
-    let mut g = reload(&g, &w);
-    let dt = g.network.commerce.loads[0].end - g.now;
-    g.tick(&w, dt);
-    assert_eq!(g.network.regions[LAZIO].tokens, sender + 5);
-    assert_eq!(g.network.nodes[&b].stock[0], 40);
-    g.tick(&w, 1440 - dt);
-    assert_eq!(g.network.nodes[&a].stock[0], 40);
-    g.change_owner(w.areas[b].province, 3);
-    g.tick(&w, dt);
-    assert_eq!(g.network.regions[LAZIO].tokens, sender + 5);
-    assert_eq!(g.network.regions[UMBRIA].tokens, receiver - 5);
-    assert_eq!(g.network.nodes[&a].stock[0], 80);
-    g.tick(&w, 1440);
-    assert!(g.network.commerce.routes.is_empty());
-}
-#[test]
-fn expired_sale_returns_to_seller_even_after_loss_and_rejects_bad_prices() {
-    let (w, mut g) = setup();
-    let i = w.id("FR");
-    let initial = g.clone();
-    for unit in [-1, 0, MAX_FUNDS, i64::MAX] {
-        assert!(
-            g.apply(
-                &w,
-                Command::Trade(Trade::Sell {
-                    province: i,
-                    good: 0,
-                    qty: 5,
-                    unit
-                })
-            )
-            .is_err()
-        );
-        assert_eq!(g, initial)
-    }
-    g.apply(
-        &w,
-        Command::Trade(Trade::Sell {
-            province: i,
-            good: 0,
-            qty: 12,
-            unit: 2,
-        }),
-    )
-    .unwrap();
-    g.change_owner(i, UMBRIA);
-    g.tick(&w, HOURS_48);
-    assert_eq!(g.network.regions[LAZIO].reserve[0], 12);
-}
-
 #[test]
 fn civic_work_can_be_cancelled_or_finished_only_once() {
     use versalis::field::Project::Water;
@@ -428,79 +272,6 @@ fn hidden_traps_stop_a_single_invader_once() {
 }
 
 #[test]
-fn weekly_shipments_reserve_space_and_close_without_cancelling_cargo() {
-    let (w, mut g) = setup();
-    let a = w.depot(w.id("RI"));
-    let b = w.depot(w.id("TR"));
-    warehouse(&w, &mut g, a);
-    let initial = g.network.regions[LAZIO].reserve[3];
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: a,
-            good: 3,
-            qty: 30,
-            withdraw: false,
-        }),
-    )
-    .unwrap();
-    assert_eq!(g.network.regions[LAZIO].reserve[3], initial - 30);
-    g.apply(&w, Command::Trade(Trade::Apply(UMBRIA))).unwrap();
-    g.region = UMBRIA;
-    warehouse(&w, &mut g, b);
-    let space = g.storage_room(b);
-    g.apply(&w, Command::Trade(Trade::Reply(LAZIO, true)))
-        .unwrap();
-    g.apply(
-        &w,
-        Command::Trade(Trade::Request {
-            to: b,
-            good: 3,
-            qty: 10,
-            pay: Currency::Bullion,
-            reward: 2,
-        }),
-    )
-    .unwrap();
-    let offer = g.network.commerce.offers[0].id;
-    g.region = LAZIO;
-    let cmd = Command::Trade(Trade::Ship {
-        from: a,
-        offer,
-        frequency: Frequency::Weekly,
-    });
-    let start = g.network.regions[LAZIO].reserve[5];
-    g.apply(&w, cmd.clone()).unwrap();
-    assert!(g.apply(&w, cmd).is_err());
-    assert_eq!(g.storage_room(b), space - 10);
-    let travel = g.network.commerce.loads[0].end - g.now;
-    g.tick(&w, travel);
-    assert_eq!(g.network.regions[LAZIO].reserve[5], start + 2);
-    g.tick(&w, 10080 - travel - 1);
-    assert_eq!(g.network.nodes[&a].stock[3], 20);
-    g.tick(&w, 1);
-    assert_eq!(g.network.nodes[&a].stock[3], 10);
-    assert_eq!(g.storage_room(b), space - 20);
-    g.region = UMBRIA;
-    g.apply(&w, Command::Trade(Trade::Close(offer))).unwrap();
-    assert!(g.network.commerce.routes.is_empty());
-    let mut g = reload(&g, &w);
-    g.tick(&w, travel);
-    assert_eq!(g.network.nodes[&b].stock[3], 20);
-    g.apply(
-        &w,
-        Command::Trade(Trade::Store {
-            area: b,
-            good: 3,
-            qty: 20,
-            withdraw: true,
-        }),
-    )
-    .unwrap();
-    assert_eq!(g.storage_room(b), space);
-}
-
-#[test]
 fn placements_validate_region_and_release_the_site_on_cancellation() {
     let (w, mut g) = setup();
     let i = w.id("FR");
@@ -532,7 +303,7 @@ fn placements_validate_region_and_release_the_site_on_cancellation() {
 #[test]
 fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
     use versalis::{
-        espionage::{Operation::*, SUPPORT, WINDOW},
+        espionage::{Focus, Operation::*, POST, SUPPORT, WINDOW},
         game::Mission,
     };
     let (w, mut g) = setup();
@@ -563,11 +334,12 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         );
     }
     assert!(!g.view(LAZIO).network.nodes[&a].trap);
-    assert!(g.apply(&w, Command::Spy(w.id("FR"), Recon)).is_err());
-    assert!(g.apply(&w, Command::Spy(usize::MAX, Secrets)).is_err());
+    assert!(g.apply(&w, Command::Spy(w.id("FR"), Influence)).is_err());
+    assert!(g.apply(&w, Command::Spy(usize::MAX, Influence)).is_err());
+    g.network.regions[LAZIO].completed.push("agents".into());
     let base = g.mission_gain(i, LAZIO, Mission::Propaganda);
-    let income = g.camps[i].hourly(0, g.scale);
-    for op in [Recon, Secrets, Influence, Sabotage] {
+    let income = g.hourly(&w, i, 0);
+    for op in [Influence, Sabotage] {
         g.apply(&w, Command::Spy(i, op)).unwrap();
         let before = reload(&g, &w);
         assert!(g.apply(&w, Command::Spy(i, op)).is_err());
@@ -578,27 +350,34 @@ fn spy_reports_are_private_time_limited_and_affect_the_target_only() {
         g.tick(&w, 1);
         assert!(g.intel(LAZIO, i, op));
     }
-    let v = g.view(LAZIO);
+    g.apply(&w, Command::PostSpy(i, Focus::Troops)).unwrap();
+    let mut watched = g.clone();
+    watched.tick(&w, item(POST).minutes);
+    let v = watched.view(LAZIO);
     assert_eq!(v.camps[i].army, g.camps[i].army);
     assert!(v.camps[i].masked_defense.is_none());
     assert_eq!(v.network.nodes[&a].army, [0, 1, 1, 0, 0]);
-    assert!(v.network.nodes[&a].trap);
+    assert!(!v.network.nodes[&a].trap);
+    let turn = Command::Refocus(i, Focus::Region);
+    watched.apply(&w, turn).unwrap();
+    assert!(watched.view(LAZIO).network.nodes[&a].trap);
+    g.apply(&w, Command::RecallSpy(i)).unwrap();
     assert!(!g.view(2).network.nodes[&a].trap);
     assert_eq!(
         g.mission_gain(i, LAZIO, Mission::Propaganda),
         base + SUPPORT
     );
-    assert_eq!(g.camps[i].hourly(0, g.scale), 0);
-    assert!(g.camps[w.id("FR")].hourly(0, g.scale) > 0);
+    assert_eq!(g.hourly(&w, i, 0), 0);
+    assert!(g.hourly(&w, w.id("FR"), 0) > 0);
     let mut g = reload(&g, &w);
     g.tick(&w, WINDOW);
-    assert_eq!(g.camps[i].hourly(0, g.scale), income);
+    assert_eq!(g.hourly(&w, i, 0), income);
     assert!(!g.view(LAZIO).network.nodes[&a].trap);
     assert!(g.network.spies.is_empty());
     assert!(g.view(LAZIO).camps[i].masked_defense.is_some());
     assert_eq!(
         g.mission_gain(i, LAZIO, Mission::Propaganda),
-        Mission::Propaganda.gain(&g.provinces[i]) * g.propaganda_pct(i) / 100
+        g.provinces[i].welcomes(Mission::Propaganda) * g.propaganda_pct(i) / 100
     );
 }
 #[test]
@@ -748,4 +527,107 @@ fn infrastructure_orders_use_the_held_building_and_spawn_at_its_intersection() {
     g.network.nodes.get_mut(&town).unwrap().stock[0] = 0;
     g.apply(&w, remove).unwrap();
     assert!(!g.network.nodes[&town].warehouse);
+}
+
+/// Everything the player can put at an intersection.
+fn works(area: usize) -> Vec<Command> {
+    use versalis::field::Project;
+    let place = |plot, kind| RoadOrder::Place { area, plot, kind };
+    let civic = |kind| RoadOrder::Civic { area, kind };
+    let build = |id: &str| RoadOrder::Build(area, id.into());
+    [
+        place(3, Kind::Barracks),
+        place(4, Kind::Tower),
+        civic(Project::Market),
+        civic(Project::Water),
+        build("barricade"),
+        build("trap"),
+    ]
+    .map(Command::Junction)
+    .into()
+}
+/// A province with room and goods for all of them, and one of its intersections.
+fn workshop() -> (World, Game, usize, usize) {
+    let (w, mut g) = setup();
+    let i = w.id("FR");
+    g.network.regions[LAZIO].completed = vec!["engineering".into(), "fortification".into()];
+    let a = junction(&w, i);
+    (w, g, i, a)
+}
+#[test]
+fn an_intersection_has_room_for_one_thing() {
+    use versalis::network::SiteAction::Demolish;
+    let (w, g, i, a) = workshop();
+    let all = works(a);
+    for (k, first) in all.iter().enumerate() {
+        let mut g = g.clone();
+        g.apply(&w, first.clone())
+            .unwrap_or_else(|e| panic!("{k}: {e}"));
+        assert!(g.busy(&w, a) && g.sites_at(&w, a).is_empty());
+        let refuse = |g: &mut Game| {
+            let before = g.clone();
+            for second in &all {
+                assert!(g.apply(&w, second.clone()).is_err(), "{k}: {second:?}");
+                assert_eq!(*g, before);
+            }
+        };
+        // Neither while the first goes up nor once it stands.
+        refuse(&mut g);
+        g.tick(&w, HOURS_48);
+        let mut g = reload(&g, &w);
+        assert!(!g.busy(&w, a));
+        let sites = g.sites_at(&w, a);
+        assert_eq!(sites.len(), 1);
+        refuse(&mut g);
+        // The other intersections and the town keep their own room.
+        let mut areas = w.places[i].areas.iter().copied();
+        let b = areas.find(|&b| w.junction(b) && b != a).unwrap();
+        assert!(g.vacant(&w, b).is_ok());
+        assert!(g.node_plan(&w, w.depot(i), "warehouse").is_ok());
+        let clear = RoadOrder::Manage {
+            area: a,
+            site: sites[0],
+            action: Demolish,
+        };
+        g.apply(&w, Command::Junction(clear)).unwrap();
+        assert!(g.vacant(&w, a).is_ok());
+        g.apply(&w, all[(k + 1) % all.len()].clone()).unwrap();
+    }
+}
+#[test]
+fn old_campaigns_keep_what_shares_an_intersection() {
+    use versalis::network::{Site, SiteAction::*};
+    let (w, mut g, i, a) = workshop();
+    let all = works(a);
+    // Before the rule all of them could stand at the same place.
+    g.apply(&w, Command::Queue(i, Task::Build(3, Kind::Barracks)))
+        .unwrap();
+    g.apply(&w, all[4].clone()).unwrap();
+    g.tick(&w, HOURS_48);
+    g.camps[i].sites[3] = Some(a);
+    g.network.nodes.get_mut(&a).unwrap().trap = true;
+    let mut g = reload(&g, &w);
+    let sites = g.sites_at(&w, a);
+    assert!(matches!(
+        sites[..],
+        [Site::Plot(3, _), Site::Barricade, Site::Trap]
+    ));
+    let manage = |site, action| {
+        Command::Junction(RoadOrder::Manage {
+            area: a,
+            site,
+            action,
+        })
+    };
+    // The barracks still work, and nothing else goes up until all of it is gone.
+    g.apply(&w, manage(sites[0], Train)).unwrap();
+    g.tick(&w, HOURS_48);
+    for &site in &sites {
+        for second in &all {
+            assert!(g.apply(&w, second.clone()).is_err());
+        }
+        g.apply(&w, manage(site, Demolish)).unwrap();
+    }
+    assert!(g.camps[i].plots[3].is_none() && g.sites_at(&w, a).is_empty());
+    g.apply(&w, all[5].clone()).unwrap();
 }

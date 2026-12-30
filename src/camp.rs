@@ -1,8 +1,10 @@
 //! Provincial construction and recruitment. The shared planner drives both
 //! UI quotes and server validation. All work and yields use integer units.
 use crate::{
+    catalog::good,
     game::{Game, MAX_MEN, Mission, Scale, number},
     geo::World,
+    neutrality::Loss,
     passage::Travel,
     shipping::Trip,
     weather::Weather,
@@ -14,7 +16,6 @@ use serde::{Deserialize, Serialize};
 pub const BRANCHES: usize = 5;
 pub type Army = [u32; BRANCHES];
 pub type Levels = [u8; 3];
-pub const UNITS: [&str; BRANCHES] = ["Infantry", "Armor", "Artillery", "Rangers", "Amphibians"];
 pub const MODELS: [&str; BRANCHES] = ["soldier", "cavalry", "cannon", "ranger", "amphibian"];
 /// The regional level each branch fights at. Specialists share it with the branch of their
 /// training building.
@@ -25,9 +26,28 @@ pub const FOOT: [bool; BRANCHES] = [true, false, false, true, false];
 pub const POWER: [u64; BRANCHES] = [100, 160, 130, 90, 130];
 /// Extra strength of vehicles, in percent, against an enemy entirely on foot.
 pub const SHOCK: u64 = 50;
-pub const ROLES: [&str; 4] = ["Farmers", "Woodcutters", "Quarry workers", "Builders"];
-pub const SUPPLIES: [&str; 3] = ["Food", "Wood", "Stone"];
 pub const BATCH: Army = [1; BRANCHES];
+/// The name of a branch.
+pub fn unit(u: usize) -> &'static str {
+    [
+        t!("unit.infantry"),
+        t!("unit.armor"),
+        t!("unit.artillery"),
+        t!("unit.rangers"),
+        t!("unit.amphibians"),
+    ][u]
+}
+/// So many of a branch, such as "5 Infantry".
+pub fn units(n: u32, u: usize) -> String {
+    let n = number(n as i64);
+    match u {
+        0 => t!("units.infantry", n),
+        1 => t!("units.armor", n),
+        2 => t!("units.artillery", n),
+        3 => t!("units.rangers", n),
+        _ => t!("units.amphibians", n),
+    }
+}
 impl Scale {
     pub fn batch(self) -> Army {
         match self {
@@ -67,11 +87,11 @@ pub const KINDS: [Kind; 5] = [
 impl Kind {
     pub fn name(self) -> &'static str {
         [
-            "Barracks",
-            "Motor pool",
-            "Arsenal",
-            "Radar post",
-            "Command bunker",
+            t!("kind.barracks"),
+            t!("kind.motor_pool"),
+            t!("kind.arsenal"),
+            t!("kind.radar_post"),
+            t!("kind.command_bunker"),
         ][self as usize]
     }
     pub fn model(self) -> &'static str {
@@ -155,24 +175,17 @@ impl Task {
     }
     pub fn label(self, c: &Camp, scale: Scale) -> String {
         match self {
-            Self::Build(_, kind) => format!("Build {}", kind.name()),
-            Self::Improve(i) => format!("Upgrade {}", c.plots[i].unwrap().kind.name()),
+            Self::Build(_, kind) => t!("camp.build", kind.name()),
+            Self::Improve(i) => t!("camp.upgrade", c.plots[i].unwrap().kind.name()),
             Self::Train(_) | Self::Special(_) => {
                 let u = self.recruit(c).unwrap();
-                let n = scale.batch()[u];
-                // Infantry, armor and artillery have no plural.
-                let name = if n == 1 {
-                    UNITS[u].trim_end_matches('s')
-                } else {
-                    UNITS[u]
-                };
-                format!("Train {n} {name}")
+                t!("camp.train", units(scale.batch()[u], u))
             }
-            Self::Research(i) => format!(
-                "Upgrade {}",
-                UNITS[c.plots[i].unwrap().kind.unit().unwrap()]
+            Self::Research(i) => t!(
+                "camp.upgrade",
+                unit(c.plots[i].unwrap().kind.unit().unwrap())
             ),
-            Self::Hire => "Hire a worker".into(),
+            Self::Hire => t!("camp.hire_worker").into(),
         }
     }
 }
@@ -207,6 +220,12 @@ pub struct Camp {
     pub fishing: u32,
     #[serde(default)]
     pub post: Option<crate::field::Post>,
+    /// The good this province works on. Until its owner chooses, it is what the land suits best.
+    #[serde(default)]
+    pub product: Option<usize>,
+    /// What the sites made is paid until this moment. It lies ahead while they are being set up.
+    #[serde(default)]
+    pub product_from: i64,
     pub assigned: [u32; 4],
     // Each point of material is five worker-minutes, so partial work survives reassignments.
     pub stores: [i64; 3],
@@ -240,6 +259,8 @@ impl Camp {
             workers: 12,
             fishing: 0,
             post: None,
+            product: None,
+            product_from: 0,
             assigned: [3, 3, 2, 3],
             stores: [1800, 1900, 1600],
             queue: vec![],
@@ -265,7 +286,7 @@ impl Camp {
             .get(i)
             .copied()
             .flatten()
-            .ok_or_else(|| "Select a completed building".into())
+            .ok_or_else(|| t!("camp.select_completed_building").into())
     }
     pub fn slot(&self, kind: Kind) -> Option<usize> {
         self.plots
@@ -314,21 +335,20 @@ impl Camp {
             }
             Task::Research(i) => {
                 let u = self.building(i)?.kind.unit();
-                let lv = levels[u.ok_or("Select a training building")?] as i64;
+                let lv = levels[u.ok_or(t!("camp.select_training_building"))?] as i64;
                 Ok((crate::catalog::item("unit_upgrade").price().times(lv), 0))
             }
             Task::Train(i) | Task::Special(i) => {
                 let b = self.building(i)?;
-                let u = t.recruit(self).ok_or("Select a training building")?;
+                let u = t.recruit(self).ok_or(t!("camp.select_training_building"))?;
                 let unit = crate::catalog::item(crate::catalog::BRANCH[u]);
                 Ok((unit.price(), (unit.minutes / b.level as i64).max(1)))
             }
         }
     }
-    fn advance(&mut self, dt: i64, inbound: [i64; 3], scale: Scale) {
+    fn advance(&mut self, dt: i64, harvest: [i64; 3], inbound: [i64; 3]) {
         for (i, incoming) in inbound.into_iter().enumerate() {
-            self.stores[i] =
-                (self.stores[i] + dt * self.hourly(i, scale) / 12).min((MAX_STOCK - incoming) * 5)
+            self.stores[i] = (self.stores[i] + harvest[i]).min((MAX_STOCK - incoming) * 5)
         }
         let mut busy = [false; PLOTS + 2];
         for job in &mut self.queue {
@@ -390,7 +410,7 @@ pub fn roster(army: Army, levels: Levels) -> String {
     army.iter()
         .enumerate()
         .filter(|(_, n)| **n != 0)
-        .map(|(i, &n)| format!("{} {} Lv {}", number(n as i64), UNITS[i], levels[SCHOOL[i]]))
+        .map(|(i, &n)| t!("camp.lv", units(n, i), levels[SCHOOL[i]]))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -404,6 +424,12 @@ pub struct Battle {
 impl Battle {
     pub fn won(&self) -> bool {
         self.attack > self.defense
+    }
+    /// What is left of troops who held their place in this battle.
+    pub fn held(&self, army: Army) -> Army {
+        let men = u64::from(count(army));
+        let losses = men * u64::from(self.attack) * 3 / (u64::from(self.defense.max(1)) * 4);
+        resize(army, (men - losses) as u32)
     }
 }
 /// Scale all branches together, distributing rounding remainders deterministically.
@@ -434,12 +460,12 @@ pub(crate) fn keep_foot(before: Army, mut after: Army) -> Army {
 pub fn inventory(army: Army) -> String {
     let list: Vec<_> = army
         .iter()
-        .zip(UNITS)
-        .filter(|(n, _)| **n > 0)
-        .map(|(n, name)| format!("{n} {}", name.to_lowercase()))
+        .enumerate()
+        .filter(|(_, n)| **n > 0)
+        .map(|(u, &n)| t!("word.lower", units(n, u)))
         .collect();
     if list.is_empty() {
-        "no troops".into()
+        t!("camp.no_troops").into()
     } else {
         list.join(", ")
     }
@@ -472,9 +498,21 @@ impl Force {
     pub fn total(self) -> u64 {
         self.foot + self.vehicles
     }
+    /// The same army with only part of its strength, in percent.
+    pub fn tired(self, vigor: i64) -> Self {
+        let [foot, vehicles] = [self.foot, self.vehicles].map(|v| v * vigor as u64 / 100);
+        Self { foot, vehicles }
+    }
     /// Points against an enemy. Vehicles gain up to `SHOCK` percent.
     pub fn against(self, enemy: Self) -> u64 {
         self.total() + self.shock(enemy)
+    }
+    /// Two forces side by side.
+    pub fn with(self, other: Self) -> Self {
+        Self {
+            foot: self.foot + other.foot,
+            vehicles: self.vehicles + other.vehicles,
+        }
     }
     /// The points vehicles gain because part of the enemy fights on foot.
     pub fn shock(self, enemy: Self) -> u64 {
@@ -482,7 +520,7 @@ impl Force {
     }
 }
 /// Keep the advantages of each branch even for a single unit.
-fn points(scale: Scale) -> u64 {
+pub(crate) fn points(scale: Scale) -> u64 {
     if scale == Scale::Units { 1000 } else { 10000 }
 }
 pub fn strength(army: Army, levels: Levels, scale: Scale) -> u32 {
@@ -563,6 +601,7 @@ impl Game {
         self.version = crate::game::SAVE_VERSION;
         self.number_orders();
         self.migrate_capitals(w)?;
+        self.settle_scouts();
         if self.camps.len() != self.provinces.len()
             || self
                 .camps
@@ -596,6 +635,7 @@ impl Game {
             if c.masked_defense.is_some()
                 || c.masked_vehicles.is_some()
                 || c.stores.iter().any(|&v| !(0..=MAX_STOCK * 5).contains(&v))
+                || c.product.is_some_and(|k| k >= crate::catalog::GOODS)
                 || c.workers > MAX_WORKERS
                 || c.fishing > 3
                 || c.fishing as u64 + c.assigned.iter().map(|&n| n as u64).sum::<u64>()
@@ -636,16 +676,24 @@ impl Game {
             }
         }
         self.move_warehouses(w);
+        self.upgrade_market();
+        self.close_stalls();
         self.check_network(w)?;
         self.check_field()?;
         self.found_ports(w);
         self.check_harbors(w)?;
         self.check_sieges(w)?;
+        self.check_chains(w)?;
         self.check_diplomacy()?;
         self.check_treaties(w)?;
         self.check_politics(w)?;
+        self.settle_talents();
         self.check_treasury()?;
+        self.check_peace()?;
+        self.check_neutrals()?;
+        self.check_homes()?;
         self.check_players()?;
+        self.check_messages()?;
         self.check_routes(w)?;
         self.check_trade(w)?;
         self.migrate_victory(legacy_victory)
@@ -659,7 +707,7 @@ impl Game {
         } else {
             let f = Force::new(c.army, self.levels[p.owner], [100; BRANCHES]);
             let [men, vehicles] = [f.total(), f.vehicles]
-                .map(|v| v / points(self.scale) * (110 + p.happiness / 5) as u64 / 100);
+                .map(|v| v / points(self.scale) * u64::from(p.shelter()) / 100);
             (men + c.cover(self.scale) as u64, vehicles)
         };
         Force {
@@ -667,7 +715,16 @@ impl Game {
             vehicles: vehicles.min(total),
         }
     }
+    /// What a garrison has left at a minute if its government broke the opening peace.
+    fn garrison_on(&self, i: usize, when: i64) -> Force {
+        self.garrison(i)
+            .tired(self.vigor(self.provinces[i].owner, when))
+    }
     pub fn defense_at(&self, i: usize, attacker: Army) -> u32 {
+        self.defense_with(i, self.garrison_on(i, self.now), attacker)
+    }
+    /// The same for a garrison that may have friends beside it.
+    fn defense_with(&self, i: usize, garrison: Force, attacker: Army) -> u32 {
         let p = &self.provinces[i];
         let bonus = self.camps[i]
             .fort(self.scale)
@@ -675,17 +732,21 @@ impl Game {
         let doctrine = (100 + self.mods(p.owner).defense).max(0) as u64;
         // The share on foot, whoever attacks and whatever the weather.
         let enemy = Force::new(attacker, [1; 3], [100; BRANCHES]);
-        ((self.garrison(i).against(enemy) + bonus as u64) * self.rules.defense_pct as u64 / 100
-            * doctrine
+        ((garrison.against(enemy) + bonus as u64) * self.rules.defense_pct as u64 / 100 * doctrine
             / 100) as u32
     }
     /// Attack strength against an enemy with the attacker's doctrine, out in the weather.
     pub fn attack_strength(&self, region: usize, army: Army, enemy: Force, sky: Weather) -> u32 {
+        self.attack_on(region, army, enemy, sky, self.now)
+    }
+    fn attack_on(&self, region: usize, army: Army, enemy: Force, sky: Weather, when: i64) -> u32 {
         let doctrine = (100 + self.mods(region).attack).max(0) as u64;
-        let force = Force::new(army, self.levels[region], sky.strength());
+        let force =
+            Force::new(army, self.levels[region], sky.strength()).tired(self.vigor(region, when));
         (force.against(enemy) / points(self.scale) * doctrine / 100) as u32
     }
-    /// Both sides of a fight for the troops and barricades of a road intersection.
+    /// Both sides of a fight for the troops and barricades of a road intersection. Everybody
+    /// who defends it fights together. On friendly ground these are only the guests.
     pub fn skirmish(
         &self,
         w: &World,
@@ -696,11 +757,22 @@ impl Game {
         when: i64,
     ) -> (u32, u32) {
         let holder = n.occupier.unwrap_or(self.provinces[n.province].owner);
-        let enemy = Force::new(n.army, self.levels[holder], [100; BRANCHES]);
+        let foes = self.opponents(w, a, region);
+        let held = holder != region && !self.friends(holder, region);
+        let side = |r: usize, army: Army| {
+            Force::new(army, self.levels[r], [100; BRANCHES]).tired(self.vigor(r, when))
+        };
+        let mut enemy = Force::default();
+        if held {
+            enemy = side(holder, n.army)
+        }
+        for g in self.guests_at(w, a).filter(|g| foes.contains(&g.region)) {
+            enemy = enemy.with(side(g.region, g.army))
+        }
         let ours = Force::new(army, [1; 3], [100; BRANCHES]);
         (
-            self.attack_strength(region, army, enemy, self.weather_on(w, a, when)),
-            (enemy.against(ours) / points(self.scale)) as u32 + u32::from(n.barricade) * 15,
+            self.attack_on(region, army, enemy, self.weather_on(w, a, when), when),
+            (enemy.against(ours) / points(self.scale)) as u32 + u32::from(held && n.barricade) * 15,
         )
     }
     /// Minutes a column needs for a march under the region's policies in fair weather.
@@ -713,34 +785,28 @@ impl Game {
     }
     /// A battle for a province in the weather of the minute it begins.
     pub fn battle_at(&self, region: usize, to: usize, army: Army, when: i64) -> Battle {
-        let attack = self.attack_strength(region, army, self.garrison(to), self.weather(to, when));
+        let garrison = self
+            .garrison_on(to, when)
+            .with(self.backing(to, region, when));
+        let attack = self.attack_on(region, army, garrison, self.weather(to, when), when);
         // The people help an attacker they like and stand by the garrison against one they do not.
         let resistance = crate::reputation::resistance_pct(self.reputation(to, region)) as u64;
-        let defense = (u64::from(self.defense_at(to, army)) * resistance / 100) as u32;
-        let (side, losses) = if attack > defense {
-            (army, count(army) as u64 * defense as u64 / attack as u64)
-        } else {
-            // A masked client predicts only the number of survivors.
-            let defenders = if self.camps[to].masked_defense.is_some() {
-                infantry(self.provinces[to].troops)
-            } else {
-                self.camps[to].army
-            };
-            (
-                defenders,
-                count(defenders) as u64 * attack as u64 * 3 / (defense.max(1) as u64 * 4),
-            )
-        };
-        let survivors = resize(side, count(side) - losses as u32);
-        Battle {
+        let defense = (u64::from(self.defense_with(to, garrison, army)) * resistance / 100) as u32;
+        let mut battle = Battle {
             attack,
             defense,
-            survivors: if attack > defense {
-                keep_foot(side, survivors)
-            } else {
-                survivors
-            },
-        }
+            survivors: army,
+        };
+        battle.survivors = if battle.won() {
+            let losses = count(army) as u64 * defense as u64 / attack as u64;
+            keep_foot(army, resize(army, count(army) - losses as u32))
+        } else if self.camps[to].masked_defense.is_some() {
+            // A masked client predicts only the number of survivors.
+            battle.held(infantry(self.provinces[to].troops))
+        } else {
+            battle.held(self.camps[to].army)
+        };
+        battle
     }
     /// Try whole percentages of the garrison, aiming for a 10% strength margin.
     pub fn suggested_force(&self, from: usize, to: usize) -> Option<Army> {
@@ -792,14 +858,20 @@ impl Game {
             let old = self.provinces[i].owner;
             self.provinces[i].owner = region;
             self.lost_nodes(i, old);
+            self.settle_guests();
+            self.send_home(region);
             self.seize_port(i);
             self.close_invalid_routes();
             if !self.active_region(old) {
                 self.retire_region(old);
             }
             self.provinces[i].influence = [0; 20];
+            self.provinces[i].estrange();
             self.relocate(old);
             self.camps[i].post = None;
+            // The new owner has to set the sites to work again.
+            let ready = self.now + crate::catalog::PRICES.production.setup_minutes;
+            self.camps[i].product_from = self.camps[i].product_from.max(ready);
             self.camps[i].queue.clear();
             let c = &mut self.camps[i];
             for (plot, site) in c.plots.iter().zip(&mut c.sites) {
@@ -843,21 +915,21 @@ impl Game {
     }
     pub fn assign(&mut self, i: usize, role: usize, add: bool) -> Result<(), String> {
         if !self.owns(i) || role >= 4 {
-            return Err("Choose a local worker role".into());
+            return Err(t!("camp.choose_local_worker_role").into());
         }
         let c = &mut self.camps[i];
         if add {
             if c.idle() == 0 {
-                return Err("Release a worker with minus or hire another".into());
+                return Err(t!("camp.release_worker_minus_or").into());
             }
             c.assigned[role] += 1
         } else {
             if c.assigned[role] == 0 {
-                return Err("No workers in this role".into());
+                return Err(t!("camp.no_workers_role").into());
             }
             if role == 3 && c.assigned[3] == 1 && c.queue.iter().any(|j| j.task.lane() == BUILDERS)
             {
-                return Err("Keep one builder until construction ends".into());
+                return Err(t!("camp.keep_one_builder_until").into());
             }
             c.assigned[role] -= 1
         }
@@ -865,7 +937,7 @@ impl Game {
     }
     pub fn plan(&self, i: usize, t: Task) -> Result<Job, String> {
         if !self.owns(i) {
-            return Err("Choose a province you control".into());
+            return Err(t!("camp.choose_province_you_control").into());
         }
         let c = &self.camps[i];
         let levels = self.levels[self.region];
@@ -874,20 +946,20 @@ impl Game {
         d.check(t.catalog_id(c)?)?;
         for (k, cost) in industry.iter().enumerate() {
             if d.reserve[k + 3] < *cost {
-                return Err(format!("Need more {}", crate::catalog::GOODS[k + 3]));
+                return Err(t!("camp.need_more", good(k + 3)));
             }
         }
         let same = |j: &Job| j.task.lane() == t.lane();
         if c.queue.iter().filter(|j| same(j)).count() >= 5 {
-            return Err("This queue has five orders".into());
+            return Err(t!("camp.queue_has_five_orders").into());
         }
         if c.rate(t) == 0 {
-            return Err("Assign at least one builder in Workers".into());
+            return Err(t!("camp.assign_at_least_one").into());
         }
         match t {
             Task::Build(slot, k) => {
                 if !c.empty(slot) {
-                    return Err("Pick an empty plot".into());
+                    return Err(t!("camp.pick_empty_plot").into());
                 }
                 if k != Kind::Tower
                     && (c.slot(k).is_some()
@@ -895,15 +967,15 @@ impl Game {
                             .iter()
                             .any(|j| matches!(j.task,Task::Build(_,b) if b==k)))
                 {
-                    return Err(format!("{} already placed", k.name()));
+                    return Err(t!("camp.already_placed", k.name()));
                 }
             }
             Task::Improve(slot) => {
                 if c.building(slot)?.level >= LIMIT {
-                    return Err("Building at maximum level".into());
+                    return Err(t!("camp.building_at_maximum_level").into());
                 }
                 if c.queue.iter().any(|j| j.task.site() == Some(slot)) {
-                    return Err("Finish this building’s current orders first".into());
+                    return Err(t!("camp.finish_buildings_current_orders").into());
                 }
             }
             Task::Train(slot) | Task::Special(slot) | Task::Research(slot) => {
@@ -914,38 +986,38 @@ impl Game {
                         .get(&a)
                         .is_some_and(|n| n.occupier.is_some())
                 }) {
-                    return Err("Retake the intersection first".into());
+                    return Err(t!("camp.retake_intersection_first").into());
                 }
                 if c.building_job(slot).is_some() {
-                    return Err("Building upgrade underway".into());
+                    return Err(t!("camp.building_upgrade_underway").into());
                 }
                 if let Some(u) = t.recruit(c) {
                     if self.room(i) < self.scale.batch()[u] {
-                        return Err("Garrison full".into());
+                        return Err(t!("camp.garrison_full").into());
                     }
                 } else {
-                    let u = kind.unit().ok_or("Select a training building")?;
+                    let u = kind.unit().ok_or(t!("camp.select_training_building"))?;
                     if levels[u] >= LIMIT {
-                        return Err("Unit at maximum level".into());
+                        return Err(t!("camp.unit_at_maximum_level").into());
                     }
-                    if self.camps.iter().enumerate().any(|(n,base)|self.owns(n)&&base.queue.iter().any(|j|matches!(j.task,Task::Research(s) if base.plots[s].unwrap().kind.unit()==Some(u)))){return Err("Unit upgrade already underway".into())}
+                    if self.camps.iter().enumerate().any(|(n,base)|self.owns(n)&&base.queue.iter().any(|j|matches!(j.task,Task::Research(s) if base.plots[s].unwrap().kind.unit()==Some(u)))){return Err(t!("camp.unit_upgrade_already_underway").into())}
                 }
             }
             Task::Hire => {
                 if self.worker_room(i) == 0 {
-                    return Err("Worker limit reached".into());
+                    return Err(t!("camp.worker_limit_reached").into());
                 }
             }
         }
         if self.regions[self.region].gold < price.0 {
-            return Err("Need more gold".into());
+            return Err(t!("camp.need_more_gold").into());
         }
         for (n, v) in price.materials().into_iter().enumerate() {
             if v * 5 > c.stores[n] {
-                return Err(format!(
-                    "Need {} more {}",
+                return Err(t!(
+                    "camp.need_more_2",
                     v - c.stores[n] / 5,
-                    SUPPLIES[n].to_lowercase()
+                    t!("word.lower", good(n))
                 ));
             }
         }
@@ -975,7 +1047,7 @@ impl Game {
             self.network.regions[self.region].invested += job.price.0;
             self.note(
                 "star",
-                format!("{} reached Lv {}", UNITS[u], self.levels[self.region][u]),
+                t!("camp.reached_lv", unit(u), self.levels[self.region][u]),
                 Some(i),
             );
             return Ok(());
@@ -984,7 +1056,7 @@ impl Game {
         c.queue.push(job);
         self.note(
             "clock",
-            format!("{} · {label} queued", w.places[i].city()),
+            format!("{} · {}", w.places[i].city(), t!("camp.queued", label)),
             Some(i),
         );
         Ok(())
@@ -996,12 +1068,12 @@ impl Game {
             .camps
             .get(i)
             .and_then(|c| c.queue.iter().position(|j| j.id == key))
-            .ok_or("That order already finished")?;
+            .ok_or(t!("camp.order_already_finished"))?;
         self.cancel(i, index)
     }
     pub fn cancel(&mut self, i: usize, index: usize) -> Result<(), String> {
         if !self.owns(i) || index >= self.camps[i].queue.len() {
-            return Err("Order already complete".into());
+            return Err(t!("camp.order_already_complete").into());
         }
         let c = &mut self.camps[i];
         let j = c.queue.remove(index);
@@ -1022,12 +1094,12 @@ impl Game {
     }
     pub fn clear_plot(&mut self, i: usize, slot: usize) -> Result<(), String> {
         if !self.owns(i) {
-            return Err("Choose a province you control".into());
+            return Err(t!("camp.choose_province_you_control").into());
         }
         let c = &mut self.camps[i];
         c.building(slot)?;
         if c.queue.iter().any(|j| j.task.site() == Some(slot)) {
-            return Err("Cancel this building’s orders first".into());
+            return Err(t!("camp.cancel_buildings_orders_first").into());
         }
         c.plots[slot] = None;
         c.sites[slot] = None;
@@ -1035,7 +1107,8 @@ impl Game {
     }
     pub fn work(&mut self, w: &World, dt: i64) {
         for i in 0..self.camps.len() {
-            self.camps[i].advance(dt, self.trade.incoming(i), self.scale);
+            let harvest = self.harvest(w, i, self.now - dt, self.now);
+            self.camps[i].advance(dt, harvest, self.trade.incoming(i));
             while let Some(index) = self.camps[i].queue.iter().position(|j| j.left <= 0) {
                 let c = &mut self.camps[i];
                 let j = c.queue.remove(index);
@@ -1043,27 +1116,27 @@ impl Game {
                 let report = match j.task {
                     Task::Build(slot, kind) => {
                         c.plots[slot] = Some(Building { kind, level: 1 });
-                        format!("{} built", kind.name())
+                        t!("camp.built", kind.name())
                     }
                     Task::Improve(slot) => {
                         let b = c.plots[slot].as_mut().unwrap();
                         b.level += 1;
-                        format!("{} reached Lv {}", b.kind.name(), b.level)
+                        t!("camp.reached_lv", b.kind.name(), b.level)
                     }
                     Task::Hire => {
                         c.workers += 1;
-                        "Worker ready to assign".into()
+                        t!("camp.worker_ready_assign").into()
                     }
                     Task::Research(slot) => {
                         let u = c.plots[slot].unwrap().kind.unit().unwrap();
                         self.levels[r][u] += 1;
-                        format!("{} reached Lv {}", UNITS[u], self.levels[r][u])
+                        t!("camp.reached_lv", unit(u), self.levels[r][u])
                     }
                     Task::Train(slot) | Task::Special(slot) => {
                         let u = j.task.recruit(c).unwrap();
                         let mut crew = Army::default();
                         crew[u] = self.scale.batch()[u];
-                        let group = format!("{} {}", number(crew[u] as i64), UNITS[u]);
+                        let group = units(crew[u], u);
                         // Training can finish while the administrator is commanding another region.
                         // Attribute movement to the province owner, never to the active seat.
                         let target = c.rally;
@@ -1075,7 +1148,7 @@ impl Game {
                             && self.military_owner(w, a) == r
                         {
                             self.station(w, a, r, crew);
-                            format!("{group} ready at {} #{a}", w.areas[a].name)
+                            t!("camp.ready_at", group, w.areas[a].name, a)
                         } else if let Some(to) = target
                             && w.places[i].neighbors.contains(&to)
                             && self.provinces[to].owner == r
@@ -1083,13 +1156,17 @@ impl Game {
                             && let Ok(trip) = self.passable(w, i, to, travel)
                         {
                             self.dispatch(w, [i, to], Mission::Transfer, crew, Some(trip), None);
-                            format!("{group} marching to {}", w.places[to].city())
+                            t!("camp.marching", group, w.places[to].city())
                         } else {
                             self.add_army(i, crew);
                             if target.is_some() {
-                                format!("{group} stayed here · rally point unavailable")
+                                format!(
+                                    "{} · {}",
+                                    t!("camp.stayed_here", group),
+                                    t!("camp.rally_point_unavailable")
+                                )
                             } else {
-                                format!("{group} ready")
+                                t!("camp.ready", group)
                             }
                         }
                     }
@@ -1118,19 +1195,19 @@ impl Game {
     }
     pub fn set_rally(&mut self, w: &World, from: usize, to: Option<usize>) -> Result<(), String> {
         if !self.owns(from) {
-            return Err("Choose a province you control".into());
+            return Err(t!("camp.choose_province_you_control").into());
         }
         if let Some(id) = to
             && (!self.owns(id) || !w.places[from].neighbors.contains(&id))
         {
-            return Err("Choose a neighboring province you control".into());
+            return Err(t!("camp.choose_neighboring_province_you").into());
         }
         self.camps[from].rally = to;
         let destination = to.unwrap_or(from);
         self.note(
             "flag",
-            format!(
-                "{} recruits will gather in {}",
+            t!(
+                "camp.recruits_will_gather",
                 w.places[from].city(),
                 w.places[destination].city()
             ),
@@ -1186,6 +1263,8 @@ impl Game {
             start: self.now,
             end,
             trip,
+            lodged: false,
+            then: vec![],
         });
         self.orders.sort_by_key(|o| o.end);
     }
@@ -1199,24 +1278,24 @@ impl Game {
         trespass: bool,
     ) -> Result<(), String> {
         if !self.owns(from) || to >= self.provinces.len() || from == to {
-            return Err("Choose a different province you control as origin".into());
+            return Err(t!("camp.choose_different_province_you").into());
         }
         if self.owns(to) != (kind == Mission::Transfer) {
-            return Err("Ownership changed. Review the target".into());
+            return Err(t!("camp.ownership_changed_review_target").into());
         }
         if army
             .iter()
             .zip(self.camps[from].army)
             .any(|(&n, have)| n > have)
         {
-            return Err("Not enough units in this garrison".into());
+            return Err(t!("camp.not_enough_units_garrison").into());
         }
         let men = count(army);
         let mut trip = None;
         let mut closed = vec![];
         if kind.armed() {
             if men == 0 {
-                return Err("Select troops to dispatch".into());
+                return Err(t!("camp.select_troops_dispatch").into());
             }
             if kind == Mission::Attack {
                 self.hostility_check(self.region, self.provinces[to].owner)?;
@@ -1234,19 +1313,23 @@ impl Game {
             }
             if !trespass && !blocked.is_empty() {
                 return Err(format!(
-                    "No permitted route · {}",
+                    "{} · {}",
+                    t!("camp.no_permitted_route"),
                     self.closure(w, &blocked)
                 ));
             }
             trip = Some(route);
             closed = blocked;
             if kind == Mission::Transfer && self.room(to) < men {
-                return Err("Destination garrison full".into());
+                return Err(t!("camp.destination_garrison_full").into());
             }
         } else if men != 0 {
-            return Err("Civilian missions travel without troops".into());
+            return Err(t!("camp.civilian_missions_travel_without").into());
         }
         self.pay(self.scale.mission_cost(kind, men))?;
+        if kind == Mission::Aid && self.neutral(self.provinces[to].owner).is_none() {
+            self.lose_neutrality(self.region, Loss::Aid)
+        }
         let victim = (kind == Mission::Attack).then(|| self.provinces[to].owner);
         if victim.is_some() || !closed.is_empty() {
             self.aggression(w, self.region, victim, &closed, to)
@@ -1259,7 +1342,7 @@ impl Game {
         self.dispatch(w, [from, to], kind, army, trip, None);
         self.note(
             kind.icon(),
-            format!("{} sent to {}", kind.title(), w.places[to].city()),
+            t!("camp.sent", kind.title(), w.places[to].city()),
             Some(to),
         );
         Ok(())

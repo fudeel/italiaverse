@@ -18,6 +18,8 @@ layout(location=5) in float lift;
 uniform bool placed;
 uniform bool secret;    // buildings and fields leave the map where nobody sees them
 uniform bool shadow;
+uniform bool outline;   // figures all in their hue, drawn around the real ones
+uniform vec2 nudge;     // how far beside them, in pixels
 out vec3 at;
 out float height;
 flat out vec4 paint;
@@ -71,6 +73,7 @@ void main() {
         float beat = sin(time*9.+hue.w*40.)*smoothstep(-.35,.25,sin(time*.8+hue.w*30.));
         v.yz = hub.yz+spin(v.yz-hub.yz,sign(hub.z)*(.12+.62*beat));
     }
+    if(outline) paint.rgb = hue.rgb;
     if(joint>0 && joint<5 || joint==15 || joint==19) v.y += abs(sin(pose.z))*walk*2.2;
     height = v.y;
     seed = hue.w;
@@ -88,6 +91,7 @@ void main() {
     }
     at = p;
     gl_Position = shadow ? umbra(p) : project(p);
+    gl_Position.xy += 2.*nudge/viewport;
     if(secret && gloom>.5) gl_Position = vec4(2.,2.,2.,1.);
 }`;
 
@@ -100,12 +104,14 @@ flat in float cold;
 flat in float gloom;
 uniform bool shadow;
 uniform bool hidden;
+uniform bool outline;
 uniform float winter;
 uniform float leafy;
 uniform float tall;
 out vec4 color;
 void main() {
     if(shadow) return;
+    if(outline) { color=vec4(paint.rgb,1.); return; }
     if(hidden) { color=vec4(mix(paint.rgb,vec3(.72,.95,1.),.6),.42); return; }
     vec3 n = normalize(cross(dFdx(at),dFdy(at)));
     if(dot(n.yz,slope)<0.) n = -n;
@@ -123,6 +129,9 @@ void main() {
     color = vec4(gloomy(rgb,gloom),1.);
 }`;
 
+// The outline by side: the player's own, friends and enemies. Under the pointer there are also the
+// troops of everybody else, and buildings without a side. The same colors are in style.css.
+export const GLOW={ours:[.20,.90,.44],friend:[.24,.58,1],foe:[1,.25,.24],other:[.93,.96,1],place:[.42,.85,1]};
 export function color(hex) {
   const v=parseInt((hex||"#d9e4ea").slice(1),16);
   return [(v>>16)/255,(v>>8&255)/255,(v&255)/255];
@@ -282,7 +291,7 @@ export function shadowMap(gl,size) {
 // Turn one marker into the figures it stands for.
 export function muster(pieces,points,a,t,view,animated) {
   const {key,x,hue,seed,chosen}=a;
-  const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
+  const size=a.size*(a.muted?.63:1)*(a.battle?1.2:1)*(a.hot?1.1:1),z=a.y/view.pitch-(a.troop&&!a.vehicle&&!a.battle?16*a.size:0);
   const moving=a.animated&&animated,siege=!!a.battle,fighting=a.battle?.dataset.battle==="true";
   const foot=/^m(soldier|rival|ranger)$/.test(key);
   const angle=siege&&a.troop?0:a.angle;
@@ -307,7 +316,7 @@ export function muster(pieces,points,a,t,view,animated) {
       for(let i=0;i<count;i++)put(kind==="mcavalry"&&i>=line-wet?"mamphibian":kind,dx-(i?10:0),count>1?(i?32:-32):0,men||armor&&guns||count>1?.70:.95,0,{step,seed:(seed+i*.4)%1});
     if(a.element.dataset.hue) {
       pieces.add("mbanner",x-22*size-8,0,z-24*size,.40+size*.42,.12,{hue,seed});
-      if(!fighting)pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:hue.map(v=>.25+.75*v)});
+      if(!fighting&&GLOW[a.side])pieces.add("mring",x,1,z,(alone?72:98)*size,0,{hue:GLOW[a.side]});
     }
     if(fighting) {
       // The defenders hold the other side of the field.
@@ -349,14 +358,14 @@ export function muster(pieces,points,a,t,view,animated) {
     if(key==="mfoundry")smoke(pieces,[x+(24*c+18*s)*size,64*size,z+(24*s-18*c)*size],t,{count:5,rise:70*size,size:9*size,drift:30*size,spread:2*size});
     if(key==="mballoons"&&animated)fireworks(pieces,[x+50*size,z],t,size*1.7,seed);
   }
-  if(chosen)ring(points,x,z,(a.troop?66:75)*size,t,view,1);
+  if(chosen||a.hot)ring(points,x,z,(a.troop?66:75)*size,t,view,1,a.hot&&!chosen?GLOW[a.hot]:undefined);
 }
 // Lights that circle whatever is selected.
-export function ring(points,x,z,r,t,view,alpha) {
+export function ring(points,x,z,r,t,view,alpha,hue=[1,.97,.80]) {
   const n=Math.round(Math.min(30,Math.max(12,r*.2)))*4;
   for(let i=0;i<n;i++) {
     const theta=i*Math.PI*2/n+t*.5,pulse=1+.05*Math.sin(t*3);
     const u=x+Math.cos(theta)*r*pulse,v=z+Math.sin(theta)*r*pulse;
-    points.push(u,view.rise(u,v)+4,v,i%4?8:14,1,.97,.80,alpha);
+    points.push(u,view.rise(u,v)+4,v,i%4?8:14,...hue,alpha);
   }
 }

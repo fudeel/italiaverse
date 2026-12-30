@@ -5,12 +5,14 @@
 //! other: the loser usually pays in gold, tribute or provinces, then a truce follows.
 //! Deals between two players wait for the other side to answer. An AI government answers at
 //! once from a list of reasons that the client shows before the deal is sent.
+//! A deal for a player costs gold and can carry a few words that only the two of them read.
 use crate::{
     camp::Army,
+    catalog::item,
     diplomacy::{CLOSED, Diplomacy, ENEMY, FRIEND, Policy},
-    game::{Game, MAX_FUNDS, Mission},
+    game::{Game, MAX_FUNDS, Mission, number},
     geo::{REGIONS, World},
-    passage::{MAX_PASSAGE, PASSAGE_DAYS, Passage, plural},
+    passage::{MAX_PASSAGE, PASSAGE_DAYS, Passage},
     treasury::{MAX_TRIBUTE, TRIBUTE_DAYS, Tribute},
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +23,8 @@ pub const TRUCE_DAYS: i64 = 5;
 /// A player has a day to answer a proposal.
 pub const PROPOSAL_MINUTES: i64 = 1440;
 pub const MAX_TERMS: usize = 8;
+/// Characters of the words that go with a deal.
+pub const MAX_NOTE: usize = 300;
 /// War score for a won battle and for a captured province.
 pub const BATTLE_SCORE: i16 = 10;
 pub const CAPTURE_SCORE: i16 = 25;
@@ -36,20 +40,20 @@ pub enum Casus {
 impl Casus {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Surprise => "Surprise war",
-            Self::Reconquest => "Reconquest",
-            Self::Defense => "Defense of an ally",
-            Self::Embargo => "Retaliation",
-            Self::Rivalry => "Rivalry",
+            Self::Surprise => t!("treaty.surprise_war"),
+            Self::Reconquest => t!("treaty.reconquest"),
+            Self::Defense => t!("treaty.defense_ally"),
+            Self::Embargo => t!("treaty.retaliation"),
+            Self::Rivalry => t!("treaty.rivalry"),
         }
     }
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Surprise => "No casus belli · their computer allies may turn hostile",
-            Self::Reconquest => "They hold provinces of your region",
-            Self::Defense => "They are at war with your ally",
-            Self::Embargo => "They imposed an embargo on you",
-            Self::Rivalry => "Both opinions at −50 or worse",
+            Self::Surprise => t!("treaty.no_casus_belli_their"),
+            Self::Reconquest => t!("treaty.they_hold_provinces_region"),
+            Self::Defense => t!("treaty.they_at_war_ally"),
+            Self::Embargo => t!("treaty.they_imposed_embargo_you"),
+            Self::Rivalry => t!("treaty.both_opinions_at_50"),
         }
     }
 }
@@ -66,6 +70,9 @@ pub struct War {
 impl War {
     pub fn involves(&self, a: usize, b: usize) -> bool {
         (self.attacker, self.defender) == (a, b) || (self.attacker, self.defender) == (b, a)
+    }
+    pub fn concerns(&self, r: usize) -> bool {
+        self.attacker == r || self.defender == r
     }
     /// War score seen from one side.
     pub fn score_for(&self, r: usize) -> i16 {
@@ -86,10 +93,14 @@ pub enum Accord {
 impl Accord {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Access => "Open borders",
-            Self::NonAggression => "Non-aggression pact",
-            Self::Alliance => "Defensive alliance",
+            Self::Access => t!("treaty.open_borders"),
+            Self::NonAggression => t!("treaty.non_aggression_pact"),
+            Self::Alliance => t!("treaty.defensive_alliance"),
         }
+    }
+    /// The same inside a sentence.
+    pub fn lower(self) -> String {
+        t!("word.lower", self.title())
     }
 }
 /// A treaty between two governments, lower index first.
@@ -135,20 +146,20 @@ pub const PLEDGES: [Pledge; 5] = [
 impl Pledge {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Peace => "Peace treaty",
-            Self::Pact => "Trade pact",
-            Self::Access => "Open borders",
-            Self::NonAggression => "Non-aggression pact",
-            Self::Alliance => "Defensive alliance",
+            Self::Peace => t!("treaty.peace_treaty"),
+            Self::Pact => t!("treaty.trade_pact"),
+            Self::Access => t!("treaty.open_borders"),
+            Self::NonAggression => t!("treaty.non_aggression_pact"),
+            Self::Alliance => t!("treaty.defensive_alliance"),
         }
     }
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Peace => "End the war · 5-day truce",
-            Self::Pact => "No duties · +12 gold a day each",
-            Self::Access => "Troops and cargo cross both lands · 10 days",
-            Self::NonAggression => "Neither side may declare war · 10 days",
-            Self::Alliance => "Each joins the other's defensive wars · open borders",
+            Self::Peace => t!("treaty.end_war_5_day"),
+            Self::Pact => t!("treaty.pact_gold"),
+            Self::Access => t!("treaty.troops_cargo_cross_both"),
+            Self::NonAggression => t!("treaty.neither_side_may_declare"),
+            Self::Alliance => t!("treaty.each_joins_others_defensive"),
         }
     }
     fn accord(self) -> Option<Accord> {
@@ -175,6 +186,9 @@ pub struct Offer {
     /// Local areas of the receiver the proposer's troops and cargo may cross.
     #[serde(default)]
     pub passage: Vec<usize>,
+    /// A few words for the player who answers. They change nothing in the deal.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 impl Offer {
     pub fn is_empty(&self) -> bool {
@@ -293,31 +307,30 @@ impl Game {
     pub fn peace_bound(&self, a: usize, b: usize) -> Option<String> {
         let d = &self.diplomacy;
         if let Some(until) = d.truce(a, b).filter(|&t| t > self.now) {
-            return Some(format!(
-                "Truce with {} for {}h",
-                REGIONS[b],
-                hours(until - self.now)
-            ));
+            return Some(t!("treaty.truce_h", REGIONS[b], hours(until - self.now)));
         }
         if let Some(x) = d.bond(a, b, Accord::NonAggression) {
-            return Some(format!(
-                "Non-aggression pact with {} for {}h",
+            return Some(t!(
+                "treaty.non_aggression_pact_h",
                 REGIONS[b],
                 hours(x.until - self.now)
             ));
         }
         if d.allied(a, b) {
-            return Some(format!(
-                "{} is your ally. Leave the alliance first",
-                REGIONS[b]
-            ));
+            return Some(t!("treaty.ally_leave_alliance_first", REGIONS[b]));
         }
         None
     }
     /// An attack is allowed when already at war or when war may be declared.
     pub fn hostility_check(&self, a: usize, b: usize) -> Result<(), String> {
         if self.partners(a, b) {
-            return Err("Leave the coalition before attacking a member".into());
+            return Err(t!("treaty.leave_coalition_before_attacking").into());
+        }
+        if self.neutral(b).is_some() {
+            return Err(t!("neutrality.cannot_be_attacked", REGIONS[b]));
+        }
+        if self.neutral(a).is_some() {
+            return Err(t!("neutrality.you_are_neutral").into());
         }
         if self.diplomacy.at_war(a, b) {
             return Ok(());
@@ -330,10 +343,10 @@ impl Game {
     pub fn declare_check(&self, b: usize) -> Result<(), String> {
         let a = self.region;
         if b >= 20 || a == b || !self.active_region(b) || !self.active_region(a) {
-            return Err("Choose another active government".into());
+            return Err(t!("diplomacy.choose_another_active_government").into());
         }
         if self.diplomacy.at_war(a, b) {
-            return Err("Already at war".into());
+            return Err(t!("treaty.already_at_war").into());
         }
         self.hostility_check(a, b)
     }
@@ -353,6 +366,9 @@ impl Game {
     }
     /// Start a war. The caller has applied the opinion changes of the declaration.
     pub(crate) fn open_war(&mut self, w: &World, a: usize, b: usize, cause: Casus) {
+        if self.breaks_peace(a, b) {
+            self.break_peace(a)
+        }
         let joining = self.war_allies(a, b);
         let d = &mut self.diplomacy;
         d.wars.push(crate::treaty::War {
@@ -381,9 +397,8 @@ impl Game {
         self.record_to(
             "swords",
             format!(
-                "{} declared war on {} · {}",
-                REGIONS[a],
-                REGIONS[b],
+                "{} · {}",
+                t!("treaty.declared_war", REGIONS[a], REGIONS[b]),
                 cause.title()
             ),
             None,
@@ -392,9 +407,11 @@ impl Game {
         for c in joining {
             self.record_to(
                 "shield",
-                format!(
-                    "{} joined the war against {} to defend {}",
-                    REGIONS[c], REGIONS[a], REGIONS[b]
+                t!(
+                    "treaty.joined_war_against_defend",
+                    REGIONS[c],
+                    REGIONS[a],
+                    REGIONS[b]
                 ),
                 None,
                 &[a, b, c],
@@ -459,6 +476,8 @@ impl Game {
         for (r, i, army) in returning {
             self.retreat(r, i, army);
         }
+        self.dismiss_guests(a, b);
+        self.settle_guests();
         for s in std::mem::take(&mut self.sieges) {
             let owner = self.provinces[s.province].owner;
             if pair(s.region, owner) == (lo, hi) {
@@ -480,8 +499,9 @@ impl Game {
         self.record_to(
             "flag",
             format!(
-                "Peace between {} and {} · truce for {TRUCE_DAYS} days",
-                REGIONS[a], REGIONS[b]
+                "{} · {}",
+                t!("treaty.peace_between", REGIONS[a], REGIONS[b]),
+                t!("treaty.truce_days", TRUCE_DAYS)
             ),
             None,
             &[a, b],
@@ -504,9 +524,9 @@ impl Game {
 
     pub fn term_text(&self, w: &World, t: Term) -> String {
         match t {
-            Term::Gold(n) => format!("{n} gold"),
-            Term::Tribute(n) => format!("{n} gold a day for {TRIBUTE_DAYS} days"),
-            Term::Influence(n) => format!("{n} influence"),
+            Term::Gold(n) => t!("treaty.gold", number(n)),
+            Term::Tribute(n) => t!("treaty.gold_day_days", number(n), TRIBUTE_DAYS),
+            Term::Influence(n) => t!("treaty.influence", number(n)),
             Term::Province(i) => w.places[i].city().to_owned(),
         }
     }
@@ -521,16 +541,14 @@ impl Game {
                 .join(", ")
         };
         if !o.give.is_empty() {
-            parts.push(format!("{} gives {}", REGIONS[from], list(&o.give)))
+            parts.push(t!("treaty.gives", REGIONS[from], list(&o.give)))
         }
         if !o.take.is_empty() {
-            parts.push(format!("{} gives {}", REGIONS[o.to], list(&o.take)))
+            parts.push(t!("treaty.gives", REGIONS[o.to], list(&o.take)))
         }
         if !o.passage.is_empty() {
-            parts.push(format!(
-                "passage through {}",
-                plural(o.passage.len(), "local area")
-            ))
+            let areas = t!("count.local_areas", o.passage.len());
+            parts.push(t!("treaty.passage_through", areas))
         }
         parts.join(" · ")
     }
@@ -540,45 +558,55 @@ impl Game {
         let to = o.to;
         let d = &self.diplomacy;
         if from >= 20 || to >= 20 || from == to || !self.active_region(to) {
-            return Err("Choose another active government".into());
+            return Err(t!("diplomacy.choose_another_active_government").into());
         }
         if !self.active_region(from) {
-            return Err("You hold no province".into());
+            return Err(t!("treaty.you_hold_no_province").into());
         }
         if o.is_empty() {
-            return Err("Add something to the deal".into());
+            return Err(t!("treaty.add_something_deal").into());
         }
         if o.give.len() + o.take.len() > MAX_TERMS {
-            return Err(format!("Up to {MAX_TERMS} items"));
+            return Err(t!("treaty.up_items", MAX_TERMS));
         }
         let war = d.at_war(from, to);
         let peace = o.pledges.contains(&Pledge::Peace);
         if war && !peace {
-            return Err("You are at war. Offer peace first".into());
+            return Err(t!("treaty.you_at_war_offer").into());
         }
         if !war && peace {
-            return Err("You are not at war".into());
+            return Err(t!("treaty.you_not_at_war").into());
+        }
+        // The roads of a neutral country are the same for everybody.
+        let shared = [from, to].into_iter().find(|&r| {
+            self.neutral(r).is_some()
+                && (o.pledges.contains(&Pledge::Access) || r == to && !o.passage.is_empty())
+        });
+        if let Some(r) = shared {
+            return Err(t!("neutrality.roads_same_for_all", REGIONS[r]));
         }
         for (i, p) in o.pledges.iter().enumerate() {
             if o.pledges[..i].contains(p) {
-                return Err("Each treaty once".into());
+                return Err(t!("treaty.each_treaty_once").into());
             }
             match p {
                 Pledge::Peace => {}
-                Pledge::Pact if d.pact(from, to) => return Err("Trade pact already signed".into()),
+                Pledge::Pact if d.pact(from, to) => {
+                    return Err(t!("treaty.trade_pact_already_signed").into());
+                }
                 Pledge::Pact if d.block(from, to).is_some() || d.mutual(from, to) < 0 => {
-                    return Err("A trade pact needs open trade and opinions of 0 or better".into());
+                    return Err(t!("treaty.trade_pact_needs_open").into());
                 }
                 Pledge::Alliance if d.mutual(from, to) < 0 => {
-                    return Err("An alliance needs opinions of 0 or better".into());
+                    return Err(t!("treaty.alliance_needs_opinions_0").into());
                 }
                 Pledge::Access | Pledge::NonAggression | Pledge::Alliance
                     if p.accord().is_some_and(|k| d.bond(from, to, k).is_some()) =>
                 {
-                    return Err(format!("{} already in force", p.title()));
+                    return Err(t!("treaty.already_force", p.title()));
                 }
                 Pledge::Access if d.block(from, to).is_some() => {
-                    return Err("Relations are closed".into());
+                    return Err(t!("treaty.relations_closed").into());
                 }
                 _ => {}
             }
@@ -587,7 +615,7 @@ impl Game {
             let (mut gold, mut power, mut tribute, mut land) = (0, 0, 0, 0);
             for (i, &t) in terms.iter().enumerate() {
                 if terms[..i].contains(&t) {
-                    return Err("Each item once".into());
+                    return Err(t!("treaty.each_item_once").into());
                 }
                 match t {
                     Term::Gold(n) if (1..=MAX_FUNDS).contains(&n) => gold += n,
@@ -601,27 +629,27 @@ impl Game {
                         land += 1
                     }
                     Term::Province(_) => {
-                        return Err(format!("{} does not hold that province", REGIONS[side]));
+                        return Err(t!("treaty.does_not_hold_province", REGIONS[side]));
                     }
-                    _ => return Err("Invalid amount".into()),
+                    _ => return Err(t!("treaty.invalid_amount").into()),
                 }
             }
             if gold > self.regions[side].gold {
-                return Err(format!("{} lacks the gold", REGIONS[side]));
+                return Err(t!("treaty.lacks_gold", REGIONS[side]));
             }
             if power > self.regions[side].power {
-                return Err(format!("{} lacks the influence", REGIONS[side]));
+                return Err(t!("treaty.lacks_influence", REGIONS[side]));
             }
             if self.regions[other].gold + gold > self.trade.gold_limit(other) {
-                return Err(format!("{} treasury full", REGIONS[other]));
+                return Err(t!("treaty.treasury_full", REGIONS[other]));
             }
             if land > 0 && self.provinces.iter().filter(|p| p.owner == side).count() <= land {
-                return Err(format!("{} must keep one province", REGIONS[side]));
+                return Err(t!("treaty.must_keep_one_province", REGIONS[side]));
             }
         }
         if !o.passage.is_empty() {
             if o.passage.len() > MAX_PASSAGE {
-                return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
+                return Err(t!("passage.request_1_local_areas", MAX_PASSAGE));
             }
             if o.passage.iter().enumerate().any(|(i, &a)| {
                 a >= w.areas.len()
@@ -629,16 +657,16 @@ impl Game {
                     || o.passage[..i].contains(&a)
                     || self.area_owner(w, a) != to
             }) {
-                return Err("Choose local areas held by that government".into());
+                return Err(t!("passage.choose_local_areas_held").into());
             }
             if o.passage
                 .iter()
                 .any(|&a| self.passage_until(w, a, from).is_some())
             {
-                return Err("Passage already granted".into());
+                return Err(t!("passage.passage_already_granted").into());
             }
             if let Some(reason) = d.block(to, from) {
-                return Err(format!("{reason}. Improve relations first"));
+                return Err(t!("passage.improve_relations_first", reason));
             }
         }
         Ok(())
@@ -663,17 +691,23 @@ impl Game {
     pub fn consider(&self, w: &World, from: usize, o: &Offer) -> Vec<(&'static str, i16)> {
         let d = &self.diplomacy;
         let to = o.to;
-        let mut f = vec![("Opinion of you", d.opinion[to][from] / 2)];
+        let mut f = vec![(t!("treaty.opinion_you"), d.opinion[to][from] / 2)];
         let goodwill = self.mods(from).goodwill;
         if goodwill != 0 {
-            f.push(("Good neighbors", goodwill))
+            f.push((t!("treaty.good_neighbors"), goodwill))
         }
         let peace = o.pledges.contains(&Pledge::Peace);
         if !o.give.is_empty() {
-            f.push(("What you offer", self.value(&o.give, peace, true)))
+            f.push((
+                t!("treaty.what_you_offer"),
+                self.value(&o.give, peace, true),
+            ))
         }
         if !o.take.is_empty() {
-            f.push(("What you ask", -self.value(&o.take, peace, false)))
+            f.push((
+                t!("treaty.what_you_ask"),
+                -self.value(&o.take, peace, false),
+            ))
         }
         let troops = |r: usize| self.garrisons(r);
         let strength = ((troops(from) - troops(to)) * 20 / troops(to).max(1)).clamp(-20, 20) as i16;
@@ -683,12 +717,12 @@ impl Game {
                     let war = d.war(from, to);
                     let score = war.map_or(0, |x| x.score_for(from));
                     let days = war.map_or(0, |x| (self.now - x.since) / 1440);
-                    f.push(("War score", score));
-                    f.push(("War weariness", (days * 4).min(30) as i16));
-                    f.push(("Wants to fight on", -10));
+                    f.push((t!("treaty.war_score"), score));
+                    f.push((t!("treaty.war_weariness"), (days * 4).min(30) as i16));
+                    f.push((t!("treaty.wants_fight"), -10));
                 }
                 Pledge::Pact => f.push((
-                    "Trade pact",
+                    t!("treaty.trade_pact"),
                     if d.mutual(from, to) >= FRIEND {
                         10
                     } else {
@@ -696,12 +730,12 @@ impl Game {
                     },
                 )),
                 Pledge::Access => f.push((
-                    "Open borders",
+                    t!("treaty.open_borders"),
                     if d.opinion[to][from] >= 0 { 5 } else { -15 },
                 )),
-                Pledge::NonAggression => f.push(("Your army", strength.max(0) + 5)),
+                Pledge::NonAggression => f.push((t!("treaty.army"), strength.max(0) + 5)),
                 Pledge::Alliance => {
-                    f.push(("Alliance commitment", -30));
+                    f.push((t!("treaty.alliance_commitment"), -30));
                     let common = (0..20).any(|c| {
                         c != from
                             && c != to
@@ -709,17 +743,17 @@ impl Game {
                             && (d.at_war(c, from) || d.opinion[from][c] <= ENEMY)
                     });
                     if common {
-                        f.push(("Common enemy", 25))
+                        f.push((t!("treaty.common_enemy"), 25))
                     }
                     if d.mutual(from, to) < FRIEND {
-                        f.push(("Not close friends", -20))
+                        f.push((t!("treaty.not_close_friends"), -20))
                     }
                 }
             }
         }
         if !o.passage.is_empty() {
             f.push((
-                "Passage",
+                t!("treaty.passage"),
                 -crate::passage::AREA_PENALTY * o.passage.len() as i16,
             ))
         }
@@ -735,6 +769,12 @@ impl Game {
     /// Carry out an accepted deal.
     fn seal(&mut self, w: &World, from: usize, o: &Offer) {
         let to = o.to;
+        // Whoever helps from now on is not neutral any longer.
+        for (r, why) in [from, to].map(|r| (r, self.deal_breaks_neutrality(r, from, o))) {
+            if let Some(why) = why {
+                self.lose_neutrality(r, why)
+            }
+        }
         // Peace first, so besiegers go home before any province changes hands.
         let accord_end = (self.now / 1440 + 1 + ACCORD_DAYS) * 1440;
         for &p in &o.pledges {
@@ -783,6 +823,7 @@ impl Game {
             }
         }
         if !o.passage.is_empty() {
+            self.unlock(w, &o.passage, from);
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;
             self.diplomacy
                 .passage
@@ -801,18 +842,51 @@ impl Game {
         }
         self.review_ties();
     }
-    /// Send a deal. A player answers later. An AI government answers now.
-    pub(crate) fn propose(&mut self, w: &World, o: Offer) -> Result<(), String> {
+    /// Gold for sending a deal, whatever the answer. Computer governments listen for free.
+    pub fn proposal_cost(&self, to: usize) -> i64 {
+        if self.human(to) { item("deal").gold } else { 0 }
+    }
+    /// Whether the commanding region can send this deal now. The screen shows the reason.
+    pub fn proposal_check(&self, w: &World, o: &Offer) -> Result<(), String> {
         let from = self.region;
-        self.offer_check(w, from, &o)?;
+        self.offer_check(w, from, o)?;
+        if self.human(o.to) && self.diplomacy.pending(from, o.to).is_some() {
+            return Err(t!("passage.wait_their_answer_last").into());
+        }
+        // The gold in the deal has to be there after the price is paid.
+        let offered: i64 = o
+            .give
+            .iter()
+            .map(|t| if let Term::Gold(n) = t { *n } else { 0 })
+            .sum();
+        let cost = self.proposal_cost(o.to);
+        if self.regions[from].gold < offered + cost {
+            return Err(t!("treaty.keep_gold_send", number(cost)));
+        }
+        Ok(())
+    }
+    /// Pay for a deal and send it with its words.
+    pub(crate) fn propose(&mut self, w: &World, mut o: Offer) -> Result<(), String> {
+        o.note = if self.human(o.to) {
+            crate::messages::tidy(&o.note, MAX_NOTE)?
+        } else {
+            String::new()
+        };
+        self.proposal_check(w, &o)?;
+        self.pay((self.proposal_cost(o.to), 0))?;
+        self.submit(w, o)
+    }
+    /// Put a checked deal before the other side. A player answers later. An AI government
+    /// answers now.
+    pub(crate) fn submit(&mut self, w: &World, o: Offer) -> Result<(), String> {
+        let from = self.region;
         let to = o.to;
         let text = self.summary(w, from, &o);
         if self.human(to) {
-            if self.diplomacy.pending(from, to).is_some() {
-                return Err("Wait for their answer to your last proposal".into());
-            }
             let id = self.diplomacy.next_proposal;
-            self.diplomacy.next_proposal = id.checked_add(1).ok_or("Proposal limit reached")?;
+            self.diplomacy.next_proposal = id
+                .checked_add(1)
+                .ok_or(t!("treaty.proposal_limit_reached"))?;
             self.diplomacy.proposals.push(Proposal {
                 id,
                 from,
@@ -822,7 +896,7 @@ impl Game {
             });
             self.whisper(
                 "scroll",
-                format!("{} proposes {text}", REGIONS[from]),
+                t!("treaty.proposes", REGIONS[from], text),
                 None,
                 &[from, to],
             );
@@ -832,14 +906,14 @@ impl Game {
             self.seal(w, from, &o);
             self.record_to(
                 "branch",
-                format!("{} accepted {text}", REGIONS[to]),
+                t!("treaty.accepted", REGIONS[to], text),
                 None,
                 &[from],
             );
         } else {
             self.whisper(
                 "branch",
-                format!("{} declined {text}", REGIONS[to]),
+                t!("treaty.declined", REGIONS[to], text),
                 None,
                 &[from],
             );
@@ -854,7 +928,7 @@ impl Game {
             .proposals
             .iter()
             .position(|p| p.id == id && p.offer.to == r)
-            .ok_or("This proposal is no longer open")?;
+            .ok_or(t!("treaty.proposal_no_longer_open"))?;
         let p = self.diplomacy.proposals[k].clone();
         let text = self.summary(w, p.from, &p.offer);
         if accept {
@@ -863,7 +937,7 @@ impl Game {
             self.seal(w, p.from, &p.offer);
             self.record_to(
                 "branch",
-                format!("{} accepted {text}", REGIONS[r]),
+                t!("treaty.accepted", REGIONS[r], text),
                 None,
                 &[p.from, r],
             );
@@ -874,7 +948,7 @@ impl Game {
             }
             self.whisper(
                 "branch",
-                format!("{} declined {text}", REGIONS[r]),
+                t!("treaty.declined", REGIONS[r], text),
                 None,
                 &[p.from, r],
             );
@@ -888,15 +962,23 @@ impl Game {
             .proposals
             .iter()
             .position(|p| p.id == id && p.from == r)
-            .ok_or("This proposal is no longer open")?;
+            .ok_or(t!("treaty.proposal_no_longer_open"))?;
         let p = self.diplomacy.proposals.remove(k);
         self.whisper(
             "branch",
-            format!("{} withdrew a proposal", REGIONS[r]),
+            t!("treaty.withdrew_proposal", REGIONS[r]),
             None,
             &[r, p.offer.to],
         );
         Ok(())
+    }
+    /// The words of open deals go with the player who wrote or received them.
+    pub(crate) fn forget_notes(&mut self, r: usize) {
+        for p in &mut self.diplomacy.proposals {
+            if p.from == r || p.offer.to == r {
+                p.offer.note.clear()
+            }
+        }
     }
     /// Unanswered proposals lapse after a day.
     pub(crate) fn expire_proposals(&mut self) {
@@ -910,9 +992,10 @@ impl Game {
             } else {
                 self.whisper(
                     "clock",
-                    format!(
-                        "A proposal from {} to {} expired",
-                        REGIONS[p.from], REGIONS[p.offer.to]
+                    t!(
+                        "treaty.proposal_from_expired",
+                        REGIONS[p.from],
+                        REGIONS[p.offer.to]
                     ),
                     None,
                     &[p.from, p.offer.to],
@@ -930,8 +1013,8 @@ impl Game {
             } else {
                 self.record_to(
                     "branch",
-                    format!(
-                        "{} between {} and {} ended",
+                    t!(
+                        "diplomacy.between_ended",
                         x.kind.title(),
                         REGIONS[x.a],
                         REGIONS[x.b]
@@ -956,12 +1039,7 @@ impl Game {
         self.adjust_opinion(b, a, opinion);
         self.record_to(
             "branch",
-            format!(
-                "{} ended its {} with {}",
-                REGIONS[a],
-                kind.title().to_lowercase(),
-                REGIONS[b]
-            ),
+            t!("treaty.ended_its", REGIONS[a], kind.lower(), REGIONS[b]),
             None,
             &[a, b],
         );
@@ -986,6 +1064,7 @@ impl Game {
             || d.proposals.iter().any(|p| {
                 bad_pair(p.from, p.offer.to)
                     || p.id >= d.next_proposal
+                    || p.offer.note.chars().count() > MAX_NOTE
                     || p.offer
                         .passage
                         .iter()

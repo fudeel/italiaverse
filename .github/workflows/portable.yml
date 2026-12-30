@@ -6,30 +6,86 @@ on:
 permissions:
   contents: read
 jobs:
-  portable:
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            binary: ItaliaVersalis
-            artifact: linux-x86_64
-          - os: windows-latest
-            binary: ItaliaVersalis.exe
-            artifact: windows-x86_64
-    runs-on: ${{ matrix.os }}
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      IV_TEST_HOST: risorgimento-linux.run
+    steps:
+      - uses: actions/checkout@v4
+      # Everybody can read what this repository publishes, so no key may ever be in it.
+      - run: >-
+          ! git grep -lE -e 'BEGIN (RSA |EC )?PRIVATE KEY' -e '(sk|rk)_live_[A-Za-z0-9]{10}' -e 'whsec_[A-Za-z0-9]{10}'
+          || { echo "A key is in the files above. Take it out and replace it."; exit 1; }
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo test --locked
+      - run: python3 scripts/package-linux.py
+        env:
+          IV_BUILD: build ${{ github.run_number }}
+      - run: node tests/map_view.mjs
+      - run: node tests/victory_view.mjs
+      - run: node tests/portal.mjs
+      - run: node tests/accounts.mjs
+      - run: node tests/launcher.mjs
+      # The certificate authority that Let's Encrypt has for tests.
+      - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3
+      # In a container, because some machines of GitHub use port 443 themselves.
+      - run: tests/server.sh risorgimento-linux.run "$(go env GOPATH)/bin/pebble"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risorgimento-linux-x86_64
+          path: risorgimento-linux.run
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked
-      - if: runner.os == 'Windows'
-        run: ./update.ps1
-      - if: runner.os == 'Linux'
-        run: sh update.sh
+      - run: ./update.ps1
+        env:
+          IV_BUILD: build ${{ github.run_number }}
+      # With the C library inside, so that it runs on a fresh Windows.
+      - run: cargo test --locked && cargo build --locked --release
+        working-directory: deploy
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
       - run: node tests/map_view.mjs
       - run: node tests/victory_view.mjs
       - run: node tests/portal.mjs
+      - run: node tests/accounts.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ItaliaVersalis-${{ matrix.artifact }}
-          path: ${{ matrix.binary }}
+          name: risorgimento-windows-x86_64
+          path: risorgimento.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: risorgimento-deploy
+          path: deploy/target/release/risorgimento-deploy.exe
+          if-no-files-found: error
+  # risorgimento-deploy.exe installs the newest release, so only a tested main gets here.
+  release:
+    needs: [linux, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "A newer main is on its way."
+            exit 0
+          fi
+          sha256sum risorgimento-linux.run > risorgimento-linux.run.sha256
+          gh release create "build-$GITHUB_RUN_NUMBER" --target "$GITHUB_SHA" --latest \
+            --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "risorgimento-deploy.exe puts the newest build on the server. The other files are what it installs and the game for Windows." \
+            risorgimento-linux.run risorgimento-linux.run.sha256 risorgimento-deploy.exe risorgimento.exe

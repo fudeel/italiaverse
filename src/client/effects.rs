@@ -2,8 +2,13 @@
 //! where armies fight, very happy towns celebrate with yachts, balloons and fireworks, and districts full of
 //! army works sit under smog. The textures come from the renderer in `models.rs`. The markup
 //! depends only on slow state, never on the minute, so the browser keeps every animation
-//! running between updates.
-use super::{App, attr, html, map::PALETTE};
+//! running between updates. Each view gets its own part of it: the Weather view the sky, the
+//! Happiness view the feasts, the Troops view the battles, and Region and Troops the smog.
+use super::{
+    App, attr, html,
+    hud::TROOPS,
+    map::{PALETTE, path},
+};
 use crate::areas::contains;
 use crate::geo::{Point, World, distance, project};
 use crate::weather::Weather;
@@ -27,19 +32,22 @@ fn noise(seed: u64) -> f32 {
     ((h ^ (h >> 31)) >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// The countries around Italy.
+pub fn abroad() -> Vec<Vec<Point>> {
+    serde_json::from_str::<Vec<Vec<[f32; 2]>>>(include_str!("../../data/land.json"))
+        .unwrap()
+        .into_iter()
+        .map(|r| {
+            r.iter()
+                .map(|[a, b]| project(a / 1000., b / 1000.))
+                .collect()
+        })
+        .collect()
+}
 /// Sea spots near each province seat where yachts can anchor, nearest first. A spot lies
 /// just off a coast and outside Italy and the surrounding countries.
 pub fn marinas(w: &World) -> Vec<Vec<Point>> {
-    let foreign: Vec<Vec<Point>> =
-        serde_json::from_str::<Vec<Vec<[f32; 2]>>>(include_str!("../../data/land.json"))
-            .unwrap()
-            .into_iter()
-            .map(|r| {
-                r.iter()
-                    .map(|[a, b]| project(a / 1000., b / 1000.))
-                    .collect()
-            })
-            .collect();
+    let foreign = abroad();
     let rings: Vec<Vec<Vec<Point>>> = w
         .places
         .iter()
@@ -108,18 +116,18 @@ impl App {
     pub fn fx_scale(&self) {
         let z = self.scale;
         let u = (0.55 + 0.25 * z).min(1.6);
-        attr(
-            "map",
-            "style",
-            &format!("--k:{:.4};--u:{u:.3};--fx:{:.4}", 1. / z, u / z),
-        );
+        // Only where they count: the browser works out the style of everything below again.
+        let sizes = format!("--k:{:.4};--u:{u:.3};--fx:{:.4}", 1. / z, u / z);
+        attr("scenery", "style", &sizes);
+        attr("weather", "style", &sizes)
     }
     /// Hour-driven weather only changes attributes, so nothing is rebuilt.
     pub fn weather_clock(&self) {
-        let hour = self.g.now % 1440 / 60;
-        attr("weather", "data-clock", &(self.g.now % 1440).to_string());
-        // Snow lies from November to March. A campaign starts on 1 January.
-        let day = (self.g.now / 1440).rem_euclid(365) as f32;
+        let date = self.g.date(self.g.now);
+        let hour = date % 1440 / 60;
+        attr("weather", "data-clock", &(date % 1440).to_string());
+        // Snow lies from November to March.
+        let day = (date / 1440).rem_euclid(365) as f32;
         let winter = (1. - (day.min(365. - day) - 45.) / 50.).clamp(0., 1.);
         attr("weather", "data-winter", &format!("{winter:.2}"));
         attr(
@@ -132,33 +140,63 @@ impl App {
             },
         );
     }
+    /// The attacker's color marks occupied areas in the Troops view. In the Region view all the
+    /// land behind a moving border has the color of whoever holds it.
+    pub fn occupation(&self) {
+        let mut occupied = String::new();
+        if self.layer == 3 {
+            for ((p, r), group) in self.frontier.borrow().gains(&self.w, &self.g) {
+                let land = self.w.union(group.iter().map(|&j| &self.w.comuni[j]));
+                let d: String = land.iter().map(|ring| path(ring, true)).collect();
+                write!(occupied,r##"<path class="gain" d="{d}" clip-path="url(#c{p})" fill="{}" fill-rule="evenodd"/>"##,PALETTE[r]).unwrap()
+            }
+        }
+        for s in self.g.sieges.iter().filter(|_| self.layer == TROOPS) {
+            let hue = PALETTE[s.region];
+            let p = s.province;
+            for &a in &s.path[..s.taken] {
+                // A harbor has no land to color.
+                if self.w.land(a) {
+                    write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap()
+                }
+            }
+            // Troops that land fight for the town behind the harbor.
+            let a = s.area();
+            let ground = if self.w.land(a) { a } else { self.w.depot(p) };
+            write!(occupied,r##"<use class="contested" href="#a{ground}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap()
+        }
+        html("occupied", &occupied)
+    }
     /// Rebuild the occupied areas, scenery and weather. Unchanged markup is left in place.
+    /// The flat map says the same with signs that stand still, without fire and smoke. Its
+    /// weather is in the badges of the Weather view.
     pub fn atmosphere(&self) {
         attr("map", "data-fx", if self.effects { "on" } else { "off" });
         self.weather_clock();
-        let (mut scenery, mut fog, mut fumes, mut sparks, mut occupied) = (
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-        );
+        self.occupation();
+        let (mut scenery, mut fog, mut fumes, mut sparks) =
+            (String::new(), String::new(), String::new(), String::new());
+        // Things beside a town keep their distance from its label in screen pixels.
+        let beside = |out: &mut String, (x, y): Point, (dx, dy): Point, body: &str| {
+            write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
+        };
         // The game's weather. The scene draws clouds, rain and snow over every local area of
-        // a province, the flat map one sprite at its seat.
+        // a province.
         let mut showers = String::new();
-        for i in 0..self.w.places.len() {
+        let skies = self.layer == 4 && self.solid;
+        for i in (0..self.w.places.len()).filter(|_| skies) {
             let (x, y) = self.at(i);
             let sky = self.g.weather(i, self.g.now);
-            if !self.shows(self.w.depot(i)) {
-                continue;
-            }
-            if sky == Weather::Clear {
+            if sky == Weather::Clear || !self.shows(self.w.depot(i)) {
                 continue;
             }
             let kind = super::sky::ICONS[sky as usize];
             for &a in &self.w.places[i].areas {
                 let ((x, y), size) = (self.spot(a), self.w.areas[a].radius().clamp(4., 14.));
                 write!(showers,r#"<g data-sky="{kind}" data-size="{size:.1}" transform="translate({x:.1} {y:.1})"/>"#).unwrap()
+            }
+            if sky == Weather::Cloudy {
+                continue;
             }
             if sky != Weather::Fog {
                 let sprite = if sky == Weather::Snow {
@@ -173,10 +211,6 @@ impl App {
             let s = 0.34 + noise(seed) * 0.26;
             write!(fog,r##"<g transform="translate({:.1} {:.1})"><g class="drift" style="animation-duration:{:.0}s;animation-delay:-{:.1}s"><use href="#wfog" transform="scale({s:.2} {:.2})"/></g></g>"##,x+(noise(seed+1)-0.5)*18.,y+(noise(seed+2)-0.5)*12.,38.+noise(seed+3)*30.,noise(seed+4)*40.,s*0.8).unwrap();
         }
-        // Things beside a town keep their distance from its label in screen pixels.
-        let beside = |out: &mut String, (x, y): Point, (dx, dy): Point, body: &str| {
-            write!(out,r#"<g transform="translate({x:.1} {y:.1})"><g class="px"><g transform="translate({dx:.0} {dy:.0})"><g class="u">{body}</g></g></g></g>"#).unwrap()
-        };
         for (i, p) in self.g.provinces.iter().enumerate() {
             if !self.shows(self.w.depot(i)) {
                 continue;
@@ -184,16 +218,19 @@ impl App {
             let seat = self.at(i);
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;
-            if p.happiness >= FESTIVE {
-                beside(
-                    &mut scenery,
-                    seat,
-                    (-50., -44.),
-                    &format!(
-                        r##"<g class="float" style="animation-delay:-{:.1}s"><use href="#mballoons" transform="scale(.36)"/></g>"##,
-                        delay(1)
-                    ),
-                );
+            if self.layer == 2 && self.feels(i) && p.happiness >= FESTIVE {
+                // One sign tells it on the flat map.
+                if self.solid || p.happiness < JUBILANT {
+                    beside(
+                        &mut scenery,
+                        seat,
+                        (-50., -44.),
+                        &format!(
+                            r##"<g class="float" style="animation-delay:-{:.1}s"><use href="#mballoons" transform="scale(.36)"/></g>"##,
+                            delay(1)
+                        ),
+                    );
+                }
                 if p.happiness >= JUBILANT {
                     beside(
                         &mut scenery,
@@ -206,7 +243,7 @@ impl App {
                     );
                 }
                 let mut shells = String::new();
-                for k in 0..3u64 {
+                for k in 0..if self.solid { 3u64 } else { 0 } {
                     let (dx, dy) = (
                         (noise(seed + 10 + k) - 0.5) * 90.,
                         -62. - noise(seed + 20 + k) * 30.,
@@ -222,14 +259,18 @@ impl App {
                     write!(shells,r##"<g transform="translate({dx:.1} {dy:.1})"><g class="burst" style="animation-delay:-{:.2}s"><path d="{rays}" stroke="{hue}"/><circle r="4.5" fill="#fff6d8"/></g></g>"##,k as f32 * 0.93 + delay(40) * 0.3).unwrap();
                 }
                 beside(&mut sparks, seat, (0., 0.), &shells);
-                for (k, &(u, v)) in self.marinas[i].iter().take(2).enumerate() {
+                for (k, &(u, v)) in self.marinas[i]
+                    .iter()
+                    .take(if self.solid { 2 } else { 0 })
+                    .enumerate()
+                {
                     let model = if k == 0 { "yacht" } else { "cruiser" };
                     let (u, v) = self.project((u, v));
                     write!(scenery,r##"<g transform="translate({u:.1} {v:.1})"><g class="fx"><g class="bob" style="animation-delay:-{:.1}s"><ellipse rx="22" ry="5" fill="#e9fbff" opacity=".3"/><use href="#m{model}" transform="scale(.4)"/></g></g></g>"##,delay(50 + k as u64)).unwrap();
                 }
             }
             let industry = self.industry(i);
-            if industry >= SMOGGY {
+            if matches!(self.layer, 3 | TROOPS) && industry >= SMOGGY {
                 let heavy = industry >= CHOKING;
                 beside(
                     &mut scenery,
@@ -237,6 +278,9 @@ impl App {
                     (-86., 4.),
                     r##"<use class="model" href="#mworks" transform="scale(.42)"/>"##,
                 );
+                if !self.solid {
+                    continue;
+                }
                 let haze = if heavy { 0.5 } else { 0.36 };
                 write!(fumes,r##"<g transform="translate({:.1} {:.1})"><g class="haze" style="animation-delay:-{:.1}s"><use href="#wsmog" transform="scale({haze} {:.2})"/></g></g>"##,seat.0,seat.1-6.,delay(60),haze*0.7).unwrap();
                 let mut stacks = String::new();
@@ -252,22 +296,18 @@ impl App {
                 beside(&mut fumes, seat, (-86., 4.), &stacks);
             }
         }
-        // Battles: the attacker's color marks occupied areas, smoke rises where they fight.
-        for (n, s) in self.g.sieges.iter().enumerate() {
-            let hue = PALETTE[s.region];
-            let p = s.province;
+        // Smoke rises where armies fight and where they passed.
+        let fires = if self.solid && self.layer == TROOPS {
+            &self.g.sieges[..]
+        } else {
+            &[]
+        };
+        for (n, s) in fires.iter().enumerate() {
             for &a in &s.path[..s.taken] {
-                // A harbor has no land to color.
-                if self.w.land(a) {
-                    write!(occupied,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".5"/><use href="#a{a}" clip-path="url(#c{p})" fill="url(#seized)"/>"##).unwrap()
-                }
                 let (x, y) = self.spot(a);
                 write!(fumes,r##"<g class="smoulder" transform="translate({x:.1} {y:.1})"><g class="fx"><use class="rise" href="#wash" style="animation-delay:-{:.1}s;animation-duration:9s"/></g></g>"##,noise(a as u64) * 9.).unwrap();
             }
             let a = s.area();
-            // Troops that land fight for the town behind the harbor.
-            let ground = if self.w.land(a) { a } else { self.w.depot(p) };
-            write!(occupied,r##"<use class="contested" href="#a{ground}" clip-path="url(#c{p})" fill="{hue}" fill-opacity=".22" stroke="{hue}"/>"##).unwrap();
             let (x, y) = self.spot(a);
             let seed = n as u64 * 7919 + a as u64;
             write!(
@@ -297,7 +337,6 @@ impl App {
             }
             fumes += "</g></g>";
         }
-        html("occupied", &occupied);
         html("scenery", &scenery);
         html("fog", &fog);
         html("showers", &showers);

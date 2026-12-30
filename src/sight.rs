@@ -7,7 +7,7 @@ use crate::{
     areas::Way,
     camp::{Army, Kind, PLOTS, count},
     catalog::TREE,
-    espionage::Operation,
+    espionage::Focus,
     game::{Game, Order},
     geo::{Point, World, distance},
     network::Site,
@@ -98,10 +98,10 @@ impl Game {
         let standing = self.reputation(i, r);
         if standing >= SHOWS_TROOPS
             || self.partners(r, self.provinces[i].owner)
-            || self.intel(r, i, Operation::Recon)
+            || self.watches(r, i, Focus::Troops)
         {
             View::Troops
-        } else if standing > SHOWS_BUILDINGS {
+        } else if standing > SHOWS_BUILDINGS || self.watches(r, i, Focus::Region) {
             View::Buildings
         } else {
             View::Dark
@@ -143,6 +143,9 @@ impl Game {
             if n.occupier.unwrap_or(self.provinces[n.province].owner) == r {
                 eyes.push((a, Eye::Troops(n.army)))
             }
+        }
+        for g in self.network.guests.iter().filter(|g| g.region == r) {
+            eyes.push((g.area(w), Eye::Troops(g.army)))
         }
         for o in self.orders.iter().filter(|o| o.region == r) {
             if o.kind.armed() {
@@ -225,6 +228,7 @@ impl Game {
             .raids
             .retain(|x| x.region == r || sight.troops(x.area(self.now)));
         g.unseen = vec![0; 20];
+        g.books = self.copy_books(w, r);
         for (i, p) in g.provinces.iter_mut().enumerate() {
             if p.owner == r {
                 continue;
@@ -262,14 +266,6 @@ impl Game {
                 c.post = None;
             }
         }
-        // Warehouses in an open delivery stay known to both sides.
-        let c = &g.network.commerce;
-        let traded: Vec<usize> = c
-            .offers
-            .iter()
-            .map(|o| o.to)
-            .chain(c.loads.iter().flat_map(|l| [l.from, l.terms.to]))
-            .collect();
         g.network.nodes.retain(|a, n| {
             let mine = n.occupier == Some(r) || self.provinces[n.province].owner == r;
             n.army = if mine || sight.troops(*a) {
@@ -277,8 +273,12 @@ impl Game {
             } else {
                 Army::default()
             };
-            mine || sight.lit(*a) || traded.contains(a)
+            mine || sight.lit(*a)
         });
+        g.network.guests.clone_from(&self.network.guests);
+        g.network
+            .guests
+            .retain(|v| v.region == r || sight.troops(v.area(w)));
         g
     }
     /// Garrison troops of a region, with those a player's map leaves out.

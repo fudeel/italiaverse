@@ -484,13 +484,15 @@ impl Model {
     /// a soldier, a foreign one and a ranger in a rain cape.
     fn worker(&mut self, role: usize) {
         let shirt = [
-            0x9cc75a, 0xd9553d, 0x6bb2cd, 0xf6ead0, 0xbfa871, 0x8d9bb0, 0x66805a,
+            0x9cc75a, 0xd9553d, 0x6bb2cd, 0xf6ead0, 0xbfa871, 0x8d9bb0, 0x66805a, 0xb89a6a,
+            0x4a6fa5,
         ][role];
         let trousers = [
-            0x4d6b8a, 0x57483d, 0x5b6470, 0x4d6b8a, 0x9a8455, 0x66758c, 0x4c5a45,
+            0x4d6b8a, 0x57483d, 0x5b6470, 0x4d6b8a, 0x9a8455, 0x66758c, 0x4c5a45, 0x39424f,
+            0x2f3f5c,
         ][role];
         let boots = 0x4b3528;
-        let soldier = role >= 4;
+        let soldier = (4..7).contains(&role);
         for (kind, z) in [(joint::LEFT_LEG, -8.), (joint::RIGHT_LEG, 8.)] {
             self.joint(kind, [0., 32., 0.]);
             self.taper([0., 6., z], [13., 28., 12.], 1.08, trousers);
@@ -541,6 +543,24 @@ impl Model {
                 self.prism([-4., 81., 0.], 17., 5., 13., 8, 0x64835d);
                 self.joint(joint::BODY, [0.; 3]);
             }
+            7 => {
+                // A long coat with the collar up, a hat and dark glasses.
+                self.taper([0., 16., 0.], [27., 22., 38.], 0.86, tone(shirt, 0.92));
+                self.block([0., 38., 0.], [25., 4., 34.], 0x5b4326);
+                self.taper([-3., 56., 0.], [22., 10., 30.], 0.92, tone(shirt, 1.12));
+                self.block([13.4, 74., 0.], [3., 5., 19.], 0x15181d);
+                self.prism([0., 80., 0.], 23., 23., 2.6, 10, 0x2c323c);
+                self.prism([0., 82.6, 0.], 14.5, 14., 4., 8, 0xa63a35);
+                self.prism([0., 86., 0.], 14., 11., 8., 8, 0x39424f);
+            }
+            8 => {
+                // An officer with a cap.
+                self.block([13.2, 50., -7.], [2., 6., 5.], GOLD);
+                self.block([13., 80., 0.], [13., 2., 21.], 0x1b2433);
+                self.prism([0., 80., 0.], 15., 15.5, 5., 10, 0x2f3f5c);
+                self.prism([0., 85., 0.], 19., 17., 5., 10, 0x4a6fa5);
+                self.block([14.5, 82., 0.], [2., 5., 5.], GOLD);
+            }
             _ => {
                 self.joint(joint::HELMET, [0.; 3]);
                 self.prism([-1., 77., 0.], 18.5, 15., 8., 8, 0xd0583f);
@@ -567,6 +587,21 @@ impl Model {
         self.joint(joint::RIGHT_ARM, [0., 56., 20.]);
         self.rod([0., 54., 20.], [16., 42., 20.], 5.2, shirt);
         self.ball([18., 41., 20.], 6., 6., SKIN);
+        if role == 7 {
+            // What the spy came for.
+            self.block([18., 18., 20.], [24., 18., 7.], 0x6b4427);
+            self.block([18., 25., 20.], [25., 3., 8.], 0x4a2e1a);
+            self.block([18., 36., 20.], [9., 3., 3.], 0x4a2e1a);
+            return self.rigid();
+        }
+        if role == 8 {
+            self.block([22., 40., 20.], [14., 5., 5.], 0x3b3f47);
+            self.prism([30., 38., 20.], 5., 5., 9., 8, 0x59646b);
+            self.glow = true;
+            self.ball([36., 42.5, 20.], 4.5, 4.5, 0xffe9a0);
+            self.glow = false;
+            return self.rigid();
+        }
         let steel = 0xb9c4c8;
         let tool = [20., 0., 20.];
         self.block([tool[0], 14., tool[2]], [3.6, 58., 3.6], WOOD);
@@ -872,6 +907,8 @@ pub fn definitions() -> String {
     add("cavalry", 0.55, |m| m.armor(false));
     add("cannon", 0.55, |m| m.armor(true));
     add("ranger", 1.0, |m| m.worker(6));
+    add("spy", 1.0, |m| m.worker(7));
+    add("guard", 1.0, |m| m.worker(8));
     add("amphibian", 0.55, Model::amphibian);
     add("envoy", 0.6, |m| m.suv(0xf6f1e4));
     add("ship", 0.5, Model::vessel);

@@ -1,16 +1,18 @@
 // GPU presentation only. The client supplies geometry, projected anchors, towns,
 // labels, hit regions, route legs, effects and camera state from Rust.
 import {program,hash,smooth} from "./camera.js";
-import {objectVertex,objectFragment,makeModels,shadowMap,daylight,muster,ring,color} from "./models.js";
+import {objectVertex,objectFragment,makeModels,shadowMap,daylight,muster,ring,color,GLOW} from "./models.js";
 import {landscape,ground,water,territory} from "./terrain.js";
 import {ribbons,polylines,ease,STYLE} from "./ribbons.js";
-import {plant,settle} from "./scatter.js";
+import {industry,plant,settle} from "./scatter.js";
 import {particles,smoke,fire,wildlife,mist,shower} from "./life.js";
 
 const el=id=>document.getElementById(id);
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const rad=Math.PI/180;
 
+// The lines of troops on their way, from the quiet to the urgent.
+const WAYS=["moves","sieges","attacks","threats"];
 function viewState(stage) {
   const {x,y,width}=el("atlas").viewBox.baseVal;
   const w=stage.clientWidth,h=stage.clientHeight;
@@ -19,20 +21,33 @@ function viewState(stage) {
   const yaw=Number(stage.dataset.bearing)*rad;
   return {w,h,zoom,pitch,yaw,c:Math.cos(yaw),s:Math.sin(yaw),left:x,top:y,
     fx:el("map").dataset.fx==="on",follow:stage.dataset.follow==="true",
-    natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode};
+    natural:stage.dataset.natural==="true",strategic:document.body.dataset.mode,
+    // Clouds, rain, snow and fog are drawn in the Weather view only.
+    sky:document.body.dataset.mode==="4"&&stage.dataset.sky!=="off"};
+}
+
+// Pieces keep a readable size far out and grow gently as the camera comes closer.
+const stature=(m,zoom)=>.925*Math.hypot(m.a,m.b)*(.62+.26*smooth(.6,1.6,zoom)+.11*Math.min(5,Math.max(0,zoom-1.6)));
+// The box a group of figures fills on the screen. They stand wider than their marker.
+function extent(marker,view) {
+  const use=marker.querySelector("use.model:not(.aide)"),m=use?.getScreenCTM();
+  if(!m)return null;
+  const k=stature(m,view.zoom),lean=Math.sqrt(1-view.pitch**2),y=m.f;
+  if(!/^#m(soldier|rival|cavalry|cannon|ranger|amphibian)$/.test(use.getAttribute("href")))
+    return {left:m.e-44*k,right:m.e+44*k,top:y-62*k*lean,bottom:y+16*k};
+  const battle=marker.dataset.battle==="true",wide=marker.dataset.battle?1.2:1;
+  return {left:m.e-76*k*wide,right:m.e+(battle?190:72)*k*wide,top:y-(58*view.pitch+58*lean)*k*wide,bottom:y+44*view.pitch*k*wide};
 }
 
 // Read the Rust layout only when it changes. Invisible SVG instances keep
-// their original pointer targets, titles and keyboard/drag semantics.
+// their original pointer targets, titles and keyboard semantics.
 function anchors(view,meshes) {
   const {w,h,yaw,fx,follow,zoom}=view;
   const items=[];
   const root=el("stage").getBoundingClientRect();
-  // Pieces keep a readable size far out and grow gently as the camera comes closer.
-  const closer=.62+.26*smooth(.6,1.6,zoom)+.11*Math.min(5,Math.max(0,zoom-1.6));
   for(const use of document.querySelectorAll("#labels use, #movement use:not(.aide), #scenery use")) {
     if(use.closest("#scenery")&&!fx)continue;
-    if(use.closest('[data-drag^="hands:"]'))continue;
+    if(use.closest('[data-action^="hands:"]'))continue;
     const key=use.getAttribute("href").slice(1).split("-")[0];
     // Towns stand on the ground at their own size. Their label models are the flat map's.
     if(/^m(rome|town|suburb)$/.test(key))continue;
@@ -42,12 +57,12 @@ function anchors(view,meshes) {
     if(!matrix)continue;
     const x=matrix.e-root.left,y=matrix.f-root.top;
     if(x < -140 || x > w+140 || y < -140 || y > h+140)continue;
-    const size=.925*Math.hypot(matrix.a,matrix.b)*closer;
+    const size=stature(matrix,zoom);
     if(!size)continue;
     const heading=use.hasAttribute("data-azimuth");
     const vehicle=use.closest("[data-vehicle],[data-travel]");
     const battle=use.closest("[data-battle]");
-    items.push({key,x,y,size,vehicle,battle,element:use,
+    items.push({key,x,y,size,vehicle,battle,element:use,marker:use.closest(".town"),
       angle:heading?Number(use.dataset.azimuth):mesh.angle+yaw,
       hue:color(use.dataset.hue),
       army:use.dataset.army?.split(" ").map(Number),
@@ -55,6 +70,7 @@ function anchors(view,meshes) {
       seed:tag(use),
       animated:vehicle?.dataset.running==="true",
       chosen:!!use.closest(".chosen,[aria-pressed=true]"),
+      side:use.closest("[data-side]")?.dataset.side,
       muted:follow&&!!use.closest("#labels")});
   }
   return items;
@@ -70,7 +86,10 @@ function renderer(gl,meshes,image,quality) {
   const map=landscape(image);
   const land=ground(gl,map),sea=water(gl),lines=ribbons(gl),claims=territory(gl,el);
   const object=program(gl,objectVertex,objectFragment);
-  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch();
+  const models=makeModels(gl,meshes),pieces=models.batch(),flock=models.batch(),halo=models.batch(),rim=models.batch();
+  // An outline follows the figures, not their dust, fire or the ring at their feet. The broad one
+  // is for whatever lies under the pointer or is selected, the thin one for the sides of all others.
+  const outline=(batch,hue)=>({add(name,x,y,z,size,angle,more){if(!/^(puff|spark|mring)$/.test(name))batch.add(name,x,y,z,size,angle,{...more,hue})}});
   const cloud=particles(gl);
   let shadows=shadowMap(gl,quality.shadow);
   gl.activeTexture(gl.TEXTURE0);
@@ -89,13 +108,11 @@ function renderer(gl,meshes,image,quality) {
   lines.set("lanes",lanes,()=>.02,{style:STYLE.lane,width:.10,pixels:1.15,ink:[.80,.95,1,.62],step:400});
   const places=JSON.parse(el("world").dataset.places);
   const {trees,clear}=plant(map,roads,streams,places);
-  const wild=models.fixed(trees);
   let hearths=[],lamps=[];
   const life=wildlife(map,roads,lanes,places.buoys,trees.filter(a=>a.smoke),()=>hearths);
-  let towns,built,borders,chosen,cargo,marches,comuni;
+  let towns,built,wild,works,borders,inner,chosen,cargo,marches;
   // Buildings of the game among the scenery, the one under the pointer and the one on the card.
-  const yards=trees.filter(a=>a.key);
-  let homes=[],over=null,pinned=null;
+  let yards=[],homes=[],over=null,pinned=null;
 
   // Frontiers, the selected province and cargo routes change with the game, not the camera.
   function outlines(view) {
@@ -113,11 +130,11 @@ function renderer(gl,meshes,image,quality) {
       lines.set("own",own,height,bold?stroke(.80,4.1,[1,.83,.32,1])
         :{style:STYLE.own,width:.62,pixels:2.3,ink:[1,.93,.66,.96]});
     }
-    // Borders between comuni from the closest zoom levels. Rust lists the ones around the view.
-    if(comuni!==el("townlines")._html) {
-      comuni=el("townlines")._html;
-      lines.set("comuni",polylines(el("townlines").firstChild?.getAttribute("d")),height,
-        {style:STYLE.comune,width:.04,pixels:.9,ink:[1,.95,.80,.55],step:1.5});
+    // Thin lines between the provinces of one government.
+    if(inner!==el("outlines")._html) {
+      inner=el("outlines")._html;
+      lines.set("provinces",polylines(el("outlines").firstChild?.getAttribute("d")),height,
+        {style:STYLE.province,width:.10,pixels:2,ink:[1,.96,.82,.85],step:1.5});
     }
     if(chosen!==el("selection")._html) {
       chosen=el("selection")._html;
@@ -132,9 +149,10 @@ function renderer(gl,meshes,image,quality) {
     const orders=lanes.map(p=>p.outerHTML).join()+view.yaw+view.pitch;
     if(marches!==orders) {
       marches=orders;
-      for(const [name,hue] of [["attacks","#ff9b78"],["moves","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"],["threats","#ff6b6b"],["rivals","#cfd8e0"]])
+      for(const [name,hue] of [["attacks","#ff9d2e"],["moves","#3fe07c"],["envoys","#9ff6fc"],["crews","#a9f9b9"],["sieges","#ffd38a"],["threats","#ff6b6b"],["rivals","#cfd8e0"]])
         lines.set(name,lanes.filter(p=>p.getAttribute("stroke")===hue).flatMap(p=>polylines(p.getAttribute("d")).map(run=>run.map(flat))),height,
-          {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
+          WAYS.includes(name)?{style:STYLE.march,width:.6,pixels:4.8,ink:[...color(hue),1]}:
+            {style:STYLE.cargo,width:.55,pixels:3.4,ink:[...color(hue),1]});
     }
     const stamp=el("commerce")._html+view.yaw+view.pitch;
     if(cargo!==stamp) {
@@ -157,13 +175,11 @@ function renderer(gl,meshes,image,quality) {
     };
     for(const list of [yards,homes])for(const a of list)
       if((a.lift||0)<=zoom&&!claims.dark(a.x,a.z)&&nearer((a.x*c-a.z*s-left)*zoom,((a.x*s+a.z*c)*pitch-top-a.y*lean)*zoom,models.tall(a.type)*zoom*.8,a.room*zoom))best=a;
-    for(const a of items)
-      if(a.key==="mworks"&&nearer(a.x,a.y,72*a.size,44*a.size))best={key:"works"};
     // A house stands for its whole town.
     const town=best&&/^town:/.test(best.key)&&places.towns[best.key.slice(5)];
     return town?{key:best.key,x:town.x,z:town.z,room:town.r}:best;
   }
-  return {locate,
+  return {locate,extent:marker=>view?extent(marker,view):null,
   mark(spot,pin){if(pin)pinned=spot;else over=spot},
   resize(next){shadows.free();shadows=shadowMap(gl,next.shadow)},draw(now,dirty) {
     const stage=el("stage"),canvas=gl.canvas;
@@ -179,6 +195,19 @@ function renderer(gl,meshes,image,quality) {
       air=mist(view,el);
       claims.update();
       outlines(view);
+      // Farms, mines and plants stand on the map of the Economy view.
+      const goods=view.strategic==="1"&&canvas.dataset.sites||"[]";
+      if(works!==goods) {
+        works=goods;
+        wild?.free();
+        // Woods and fields make room for the sites of the provinces.
+        const sites=industry(JSON.parse(works),places,map,clear);
+        const cells=new Set(sites.flatMap(s=>[-1,0,1].flatMap(i=>[-1,0,1].map(j=>(Math.round(s.x/4)+i)+","+(Math.round(s.z/4)+j)))));
+        const open=a=>!cells.has(Math.round(a.x/4)+","+Math.round(a.z/4))||a.smoke||sites.every(s=>Math.hypot(a.x-s.x,a.z-s.z)>3.2);
+        const all=trees.filter(open).concat(sites);
+        wild=models.fixed(all);
+        yards=all.filter(a=>a.key);
+      }
       if(built!==canvas.dataset.towns) {
         built=canvas.dataset.towns;
         towns?.free();
@@ -225,7 +254,7 @@ function renderer(gl,meshes,image,quality) {
       gl.uniform3fv(shader.skylight,sky_.skylight);
       gl.uniform4f(shader.reach,...reach);
       gl.uniform1i(shader.shade,3);
-      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform4f(shader.tintFrame,...claims.box)}
+      if(shader.tint){gl.uniform1i(shader.tint,2);gl.uniform1i(shader.frontier,5);gl.uniform1f(shader.calm,/[34]/.test(view.strategic)?0:1);gl.uniform1f(shader.bold,view.strategic==="3"&&!view.natural?1:0);gl.uniform1f(shader.dusk,view.natural?0:1);gl.uniform1f(shader.overcast,view.sky?1:0);gl.uniform4f(shader.tintFrame,...claims.box)}
       if(shader.veil){gl.uniform1i(shader.veil,6);gl.uniform4f(shader.veilFrame,...claims.box)}
       if(shader.politics)gl.uniform1f(shader.politics,view.natural?.0:({3:.86,4:1.5})[view.strategic]||1);
     };
@@ -236,7 +265,12 @@ function renderer(gl,meshes,image,quality) {
         const m=a.element.getScreenCTM();
         if(m){a.x=m.e-root.left;a.y=m.f-root.top}
       }
+      // Troops under the pointer, or near it, grow a little and get a broad outline.
+      const near=a.element.closest(".near"),troops=/^(army|column|siege|raid):/.test(near?.dataset.peek);
+      a.hot=!near||a.troop&&!troops?null:a.side||(troops?"other":"place");
       muster(pieces,points,a,t,view,animated);
+      const strong=a.hot||a.chosen&&a.side,ink=GLOW[strong||a.side];
+      if(ink)muster(outline(strong?halo:rim,ink),[],a,t,view,animated);
     }
     if(fx) {
       life(flock,points,view,t,sky_.night,claims.dark);
@@ -269,6 +303,8 @@ function renderer(gl,meshes,image,quality) {
     }
     pieces.upload();
     flock.upload();
+    halo.upload();
+    rim.upload();
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
@@ -306,7 +342,7 @@ function renderer(gl,meshes,image,quality) {
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     const borderlines=["casing","rampart","frontiers","own"],bold=view.strategic==="3";
-    lines.draw(["lanes","rivers","comuni","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","moves","sieges","attacks","threats"]);
+    lines.draw(["lanes","rivers","provinces","roads",...(bold?[]:borderlines),...(view.follow?[]:["selected"]),"cargo","crews","rivals","envoys"]);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     activate(object);
@@ -324,6 +360,24 @@ function renderer(gl,meshes,image,quality) {
       gl.disable(gl.BLEND);
       activate(object);
     }
+    // Nor do they hide where troops are bound.
+    activate(lines.shader);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    lines.draw(WAYS);
+    gl.disable(gl.BLEND);
+    activate(object);
+    gl.disable(gl.DEPTH_TEST);
+    gl.uniform1i(object.outline,1);
+    for(const [batch,steps,width] of [[rim,8,2.6],[halo,12,4.4]])for(let i=0;i<steps;i++) {
+      const turn=i*2*Math.PI/steps;
+      gl.uniform2f(object.nudge,width*Math.cos(turn),width*Math.sin(turn));
+      batch.draw(object);
+    }
+    gl.uniform2f(object.nudge,0,0);
+    gl.uniform1i(object.outline,0);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
     // Pieces behind a ridge or a wood still show as a pale outline.
     gl.enable(gl.BLEND);
     gl.depthFunc(gl.GREATER);
@@ -350,7 +404,10 @@ function renderer(gl,meshes,image,quality) {
 
 export async function startScene(meshes) {
   const stage=el("stage"),canvas=el("world");
-  const fallback=()=>{delete stage.dataset.scene};
+  // Settles with the first frame, or without one where the scene cannot be drawn.
+  let settle;
+  const shown=new Promise(done=>{settle=done});
+  const fallback=()=>{delete stage.dataset.scene;settle()};
   try {
     const gl=canvas.getContext("webgl2",{alpha:false,antialias:true,powerPreference:"high-performance"});
     if(!gl)return;
@@ -391,6 +448,7 @@ export async function startScene(meshes) {
         const more=scene.draw(now,dirty);
         if(dirty&&gl.getError()!==gl.NO_ERROR)throw Error("Unable to draw the terrain");
         stage.dataset.scene="live";
+        settle();
         dirty=false;
         last=now;
         if(more)schedule();
@@ -400,8 +458,8 @@ export async function startScene(meshes) {
       }
     }
     new MutationObserver(refresh).observe(el("map"),{childList:true,subtree:true,attributes:true,attributeFilter:["viewBox","data-fx","data-clock","data-fog"]});
-    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building"]});
-    new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns"]});
+    new MutationObserver(refresh).observe(stage,{attributes:true,attributeFilter:["data-tilt","data-bearing","data-pitch","data-follow","data-natural","data-building","data-sky"]});
+    new MutationObserver(refresh).observe(canvas,{attributes:true,attributeFilter:["data-towns","data-sites"]});
     new ResizeObserver(refresh).observe(stage);
     reduced.addEventListener("change",refresh);
     document.addEventListener("visibilitychange",refresh);
@@ -412,9 +470,11 @@ export async function startScene(meshes) {
     });
     schedule();
     return {
+      shown,
       // Only what the player can see answers the pointer.
       locate:(x,y,slack)=>stage.dataset.scene==="live"?scene.locate(x,y,slack):null,
-      mark(spot,pin){scene.mark(spot,pin);schedule()}
+      mark(spot,pin){scene.mark(spot,pin);schedule()},
+      extent:marker=>stage.dataset.scene==="live"?scene.extent(marker):null
     };
   } catch(error) {
     fallback();

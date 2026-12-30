@@ -1,6 +1,7 @@
 // Flat maps of Italy, drawn from the same file as the borders of the game: small ones for the
 // pages that list or manage games, and a picker for devices that cannot show the 3D map.
 import {HUES} from "./regions.js";
+import {t} from "./text.js";
 
 const project=(x,y)=>[(x-12.5)*75,(42-y)*100];
 let atlas;
@@ -95,7 +96,7 @@ export async function draw(node,owners,{mine=-1,whole=false,pick=-1,hues=HUES}={
 // The regions as shapes to click.
 export async function regions(node,names,select,free) {
   const {provinces}=await geography();
-  node.insertAdjacentHTML("afterbegin",`<svg viewBox="-480 -540 980 1230" role="group" aria-label="Map of the regions">${names.map((name,r)=>
+  node.insertAdjacentHTML("afterbegin",`<svg viewBox="-480 -540 980 1230" role="group" aria-label="${t("pages.map_label")}">${names.map((name,r)=>
     `<path data-region="${r}" class="${free.includes(r)?"":"taken"}" fill="${HUES[r]}" d="${provinces.filter(p=>p.region===r).map(p=>p.d).join("")}"><title>${name}</title></path>`).join("")}</svg>`);
   node.querySelectorAll("path").forEach(p=>p.onclick=()=>select(+p.dataset.region));
 }

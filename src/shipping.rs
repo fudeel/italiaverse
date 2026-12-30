@@ -2,8 +2,8 @@
 //! same leg durations.
 use crate::{
     areas::Way,
-    camp::SUPPLIES,
-    economy::{Deal, GOODWILL, Quote, Trade},
+    catalog::some_good,
+    economy::{Deal, Quote, Trade},
     game::{Game, MAX_FUNDS},
     geo::{REGIONS, World},
 };
@@ -37,6 +37,11 @@ impl World {
         } else {
             self.search(from, to, open, DETOUR)
         }
+    }
+    /// Fastest itinerary that never leaves these areas, if there is one.
+    pub fn path_within(&self, from: usize, to: usize, areas: &[bool]) -> Option<Trip> {
+        let (trip, left) = self.search(from, to, areas, TOLL);
+        left.is_empty().then_some(trip)
     }
     fn search(&self, from: usize, to: usize, open: &[bool], toll: i64) -> (Trip, Vec<usize>) {
         let closed = |i: usize| !open.is_empty() && !open[i];
@@ -265,9 +270,8 @@ impl Game {
         self.whisper(
             "truck",
             format!(
-                "{} {} dispatched · {} → {}",
-                d.amount,
-                SUPPLIES[d.good],
+                "{} · {} → {}",
+                t!("shipping.dispatched", d.amount, some_good(d.good)),
                 w.places[from].city(),
                 w.places[to].city()
             ),
@@ -293,21 +297,18 @@ impl Game {
             self.trade.today[d.seller()] += proceeds;
             let mut note = String::new();
             if !d.domestic() {
-                note = format!(" · {} +{proceeds} gold", REGIONS[d.seller()]);
+                note = format!(" · {}", t!("shipping.gold", REGIONS[d.seller()], proceeds));
             }
             if self.provinces[dst].owner != d.buyer() {
-                note += &format!(" · cargo seized by {}", REGIONS[self.provinces[dst].owner]);
-            } else if self.provinces[src].owner == d.seller()
-                && self.diplomacy.block(d.region, d.partner).is_none()
-                && self.goodwill_available(d)
-            {
-                for (a, b) in [(d.region, d.partner), (d.partner, d.region)] {
-                    self.trade.partners[a] |= 1 << b;
-                    self.adjust_opinion(a, b, GOODWILL);
-                }
-                note += " · goodwill +3";
+                note += &format!(
+                    " · {}",
+                    t!(
+                        "shipping.cargo_seized_by",
+                        REGIONS[self.provinces[dst].owner]
+                    )
+                );
             }
-            // Count each fulfilled foreign shipment, independently of daily goodwill.
+            // Shipments between governments are from before only players traded.
             if !d.domestic()
                 && self.provinces[src].owner == d.seller()
                 && self.provinces[dst].owner == d.buyer()
@@ -317,9 +318,8 @@ impl Game {
             self.record_event(
                 "truck",
                 format!(
-                    "{} {} delivered · {} → {}{note}",
-                    d.amount,
-                    SUPPLIES[d.good],
+                    "{} · {} → {}{note}",
+                    t!("shipping.delivered", d.amount, some_good(d.good)),
                     w.places[src].city(),
                     w.places[dst].city()
                 ),

@@ -1,10 +1,12 @@
-//! The government screen. It always speaks for the whole region: what the government gives
-//! now, one-tap plans, and a tile per part for players who want to choose themselves.
-use super::{
-    art::{crest, icon},
-    *,
+//! The government screen: one page with the form of government, one-tap plans and the branches.
+//! A branch holds its policies above its talents, which `talents.rs` draws together with the page
+//! about influence. Policies cost influence and talents cost points, but both go into one draft
+//! that the bar at the bottom explains and one button sends.
+use super::{art::icon, *};
+use crate::{
+    politics::{CARDS, Card, FORMS, Form, Modifiers, SLOTS, Slot, fits},
+    talents::{POLITICS, find, gifts},
 };
-use crate::politics::{CARDS, Card, FORMS, Form, Modifiers, SLOTS, Slot, fits};
 use std::fmt::Write;
 
 /// A government made for one goal: a form and the cards that serve it, best first.
@@ -15,56 +17,58 @@ struct Plan {
     form: Form,
     cards: [Card; 4],
 }
-const PLANS: [Plan; 4] = [
-    Plan {
-        title: "Get rich",
-        icon: "coins",
-        line: "More taxes, cheaper trade",
-        form: Form::Republic,
-        cards: [
-            Card::TaxReform,
-            Card::CentralBank,
-            Card::TradeLeague,
-            Card::FreePorts,
-        ],
-    },
-    Plan {
-        title: "Attack",
-        icon: "swords",
-        line: "Stronger and faster armies",
-        form: Form::Junta,
-        cards: [
-            Card::Shock,
-            Card::Blitz,
-            Card::TaxReform,
-            Card::Conscription,
-        ],
-    },
-    Plan {
-        title: "Defend",
-        icon: "shield",
-        line: "Tough garrisons at half the cost",
-        form: Form::Junta,
-        cards: [
-            Card::Fortress,
-            Card::Conscription,
-            Card::CentralBank,
-            Card::TaxReform,
-        ],
-    },
-    Plan {
-        title: "Win friends",
-        icon: "branch",
-        line: "More influence and support",
-        form: Form::Federation,
-        cards: [
-            Card::Exchange,
-            Card::Envoys,
-            Card::CentralBank,
-            Card::Conscription,
-        ],
-    },
-];
+fn plans() -> [Plan; 4] {
+    [
+        Plan {
+            title: t!("cabinet.get_rich"),
+            icon: "coins",
+            line: t!("cabinet.more_taxes_cheaper_trade"),
+            form: Form::Republic,
+            cards: [
+                Card::TaxReform,
+                Card::CentralBank,
+                Card::TradeLeague,
+                Card::FreePorts,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.plan_attack"),
+            icon: "swords",
+            line: t!("cabinet.stronger_faster_armies"),
+            form: Form::Junta,
+            cards: [
+                Card::Shock,
+                Card::Blitz,
+                Card::TaxReform,
+                Card::Conscription,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.plan_defend"),
+            icon: "shield",
+            line: t!("cabinet.tough_garrisons_at_half"),
+            form: Form::Junta,
+            cards: [
+                Card::Fortress,
+                Card::Conscription,
+                Card::CentralBank,
+                Card::TaxReform,
+            ],
+        },
+        Plan {
+            title: t!("cabinet.win_friends"),
+            icon: "branch",
+            line: t!("cabinet.more_influence_support"),
+            form: Form::Federation,
+            cards: [
+                Card::Exchange,
+                Card::Envoys,
+                Card::CentralBank,
+                Card::Conscription,
+            ],
+        },
+    ]
+}
 
 fn slot_class(k: Slot) -> &'static str {
     match k {
@@ -73,6 +77,11 @@ fn slot_class(k: Slot) -> &'static str {
         Slot::Diplomatic => "diplomatic",
         Slot::Wildcard => "wildcard",
     }
+}
+/// The branch that holds the slots of a kind.
+fn branch_of(kind: Slot) -> usize {
+    let mut branches = POLITICS.branches.iter();
+    branches.position(|b| b.slot == Some(kind)).unwrap_or(0)
 }
 /// Cards in the order the host fills slots: each in its own kind, then the wildcards.
 fn layout(form: Form, cards: &[Card]) -> Vec<(Slot, Option<Card>)> {
@@ -113,33 +122,45 @@ fn same(a: &[Card], b: &[Card]) -> bool {
     a.len() == b.len() && a.iter().all(|c| b.contains(c))
 }
 /// Label, value, unit and whether less is better, for everything a government changes.
-fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 13] {
+fn effects(m: &Modifiers) -> [(&'static str, i64, &'static str, bool); 19] {
     [
-        ("taxes", m.tax, "%", false),
-        ("influence a day", m.influence, "", false),
-        ("attack", m.attack, "%", false),
-        ("defense", m.defense, "%", false),
-        ("march time", m.march, "%", true),
-        ("garrison cost", m.upkeep, "%", true),
-        ("happiness", m.happiness as i64, "", false),
-        ("support per mission", m.support as i64, "", false),
-        ("gold per trade pact", m.dividend, "", false),
-        ("with AI governments", m.goodwill as i64, "", false),
-        ("gold cost of local jobs", -m.invest, "", true),
-        ("gold freight per lot", -m.freight, "", true),
-        ("trade duty", -50 * m.duty_half as i64, "%", true),
+        (t!("word.taxes"), m.tax, "%", false),
+        (t!("cabinet.influence_day"), m.influence, "", false),
+        (t!("word.attack"), m.attack, "%", false),
+        (t!("word.defense"), m.defense, "%", false),
+        (t!("cabinet.march_time"), m.march, "%", true),
+        (t!("cabinet.garrison_cost"), m.upkeep, "%", true),
+        (t!("word.happiness"), m.happiness as i64, "", false),
+        (
+            t!("cabinet.support_per_mission"),
+            m.support as i64,
+            "",
+            false,
+        ),
+        (t!("cabinet.gold_per_trade_pact"), m.dividend, "", false),
+        (t!("cabinet.ai_governments"), m.goodwill as i64, "", false),
+        (t!("cabinet.gold_cost_local_jobs"), -m.invest, "", true),
+        (t!("cabinet.gold_freight_per_lot"), -m.freight, "", true),
+        (t!("cabinet.influence_people"), m.people, "%", false),
+        (t!("cabinet.foreign_propaganda"), -m.shield, "%", true),
+        (t!("cabinet.building_time"), m.build, "%", true),
+        (t!("cabinet.training_time"), m.train, "%", true),
+        (t!("cabinet.conquest_time"), m.siege, "%", true),
+        (t!("cabinet.own_spy_risk"), -(m.cover as i64), "%", true),
+        (t!("cabinet.foreign_spy_risk"), m.watch as i64, "%", false),
     ]
 }
 /// The difference between two governments as short tags, or everything one gives.
-fn tags(from: &Modifiers, to: &Modifiers) -> String {
+pub(super) fn tags(from: &Modifiers, to: &Modifiers) -> String {
     let mut s = String::new();
     for ((label, a, unit, lower), (_, b, _, _)) in effects(from).into_iter().zip(effects(to)) {
         if a != b {
             write!(
                 s,
-                "<span class='effect {}'><b>{:+}{unit}</b> {label}</span>",
+                "<span class='effect {}'><b>{:+}{unit}</b> {}</span>",
                 if (b < a) == lower { "good" } else { "bad" },
-                b - a
+                b - a,
+                t!("word.lower", label)
             )
             .unwrap()
         }
@@ -163,128 +184,187 @@ impl App {
         fill(plan.form, &cards)
     }
     pub fn government_view(&self) -> String {
-        let g = &self.g;
-        let r = g.region;
-        let gov = g.government(r);
-        let (form, cards) = self.draft_government();
-        let (mut land, mut happiness) = (0, 0);
-        for p in g.provinces.iter().filter(|p| p.owner == r) {
-            land += 1;
-            happiness += p.happiness as usize;
-        }
-        let now = g.mods(r);
-        let given = tags(&Modifiers::default(), &now);
-        let mut s = format!(
-            "<section class='realm-card'>{}<div><b>{}</b><small>Rules {} of {}</small></div></section><div class='realm-stats'>",
-            crest(r),
-            gov.form.title(),
-            if land == 1 {
-                "the only province".into()
+        self.wings()
+            + &if self.wing == super::talents::INFLUENCE {
+                self.influence_view()
             } else {
-                format!("all {land} provinces")
-            },
-            REGIONS[r]
-        );
-        for (symbol, value, label) in [
-            ("coins", format!("{:+}", g.income(r)), "gold a day"),
-            (
-                "crown",
-                format!("{:+}", g.rules.influence_daily + now.influence),
-                "influence a day",
-            ),
-            (
-                "happy",
-                format!("{}%", happiness / land.max(1)),
-                "average happiness",
-            ),
-        ] {
-            write!(
-                s,
-                "<div>{}<b>{value}</b><small>{label}</small></div>",
-                icon(symbol)
-            )
-            .unwrap()
-        }
-        write!(
-            s,
-            "</div><div class='effects'>{}</div><h3>Choose a goal</h3><div class='plans'>",
-            if given.is_empty() {
-                "<span class='effect'>No bonus yet. Choose a goal below.</span>"
-            } else {
-                &given
+                self.cabinet_view()
             }
-        )
-        .unwrap();
-        for (k, plan) in PLANS.iter().enumerate() {
+    }
+    fn cabinet_view(&self) -> String {
+        let (form, cards) = self.draft_government();
+        let slots = layout(form, &cards);
+        self.points_view(form)
+            + &self.plans_view(form, &cards)
+            + &self.branches(|k| self.policy_slots(&slots, k))
+            + &self.neutrality_row()
+            + &self.government_bar(form, &cards, &slots)
+    }
+    /// Whole governments that one tap drafts.
+    fn plans_view(&self, form: Form, cards: &[Card]) -> String {
+        let g = &self.g;
+        let gov = g.government(g.region);
+        let mut s = format!(
+            "<section class='plans'><small>{}</small>",
+            t!("cabinet.choose_goal")
+        );
+        for (k, plan) in plans().iter().enumerate() {
             let filled = self.plan_cards(plan);
-            let current = plan.form == gov.form && same(&filled, &gov.cards);
             write!(
                 s,
-                "<button class='plan' data-action='plan:{k}' aria-pressed='{}'>{}<b>{}</b><small>{}</small><em>{}</em></button>",
-                plan.form == form && same(&filled, &cards),
+                "<button class='plan' data-action='plan:{k}' aria-pressed='{}' title='{}'>{}<span><b>{}</b><em>{}</em></span></button>",
+                plan.form == form && same(&filled, cards),
+                plan.line,
                 icon(plan.icon),
                 plan.title,
-                plan.line,
-                if current {
-                    "Active".into()
+                if plan.form == gov.form && same(&filled, &gov.cards) {
+                    t!("word.active").into()
                 } else {
-                    format!("{} influence", g.reform_cost(r, plan.form, &filled))
+                    icon("crown") + &g.reform_cost(g.region, plan.form, &filled).to_string()
                 }
             )
             .unwrap()
         }
-        write!(
-            s,
-            "</div><h3>Or choose each part</h3><div class='desk'><button class='part' data-action='desk:0' aria-expanded='{}'>{}<small>Government</small><b>{}</b><span>{}</span></button>",
-            self.desk == Some(0),
-            icon("crown"),
-            form.title(),
-            form.bonus()
-        )
-        .unwrap();
-        let slots = layout(form, &cards);
+        s + "</section>"
+    }
+    /// The policies of a branch. Without a slot for them it leads to the forms of government.
+    fn policy_slots(&self, slots: &[(Slot, Option<Card>)], branch: usize) -> String {
+        let gov = self.g.government(self.g.region);
+        let mut s = String::new();
         for (k, (kind, card)) in slots.iter().enumerate() {
-            let (action, title, effect) = match card {
-                Some(Card::Welfare) => (
-                    format!(
-                        "services:{}",
-                        if g.owns(self.selected) {
-                            self.selected
-                        } else {
-                            g.home(&self.w)
-                        }
-                    ),
-                    Card::Welfare.title(),
-                    "Change it in Happiness",
+            if branch_of(*kind) != branch {
+                continue;
+            }
+            let action = match card {
+                // Welfare is switched in the Happiness view.
+                Some(Card::Welfare) => format!(
+                    "services:{}",
+                    if self.g.owns(self.selected) {
+                        self.selected
+                    } else {
+                        self.g.home(&self.w)
+                    }
                 ),
-                Some(c) => (format!("desk:{}", k + 1), c.title(), c.effect()),
-                None => (format!("desk:{}", k + 1), "Empty", "Tap to add a policy"),
+                _ => format!("desk:{}", k + 1),
             };
             write!(
                 s,
-                "<button class='part {}{}' data-action='{action}' aria-expanded='{}'>{}<small>{}</small><b>{title}</b><span>{effect}</span></button>",
+                "<button class='policy {}{}' data-action='{action}' aria-expanded='{}' title='{}'>{}<b>{}</b></button>",
                 slot_class(*kind),
-                if card.is_none() { " vacant" } else { "" },
+                match card {
+                    None => " vacant",
+                    Some(c) if !gov.cards.contains(c) => " draft",
+                    _ => "",
+                },
                 self.desk == Some(k + 1),
-                icon(kind.icon()),
-                if *kind == Slot::Wildcard {
-                    "Any policy"
-                } else {
-                    kind.title()
-                }
+                card.map_or(kind.title(), Card::effect),
+                icon(card.map_or("plus", Card::icon)),
+                card.map_or(kind.title(), Card::title)
             )
             .unwrap()
         }
-        s += "</div>";
-        match self.desk {
-            Some(0) => s += &self.form_options(form, land),
-            Some(k) if k <= slots.len() => s += &self.card_options(&slots, k - 1),
-            _ => {}
+        if s.is_empty() && SLOTS.iter().any(|&kind| branch_of(kind) == branch) {
+            write!(
+                s,
+                "<button class='policy shut' data-action='desk:0' title='{0}'>{1}<b>{0}</b></button>",
+                t!("cabinet.no_slot"),
+                icon("lock")
+            )
+            .unwrap()
         }
-        s + &self.reform_bar(form, &cards)
+        s
     }
-    fn form_options(&self, form: Form, land: usize) -> String {
-        let mut s = String::from("<div class='options-list'>");
+    /// The bar at the bottom: what was tapped last, and the draft with the button that sends it.
+    fn government_bar(&self, form: Form, cards: &[Card], slots: &[(Slot, Option<Card>)]) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let now = g.mods(r);
+        let drafting = self.reform.is_some() || !self.learn.is_empty();
+        let mut s = String::from("<footer id='reform'>");
+        match self.desk {
+            Some(0) => s += &self.form_options(form),
+            Some(k) if k <= slots.len() => s += &self.card_options(slots, k - 1),
+            _ if find(&self.talent).is_some() => s += &self.talent_card(),
+            _ => {
+                let (label, given) = if drafting {
+                    let mut then = g.mods_with(r, form, cards);
+                    then.add(&gifts(&self.learn));
+                    (t!("cabinet.changes"), tags(&now, &then))
+                } else {
+                    (t!("talents.now"), tags(&Modifiers::default(), &now))
+                };
+                if !given.is_empty() {
+                    write!(
+                        s,
+                        "<div class='effects'><small>{label}</small>{given}</div>"
+                    )
+                    .unwrap()
+                } else {
+                    let none = if drafting {
+                        t!("cabinet.same_bonuses_as_now")
+                    } else {
+                        t!("cabinet.hint")
+                    };
+                    write!(s, "<p>{none}</p>").unwrap()
+                }
+            }
+        }
+        if drafting {
+            s += &self.draft_buttons(form, cards)
+        }
+        s + "</footer>"
+    }
+    /// Undo and the button that sends the whole draft, with its price.
+    fn draft_buttons(&self, form: Form, cards: &[Card]) -> String {
+        let g = &self.g;
+        let r = g.region;
+        let mut s = String::new();
+        let mut label = vec![];
+        let mut ready = true;
+        if !self.learn.is_empty() {
+            label.push(t!("talents.points", self.learn.len()))
+        }
+        if self.reform.is_some() {
+            let cost = g.reform_cost(r, form, cards);
+            label.push(if cost > 0 {
+                t!("treaty.influence", cost)
+            } else {
+                t!("cabinet.free").into()
+            });
+            if let Err(why) = g.reform_check(form, cards) {
+                ready = false;
+                let have = g.regions[r].power;
+                let daily = g.influence_income(r);
+                let wait = if have < cost && daily > 0 {
+                    format!(
+                        " · {}",
+                        t!(
+                            "cabinet.you_have_about_days",
+                            have,
+                            (cost - have + daily - 1) / daily
+                        )
+                    )
+                } else {
+                    String::new()
+                };
+                write!(s, "<p class='missing'>{why}{wait}</p>").unwrap()
+            }
+        }
+        write!(
+            s,
+            "<div class='duo'><button type='button' class='secondary' data-action='reform-reset'>{}</button><button type='button' class='primary' data-action='reform' {}>{} · {}</button></div>",
+            t!("word.undo"),
+            if ready { "" } else { "disabled" },
+            t!("word.apply"),
+            label.join(" · ")
+        )
+        .unwrap();
+        s
+    }
+    fn form_options(&self, form: Form) -> String {
+        let g = &self.g;
+        let land = g.provinces.iter().filter(|p| p.owner == g.region).count();
+        let mut s = options_head("crown", t!("cabinet.form"), 0);
         for (k, f) in FORMS.iter().enumerate() {
             let mut pips = String::new();
             for (kind, n) in SLOTS.iter().zip(f.slots()) {
@@ -300,7 +380,7 @@ impl App {
                 if locked { "disabled" } else { "" },
                 f.title(),
                 if locked {
-                    format!("Needs {} provinces", f.provinces())
+                    t!("politics.needs_provinces", f.provinces())
                 } else {
                     f.bonus().into()
                 }
@@ -312,7 +392,7 @@ impl App {
     /// Policies for one slot. Cards already used in another slot are left out.
     fn card_options(&self, slots: &[(Slot, Option<Card>)], k: usize) -> String {
         let (kind, now) = slots[k];
-        let mut s = String::from("<div class='options-list'>");
+        let mut s = options_head(kind.icon(), kind.title(), k + 1);
         for (i, c) in CARDS.iter().enumerate() {
             let fits_kind = kind == Slot::Wildcard || c.slot() == kind;
             let elsewhere = slots
@@ -334,57 +414,23 @@ impl App {
         }
         s + "</div>"
     }
-    /// What the drafted reform changes and costs. Hidden while nothing is drafted.
-    fn reform_bar(&self, form: Form, cards: &[Card]) -> String {
-        if self.reform.is_none() {
-            return String::new();
-        }
-        let g = &self.g;
-        let r = g.region;
-        let check = g.reform_check(form, cards);
-        let cost = g.reform_cost(r, form, cards);
-        let mut changes = tags(&g.mods(r), &Game::modifiers(form, cards));
-        if changes.is_empty() {
-            changes = "<span class='effect'>Same bonuses as now</span>".into()
-        }
-        let note = match &check {
-            Ok(_) => String::new(),
-            Err(why) => {
-                let have = g.regions[r].power;
-                let daily = g.rules.influence_daily + g.mods(r).influence;
-                let wait = if have < cost && daily > 0 {
-                    format!(
-                        " · you have {have}, about {} days to go",
-                        (cost - have + daily - 1) / daily
-                    )
-                } else {
-                    String::new()
-                };
-                format!("<p class='missing'>{why}{wait}</p>")
-            }
-        };
-        let price = if cost > 0 {
-            format!("{cost} influence")
-        } else {
-            "free".into()
-        };
-        format!(
-            "<footer id='reform'><div class='effects'>{changes}</div>{note}<div class='duo'><button type='button' class='secondary' data-action='reform-reset'>Undo</button><button type='button' class='primary' data-action='reform' {}>Apply · {price}</button></div></footer>",
-            if check.is_err() { "disabled" } else { "" }
-        )
-    }
     /// Keep a draft only while it differs from the government in force.
     fn draft(&mut self, form: Form, cards: Vec<Card>) {
         let gov = self.g.government(self.g.region);
         self.reform = (form != gov.form || !same(&cards, &gov.cards)).then_some((form, cards))
     }
-    /// Open a part, pick a plan, a form or a policy, or send the reform.
+    /// Open a part, pick a plan, a form or a policy, or send the draft with its talents.
     pub fn draft_reform(&mut self, cmd: &str, id: usize) {
         let (form, cards) = self.draft_government();
+        self.unlearn = false;
+        if cmd != "reform" {
+            self.talent.clear()
+        }
         match cmd {
             "desk" => self.desk = (self.desk != Some(id)).then_some(id),
             "plan" => {
-                let Some(plan) = PLANS.get(id) else { return };
+                let plans = plans();
+                let Some(plan) = plans.get(id) else { return };
                 let cards = self.plan_cards(plan);
                 self.desk = None;
                 self.draft(plan.form, cards)
@@ -423,15 +469,31 @@ impl App {
                 self.draft(form, cards)
             }
             "reform" => {
+                let learn = self.learn.clone();
+                let order = match (self.reform.is_some(), learn.is_empty()) {
+                    (true, true) => Command::Reform(form, cards),
+                    (true, false) => Command::Govern(form, cards, learn),
+                    (false, false) => Command::Talents(learn),
+                    (false, true) => return,
+                };
                 self.negotiating = true;
                 self.desk = None;
-                return send(Command::Reform(form, cards));
+                return send(order);
             }
             _ => {
                 self.reform = None;
+                self.learn.clear();
                 self.desk = None
             }
         }
         self.dialog_view()
     }
+}
+/// The title of a list of choices in the bar, with the button that closes it.
+fn options_head(symbol: &str, title: &str, part: usize) -> String {
+    format!(
+        "<div class='options-head'>{}<b>{title}</b>{}</div><div class='options-list'>",
+        icon(symbol),
+        super::ui::button(&format!("desk:{part}"), "close", t!("word.close"), "only")
+    )
 }

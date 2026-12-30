@@ -40,9 +40,6 @@ pub enum Travel {
 pub fn request_cost(areas: usize) -> (i64, i64) {
     (0, 6 + 2 * areas as i64)
 }
-pub fn plural(n: usize, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
-}
 
 impl Game {
     pub fn area_owner(&self, w: &World, area: usize) -> usize {
@@ -54,6 +51,7 @@ impl Game {
             && p.owner != p.guest
             && p.area < w.areas.len()
             && self.area_owner(w, p.area) == p.owner
+            && self.border(w.areas[p.area].province, p.guest) != Some(false)
             && self.diplomacy.block(p.owner, p.guest).is_none()
     }
     /// When the passage the guest holds through this area lapses.
@@ -70,19 +68,19 @@ impl Game {
             Travel::Cargo { region, partner } => ([region, partner], None),
         };
         let d = &self.diplomacy;
-        // Open borders and alliances open a whole land. Troops also cross enemy land at war.
-        let welcome: Vec<bool> = (0..20)
-            .map(|owner| {
-                guests.contains(&owner)
-                    || guests.iter().any(|&g| self.partners(g, owner))
-                    || guests.iter().any(|&g| d.open_borders(owner, g))
+        // Treaties open a whole land, unless its government decided otherwise for a province.
+        // Troops also cross enemy land at war.
+        let welcome: Vec<bool> = (0..self.provinces.len())
+            .map(|i| {
+                let owner = self.provinces[i].owner;
+                guests.iter().any(|&g| self.admits(i, g))
                     || matches!(travel, Travel::Troops { region, .. } if d.at_war(owner, region))
             })
             .collect();
         let mut open: Vec<bool> = w
             .areas
             .iter()
-            .map(|a| Some(a.province) == target || welcome[self.provinces[a.province].owner])
+            .map(|a| Some(a.province) == target || welcome[a.province])
             .collect();
         for p in &self.diplomacy.passage {
             if guests.contains(&p.guest) && self.passage_valid(w, p) {
@@ -107,9 +105,40 @@ impl Game {
         }
         open
     }
+    /// The way of troops who move to their own people or to friends. It stays on the land of both,
+    /// and at sea between their ports, however long that takes. None if no road there leads to it.
+    pub(crate) fn friendly_way(
+        &self,
+        w: &World,
+        r: usize,
+        from: usize,
+        to: usize,
+        open: &[bool],
+    ) -> Option<Trip> {
+        let friendly = |owner: usize| owner == r || self.friends(owner, r);
+        if !friendly(self.area_owner(w, to)) && !friendly(self.military_owner(w, to)) {
+            return None;
+        }
+        let land = |a: usize| {
+            [from, to].contains(&a)
+                || w.ground(a) == Ground::Sea
+                || friendly(self.military_owner(w, a))
+        };
+        let areas: Vec<bool> = (0..open.len()).map(|a| open[a] && land(a)).collect();
+        w.path_within(from, to, &areas)
+    }
     /// Best road itinerary between two province seats and the closed areas it still needs.
     pub fn route(&self, w: &World, from: usize, to: usize, travel: Travel) -> (Trip, Vec<usize>) {
-        w.path(w.depot(from), w.depot(to), &self.open_areas(w, travel))
+        let (a, b, open) = (w.depot(from), w.depot(to), self.open_areas(w, travel));
+        if let Travel::Troops {
+            region,
+            target: None,
+        } = travel
+            && let Some(trip) = self.friendly_way(w, region, a, b, &open)
+        {
+            return (trip, vec![]);
+        }
+        w.path(a, b, &open)
     }
     pub fn passable(
         &self,
@@ -124,10 +153,16 @@ impl Game {
         } else {
             let sea = match travel {
                 Travel::Troops { region, .. } => self.harbor_block(w, region, &trip, &closed),
-                Travel::Cargo { .. } => None,
+                Travel::Cargo { .. } => self.neutral_block(w, &closed),
             };
             Err(sea.map_or_else(
-                || format!("No permitted route · {}", self.closure(w, &closed)),
+                || {
+                    format!(
+                        "{} · {}",
+                        t!("camp.no_permitted_route"),
+                        self.closure(w, &closed)
+                    )
+                },
                 |(_, why)| why,
             ))
         }
@@ -149,18 +184,18 @@ impl Game {
         self.closed_by_owner(w, closed)
             .iter()
             .map(|(owner, areas)| {
-                format!(
-                    "passage needed from {} for {}",
+                t!(
+                    "passage.passage_needed_from",
                     REGIONS[*owner],
-                    plural(areas.len(), "local area")
+                    t!("count.local_areas", areas.len())
                 )
             })
             .collect::<Vec<_>>()
             .join(", ")
     }
-    /// Provinces the garrison of `from` can reach now: friendly seats and attack targets.
+    /// Provinces the player's troops in `from` can reach now: friendly seats and attack targets.
     pub fn reachable(&self, w: &World, from: usize) -> Vec<bool> {
-        let r = self.provinces[from].owner;
+        let r = self.region;
         let open = self.open_areas(
             w,
             Travel::Troops {
@@ -208,10 +243,13 @@ impl Game {
     pub fn passage_check(&self, w: &World, owner: usize, areas: &[usize]) -> Result<(), String> {
         let guest = self.region;
         if owner >= 20 || owner == guest || !self.active_region(owner) {
-            return Err("Choose another active government".into());
+            return Err(t!("diplomacy.choose_another_active_government").into());
+        }
+        if self.neutral(owner).is_some() {
+            return Err(t!("neutrality.roads_same_for_all", REGIONS[owner]));
         }
         if areas.is_empty() || areas.len() > MAX_PASSAGE {
-            return Err(format!("Request 1 to {MAX_PASSAGE} local areas"));
+            return Err(t!("passage.request_1_local_areas", MAX_PASSAGE));
         }
         if areas.iter().enumerate().any(|(i, &a)| {
             a >= w.areas.len()
@@ -219,29 +257,29 @@ impl Game {
                 || areas[..i].contains(&a)
                 || self.area_owner(w, a) != owner
         }) {
-            return Err("Choose local areas held by that government".into());
+            return Err(t!("passage.choose_local_areas_held").into());
         }
         if areas
             .iter()
             .any(|&a| self.passage_until(w, a, guest).is_some())
         {
-            return Err("Passage already granted".into());
+            return Err(t!("passage.passage_already_granted").into());
         }
         if let Some(reason) = self.diplomacy.block(owner, guest) {
-            return Err(format!("{reason}. Improve relations first"));
+            return Err(t!("passage.improve_relations_first", reason));
         }
         let next = self.diplomacy.requests[guest][owner];
         if next > self.now {
-            return Err(format!(
-                "They will hear a new request in {}h",
+            return Err(t!(
+                "passage.they_will_hear_new",
                 (next - self.now + 59) / 60
             ));
         }
         if self.regions[guest].power < request_cost(areas.len()).1 {
-            return Err("Not enough influence".into());
+            return Err(t!("game.not_enough_influence").into());
         }
         if self.human(owner) && self.diplomacy.pending(guest, owner).is_some() {
-            return Err("Wait for their answer to your last proposal".into());
+            return Err(t!("passage.wait_their_answer_last").into());
         }
         Ok(())
     }
@@ -256,17 +294,19 @@ impl Game {
         let n = areas.len();
         self.pay(request_cost(n))?;
         let place = Some(w.areas[areas[0]].province);
-        let what = plural(n, "local area");
+        let what = t!("count.local_areas", n);
         if self.human(owner) {
-            // A player answers the request like any other proposal.
+            // A player answers the request like any other proposal. Its price is the influence.
             let offer = crate::treaty::Offer {
                 to: owner,
                 passage: areas,
                 ..Default::default()
             };
-            return self.propose(w, offer);
+            self.offer_check(w, guest, &offer)?;
+            return self.submit(w, offer);
         }
         if self.passage_score(owner, guest, n) >= WELCOME {
+            self.unlock(w, &areas, guest);
             let until = (self.now / 1440 + 1 + PASSAGE_DAYS) * 1440;
             let d = &mut self.diplomacy;
             d.passage
@@ -281,9 +321,12 @@ impl Game {
             }
             self.record_to(
                 "branch",
-                format!(
-                    "{} granted {} passage through {what} for {PASSAGE_DAYS} days",
-                    REGIONS[owner], REGIONS[guest]
+                t!(
+                    "passage.granted_passage_through_days",
+                    REGIONS[owner],
+                    REGIONS[guest],
+                    what,
+                    PASSAGE_DAYS
                 ),
                 place,
                 &[guest],
@@ -293,8 +336,17 @@ impl Game {
             self.whisper(
                 "branch",
                 format!(
-                    "{} refused {} passage through {what} · their opinion {:+}",
-                    REGIONS[owner], REGIONS[guest], self.diplomacy.opinion[owner][guest]
+                    "{} · {}",
+                    t!(
+                        "passage.refused_passage_through",
+                        REGIONS[owner],
+                        REGIONS[guest],
+                        what
+                    ),
+                    t!(
+                        "diplomacy.their_opinion",
+                        format_args!("{:+}", self.diplomacy.opinion[owner][guest])
+                    )
                 ),
                 place,
                 &[guest],
@@ -322,7 +374,7 @@ impl Game {
         for (owner, guest) in ended {
             self.record_to(
                 "branch",
-                format!("{} closed its roads to {}", REGIONS[owner], REGIONS[guest]),
+                t!("passage.closed_its_roads", REGIONS[owner], REGIONS[guest]),
                 None,
                 &[guest],
             )
@@ -341,9 +393,10 @@ impl Game {
         for (owner, guest) in ended {
             self.record(
                 "branch",
-                format!(
-                    "Passage through {} for {} ended",
-                    REGIONS[owner], REGIONS[guest]
+                t!(
+                    "passage.passage_through_ended",
+                    REGIONS[owner],
+                    REGIONS[guest]
                 ),
                 None,
             )

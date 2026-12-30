@@ -1,5 +1,5 @@
 use versalis::{
-    catalog::{PRICES, item},
+    catalog::item,
     economy::{DELIVERIES, Deal},
     game::{Command, Game},
     geo::World,
@@ -112,6 +112,37 @@ fn own_trucks_carry_goods_free_of_freight_and_return_on_arrival() {
     g.apply(&w, Command::Junction(manage)).unwrap();
     assert_eq!(g.network.nodes[&town].trucks, 0);
 }
+/// Any number of units travels between own towns, and towns abroad buy whole lots.
+#[test]
+fn own_provinces_send_each_other_what_they_like() {
+    let (w, mut g) = setup();
+    let price = |g: &Game, n: i64| g.quote(&w, transfer(&w, n)).map(|q| q.freight);
+    for n in [0, -1, 501] {
+        assert!(price(&g, n).is_err(), "{n}");
+    }
+    // A part of a lot costs as much as all of it.
+    assert_eq!(price(&g, 1), price(&g, 50));
+    assert_eq!(price(&g, 51), price(&g, 100));
+    let d = transfer(&w, 37);
+    let held = |g: &Game, i: usize| g.camps[i].stores[0];
+    let before = held(&g, d.home);
+    send(&w, &mut g, d, false);
+    assert_eq!(held(&g, d.home), before - 37 * 5);
+    let mut g = reload(&g, &w);
+    assert_eq!(g.trade.shipments[0].deal, d);
+    let left = g.trade.shipments[0].end - g.now;
+    let mut empty = g.clone();
+    empty.trade.shipments.clear();
+    g.tick(&w, left);
+    empty.tick(&w, left);
+    assert_eq!(held(&g, d.other), held(&empty, d.other) + 37 * 5);
+    let abroad = Deal {
+        other: w.id("PG"),
+        partner: UMBRIA,
+        ..transfer(&w, 60)
+    };
+    assert!(g.quote(&w, abroad).is_err());
+}
 #[test]
 fn daily_routes_keep_their_trucks_until_the_last_cargo_arrives() {
     let (w, mut g) = setup();
@@ -198,52 +229,29 @@ fn old_warehouses_move_into_town_with_everything_in_them() {
 #[test]
 fn the_daily_net_matches_what_midnight_changes() {
     let (w, mut g) = setup();
-    // A town with wood beside its roads, and the goods its region shares.
+    // A town with loggers, and the goods its region shares.
     let i = (0..w.places.len())
-        .find(|&i| g.owns(i) && w.deposits(i, 1) > 0)
+        .find(|&i| g.owns(i) && g.product(&w, i) == 1)
         .expect("Lazio has a forest");
-    assert_eq!(
-        g.daily_net(&w, i, 1),
-        g.daily_balance(i, 1) + w.deposits(i, 1) * PRICES.deposit_per_day
-    );
+    let sites = w.yields(i, 1);
+    assert_eq!(g.made(&w, i, 1), g.camps[i].hourly(1, g.scale) * 24 + sites);
+    assert_eq!(g.daily_net(&w, i, 1), g.made(&w, i, 1) - g.used(i, 1));
+    assert!(g.daily_net(&w, i, 1) > w.yields(i, 1) / 2);
     for k in 3..8 {
-        assert_eq!(
-            g.daily_net(&w, i, k),
-            w.deposits(i, k) * PRICES.deposit_per_day
-        )
+        assert_eq!(g.daily_net(&w, i, k), 0)
     }
+    g.tick(&w, 1440 - g.now % 1440);
     g.camps[i].stores = [15_000; 3];
     let shared = g.network.regions[LAZIO].reserve;
     let net = [0, 1, 2].map(|k| 3000 + g.daily_net(&w, i, k));
     g.tick(&w, 1440);
     assert_eq!(g.camps[i].stores.map(|v| v / 5), net);
     assert_eq!(g.network.regions[LAZIO].reserve[1], shared[1]);
-}
-#[test]
-fn computer_governments_sell_what_they_have_plenty_of() {
-    let (w, mut g) = setup();
-    g.network.regions[UMBRIA].reserve[3] = 600;
-    g.network.regions[UMBRIA].reserve[4] = 0;
-    g.tick(&w, 1440);
-    let listings = &g.network.commerce.listings;
-    assert!(listings.iter().all(|l| l.seller != LAZIO && l.good >= 3));
-    let own: Vec<_> = listings.iter().filter(|l| l.seller == UMBRIA).collect();
-    assert!(own.iter().all(|l| l.good != 4));
-    let oil = own.iter().find(|l| l.good == 3).unwrap();
-    let (id, unit) = (oil.id, oil.unit);
-    let gold = g.regions[LAZIO].gold;
-    let held = g.network.regions[LAZIO].reserve[3];
-    let buy = versalis::logistics::Action::Buy {
-        province: w.id("RM"),
-        listing: id,
-        qty: 20,
-    };
-    g.apply(&w, Command::Trade(buy)).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, gold - 20 * unit);
-    assert_eq!(g.network.regions[LAZIO].reserve[3], held + 20);
-    let mut g = reload(&g, &w);
-    let log = g.log.len();
-    g.tick(&w, 4320);
-    assert!(g.log.len() >= log);
-    assert!(g.log.iter().all(|e| !e.message.contains("Sale expired")));
+    // The balance of the region is the sum of its provinces and of nobody else.
+    for k in 0..8 {
+        let (made, used) = g.balance(&w, LAZIO, k);
+        let own = (0..w.places.len()).filter(|&i| g.owns(i));
+        assert_eq!(made - used, own.map(|i| g.daily_net(&w, i, k)).sum::<i64>());
+        assert!(k < 3 || used == 0);
+    }
 }

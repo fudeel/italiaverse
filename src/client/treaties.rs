@@ -4,6 +4,7 @@
 use super::{
     art::{crest, icon},
     council::{score, tone},
+    messages::safe,
     ui::button,
     *,
 };
@@ -11,16 +12,18 @@ use crate::{
     diplomacy::stance,
     lobby::Seat,
     treasury::MAX_TRIBUTE,
-    treaty::{Offer, PLEDGES, Pledge, Proposal, Term},
+    treaty::{MAX_NOTE, Offer, PLEDGES, Pledge, Proposal, Term},
 };
 use std::fmt::Write;
 
 /// The amount fields of a deal, in the order shown.
-const AMOUNTS: [(&str, &str); 3] = [
-    ("gold", "Gold now"),
-    ("tribute", "Daily, 10 days"),
-    ("influence", "Influence"),
-];
+fn amounts() -> [(&'static str, &'static str); 3] {
+    [
+        ("gold", t!("treaties.gold_now")),
+        ("tribute", t!("treaties.daily_10_days")),
+        ("influence", t!("word.influence")),
+    ]
+}
 fn amount(terms: &[Term], key: &str) -> i64 {
     terms
         .iter()
@@ -38,7 +41,7 @@ fn seat(s: Option<&Seat>) -> String {
             if p.online { " on" } else { "" },
             p.name
         ),
-        None => "<span class='who ai'>AI</span>".into(),
+        None => format!("<span class='who ai'>{}</span>", t!("dialogs.ai")),
     }
 }
 
@@ -55,15 +58,16 @@ impl App {
             .map_or(0, |n| n + 1);
         let ties = self.ties(b);
         format!(
-            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · rank {rank}</small></div><div class='stance'><small>{} toward you</small>{}</div></div><div class='chips'>{}</div>",
+            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · {}</small></div><div class='stance'><small>{}</small>{}</div></div><div class='chips'>{}</div>",
             crest(b),
             REGIONS[b],
             seat(g.player(b)),
             g.government(b).form.title(),
-            stance(v),
+            t!("treaties.rank", rank),
+            t!("treaties.toward_you", stance(v)),
             score(v),
             if ties.is_empty() {
-                "<span class='chip'>No treaties</span>".into()
+                format!("<span class='chip'>{}</span>", t!("treaties.no_treaties"))
             } else {
                 ties.iter()
                     .map(|t| format!("<span class='chip'>{t}</span>"))
@@ -76,12 +80,23 @@ impl App {
         let a = g.region;
         let mut s = String::from("<div class='duo'>");
         if g.diplomacy.at_war(a, b) {
-            s += &button(&format!("peace:{b}"), "branch", "Offer peace", "primary");
+            s += &button(
+                &format!("peace:{b}"),
+                "branch",
+                t!("treaties.offer_peace"),
+                "primary",
+            );
         } else {
-            s += &button(&format!("deal:{b}"), "deal", "Make a deal", "primary");
-            s += &button("open:war", "swords", "Declare war", "danger");
+            s += &button(
+                &format!("deal:{b}"),
+                "deal",
+                t!("council.make_deal"),
+                "primary",
+            );
+            s += &button("open:war", "swords", t!("treaties.declare_war"), "danger");
         }
         s += "</div>";
+        s += &self.message_link(b);
         if let Some(p) = g.diplomacy.pending(b, a) {
             s += &self.proposal_card(p)
         }
@@ -97,40 +112,63 @@ impl App {
         let mine = p.from == a;
         let other = if mine { p.offer.to } else { p.from };
         let mut s = format!(
-            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p></div></div><div class='duo'>",
+            "<div class='proposal'>{}<div><b>{}</b><small>{}</small><p>{}</p>{}{}</div></div><div class='duo'>",
             crest(other),
             if mine {
-                format!("To {}", self.leader(other))
+                t!("warehouse.to", self.leader(other))
             } else {
-                format!("From {}", self.leader(other))
+                t!("warehouse.from", self.leader(other))
             },
             if mine {
-                format!("Waiting · expires in {}", duration(p.until - g.now))
+                format!(
+                    "{} · {}",
+                    t!("treaties.waiting"),
+                    t!("treaties.expires", duration(p.until - g.now))
+                )
             } else {
-                format!("Expires in {}", duration(p.until - g.now))
+                t!("treaties.expires_2", duration(p.until - g.now))
             },
-            g.summary(&self.w, p.from, &p.offer)
+            g.summary(&self.w, p.from, &p.offer),
+            if p.offer.note.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<blockquote dir='auto'>{}</blockquote>",
+                    safe(&p.offer.note)
+                )
+            },
+            self.vow_note(p.from, &p.offer)
         );
         if mine {
             s += &button(
                 &format!("retract:{}", p.id),
                 "close",
-                "Withdraw",
+                t!("command.withdraw"),
                 "secondary",
             )
         } else {
             let check = g.offer_check(&self.w, p.from, &p.offer);
-            s += &button(&format!("counter:{}", p.id), "deal", "Counter", "secondary");
+            s += &button(
+                &format!("counter:{}", p.id),
+                "deal",
+                t!("treaties.counter"),
+                "secondary",
+            );
             s += &button(
                 &format!("answer:{}:0", p.id),
                 "close",
-                "Decline",
+                t!("region.decline"),
                 "secondary",
             );
             if let Err(why) = check {
                 write!(s, "</div><p class='missing'>{why}</p><div class='duo'>").unwrap()
             } else {
-                s += &button(&format!("answer:{}:1", p.id), "deal", "Accept", "primary")
+                s += &button(
+                    &format!("answer:{}:1", p.id),
+                    "deal",
+                    t!("treaties.accept"),
+                    "primary",
+                )
             }
         }
         s += "</div>";
@@ -140,7 +178,10 @@ impl App {
         let g = &self.g;
         let a = g.region;
         let mut s = String::new();
-        for (title, mine) in [("To answer", false), ("Sent", true)] {
+        for (title, mine) in [
+            (t!("treaties.answer_2"), false),
+            (t!("treaties.sent"), true),
+        ] {
             let list: Vec<_> = g
                 .diplomacy
                 .proposals
@@ -156,9 +197,14 @@ impl App {
             }
         }
         if s.is_empty() {
-            s += "<p>No proposals. Open a government from the ribbon to make a deal.</p>"
+            s += &format!("<p>{}</p>", t!("treaties.no_proposals_open_government"))
         }
-        s += &button("open:diplomacy", "branch", "Active coalitions", "secondary");
+        s += &button(
+            "open:diplomacy",
+            "branch",
+            t!("treaties.active_coalitions"),
+            "secondary",
+        );
         s
     }
     /// The deal screen: what each side gives, the treaties both sign and, for an AI
@@ -168,22 +214,24 @@ impl App {
         let a = g.region;
         let b = self.draft.to;
         let mut s = format!(
-            "<div class='parties'><div>{}<b>{}</b><small>You</small></div>{}<div>{}<b>{}</b>{}</div></div><div class='sides'>",
+            "<div class='parties'><div>{}<b>{}</b><small>{}</small></div>{}<div>{}<b>{}</b>{}</div></div><div class='sides'>",
             crest(a),
             REGIONS[a],
+            t!("hud.you"),
             icon("deal"),
             crest(b),
             REGIONS[b],
             seat(g.player(b))
         );
         for (side, owner, title, terms) in [
-            ("give", a, "You give", &self.draft.give),
-            ("take", b, "You ask", &self.draft.take),
+            ("give", a, t!("treaties.you_give"), &self.draft.give),
+            ("take", b, t!("treaties.you_ask"), &self.draft.take),
         ] {
             write!(s, "<section><h3>{title}</h3><div class='fields'>").unwrap();
-            for (key, label) in AMOUNTS {
+            for (key, label) in amounts() {
                 let max = match key {
-                    "gold" => g.regions[owner].gold,
+                    "gold" if self.funds(owner) => g.regions[owner].gold,
+                    "gold" => g.trade.gold_limit(owner),
                     "tribute" => MAX_TRIBUTE,
                     _ => g.regions[owner].power,
                 };
@@ -196,11 +244,16 @@ impl App {
                 )
                 .unwrap()
             }
+            s += "</div><small class='tip'>";
+            if self.funds(owner) {
+                s += &t!("treaties.has_gold", number(g.regions[owner].gold));
+                s += " · "
+            }
             write!(
                 s,
-                "</div><small class='tip'>Has {} gold · {} influence · provinces</small><div class='chips' data-scroll id='land-{side}'>",
-                number(g.regions[owner].gold),
-                number(g.regions[owner].power)
+                "{} · {}</small><div class='chips' data-scroll id='land-{side}'>",
+                t!("treaty.influence", number(g.regions[owner].power)),
+                t!("treaties.provinces")
             )
             .unwrap();
             let mut land: Vec<usize> = (0..g.provinces.len())
@@ -225,7 +278,7 @@ impl App {
             }
             s += "</div></section>";
         }
-        s += "</div><h3>Treaties</h3><div class='pledges'>";
+        s += &format!("</div><h3>{}</h3><div class='pledges'>", t!("hud.treaties"));
         for (k, p) in PLEDGES.iter().enumerate() {
             let on = self.draft.pledges.contains(p);
             let probe = Offer {
@@ -250,33 +303,67 @@ impl App {
         if !self.draft.passage.is_empty() {
             write!(
                 s,
-                "<div class='pledge' aria-pressed='true'><b>Passage</b><small>Through {} of theirs · 10 days</small></div>",
-                crate::passage::plural(self.draft.passage.len(), "local area")
+                "<div class='pledge' aria-pressed='true'><b>{}</b><small>{} · {}</small></div>",
+                t!("treaty.passage"),
+                t!(
+                    "treaties.through_theirs",
+                    t!("count.local_areas", self.draft.passage.len())
+                ),
+                t!("treaties.10_days")
             )
             .unwrap()
         }
-        write!(s, "</div><div id='verdict'>{}</div>", self.verdict()).unwrap();
+        s += "</div>";
+        // Only a player reads words. A computer government weighs the terms alone.
+        if g.human(b) {
+            write!(
+                s,
+                "<label class='enclosed'><span>{}<output id='note-count'>{}</output></span><textarea data-live='deal-note' rows='2' maxlength='{MAX_NOTE}' placeholder='{}'>{}</textarea></label>",
+                t!("treaties.message_optional"),
+                self.note_count(),
+                t!("messages.placeholder"),
+                safe(&self.draft.note)
+            )
+            .unwrap()
+        }
+        write!(s, "<div id='verdict'>{}</div>", self.verdict()).unwrap();
         s
     }
-    /// Whether the deal can be sent and, for an AI government, its answer in advance.
+    fn note_count(&self) -> String {
+        format!("{} / {MAX_NOTE}", self.draft.note.chars().count())
+    }
+    /// Whether the deal can be sent, its price for a player and, for an AI government, its
+    /// answer in advance.
     pub fn verdict(&self) -> String {
         let g = &self.g;
         let a = g.region;
         let o = &self.draft;
         let mut s = String::new();
-        let check = g.offer_check(&self.w, a, o);
+        let cost = g.proposal_cost(o.to);
+        let check = g.proposal_check(&self.w, o);
+        if check.is_ok() {
+            s += &self.vow_note(a, o)
+        }
         if let Err(why) = &check {
             write!(s, "<p class='missing'>{why}</p>").unwrap()
         } else if let Some(p) = g.player(o.to) {
             write!(
                 s,
-                "<p class='tip'><b>{}</b> decides. The offer waits {} hours, then lapses.</p>",
+                "<p class='tip'><b>{}</b> {} {}</p>",
                 p.name,
-                crate::treaty::PROPOSAL_MINUTES / 60
+                t!(
+                    "treaties.decides_offer_waits_hours",
+                    crate::treaty::PROPOSAL_MINUTES / 60
+                ),
+                t!("treaties.price_not_returned", number(cost))
             )
             .unwrap()
         } else if o.gift() {
-            s += "<p class='tip'>A gift is always accepted · their opinion +5</p>"
+            s += &format!(
+                "<p class='tip'>{} · {}</p>",
+                t!("treaties.gift_always_accepted"),
+                t!("treaties.their_opinion_5")
+            )
         } else {
             let total = g.acceptance(&self.w, a, o);
             s += "<div class='weigh'>";
@@ -292,9 +379,9 @@ impl App {
                 s,
                 "<div class='line total'><span>{}</span><b class='{}'>{total:+}</b></div></div>",
                 if total >= 0 {
-                    "They would accept"
+                    t!("treaties.they_would_accept")
                 } else {
-                    "They would refuse"
+                    t!("treaties.they_would_refuse")
                 },
                 tone(total)
             )
@@ -302,10 +389,19 @@ impl App {
         }
         write!(
             s,
-            "<div class='duo'>{}<button type='button' class='primary' data-action='propose' {}>{}<span>Send proposal</span></button></div>",
-            button("clear-deal", "close", "Clear", "secondary"),
+            "<div class='duo'>{}<button type='button' class='primary' data-action='propose' {}>{}<span>{}</span></button></div>",
+            button("clear-deal", "close", t!("treaties.clear"), "secondary"),
             if check.is_err() { "disabled" } else { "" },
-            icon("deal")
+            icon("deal"),
+            if cost > 0 {
+                format!(
+                    "{} · {}",
+                    t!("treaties.send_proposal"),
+                    t!("treaty.gold", number(cost))
+                )
+            } else {
+                t!("treaties.send_proposal").into()
+            }
         )
         .unwrap();
         s
@@ -329,6 +425,11 @@ impl App {
     pub fn edit_deal(&mut self, cmd: &str, data: &str) {
         let o = &mut self.draft;
         match cmd {
+            "deal-note" => {
+                o.note = data.chars().take(MAX_NOTE).collect();
+                html("note-count", &self.note_count());
+                return;
+            }
             "give" | "take" => {
                 let Some((key, v)) = data.split_once(':') else {
                     return;
@@ -414,7 +515,7 @@ impl App {
             give: p.offer.take.clone(),
             take: p.offer.give.clone(),
             pledges: p.offer.pledges.clone(),
-            passage: vec![],
+            ..Default::default()
         };
         self.open("deal");
         self.negotiating = true;
@@ -427,32 +528,36 @@ impl App {
         let a = g.region;
         let b = self.peer;
         let mut s = format!(
-            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · {} troops</small></div></div>",
+            "<div class='envoy'>{}<div><b>{}{}</b><small>{} · {}</small></div></div>",
             crest(b),
             REGIONS[b],
             seat(g.player(b)),
             g.government(b).form.title(),
-            number(g.garrisons(b))
+            t!("barracks.troops", number(g.garrisons(b)))
         );
         let check = g.declare_check(b);
         let cause = g.casus_belli(&self.w, a, b);
         write!(
             s,
-            "<div class='casus'><small>Casus belli</small><b>{}</b><span>{}</span></div>",
+            "<div class='casus'><small>{}</small><b>{}</b><span>{}</span></div>",
+            t!("treaties.casus_belli"),
             cause.title(),
-            cause.detail(),
+            cause.detail()
         )
         .unwrap();
         let allies = g.war_allies(a, b);
         if !allies.is_empty() {
             write!(
                 s,
-                "<p class='shortage'>{} join the war on their side</p>",
-                allies
-                    .iter()
-                    .map(|&c| REGIONS[c])
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                "<p class='shortage'>{}</p>",
+                t!(
+                    "treaties.join_war_their_side",
+                    allies
+                        .iter()
+                        .map(|&c| REGIONS[c])
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             )
             .unwrap()
         }
@@ -460,15 +565,22 @@ impl App {
             .bond(a, b, crate::treaty::Accord::Access)
             .is_some()
         {
-            s += "<p class='tip'>Open borders with them end</p>"
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("treaties.open_borders_them_end")
+            )
         }
+        s += &self.peace_note(&[b]);
         s += &self.fallout(b);
-        s += "<p class='tip'>War score grows with every battle won and province taken. Peace brings a truce of five days.</p>";
+        s += &format!(
+            "<p class='tip'>{}</p>",
+            t!("treaties.war_score_grows_every")
+        );
         match check {
-            Ok(()) => s += &button("declare", "swords", "Declare war", "danger"),
+            Ok(()) => s += &button("declare", "swords", t!("treaties.declare_war"), "danger"),
             Err(why) => write!(s, "<p class='missing'>{why}</p>").unwrap(),
         }
-        s += &button(&format!("peer:{b}"), "close", "Back", "secondary");
+        s += &button(&format!("peer:{b}"), "close", t!("word.back"), "secondary");
         s
     }
     /// Every government, the ones that matter most first, then the coalitions.
@@ -482,7 +594,7 @@ impl App {
             s += &button(
                 "open:proposals",
                 "deal",
-                &format!("Answer {asks} proposal{}", if asks == 1 { "" } else { "s" }),
+                &t!("treaties.answer", asks),
                 "primary",
             )
         }
@@ -490,7 +602,7 @@ impl App {
         list.sort_by_key(|&b| (self.tie(b), std::cmp::Reverse(d.opinion[b][r].abs())));
         s += "<div class='ranks governments'>";
         for b in list {
-            let (key, label, _) = super::hud::TIES[self.tie(b)];
+            let (key, label, _) = super::hud::all_ties()[self.tie(b)];
             let v = d.opinion[b][r];
             write!(
                 s,
@@ -508,12 +620,12 @@ impl App {
             )
             .unwrap()
         }
-        s += "</div><h3>Coalitions</h3>";
+        s += &format!("</div><h3>{}</h3>", t!("dialogs.coalitions"));
         s += &if g.network.coalitions.is_empty() {
             button(
                 "open:coalitions",
                 "people",
-                "Found a coalition",
+                t!("treaties.found_coalition"),
                 "secondary",
             )
         } else {
@@ -521,7 +633,7 @@ impl App {
                 + &button(
                     "open:coalitions",
                     "people",
-                    "Manage coalitions",
+                    t!("treaties.manage_coalitions"),
                     "secondary",
                 )
         };
@@ -532,18 +644,27 @@ impl App {
         let g = &self.g;
         let a = g.region;
         let points = match g.scale {
-            Scale::Units => "5 per population level, 2 per troop",
-            Scale::Legacy => "1 per 20,000 people, 1 per 200 troops",
+            Scale::Units => t!("treaties.5_per_population_level"),
+            Scale::Legacy => t!("treaties.legacy_points"),
         };
         let mut s = format!(
-            "<p class='tip'>Score · 100 per province, {points}, 1 per 50 gold</p><div class='ranks'>"
+            "<p class='tip'>{} · {}</p><div class='ranks'>",
+            t!("word.score"),
+            t!("treaties.100_per_province_1", points)
         );
         for (n, r) in g.ranking().into_iter().enumerate() {
             let land = g.provinces.iter().filter(|p| p.owner == r).count();
             let troops = g.garrisons(r);
+            // What others have in their treasury is their secret.
+            let gold = if self.funds(r) {
+                let gold = super::ui::compact(g.regions[r].gold);
+                format!(" · {}", t!("treaty.gold", gold))
+            } else {
+                String::new()
+            };
             write!(
                 s,
-                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} provinces · {} troops · {} gold</small></div><strong>{}</strong></button>",
+                "<button class='rank{}' data-action='{}'><em>{}</em>{}<div><b>{}{}</b><small>{} · {} · {}{gold}</small></div><strong>{}</strong></button>",
                 if r == a { " own" } else { "" },
                 if r == a {
                     "open:government".into()
@@ -555,9 +676,8 @@ impl App {
                 REGIONS[r],
                 seat(g.player(r)),
                 g.government(r).form.title(),
-                land,
-                super::ui::compact(troops),
-                super::ui::compact(g.regions[r].gold),
+                t!("treaties.provinces_2", land),
+                t!("barracks.troops", super::ui::compact(troops)),
                 number(g.score(r))
             )
             .unwrap()

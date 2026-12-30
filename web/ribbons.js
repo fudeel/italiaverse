@@ -44,10 +44,18 @@ export function divide(points,step) {
 }
 
 // Vertices: position, sideways direction with mitre, side, distance, half width.
-function strip(out,points,height,width,seed) {
+function strip(out,points,height,width,seed,level=0) {
   const closed=Math.hypot(points[0][0]-points.at(-1)[0],points[0][1]-points.at(-1)[1])<.01;
   const dir=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l]};
   let along=seed*40;
+  // A broad border passes evenly over sharp peaks instead of jumping up and down with them.
+  const tops=points.map(p=>height(p[0],p[1]));
+  const top=i=>{
+    if(!level)return tops[i];
+    let sum=0,n=0;
+    for(let k=Math.max(0,i-level);k<=Math.min(tops.length-1,i+level);k++){const w=level+1-Math.abs(k-i);sum+=w*tops[k];n+=w}
+    return sum/n;
+  };
   const rows=points.map((p,i)=>{
     const last=points.length-1;
     const before=i?dir(points[i-1],p):closed?dir(points[last-1],p):null;
@@ -58,7 +66,7 @@ function strip(out,points,height,width,seed) {
     nx/=l;nz/=l;
     const mitre=Math.min(1.8,1/Math.max(.3,-nx*b[1]+nz*b[0]));
     if(i)along+=Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1]);
-    return [p[0],height(p[0],p[1]),p[1],nx*mitre,nz*mitre,along,typeof width==="function"?width(i):width];
+    return [p[0],top(i),p[1],nx*mitre,nz*mitre,along,typeof width==="function"?width(i):width];
   });
   for(let i=1;i<rows.length;i++) {
     const [a,b]=[rows[i-1],rows[i]];
@@ -67,7 +75,7 @@ function strip(out,points,height,width,seed) {
   }
 }
 
-export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,comune:8};
+export const STYLE={river:0,road:1,frontier:2,own:3,selected:4,cargo:5,region:6,lane:7,province:8,march:9};
 
 export function ribbons(gl) {
   const shader=program(gl,`${camera}${light}
@@ -123,9 +131,15 @@ export function ribbons(gl) {
         float beat = fract(uv.y*.16-time*.55);
         float dash = smoothstep(.08,.14,beat)*(1.-smoothstep(.55,.62,beat));
         color = vec4(ink.rgb,ink.a*dash*(1.-smoothstep(.55,1.,u)));
+      } else if(style==9) {
+        // The way of troops: dashes that run ahead on a dark bed and keep their size on screen.
+        float beat = fract(uv.y*.055*exp2(floor(log2(frame.z)+.5))-time*.4);
+        float dash = smoothstep(.0,.07,beat)*(1.-smoothstep(.56,.63,beat));
+        float core = dash*(1.-smoothstep(.52,.52+soft*1.4,u));
+        color = vec4(mix(vec3(.04,.11,.17),ink.rgb,core),ink.a*max(core,.62*(1.-smoothstep(.72,1.,u))));
       } else if(style==6 || style==8) {
         // Solid strokes for the borders of the Region view, by day and by night, and the
-        // thin borders between comuni, which hills may hide.
+        // thin borders between provinces, which hills may hide.
         color = vec4(ink.rgb,ink.a*(1.-smoothstep(.90-soft,.90,u)));
       } else if(style==7) {
         // Sea lanes are a dotted course on the chart. The dots keep their size on screen.
@@ -144,7 +158,7 @@ export function ribbons(gl) {
   return {shader,
     set(name,runs,height,{style,width,pixels=0,ink=[1,1,1,1],widths,step=3}) {
       const vertices=[];
-      runs.forEach((points,i)=>strip(vertices,widths?points:divide(points,step),height,widths?k=>widths[i][k]:1,hash(i,3)));
+      runs.forEach((points,i)=>strip(vertices,widths?points:divide(points,step),height,widths?k=>widths[i][k]:1,hash(i,3),style===STYLE.region?5:0));
       let set=sets.get(name);
       if(!set) {
         set={vao:gl.createVertexArray(),buffer:gl.createBuffer()};
@@ -166,8 +180,8 @@ export function ribbons(gl) {
         gl.uniform1i(shader.style,set.style);
         gl.uniform2f(shader.width,set.width,set.pixels);
         gl.uniform4f(shader.ink,...set.ink);
-        // No hill hides the border of a region.
-        if(set.style===STYLE.region)gl.disable(gl.DEPTH_TEST);
+        // No hill hides the border of a region or the way of troops.
+        if(set.style===STYLE.region||set.style===STYLE.march)gl.disable(gl.DEPTH_TEST);
         gl.drawArrays(gl.TRIANGLES,0,set.count);
         gl.enable(gl.DEPTH_TEST);
       }

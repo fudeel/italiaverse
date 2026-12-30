@@ -65,6 +65,10 @@ pub fn definitions() -> String {
             r#"<path d="M6 16V4Q6 1 3 2Q1 3 2 7H6M4 2H17Q20 2 20 5V20Q20 22 17 22H5Q2 22 2 17H16Q16 22 19 22M10 7H16M10 11H15"/>"#,
         ),
         (
+            "mail",
+            r#"<rect x="2" y="5" width="20" height="15" rx="2.5"/><path d="M3 7L12 14L21 7"/>"#,
+        ),
+        (
             "horn",
             r#"<path fill="currentColor" d="M3 9H8L20 3V19L8 14H3ZM7 14L10 21L13 20L10 14"/>"#,
         ),
@@ -116,6 +120,23 @@ pub fn definitions() -> String {
             "token",
             r##"<circle cx="12" cy="12" r="10" fill="#7a5cf0" stroke="#cabfff"/><path fill="#fff" stroke="none" d="M12 6L14 10L18 12L14 14L12 18L10 14L6 12L10 10Z"/>"##,
         ),
+        // The tokens of the account, as the website draws them.
+        (
+            "gem",
+            r##"<path fill="#ffc44d" stroke="#fff0bd" stroke-width="1.4" d="M12 1.6L21 6.8V17.2L12 22.4L3 17.2V6.8Z"/><path stroke="#7a4b06" stroke-width="2.2" d="M8 9L12 16L16 9"/>"##,
+        ),
+        (
+            "store",
+            r#"<path d="M4.5 8H19.5L20.5 21.5H3.5ZM8.5 11V6.5A3.5 3.5 0 0 1 15.5 6.5V11"/>"#,
+        ),
+        (
+            "user",
+            r#"<circle cx="12" cy="8" r="4.4"/><path d="M3.5 21C4 16.5 7.5 14.5 12 14.5S20 16.5 20.5 21"/>"#,
+        ),
+        (
+            "out",
+            r#"<path d="M10 4H4V20H10M9 12H21M16 7L21 12L16 17"/>"#,
+        ),
         (
             "stop",
             r#"<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/>"#,
@@ -130,6 +151,19 @@ pub fn definitions() -> String {
         ),
         ("chev", r#"<path d="M6 9L12 15L18 9"/>"#),
         ("right", r#"<path d="M9 6L15 12L9 18"/>"#),
+        ("left", r#"<path d="M15 6L9 12L15 18"/>"#),
+        (
+            "market",
+            r#"<path d="M4 3H20L22 9H2ZM2 9A3.3 3.3 0 0 0 8.7 9A3.3 3.3 0 0 0 15.3 9A3.3 3.3 0 0 0 22 9M4 12.5V21H20V12.5M9 21V15.5H15V21"/>"#,
+        ),
+        (
+            "swap",
+            r#"<path d="M3 8H20M15 3L20 8L15 13M21 16H4M9 11L4 16L9 21"/>"#,
+        ),
+        (
+            "repeat",
+            r#"<path d="M4 11V10A4 4 0 0 1 8 6H20M16 2L20 6L16 10M20 13V14A4 4 0 0 1 16 18H4M8 14L4 18L8 22"/>"#,
+        ),
         ("plus", r#"<path d="M5 12H19M12 5V19"/>"#),
         ("minus", r#"<path d="M5 12H19"/>"#),
         ("close", r#"<path d="M5 5L19 19M19 5L5 19"/>"#),
@@ -154,6 +188,10 @@ pub fn definitions() -> String {
         (
             "heart",
             r#"<path fill="currentColor" d="M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z"/>"#,
+        ),
+        (
+            "hammer",
+            r#"<path fill="currentColor" stroke="none" d="M12.5 3.2L17 1.5L22.5 7L20.6 8.9L19.2 8.6L16.6 11.2L10.8 5.4Z"/><path stroke-width="3.6" d="M12.8 9.2L3.6 18.4"/>"#,
         ),
         (
             "jobs",
@@ -186,6 +224,10 @@ pub fn definitions() -> String {
         (
             "clock",
             r#"<circle cx="12" cy="12" r="9.5"/><path d="M12 6V12L16 15"/>"#,
+        ),
+        (
+            "dove",
+            r#"<path fill="currentColor" stroke="none" d="M22.6 6.2L18.9 7.3C18 5.6 15.7 5.4 14.5 6.9L13 8.8C11.1 5.9 7.6 3.3 3 2.8C3 7.7 4.8 11.6 8 13.8L1.6 18.2C7.8 20.9 15.2 19.2 17.9 12.9L19.3 9.3Z"/>"#,
         ),
         (
             "branch",
@@ -230,6 +272,10 @@ pub fn definitions() -> String {
         (
             "lock",
             r#"<path d="M7 11V8A5 5 0 0 1 17 8V11"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
+        ),
+        (
+            "unlock",
+            r#"<path d="M7 11V7A5 5 0 0 1 16.6 5"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/>"#,
         ),
         (
             "deal",

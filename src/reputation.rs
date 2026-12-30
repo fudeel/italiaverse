@@ -45,8 +45,8 @@ impl Game {
     /// Time a government needs for every stage of a conquest, in percent: the happiness of the
     /// province, the reputation of the attacker and twice as long for a capital.
     pub fn conquest_pct(&self, i: usize, r: usize) -> i64 {
-        let pct = crate::catalog::conquest_pct(self.provinces[i].happiness)
-            * siege_pct(self.reputation(i, r))
+        let pct = self.provinces[i].pace() * siege_pct(self.reputation(i, r)) / 100
+            * (100 + self.mods(r).siege)
             / 100;
         let pct = if self.is_capital(i) {
             pct * CONQUEST.capital_pct / 100
@@ -56,14 +56,17 @@ impl Game {
         pct.clamp(1, 1000)
     }
     /// Share of a propaganda campaign that gets through to a province, in percent. A capital
-    /// halves it. The rest of its region follows the mood of the capital.
+    /// halves it. The rest of its region follows the mood of the capital. Talents can keep more
+    /// of it out.
     pub fn propaganda_pct(&self, i: usize) -> u32 {
-        let seat = self.capital(self.provinces[i].owner);
-        if seat == i {
+        let owner = self.provinces[i].owner;
+        let seat = self.capital(owner);
+        let heard = if seat == i {
             crate::capital::PROPAGANDA_PCT
         } else {
-            100 - self.provinces[seat].happiness.min(100) / 4
-        }
+            self.provinces[seat].heard()
+        };
+        heard * (100 - self.mods(owner).shield.clamp(0, 100) as u32) / 100
     }
     /// Take over a province whose people chose a government.
     pub(crate) fn welcome(&mut self, i: usize, r: usize) {
@@ -83,7 +86,7 @@ impl Game {
                 .max_by_key(|&r| (p.influence[r], std::cmp::Reverse(r)));
             if let Some(r) = choice {
                 self.welcome(i, r);
-                let msg = format!("{} joined {} peacefully", w.places[i].city(), REGIONS[r]);
+                let msg = t!("game.joined_peacefully", w.places[i].city(), REGIONS[r]);
                 self.record_to("flag", msg, Some(i), &[r, owner]);
             }
         }
@@ -102,7 +105,7 @@ impl Game {
         } else {
             0
         };
-        let gain = (k.gain(p) as i16 + bonus).max(1) as u32;
+        let gain = (p.welcomes(k) as i16 + bonus).max(1) as u32;
         let heard = if k == Mission::Propaganda {
             (gain * self.propaganda_pct(id) / 100).max(1)
         } else {

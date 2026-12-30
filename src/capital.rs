@@ -57,21 +57,21 @@ impl Game {
     pub fn capital_check(&self, i: usize) -> Result<(), String> {
         let r = self.region;
         if !self.owns(i) {
-            return Err("Select a province you control".into());
+            return Err(t!("capital.select_province_you_control").into());
         }
         let old = self.capital(r);
         if old == i {
-            return Err("Already your capital".into());
+            return Err(t!("capital.already_capital").into());
         }
         let since = self.capitals[r].since;
         if since > 0 && self.now < since + MOVE_DAYS * 1440 {
-            return Err(format!(
-                "Can move again in {}h",
+            return Err(t!(
+                "capital.can_move_again_h",
                 (since + MOVE_DAYS * 1440 - self.now + 59) / 60
             ));
         }
         if self.sieges.iter().any(|s| [i, old].contains(&s.province)) {
-            return Err("Not while the old or the new capital is under attack".into());
+            return Err(t!("capital.not_while_old_or").into());
         }
         Ok(())
     }
@@ -82,11 +82,7 @@ impl Game {
             province: i,
             since: self.now.max(1),
         };
-        let msg = format!(
-            "{} is the new capital of {}",
-            w.places[i].city(),
-            REGIONS[r]
-        );
+        let msg = t!("capital.new_capital", w.places[i].city(), REGIONS[r]);
         self.record("crown", msg, Some(i));
         Ok(())
     }

@@ -1,11 +1,15 @@
-//! Public approval is local. State visits and trade agreements affect entire governments.
+//! Public approval is local. State visits and trade agreements affect entire governments. The
+//! Political view also wins over the people of a foreign province.
 use super::{
     art::{crest, icon},
+    happiness::Deed,
     ui::button,
     *,
 };
 use crate::{
     diplomacy::{self, Policy},
+    reputation::{resistance_pct, siege_pct},
+    sight::{SHOWS_BUILDINGS, SHOWS_TROOPS},
     treaty::Accord,
 };
 use std::fmt::Write;
@@ -21,16 +25,25 @@ pub fn tone(v: i16) -> &'static str {
 }
 pub fn mood(v: i16) -> &'static str {
     match v {
-        ..=-30 => "Hostile",
-        -29..=-10 => "Skeptical",
-        -9..=9 => "Neutral",
-        10..=29 => "Receptive",
-        _ => "Supportive",
+        ..=-30 => t!("stance.hostile"),
+        -29..=-10 => t!("council.skeptical"),
+        -9..=9 => t!("stance.neutral"),
+        10..=29 => t!("council.receptive"),
+        _ => t!("council.supportive"),
     }
 }
 pub fn score(v: i16) -> String {
     format!("<b class='rating {}'>{v:+}</b>", tone(v))
 }
+/// "12% faster", "8% slower" or nothing at 100%.
+fn shift(pct: i64, more: &str, less: &str) -> Option<String> {
+    match pct - 100 {
+        0 => None,
+        d if d > 0 => Some(format!("{d}% {more}")),
+        d => Some(format!("{}% {less}", -d)),
+    }
+}
+
 impl App {
     pub fn politics_panel(&self) -> String {
         let g = &self.g;
@@ -39,112 +52,183 @@ impl App {
         let p = &g.provinces[i];
         let v = g.approval(i, r);
         let mut s = format!(
-            "<section class='relation-card political-summary'><b class='{}'>{} {v:+}</b><small>{}% happy</small></section>",
+            "<section class='relation-card political-summary'><b class='{}'>{} {v:+}</b></section>",
             tone(v),
             if p.owner == r {
                 mood(v)
             } else {
                 diplomacy::stance(v)
-            },
-            p.happiness
+            }
         );
         let coalition = if g.membership(r).is_some() {
-            "Manage coalition"
+            t!("council.manage_coalition")
         } else {
-            "Make a coalition"
+            t!("council.make_coalition")
         };
-        if p.owner == r {
-            s += &button("open:coalitions", "branch", coalition, "primary");
-            s += &button("open:government", "crown", "Government", "secondary");
-            return s;
-        }
-        s += &self.mood_link(
-            "Win the people over",
-            &format!("They join you at {}% reputation", g.rules.threshold),
-            &format!("{}%", g.reputation(i, r)),
-        );
-        if !g.partners(r, p.owner) {
-            s += &button("open:espionage", "search", "Send spy", "secondary");
-            s += &self.spy_reports()
-        }
         s += "<div class='political-links'>";
+        if p.owner == r {
+            s += &button("open:coalitions", "branch", coalition, "secondary");
+            s += &button(
+                "open:government",
+                "crown",
+                t!("word.government"),
+                "secondary",
+            );
+            return s + "</div>" + &self.homeland();
+        }
         s += &button(
             &format!("peer:{}", p.owner),
             "branch",
-            "Relations",
+            t!("council.relations"),
             "secondary",
         );
         s += &button(
             &format!("deal:{}", p.owner),
             "deal",
-            "Make a deal",
+            t!("council.make_deal"),
             "secondary",
         );
-        s += "</div>";
-        s
+        s + "</div>" + &self.gate_line() + &self.courtship()
     }
-    pub fn spy_reports(&self) -> String {
-        let mut s = String::new();
-        for m in self
-            .g
-            .network
-            .spies
-            .iter()
-            .filter(|m| m.region == self.g.region && m.target == self.selected)
-        {
+    /// What the people of a foreign province think of the player, and how to change it.
+    fn courtship(&self) -> String {
+        let g = &self.g;
+        let (i, r) = (self.selected, g.region);
+        let owner = g.provinces[i].owner;
+        let value = g.reputation(i, r);
+        let joins = g.rules.threshold;
+        let mut steps = vec![
+            (
+                SHOWS_BUILDINGS + 1,
+                t!("happiness.shows_you_its_buildings"),
+                "eye",
+            ),
+            (SHOWS_TROOPS, t!("happiness.shows_you_its_troops"), "swords"),
+        ];
+        steps.retain(|s| s.0 < joins);
+        steps.push((joins, t!("happiness.joins_you_without_war"), "flag"));
+        let mut s = format!(
+            "<h3>{}</h3><section class='esteem'><div class='line'><b>{}</b><strong>{value}%</strong></div><div class='ladder'><i style='width:{value}%'></i>",
+            t!("happiness.reputation_here"),
+            match value {
+                0..15 => t!("happiness.they_distrust_you"),
+                15..40 => t!("happiness.they_barely_know_you"),
+                40..70 => t!("happiness.they_like_you"),
+                _ => t!("happiness.they_love_you"),
+            }
+        );
+        for (at, ..) in &steps {
+            write!(s, "<u style='left:{at}%'></u>").unwrap()
+        }
+        s += "</div><div class='steps'>";
+        for (at, what, symbol) in &steps {
             write!(
                 s,
-                "<div class='spy-report'><b>{}</b><small>{} · {}</small></div>",
-                m.op.title(),
-                m.report.as_deref().unwrap_or("Spy en route"),
-                duration(m.end - self.g.now)
+                "<span class='{}'>{}<b>{at}%</b> {what}</span>",
+                if value >= *at { "reached" } else { "" },
+                icon(symbol)
             )
             .unwrap()
         }
-        s
-    }
-    pub fn espionage_screen(&self) -> String {
-        use crate::espionage::Operation::*;
-        let i = self.selected;
-        let mut s = self.spy_reports();
-        s += "<p>Choose one assignment. Reports and effects last 24 campaign hours.</p><div class='spy-list'>";
-        for (op, desc) in [
-            (
-                Recon,
-                "Reveal the city army and troops at each intersection.",
+        s += "</div>";
+        // The same percentages the battle and the siege use.
+        let effects: Vec<String> = [
+            shift(
+                siege_pct(value),
+                t!("happiness.slower_conquer"),
+                t!("happiness.faster_conquer"),
             ),
-            (
-                Secrets,
-                "Reveal hidden traps, research, tokens and industrial reserves.",
+            shift(
+                resistance_pct(value),
+                t!("happiness.stronger_defense"),
+                t!("happiness.weaker_defense"),
             ),
-            (
-                Sabotage,
-                "Disable local production and fortifications for 24 hours.",
-            ),
-            (
-                Influence,
-                "Add 10% reputation to every propaganda mission that arrives here.",
-            ),
-        ] {
-            let item = crate::catalog::item(op.id());
-            let disabled = self.g.spy_check(i, op).err();
-            let status = disabled.as_deref().unwrap_or("Send");
-            let cmd = serde_json::to_string(&Command::Spy(i, op)).unwrap();
-            write!(s,"<button data-action='act:{cmd}' {}><div><b>{}</b><small>{desc}</small><small>{} gold · {} influence · {}</small></div><strong>{status}</strong></button>",if disabled.is_some(){"disabled"}else{""},op.title(),item.gold,item.power,duration(item.minutes)).unwrap()
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !effects.is_empty() {
+            write!(
+                s,
+                "<small>{}</small>",
+                t!("happiness.now", effects.join(" · "))
+            )
+            .unwrap()
         }
-        s + "</div>"
+        s += &format!(
+            "</section><h3>{}</h3><div class='deeds'>",
+            t!("happiness.win_them_over")
+        );
+        for (key, k) in [
+            ("talk", Mission::Diplomacy),
+            ("ad", Mission::Propaganda),
+            ("aid", Mission::Aid),
+        ] {
+            let (gold, power) = k.cost(0);
+            let purse = &g.regions[r];
+            s += &Deed {
+                action: format!("order:{key}"),
+                icon: k.icon(),
+                title: k.title(),
+                effect: format!(
+                    "{}{}",
+                    t!("treaty.gold", gold),
+                    if power > 0 {
+                        format!(" · {}", t!("treaty.influence", power))
+                    } else {
+                        String::new()
+                    }
+                ),
+                cost: format!("+{}%", g.mission_gain(i, r, k)),
+                blocked: (purse.gold < gold || purse.power < power)
+                    .then(|| t!("happiness.not_enough_gold_or").into()),
+            }
+            .draw()
+        }
+        s += "</div>";
+        let heard = g.propaganda_pct(i);
+        if heard < 100 {
+            write!(
+                s,
+                "<p class='tip'>{}</p>",
+                if g.is_capital(i) {
+                    t!("happiness.their_capital", 100 - heard)
+                } else {
+                    t!("happiness.shelter", 100 - heard)
+                }
+            )
+            .unwrap()
+        }
+        if !g.partners(r, owner) {
+            s += &self.lookout();
+            s += &self.spy_reports();
+            s += &button(
+                "open:espionage",
+                "eye",
+                t!("espionage.missions"),
+                "secondary",
+            )
+        }
+        s + &button(
+            "open:peace",
+            "flag",
+            t!("dialogs.who_likes_you_most"),
+            "secondary",
+        )
     }
     fn trade_state(&self, b: usize) -> &'static str {
         let d = &self.g.diplomacy;
         let a = self.g.region;
         if d.barred(a, b) || d.barred(b, a) {
-            "Embargo"
+            t!("council.embargo")
         } else if d.block(a, b).is_some() {
-            "Trade closed"
+            t!("council.trade_closed")
         } else if d.pact(a, b) {
-            "Trade pact"
+            t!("treaty.trade_pact")
+        } else if self.g.human(b) {
+            t!("council.open_trade")
         } else {
-            "Open trade"
+            t!("word.trade")
         }
     }
     pub fn relations(&self) -> String {
@@ -158,17 +242,17 @@ impl App {
         let mut s = self.envoy(b);
         write!(
             s,
-            "<div class='line'><span>Our opinion of {}</span>{}</div>",
-            REGIONS[b],
+            "<div class='line'><span>{}</span>{}</div>",
+            t!("council.our_opinion", REGIONS[b]),
             score(d.opinion[a][b])
         )
         .unwrap();
         if g.human(a) {
             s += "<div class='choose-stance'>";
             for (key, value, title) in [
-                ("oppose", -30, "Oppose"),
-                ("neutral", 0, "Neutral"),
-                ("support", 60, "Support"),
+                ("oppose", -30, t!("council.oppose")),
+                ("neutral", 0, t!("stance.neutral")),
+                ("support", 60, t!("council.support")),
             ] {
                 write!(
                     s,
@@ -177,10 +261,16 @@ impl App {
                 )
                 .unwrap();
             }
-            s += "</div><small class='footnote'>Mutual support helps the diplomatic victory. Opposing a partner ends your trade pact.</small>";
+            s += &format!(
+                "</div><small class='footnote'>{}</small>",
+                t!("council.mutual_support_helps_diplomatic")
+            );
         }
         if g.human(b) {
-            s += "<p class='tip'>A player. Make a deal to trade with them.</p>";
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("council.player_sells_on_market")
+            );
         }
         let freight = g
             .trade
@@ -189,50 +279,58 @@ impl App {
             .filter(|s| s.visible(a) && s.visible(b))
             .count();
         if freight > 0 {
-            write!(s,"<button class='freight-row' data-action='open:routes'>{}<span><b>Shipments in transit · {freight}</b><small>They arrive even under an embargo</small></span>{}</button>",fleet::vehicle(3),icon("right")).unwrap()
+            write!(s, "<button class='freight-row' data-action='open:routes'>{}<span><b>{} · {freight}</b><small>{}</small></span>{}</button>", fleet::vehicle(3), t!("council.shipments_transit"), t!("council.they_arrive_even_under"), icon("right")).unwrap()
         }
 
         s += &self.passage_ties(b);
         for (key, kind) in [("alliance", Accord::Alliance), ("borders", Accord::Access)] {
             if d.bond(a, b, kind).is_some() {
                 let k = Policy::Break(kind);
-                write!(s,"<button class='policy' data-action='policy:{key}'><div><b>{}</b><small>{}</small></div>{}</button>",k.title(),if kind==Accord::Alliance{"They stop defending you"}else{"Their troops and cargo stop crossing your land"},icon("right")).unwrap()
+                write!(s, "<button class='policy' data-action='policy:{key}'><div><b>{}</b><small>{}</small></div>{}</button>", k.title(), if kind==Accord::Alliance{t!("council.they_stop_defending_you")}else{t!("council.their_troops_cargo_stop")}, icon("right")).unwrap()
             }
         }
         write!(s, "<h3>{}</h3>", self.trade_state(b)).unwrap();
         if let Some(reason) = d.block(a, b) {
             write!(s, "<p>{reason}. </p>").unwrap()
-        } else if !g.human(b) || d.pact(a, b) {
-            s += &button("trade:0", "coins", "Exchange goods", "secondary")
+        } else if g.human(b) {
+            s += &button(
+                &format!("barter:{b}"),
+                "coins",
+                t!("council.exchange_goods"),
+                "secondary",
+            )
         }
         let granted = d
             .passage
             .iter()
             .any(|p| p.owner == a && p.guest == b && p.until > g.now);
-        let revoke = granted.then_some(("revoke", Policy::Revoke, "Close your roads to them"));
+        let revoke = granted.then_some(("revoke", Policy::Revoke, t!("council.close_roads_them")));
         let (gold, influence) = Policy::Visit.cost();
-        let visit = format!("{gold} gold and {influence} influence · opinion +20 · once a day");
+        let visit = format!(
+            "{} · {} · {}",
+            t!("council.gold_influence", gold, influence),
+            t!("council.opinion_20"),
+            t!("council.once_day")
+        );
         let pact = format!(
-            "{} influence · no duties, +12 gold a day for both",
-            Policy::Pact.cost().1
+            "{} · {}",
+            t!("treaty.influence", Policy::Pact.cost().1),
+            t!("council.pact_gold")
         );
         let embargo = format!(
-            "{} influence · no more trade with them",
-            Policy::Embargo.cost().1
+            "{} · {}",
+            t!("treaty.influence", Policy::Embargo.cost().1),
+            t!("council.no_more_trade_them")
         );
         for (key, k, description) in [
             ("visit", Policy::Visit, visit.as_str()),
             if d.pact(a, b) {
-                (
-                    "leave",
-                    Policy::Withdraw,
-                    "Lose duty-free trade and 12 gold per day",
-                )
+                ("leave", Policy::Withdraw, t!("council.lose_pact_gold"))
             } else {
                 ("pact", Policy::Pact, pact.as_str())
             },
             if d.barred(a, b) {
-                ("lift", Policy::Lift, "Remove our restriction")
+                ("lift", Policy::Lift, t!("council.remove_our_restriction"))
             } else {
                 ("ban", Policy::Embargo, embargo.as_str())
             },
@@ -244,9 +342,14 @@ impl App {
                 continue;
             }
             let reason = g.policy_check(b, k).err();
-            write!(s,"<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>",if reason.is_some(){"disabled"}else{""},k.title(),reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(),icon("right")).unwrap()
+            write!(s, "<button class='policy' data-action='policy:{key}' {}><div><b>{}</b><small>{description}</small>{}</div>{}</button>", if reason.is_some(){"disabled"}else{""}, k.title(), reason.map(|msg|format!("<small class='missing'>{msg}</small>")).unwrap_or_default(), icon("right")).unwrap()
         }
-        s += &button("open:diplomacy", "branch", "All governments", "secondary");
+        s += &button(
+            "open:diplomacy",
+            "branch",
+            t!("council.all_governments"),
+            "secondary",
+        );
         s
     }
     pub fn policy(&mut self, key: &str) {
@@ -265,14 +368,17 @@ impl App {
             _ => return,
         };
         self.negotiating = true;
-        send(Command::ForeignPolicy(self.peer, k));
+        self.agree(Command::ForeignPolicy(self.peer, k));
     }
     pub fn fallout(&self, b: usize) -> String {
         let effects = self.conflicts(Some(b), &[]);
         if effects.is_empty() {
             String::new()
         } else {
-            format!("<div class='fallout'><b>If you attack</b>{effects}</div>")
+            format!(
+                "<div class='fallout'><b>{}</b>{effects}</div>",
+                t!("council.if_you_attack")
+            )
         }
     }
     /// Governments that change their view of you when the march leaves, worst first, and the
@@ -288,14 +394,14 @@ impl App {
             let mut ends = vec![];
             if v <= diplomacy::CLOSED && d.block(a, c).is_none() {
                 if d.pact(a, c) {
-                    ends.push("pact")
+                    ends.push(t!("council.ends_pact"))
                 }
-                ends.push("trade");
+                ends.push(t!("council.ends_trade"));
                 if d.passage
                     .iter()
                     .any(|p| p.owner == c && p.guest == a && g.passage_valid(&self.w, p))
                 {
-                    ends.push("passage")
+                    ends.push(t!("council.ends_passage"))
                 }
             }
             write!(
@@ -307,7 +413,7 @@ impl App {
                 if ends.is_empty() {
                     String::new()
                 } else {
-                    format!(" · ends {}", ends.join(", "))
+                    format!(" · {}", t!("council.finisce", ends.join(", ")))
                 },
                 tone(v),
                 d.opinion[c][a]

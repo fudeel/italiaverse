@@ -1,12 +1,16 @@
 {
   "starting_tokens": 40,
   "warehouse_capacity": 2500,
-  "deposit_per_day": 24,
-  "surplus_price": [0, 0, 0, 6, 5, 12, 9, 8],
+  "production": {
+    "common": [288, 288, 288, 0, 30, 0, 0, 0],
+    "rich": [1152, 1152, 1152, 96, 120, 48, 64, 72],
+    "setup_minutes": 360
+  },
+  "base_price": [0, 0, 0, 6, 5, 12, 9, 8],
+  "lesson": 5,
   "exchange": {
     "food_lot":24, "wood_lot":30, "stone_lot":36,
-    "spread":2, "base_freight":2, "km_per_gold":140,
-    "friendly_duty_pct":4, "neutral_duty_pct":10, "hostile_duty_pct":20
+    "base_freight":2, "km_per_gold":140
   },
   "packs": [
     {"code":"pocket", "coins":100, "cents":199},
@@ -47,15 +51,21 @@
     "jobs": {"gold":200},
     "attack": {"gold":50,"per_unit":5},
     "diplomacy": {"gold":40,"power":15},
-    "spy_secrets": {"gold":120,"power":6,"minutes":180},
+    "spy": {"gold":120,"power":4,"minutes":240},
     "spy_recon": {"gold":90,"power":4,"minutes":120},
     "spy_sabotage": {"gold":300,"power":20,"minutes":360},
     "spy_influence": {"gold":150,"power":8,"minutes":180},
+    "spy_revolt": {"gold":500,"power":30,"minutes":720},
     "propaganda": {"gold":90,"power":8},
     "aid": {"gold":250},
+    "meeting": {"gold":40,"power":4},
+    "home_aid": {"gold":150},
+    "guard": {"gold":150,"power":6},
     "reform": {"power":60},
     "policy_card": {"power":10},
     "visit": {"gold":100,"power":8},
+    "message": {"gold":50},
+    "deal": {"gold":50},
     "pact": {"power":15},
     "embargo": {"power":5},
     "ballistics": {"gold":250,"power":10},
@@ -68,6 +78,12 @@
     "automation": {"gold":550,"power":25},
     "weathercraft": {"gold":350,"power":14},
     "amphibious": {"gold":500,"power":22},
+    "agents": {"gold":250,"power":10},
+    "cover": {"gold":400,"power":18},
+    "subversion": {"gold":650,"power":30},
+    "informants": {"gold":250,"power":10},
+    "counterintelligence": {"gold":400,"power":18},
+    "double_agents": {"gold":600,"power":28},
     "campus": {"gold":600,"power":20},
     "satellite": {"gold":900,"power":30},
     "launch": {"gold":1500,"power":50}

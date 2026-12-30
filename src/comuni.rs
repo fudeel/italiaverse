@@ -180,10 +180,11 @@ impl World {
     /// The outline of a local area: the rings of its comuni joined along the borders they
     /// share, so only the area's own edges and holes remain.
     pub fn outline(&self, a: usize) -> Vec<Vec<Point>> {
-        let refs: Vec<i32> = self
-            .comuni
-            .iter()
-            .filter(|c| c.area == a)
+        self.union(self.comuni.iter().filter(|c| c.area == a))
+    }
+    /// The outline of any group of comuni.
+    pub fn union<'a>(&self, group: impl Iterator<Item = &'a Comune>) -> Vec<Vec<Point>> {
+        let refs: Vec<i32> = group
             .flat_map(|c| c.rings.iter().flatten().copied())
             .collect();
         let mut uses = BTreeMap::new();

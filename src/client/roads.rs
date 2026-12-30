@@ -1,6 +1,13 @@
 //! Planned routes, passage rights and negotiation. Previews use the same rules as the host.
-use super::{art::crest, peek::Peek, *};
-use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, plural, request_cost};
+use super::{
+    art::crest,
+    barter::Partner,
+    economy::BARTER,
+    map::{ASSAULT, MARCH},
+    peek::Peek,
+    *,
+};
+use crate::passage::{MAX_PASSAGE, PASSAGE_DAYS, Travel, WELCOME, request_cost};
 use crate::shipping::Trip;
 use std::fmt::Write;
 
@@ -23,30 +30,29 @@ impl App {
         let to = o.junction.unwrap_or_else(|| self.w.depot(o.to));
         format!("{} → {}", self.place(from), self.place(to))
     }
-    /// The cargo route of the exchange being drafted.
-    pub fn planned(&self) -> Option<(Travel, usize, usize)> {
-        let d = self.deal.filter(|_| self.dialog == "exchange")?;
-        let (a, b) = d.endpoints();
+    /// The road between the two own provinces in the form that moves goods.
+    fn planned(&self) -> Option<(Travel, usize, usize)> {
+        let open = self.layer == 1 && self.show && self.economy_tab == BARTER;
+        if !open || self.tracking.is_some() || self.swap.with != Partner::Own {
+            return None;
+        }
+        let (from, to) = self.leg()?;
+        let r = self.g.region;
         let travel = Travel::Cargo {
-            region: d.region,
-            partner: d.partner,
+            region: r,
+            partner: r,
         };
-        Some((travel, a, b))
+        Some((travel, from, to))
     }
-    /// Color of the leg that enters an area: home roads, open foreign roads, the target or
-    /// a trespass.
-    fn leg_hue(&self, target: Option<usize>, area: usize, closed: &[usize]) -> &'static str {
-        let province = self.w.areas[area].province;
+    /// Color of the leg that enters an area: a trespass, an attack or a march, like the lines of
+    /// troops on their way.
+    fn leg_hue(attack: bool, area: usize, closed: &[usize]) -> &'static str {
         if closed.contains(&area) {
             "#ff6b6b"
-        } else if !self.w.land(area) {
-            "#8fdcff"
-        } else if target == Some(province) {
-            "#ff9b78"
-        } else if self.g.owns(province) {
-            "#9af0ca"
+        } else if attack {
+            ASSAULT
         } else {
-            "#c9b8ff"
+            MARCH
         }
     }
     /// Draw the whole planned road, start to finish. Legs that trespass turn red.
@@ -57,7 +63,7 @@ impl App {
             let (trip, closed) = self.g.march_route(&self.w, from, to, travel);
             let label = match closed.len() {
                 0 => (duration(trip.duration(self.g.rules.travel_pct)), "#68ffec"),
-                n => (format!("{} closed", plural(n, "area")), "#ff8f8f"),
+                n => (t!("market.closed", t!("count.areas", n)), "#ff8f8f"),
             };
             let hue = |a: usize| {
                 if closed.contains(&a) {
@@ -69,30 +75,32 @@ impl App {
             self.draw_road(&mut line, &trip, hue, label, 0.);
             self.draw_closed(&mut line, &mut closures, &closed);
         } else if let Some(p) = self.plan() {
-            let target = p.attack.then(|| self.w.areas[p.to].province);
             let mut label = duration(p.minutes);
-            let mut tone = self.leg_hue(target, *p.trip.stops.last().unwrap(), &[]);
-            if let Some((i, _)) = p.barred {
+            let mut tone = Self::leg_hue(p.attack, *p.trip.stops.last().unwrap(), &[]);
+            let wall = self.g.neutral_wall(&self.w, self.g.region, &p.closed);
+            if let Some((i, _)) = p.barred.as_ref().filter(|_| wall.is_none()) {
+                let i = *i;
                 let stands = !self.g.owns(i) && self.g.has_port(i);
-                label += if stands {
-                    " · port stands"
+                let why = if stands {
+                    t!("roads.port_stands")
                 } else {
-                    " · no port"
+                    t!("roads.no_port")
                 };
+                write!(label, " · {why}").unwrap();
                 tone = "#ff8f8f"
             } else if !p.closed.is_empty() {
-                label += " · no passage";
+                write!(label, " · {}", t!("roads.no_passage")).unwrap();
                 tone = "#ff8f8f"
             } else if let Some(b) = self.battle(&p) {
                 if b.won() {
-                    write!(label, " · win, {} left", count(b.survivors)).unwrap();
+                    write!(label, " · {}", t!("roads.win", count(b.survivors))).unwrap();
                     tone = "#8df0b4";
                     if !self.w.junction(p.to) && crate::camp::humans(p.army) == 0 {
-                        label += ", cannot take the city";
+                        write!(label, ", {}", t!("roads.on_foot")).unwrap();
                         tone = "#ffd38a"
                     }
                 } else {
-                    label += " · defeat";
+                    write!(label, " · {}", t!("roads.defeat")).unwrap();
                     tone = "#ff8f8f"
                 }
             }
@@ -104,8 +112,11 @@ impl App {
                 }),
                 _ => None,
             };
-            let hue = |a: usize| self.leg_hue(target, a, &p.closed);
-            self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.));
+            // Troops that attack where they stand take no road.
+            if p.trip.stops.len() > 1 {
+                let hue = |a: usize| Self::leg_hue(p.attack, a, &p.closed);
+                self.draw_road(&mut line, &p.trip, hue, (label, tone), along.unwrap_or(0.))
+            }
             if let Some((road, time)) = self.conquest(&p) {
                 self.draw_conquest(
                     &mut line,
@@ -122,6 +133,11 @@ impl App {
             .unwrap()
         } else {
             self.peek_route(&mut line);
+        }
+        // The next step starts where the troops will be, so that place stands out all the time.
+        if let Some(from) = self.source().and_then(|s| self.outlook(s)) {
+            let (x, y) = self.spot(from.here);
+            write!(line, r##"<g class="onward" transform="translate({x} {y}) scale({})"><circle class="wave" r="20"/><circle r="13"/><path d="M0 -20V-11M0 20V11M-20 0H-11M20 0H11"/><text x="-26" y="5">{}</text></g>"##, 1. / self.scale, t!("command.next_from_here")).unwrap()
         }
         html("route", &line);
         html("closures", &closures);
@@ -156,7 +172,7 @@ impl App {
                     return None;
                 }
                 let city = self.w.places[i].city().to_owned();
-                (way(&rest), *rest.last()?, "#ffd38a", city)
+                (way(&rest), *rest.last()?, ASSAULT, city)
             }
             Peek::Crew(from, to) => {
                 let a = self.crew(from, to)?;
@@ -166,14 +182,14 @@ impl App {
             }
             _ => return None,
         };
-        write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{d}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
+        write!(line, r##"<path d="{d}" stroke="#08192b" stroke-width="7" stroke-opacity=".85"/><path class="tracked-path" d="{d}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
         self.draw_flag(line, end, hue, (&label, hue));
         Some(())
     }
     /// The end of a route and what waits there.
     fn draw_flag(&self, line: &mut String, (x, y): Point, hue: &str, (label, tone): (&str, &str)) {
         let half = label.chars().count() as i32 * 4 + 10;
-        write!(line,r##"<g class="endpoint" transform="translate({x} {y}) scale({})"><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##,1./self.scale,half*2).unwrap();
+        write!(line, r##"<g class="endpoint" transform="translate({x} {y}) scale({})"><circle r="7" fill="{hue}" stroke="#0a1e2f" stroke-width="3"/><g transform="translate(0 -34)"><rect x="-{half}" y="-13" width="{}" height="26" rx="8" fill="#081d32" stroke="{tone}"/><text y="4" fill="{tone}">{label}</text></g></g>"##, 1./self.scale, half*2).unwrap();
     }
     fn draw_road(
         &self,
@@ -205,7 +221,7 @@ impl App {
         )
         .unwrap();
         for (hue, run) in runs {
-            write!(line,r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
+            write!(line, r##"<path class="tracked-path" d="{run}" stroke="{hue}" stroke-linecap="round" stroke-width="3.6" stroke-dasharray=".1 9"/>"##).unwrap();
         }
         let (sx, sy) = points[0];
         let end = hue(*trip.stops.last().unwrap());
@@ -223,8 +239,8 @@ impl App {
         let points: Vec<Point> = road.iter().map(|&a| self.spot(a)).collect();
         let d = way(&points);
         let (x, y) = *points.last().unwrap();
-        let tone = if wins { "#ffd38a" } else { "#ff8f8f" };
-        write!(line,r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##).unwrap()
+        let tone = if wins { ASSAULT } else { "#ff8f8f" };
+        write!(line, r##"<path d="{d}" stroke="#08192b" stroke-width="6" stroke-opacity=".8"/><path d="{d}" stroke="{tone}" stroke-width="2.6" stroke-dasharray="5 6" stroke-linecap="round"/><g transform="translate({x} {y}) scale({z})"><circle r="8" fill="#2a1a10" stroke="{tone}" stroke-width="2.4"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="{tone}" stroke-width="2.4"/></g>"##).unwrap()
     }
     fn draw_closed(&self, line: &mut String, closures: &mut String, closed: &[usize]) {
         let z = 1. / self.scale;
@@ -232,13 +248,13 @@ impl App {
             let p = self.w.areas[a].province;
             // A harbor has no land to shade.
             if self.w.land(a) {
-                write!(closures,r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap()
+                write!(closures, r##"<use href="#a{a}" clip-path="url(#c{p})" fill="url(#closed)" stroke="#ff6b6b" stroke-width="1.6" vector-effect="non-scaling-stroke"/>"##).unwrap()
             }
             let (x, y) = self.spot(a);
-            write!(line,r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · no passage</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##,self.w.areas[a].name,REGIONS[self.g.area_owner(&self.w,a)]).unwrap();
+            write!(line, r##"<g transform="translate({x} {y}) scale({z})"><title>{} · {} · {}</title><circle r="8" fill="#3a0d16" stroke="#ff6b6b" stroke-width="2.4"/><path d="M-4 0H4" stroke="#ff6b6b" stroke-width="3"/></g>"##, self.w.areas[a].name, REGIONS[self.g.area_owner(&self.w,a)], t!("roads.no_passage")).unwrap();
         }
     }
-    /// Fit the whole planned route into the map. Plans dock over the inspector, beside it.
+    /// Fit the whole road between the two provinces into the map, beside the panel.
     pub fn frame_route(&mut self) {
         let Some((travel, from, to)) = self.planned() else {
             return;
@@ -250,39 +266,6 @@ impl App {
         self.labels();
         self.movement()
     }
-    fn stops(&self, trip: &Trip, closed: &[usize]) -> String {
-        let g = &self.g;
-        trip.stops
-            .iter()
-            .map(|&a| {
-                let owner = g.area_owner(&self.w, a);
-                let sea = self.w.ground(a) == crate::areas::Ground::Sea;
-                let class = if closed.contains(&a) {
-                    "closed"
-                } else if sea {
-                    "sea"
-                } else if owner == g.region {
-                    "own"
-                } else {
-                    "foreign"
-                };
-                format!(
-                    r#"<span class="{class}" title="{}">{}</span>"#,
-                    if sea { "Open sea" } else { REGIONS[owner] },
-                    self.w.areas[a].name
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("<i>›</i>")
-    }
-    /// Every stop, folded away. The map already draws them.
-    fn stop_list(&self, trip: &Trip, closed: &[usize]) -> String {
-        format!(
-            "<details class='stops'><summary>{}</summary><p>{}</p></details>",
-            plural(trip.stops.len(), "stop"),
-            self.stops(trip, closed)
-        )
-    }
     /// One passage request to every government whose areas are closed.
     pub fn offers(&self, closed: &[usize]) -> String {
         self.g
@@ -290,10 +273,6 @@ impl App {
             .into_iter()
             .map(|(owner, areas)| self.passage_offer(owner, &areas))
             .collect()
-    }
-    /// The stops of a route, then one request to every owner whose areas are closed.
-    pub fn waypoints(&self, trip: &Trip, closed: &[usize]) -> String {
-        self.stop_list(trip, closed) + &self.offers(closed)
     }
     /// One request to a government, with its expected answer.
     pub fn passage_offer(&self, owner: usize, areas: &[usize]) -> String {
@@ -313,21 +292,22 @@ impl App {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            "<button type='button' class='diplomat passage' data-action='passage:{owner}:{list}' title='{names} · open for {PASSAGE_DAYS} days' {}>{}<span><b>Ask {} for passage</b><small class='{}'>{}</small></span><strong>{} influence</strong></button>",
+            "<button type='button' class='diplomat passage' data-action='passage:{owner}:{list}' title='{names} · {}' {}>{}<span><b>{}</b><small class='{}'>{}</small></span><strong>{}</strong></button>",
+            t!("roads.open_days", PASSAGE_DAYS),
             if reason.is_some() { "disabled" } else { "" },
             crest(owner),
-            REGIONS[owner],
+            t!("roads.ask_passage", REGIONS[owner]),
             if reason.is_none() && likely {
                 "positive"
             } else {
                 "missing"
             },
             reason.unwrap_or_else(|| if likely {
-                "They will probably agree".into()
+                t!("roads.they_will_probably_agree").into()
             } else {
-                "They will probably refuse".into()
+                t!("roads.they_will_probably_refuse").into()
             }),
-            request_cost(areas.len()).1
+            t!("treaty.influence", request_cost(areas.len()).1)
         )
     }
     /// Passage between the commanding region and another government, both ways.
@@ -342,9 +322,12 @@ impl App {
                 .count()
         };
         format!(
-            "<h3>Passage</h3><div class='line'><span>Open to you</span><b>{}</b></div><div class='line'><span>Open to them</span><b>{}</b></div>",
-            plural(count(b, a), "area"),
-            plural(count(a, b), "area")
+            "<h3>{}</h3><div class='line'><span>{}</span><b>{}</b></div><div class='line'><span>{}</span><b>{}</b></div>",
+            t!("treaty.passage"),
+            t!("roads.open_you"),
+            t!("count.areas", count(b, a)),
+            t!("roads.open_them"),
+            t!("count.areas", count(a, b))
         )
     }
 }

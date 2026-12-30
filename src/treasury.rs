@@ -21,7 +21,7 @@ pub struct Treasury {
 }
 
 /// One region's daily accounts. Every number is in gold per day.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Budget {
     pub taxes: i64,
     pub upkeep: i64,
@@ -44,6 +44,9 @@ impl Budget {
 impl Game {
     /// Tax revenue of a province with its owner's policies.
     pub fn province_taxes(&self, i: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.taxes;
+        }
         self.taxes_at(i, self.provinces[i].taxes)
     }
     /// Tax revenue of a province at another tax rate, for the tax slider.
@@ -55,10 +58,14 @@ impl Game {
             ..p.clone()
         }
         .revenue(self.scale);
-        revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100
+        let full = revenue * self.rules.revenue_pct as i64 / 100 * (100 + m.tax) / 100;
+        full * self.vigor(p.owner, self.closing()) / 100
     }
     /// Garrison upkeep of a province with its owner's policies.
     pub fn province_upkeep(&self, i: usize) -> i64 {
+        if let Some(page) = self.books.provinces.get(&i) {
+            return page.upkeep;
+        }
         let p = &self.provinces[i];
         let m = self.mods(p.owner);
         let base = match self.scale {
@@ -67,12 +74,15 @@ impl Game {
             }
             Scale::Legacy => p.troops as i64 / 500,
         };
-        base * (100 + m.upkeep) / 100
+        base * (100 + m.upkeep) / 100 * self.appetite(p.owner) / 100
     }
     pub fn province_income(&self, i: usize) -> i64 {
         self.province_taxes(i) - self.province_upkeep(i)
     }
     pub fn budget(&self, r: usize) -> Budget {
+        if let Some(budget) = self.books.regions.get(&r) {
+            return *budget;
+        }
         let mut l = Budget {
             pacts: self.pact_income(r),
             ..Default::default()
@@ -89,10 +99,18 @@ impl Game {
                 .nodes
                 .values()
                 .filter(|n| n.occupier == Some(r))
-                .map(|n| i64::from(crate::camp::count(n.army)))
+                .map(|n| n.army)
+                .chain(
+                    self.network
+                        .guests
+                        .iter()
+                        .filter(|g| g.region == r)
+                        .map(|g| g.army),
+                )
+                .map(|army| i64::from(crate::camp::count(army)))
                 .sum();
-            l.upkeep +=
-                away * crate::catalog::item("upkeep").gold * (100 + self.mods(r).upkeep) / 100;
+            let gold = away * crate::catalog::item("upkeep").gold;
+            l.upkeep += gold * (100 + self.mods(r).upkeep) / 100 * self.appetite(r) / 100;
         }
         for t in &self.treasury.tributes {
             if t.to == r {
@@ -109,7 +127,7 @@ impl Game {
         for r in 0..20 {
             let gold = self.regions[r].gold + self.income(r);
             let limit = self.trade.gold_limit(r);
-            let influence = self.rules.influence_daily + self.mods(r).influence;
+            let influence = self.influence_income(r);
             let region = &mut self.regions[r];
             region.gold = gold.clamp(0, limit);
             region.power = (region.power + influence).clamp(0, MAX_FUNDS)

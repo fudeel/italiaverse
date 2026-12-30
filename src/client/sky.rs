@@ -1,15 +1,17 @@
-//! The weather lens: the sky over every province, what it does to each kind of troops and the
-//! forecast for the next day. The rules are in `src/weather.rs`.
-use super::{art::icon, *};
+//! The weather lens: the sky over every province and the forecast for the next day. What the
+//! sky does to each kind of troops is in the Troops view. The rules are in `src/weather.rs`.
+use super::{art::icon, ui::button, *};
 use crate::{
     camp::FOOT,
     weather::{SLOT, WEATHERS, Weather},
 };
 use std::fmt::Write;
 
-pub const ICONS: [&str; 5] = ["sun", "rain", "storm", "fog", "snow"];
+pub const ICONS: [&str; 6] = ["sun", "rain", "storm", "fog", "snow", "cloud"];
 /// Land colors of the lens. Each also differs in brightness.
-pub const TONES: [&str; 5] = ["#dfe08f", "#3f8edb", "#5b3fa8", "#8fa0ad", "#f2f8ff"];
+pub const TONES: [&str; 6] = [
+    "#dfe08f", "#3f8edb", "#5b3fa8", "#8fa0ad", "#f2f8ff", "#b9c2a0",
+];
 /// Slots of the forecast on the panel: one day.
 const AHEAD: i64 = 8;
 
@@ -17,10 +19,13 @@ const AHEAD: i64 = 8;
 pub fn shift(pct: i64) -> String {
     format!("{}{}%", if pct < 0 { "−" } else { "+" }, pct.abs())
 }
-/// The colors of the lens.
-pub fn legend() -> String {
+/// The colors of the lens. Only the real weather has gray skies.
+pub fn legend(real: bool) -> String {
     let mut s = String::from("<span class='key ties skies'>");
-    for sky in WEATHERS {
+    for sky in WEATHERS
+        .into_iter()
+        .filter(|&sky| real || sky != Weather::Cloudy)
+    {
         write!(
             s,
             "<span><i style='background:{}'></i>{}</span>",
@@ -52,14 +57,15 @@ fn effect(change: i64, good: bool) -> String {
     }
 }
 impl App {
-    /// The panel of a province: its weather now, what that means for troops, and the forecast.
+    /// The panel of a province: its weather now and the forecast.
     pub fn skies(&self, i: usize) -> String {
         let g = &self.g;
         let sky = g.weather(i, g.now);
         // The minute this weather ends, if the forecast reaches that far.
-        let first = g.now - g.now.rem_euclid(SLOT);
-        let change = (1..=AHEAD)
-            .map(|k| first + k * SLOT)
+        let slot = g.slot();
+        let first = g.now - g.date(g.now).rem_euclid(slot);
+        let change = (1..=AHEAD * SLOT / slot)
+            .map(|k| first + k * slot)
             .find(|&t| g.weather(i, t) != sky);
         let mut s = format!(
             "<div class='sky-now' data-sky='{}'>{}<div><b>{}</b><small>{}</small></div></div>",
@@ -67,30 +73,66 @@ impl App {
             icon(ICONS[sky as usize]),
             sky.name(),
             match change {
-                Some(t) => format!("Until {} · then {}", time(t), g.weather(i, t).name()),
-                None => "All day".into(),
+                Some(t) => format!(
+                    "{} · {}",
+                    t!("sky.until", time(g, t)),
+                    t!("sky.then", g.weather(i, t).name())
+                ),
+                None => t!("sky.all_day").into(),
             }
         );
-        s += "<div class='forecast' aria-label='Forecast'>";
+        s += &format!("<div class='forecast' aria-label='{}'>", t!("sky.forecast"));
         for k in 0..AHEAD {
             let t = first + k * SLOT;
             let w = g.weather(i, t);
             write!(
                 s,
                 "<span title='{} · {}' data-sky='{}'><small>{}</small>{}</span>",
-                time(t),
+                time(g, t),
                 w.name(),
                 ICONS[w as usize],
-                if k == 0 { "Now".into() } else { time(t) },
+                if k == 0 {
+                    t!("sky.now").into()
+                } else {
+                    time(g, t)
+                },
                 icon(ICONS[w as usize])
             )
             .unwrap()
         }
-        s += "</div><h3>What it does to troops</h3>";
-        if sky == Weather::Clear {
-            s += "<p class='tip'>Nothing. Everyone marches and fights as usual.</p>"
+        s += "</div>";
+        if let Some(report) = &g.report {
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                match g.reported(i, g.date(g.now)) {
+                    Some(_) => t!(
+                        "sky.real",
+                        time(g, report.at - g.epoch),
+                        "<a href='https://www.met.no/en' target='_blank' rel='noopener'>MET Norway</a>"
+                    ),
+                    None => t!("sky.not_real_now").into(),
+                }
+            )
         }
-        s += "<div class='sky-units'><span></span><small>March</small><small>Attack</small><small>Sight</small>";
+        s
+    }
+    /// What the weather of a province does to the troops there, a page of the Army tab.
+    pub fn elements(&self, i: usize) -> String {
+        let g = &self.g;
+        let sky = g.weather(i, g.now);
+        let mut s = format!("<h3>{} · {}</h3>", t!("sky.what_does_troops"), sky.name());
+        if sky.fair() {
+            s += &format!(
+                "<p class='tip'>{}</p>",
+                t!("sky.nothing_everyone_marches_fights")
+            )
+        }
+        s += &format!(
+            "<div class='sky-units'><span></span><small>{}</small><small>{}</small><small>{}</small>",
+            t!("command.march_2"),
+            t!("word.attack"),
+            t!("sky.sight")
+        );
         for u in 0..BRANCHES {
             let march = sky.march()[u] - 100;
             let force = sky.strength()[u] as i64 - 100;
@@ -98,30 +140,41 @@ impl App {
             write!(
                 s,
                 "<div title='{}'>{}<span>{}</span></div>{}{}<b class='{}'>{range}</b>",
-                if FOOT[u] { "On foot" } else { "Vehicle" },
+                if FOOT[u] {
+                    t!("sky.foot")
+                } else {
+                    t!("sky.vehicle")
+                },
                 barracks::model(MODELS[u]),
-                UNITS[u],
+                unit(u),
                 effect(march, march < 0),
                 effect(force, force > 0),
                 if range < fair { "negative" } else { "" }
             )
             .unwrap()
         }
-        s += "</div><p class='tip'>For a march, + means more time. Sight counts the intersections ahead that troops see. Garrisons fight from shelter, so the weather never changes their defense.</p>";
+        s += &format!(
+            "</div><p class='tip'>{}</p>",
+            t!("sky.march_means_more_time")
+        );
         let missing: Vec<_> = (0..BRANCHES)
             .filter(|&u| u > 2 && !self.trains(g.region, u))
-            .map(|u| UNITS[u].to_lowercase())
+            .map(|u| t!("word.lower", unit(u)))
             .collect();
         if !missing.is_empty() {
             write!(
                 s,
-                "<button class='row' data-action='open:research'>{}<div><b>Troops for bad weather</b><small>Research unlocks {}</small></div>{}</button>",
+                "<button class='row' data-action='open:research'>{}<div><b>{}</b><small>{}</small></div>{}</button>",
                 icon("branch"),
-                missing.join(" and "),
+                t!("sky.troops_bad_weather"),
+                t!("sky.research_unlocks", missing
+.into_iter()
+.reduce(|a, b| t!("sky.and", a, b))
+.unwrap_or_default()),
                 icon("right")
             )
             .unwrap()
         }
-        s
+        s + &button("tab:3", "swords", t!("word.back"), "secondary")
     }
 }

@@ -1,4 +1,6 @@
 use super::*;
+/// The Economy tab of the workers.
+pub const LABOR: usize = 3;
 pub const PEOPLE: [&str; 6] = ["farmer", "logger", "mason", "worker", "ship", "worker"];
 impl App {
     pub fn reset_selection(&mut self) {
@@ -9,6 +11,7 @@ impl App {
         self.steering = false;
         self.siege = None;
         self.building = None;
+        self.yard = false;
         self.group = None;
         self.tax_draft = None;
         self.qty = 0;
@@ -32,9 +35,19 @@ impl App {
             self.focus(self.selected);
         }
         self.view();
-        self.tab = 1;
+        self.tab = self.front();
         self.node = None;
         self.redraw()
+    }
+    /// The tab that a province opens with.
+    pub fn front(&self) -> usize {
+        if self.layer == TROOPS { 3 } else { 1 }
+    }
+    /// Buildings are managed in the Region view, those of the army also among the troops.
+    pub fn settle_layer(&mut self) {
+        if self.layer != TROOPS {
+            self.layer = 3
+        }
     }
     /// Choose troops at the current place. An order in review keeps its destination.
     pub fn choose_force(&mut self, a: Army) {
@@ -47,7 +60,7 @@ impl App {
     pub fn group_select(&mut self, r: usize) -> bool {
         let n = self.g.camps[self.selected].group(r);
         if n == 0 {
-            notice("Choose a group that has workers");
+            notice(t!("field.choose_group_has_workers"));
             return false;
         }
         if self.group != Some(r) {
@@ -55,7 +68,7 @@ impl App {
             self.qty = n;
             self.group = Some(r)
         }
-        self.tab = 2;
+        self.economy_tab = LABOR;
         true
     }
     /// A click on a town: where selected troops or workers go, else the town to look at.
@@ -64,12 +77,12 @@ impl App {
             return self.command(self.w.depot(i));
         }
         self.aim = None;
-        if self.layer != 3 || self.selected == i || self.group.is_none() {
+        if self.layer != 1 || self.selected == i || self.group.is_none() {
             self.pick(i, false);
             return;
         }
         if !self.g.owns(i) {
-            notice("Workers need a town of yours");
+            notice(t!("field.workers_need_town_yours"));
             return;
         }
         send(Command::Workers {
@@ -82,19 +95,29 @@ impl App {
     }
     /// Attack or reach the town on the panel with the army of another town.
     pub fn send_from(&mut self, from: usize) {
-        let to = self.w.depot(self.selected);
-        self.layer = 3;
+        self.sortie(from, self.w.depot(self.selected))
+    }
+    /// Send the garrison of a town to a place.
+    pub fn sortie(&mut self, from: usize, to: usize) {
+        self.layer = TROOPS;
         self.pick(from, false);
         self.choose_force(self.g.camps[from].army);
         self.command(to);
         self.redraw()
     }
-    pub fn interact(&mut self, key: &str, i: usize, _x: f32, _y: f32) {
-        if self.layer != 3 {
+    pub fn interact(&mut self, key: &str, i: usize) {
+        // Workers are sent around in the Economy view, soldiers in the Troops view.
+        let view = match key {
+            "clear" => self.layer,
+            "hands" | "group" | "more" | "fewer" | "whole" => 1,
+            _ => TROOPS,
+        };
+        if self.layer != view {
             return;
         }
         if key == "soldiers" || key == "hands" {
-            if !self.g.owns(i) {
+            let army = self.g.troops_of(&self.w, self.w.depot(i), self.g.region);
+            if !self.g.owns(i) && (key == "hands" || count(army) == 0) {
                 return;
             }
             if key == "soldiers" {
@@ -102,20 +125,20 @@ impl App {
                 let target = self.target;
                 if self.selected != i || self.node.is_some() || count(self.force) == 0 {
                     self.pick(i, false);
-                    self.choose_force(self.g.camps[i].army);
+                    self.choose_force(army);
                     self.target = target
                 }
             } else {
                 self.pick(i, false);
-                self.tab = 2;
-                self.reset_selection();
+                self.economy_tab = LABOR;
                 if self.g.camps[i].idle() > 0 {
                     self.group_select(IDLE);
                 }
             }
         } else {
             let id = self.selected;
-            if !self.g.owns(id) {
+            let troops = matches!(key, "clear" | "unit" | "portion") && self.controls_source();
+            if !self.g.owns(id) && !troops {
                 return;
             }
             let c = &self.g.camps[id];
@@ -136,8 +159,8 @@ impl App {
                 "group" => {
                     if self.group == Some(i) {
                         self.reset_selection()
-                    } else if !self.group_select(i) {
-                        self.tab = 2
+                    } else {
+                        self.group_select(i);
                     }
                 }
                 "more" | "fewer" | "whole" => {
@@ -154,41 +177,5 @@ impl App {
             }
         }
         self.redraw()
-    }
-    /// Troops or workers dragged onto the map take the order at the drop.
-    pub fn drop_order(&mut self, data: &str, x: f32, y: f32) {
-        self.aim = None;
-        if self.layer != 3 {
-            return;
-        }
-        let Some((origin, target)) = data.split_once('|') else {
-            return;
-        };
-        let parts = |s: &str| {
-            s.split_once(':')
-                .and_then(|(_, n)| n.parse::<usize>().ok())
-                .unwrap_or_default()
-        };
-        let n = parts(origin);
-        let j = parts(target);
-        match origin.split(':').next().unwrap() {
-            "station" => {
-                if self.node != Some(n) || count(self.force) == 0 {
-                    self.deselect();
-                    self.select_action("station", "", n);
-                }
-            }
-            "column" => {
-                if self.column != Some(n as u32) {
-                    self.select_column(n as u32)
-                }
-            }
-            key => self.interact(key, n, x, y),
-        }
-        if target.starts_with("node:") {
-            self.command(j)
-        } else if target.starts_with("pick:") {
-            self.destination(j)
-        }
     }
 }

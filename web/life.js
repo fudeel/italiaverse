@@ -162,7 +162,7 @@ export function wildlife(map,roads,lanes,buoys,volcanoes,towns) {
       const p=at(x,y,z);
       if(inside(view,p,size*zoom*14+20))pieces.add(name,...p,size*zoom,angle+yaw,more);
     };
-    for(const [i,cloud] of clouds.entries()) {
+    if(view.sky)for(const [i,cloud] of clouds.entries()) {
       const x=((cloud.x+950+t*cloud.speed)%1900)-950;
       // Clouds keep to the open sea and thin out as the camera comes down.
       const size=cloud.size*smooth(-10,-48,map.shore(x,cloud.z))*smooth(2.7,1.7,zoom)*smooth(.35,.7,zoom+.2);
@@ -230,12 +230,13 @@ export function mist(view,el) {
     near(node,(x,y)=>banks.push({x,y,seed:i*1.9,hue:[.50,.45,.36],alpha:.085*thin}));
   for(const [i,node] of document.querySelectorAll("#fumes .smoulder").entries())
     near(node,(x,y)=>embers.push({x,y,seed:i*.37%1}));
-  for(const [i,node] of document.querySelectorAll("#showers>[data-size]").entries())
+  if(view.sky)for(const [i,node] of document.querySelectorAll("#showers>[data-size]").entries())
     near(node,(x,y)=>showers.push({x,y,kind:node.dataset.sky,seed:hash(i,3),
       reach:Number(node.dataset.size)*1.15*view.zoom}));
   return {banks,embers,showers};
 }
-// The weather over one local area: a low bank of fog, or a cloud and whatever falls from it.
+// The weather over one local area: a low bank of fog, or a cloud and whatever falls from it, if
+// anything does.
 export function shower(points,{x,y,kind,seed,reach},t,view) {
   const z=y/view.pitch,snow=kind==="snow",storm=kind==="storm",tall=16+Math.min(70,reach*.7);
   const soft=(n,high,size,shade,alpha)=>{
@@ -244,6 +245,7 @@ export function shower(points,{x,y,kind,seed,reach},t,view) {
       points.push(x+r*Math.cos(a)+reach*.12*Math.sin(t*.13+a),high+5*Math.sin(t*.3+a),z+r*Math.sin(a),size,...shade,alpha);
     }
   };
+  if(kind==="cloud")return soft(4,tall,24+reach*1.6,[.60,.66,.74],.20);
   if(kind==="fog")return soft(5,8+reach*.08,24+reach*1.5,[.90,.94,.98],view.zoom>5?.15:.21);
   soft(3,tall,24+reach*1.5,snow?[.80,.86,.94]:storm?[.13,.14,.24]:[.27,.35,.47],storm?.40:snow?.15:.28);
   const n=Math.round(Math.max(2,Math.min(snow?22:storm?20:14,reach*(snow?.34:storm?.32:.24)))),speed=snow?.16:storm?1.5:1.15;

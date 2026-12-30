@@ -1,3 +1,4 @@
+//! Signing in and everything a player can change about their account.
 use super::*;
 
 pub(super) struct User {
@@ -7,6 +8,13 @@ pub(super) struct User {
     pub created: i64,
     pub recovery: bool,
     pub admin: bool,
+    /// Whether the player opened the link that came to their address.
+    pub verified: bool,
+    /// Whether there is a password. Without one the player signs in with Google.
+    pub password: bool,
+    pub google: bool,
+    /// Whether they signed in only a moment ago.
+    pub fresh: bool,
 }
 pub(super) fn email(v: &Value) -> Result<String> {
     let value = field(v, "email")?.trim().to_ascii_lowercase();
@@ -20,16 +28,34 @@ pub(super) fn email(v: &Value) -> Result<String> {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b".-_+@".contains(&c))
     {
-        return Err(Error::invalid("Enter a valid email address."));
+        return Err(Error::invalid(t!("auth.enter_valid_email_address")));
     }
     Ok(value)
+}
+/// What somebody signs in with. The first administrator has a user name instead of an address,
+/// and no player can choose one.
+pub(super) fn identity(v: &Value) -> Result<String> {
+    let value = field(v, "email")?.trim().to_ascii_lowercase();
+    if value.contains('@') {
+        return email(v);
+    }
+    if value.is_empty() || value.len() > 40 {
+        return Err(Error::invalid(t!("auth.enter_email_address")));
+    }
+    Ok(value)
+}
+/// The address after a change of profile. A user name stays until it becomes an address.
+pub(super) fn address(v: &Value, now: &str) -> Result<String> {
+    if v["email"] == now {
+        Ok(now.to_owned())
+    } else {
+        email(v)
+    }
 }
 pub(super) fn name(v: &Value) -> Result<&str> {
     let s = field(v, "name")?.trim();
     if !versalis::lobby::valid_name(s) {
-        return Err(Error::invalid(
-            "Use 1–20 letters, digits, spaces, dots, underscores or dashes.",
-        ));
+        return Err(Error::invalid(t!("auth.use_1_20_letters")));
     }
     Ok(s)
 }
@@ -55,12 +81,16 @@ pub(super) fn session(req: &Request, cfg: &Config) -> String {
         .map_or("", |(_, v)| v);
     crypto::digest(token)
 }
+/// How long a session lasts, in seconds.
+const AGE: i64 = 30 * 24 * 3600;
 pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
     Ok(db
         .query_row(
-            "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL,EXISTS(SELECT 1 FROM admins WHERE account_id=a.id) FROM accounts a
-        JOIN sessions s ON a.id=s.account_id WHERE s.token_hash=?1 AND s.expires>?2 AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
-            params![session, now()],
+            "SELECT a.id,a.name,a.email,a.created,a.recovery_hash IS NOT NULL,EXISTS(SELECT 1 FROM admins WHERE account_id=a.id),
+            COALESCE(i.verified,0),a.password_hash<>?3 OR COALESCE(i.password,0),i.google IS NOT NULL,s.expires>?4
+        FROM accounts a JOIN sessions s ON a.id=s.account_id LEFT JOIN identities i ON i.account_id=a.id
+        WHERE s.token_hash=?1 AND s.expires>?2 AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
+            params![session, now(), members::KEPT, now() + AGE - 600],
             |r| {
                 Ok(User {
                     id: r.get(0)?,
@@ -69,89 +99,174 @@ pub(super) fn current(db: &Connection, session: &str) -> Result<Option<User>> {
                     created: r.get(3)?,
                     recovery: r.get(4)?,
                     admin: r.get(5)?,
+                    verified: r.get(6)?,
+                    password: r.get(7)?,
+                    google: r.get(8)?,
+                    fresh: r.get(9)?,
                 })
             },
         )
         .optional()?)
 }
-fn wrong() -> Error {
-    Error(401, "Email, password or recovery code is incorrect.".into())
+pub(super) fn wrong() -> Error {
+    Error(401, t!("auth.email_password_or_recovery").into())
+}
+/// Open a session for an account. A suspended one stays out.
+pub(super) fn admit(
+    tx: &rusqlite::Transaction,
+    cfg: &Config,
+    id: &str,
+    out: &mut Option<String>,
+) -> Result<Value> {
+    if !exists(
+        tx,
+        "SELECT 1 FROM accounts a WHERE id=?1 AND password_hash<>'' AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
+        [id],
+    )? {
+        return Err(wrong());
+    }
+    let token = crypto::random();
+    tx.execute("DELETE FROM sessions WHERE expires<=?1", [now()])?;
+    tx.execute(
+        "INSERT INTO sessions(token_hash,account_id,expires) VALUES (?1,?2,?3)",
+        params![crypto::digest(&token), id, now() + AGE],
+    )?;
+    *out = Some(cookie(cfg, &token, AGE));
+    let admin = exists(tx, "SELECT 1 FROM admins WHERE account_id=?1", [id])?;
+    Ok(json!({"admin":admin}))
+}
+/// Add an account, unless its address is taken.
+pub(super) fn insert(db: &Connection, id: &str, email: &str, name: &str, hash: &str) -> Result<()> {
+    if db.execute(
+        "INSERT INTO accounts(id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING",
+        params![id, email, name, hash, now()],
+    )? == 0
+    {
+        return Err(taken());
+    }
+    Ok(())
+}
+pub(super) fn taken() -> Error {
+    Error(409, t!("auth.email_already_registered_sign").into())
+}
+/// Create an account with a password, for a player or by an administrator. With Firebase its
+/// user is there first, and the email with the link to confirm the address follows.
+pub(super) fn register(
+    db: &mut Connection,
+    cfg: &Config,
+    v: &Value,
+    language: &str,
+) -> Result<String> {
+    let (email, name) = (email(v)?, name(v)?);
+    let password = field(v, "password")?;
+    crypto::acceptable(password)?;
+    if exists(db, "SELECT 1 FROM accounts WHERE email=?1", [&email])? {
+        return Err(taken());
+    }
+    let id = crypto::random();
+    let person = match &cfg.firebase {
+        Some(fb) => {
+            let who = (id.as_str(), email.as_str(), name);
+            Some(members::found(db, fb, who, false, Some(password))?)
+        }
+        None => None,
+    };
+    let hash = match &person {
+        Some(_) => members::KEPT.into(),
+        None => crypto::hash(password),
+    };
+    let tx = transaction(db)?;
+    let added = insert(&tx, &id, &email, name, &hash);
+    if let (Err(e), Some(fb)) = (&added, &cfg.firebase) {
+        let _ = fb.delete(&id);
+        return Err(Error(e.0, e.1.clone()));
+    }
+    added?;
+    if let Some(p) = &person {
+        members::note(&tx, &id, p)?;
+        mirror::touch(&tx, "verify", &id, language)?;
+    }
+    mirror::touch(&tx, "user", &id, "")?;
+    tx.commit()?;
+    Ok(id)
 }
 pub(super) fn sign_in(
     db: &mut Connection,
     cfg: &Config,
     path: &str,
     v: &Value,
+    language: &str,
     out: &mut Option<String>,
 ) -> Result<Value> {
-    let email = email(v)?;
-    let value = field(v, "password")?;
-    let registering = path == "/api/register";
-    let recovering = path == "/api/recover";
-    if registering && !settings::signups(db)? {
-        return Err(Error(403, "New accounts are closed for now.".into()));
-    }
-    let new_hash = if registering || recovering {
-        crypto::password(value)?
-    } else {
-        String::new()
-    };
-    let (id, original) = if registering {
-        (crypto::random(), String::new())
-    } else {
-        let record = db
-            .query_row(
-                "SELECT id,password_hash FROM accounts WHERE email=?1",
-                [&email],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()?;
-        if !recovering {
-            let hash = record
-                .as_ref()
-                .map(|r| r.1.as_str())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("pbkdf2-sha256$600000$dummy$invalid");
-            if !crypto::verify(value, hash)? {
-                return Err(wrong());
-            }
+    if path == "/api/register" {
+        if !settings::signups(db)? {
+            return Err(Error(403, t!("auth.new_accounts_closed_now").into()));
         }
-        record.ok_or_else(wrong)?
+        let id = register(db, cfg, v, language)?;
+        let tx = transaction(db)?;
+        let mut result = admit(&tx, cfg, &id, out)?;
+        tx.commit()?;
+        // The page says that an email is on its way.
+        result["mailed"] = json!(cfg.firebase.is_some());
+        return Ok(result);
+    }
+    let who = identity(v)?;
+    let value = field(v, "password")?;
+    let id = if path == "/api/recover" {
+        crypto::acceptable(value)?;
+        let code = crypto::digest(field(v, "code")?.trim());
+        let id: String = db
+            .query_row(
+                "SELECT a.id FROM accounts a WHERE a.recovery_hash=?2 AND a.password_hash<>''
+                AND (a.email=?1 OR a.id=(SELECT account_id FROM user_names WHERE name=?1))
+                AND NOT EXISTS (SELECT 1 FROM suspended_accounts WHERE account_id=a.id)",
+                params![who, code],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(wrong)?;
+        // The code works once, also for two people at the same time.
+        if db.execute(
+            "UPDATE accounts SET recovery_hash=NULL WHERE id=?1 AND recovery_hash=?2",
+            params![id, code],
+        )? == 0
+        {
+            return Err(wrong());
+        }
+        let hash = members::password(db, cfg, &id, value).inspect_err(|_| {
+            // It is still good when the new password could not be saved.
+            let _ = db.execute(
+                "UPDATE accounts SET recovery_hash=?1 WHERE id=?2 AND recovery_hash IS NULL",
+                params![code, id],
+            );
+        })?;
+        reset(db, &id, &hash)?;
+        id
+    } else {
+        members::enter(db, cfg, &who, value)?
     };
     let tx = transaction(db)?;
-    if exists(
-        &tx,
-        "SELECT 1 FROM suspended_accounts WHERE account_id=?1",
-        [&id],
-    )? {
-        return Err(wrong());
-    }
-    if registering {
-        if tx.execute("INSERT INTO accounts (id,email,name,password_hash,created) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(email) DO NOTHING",
-            params![id,email,name(v)?,new_hash,now()])?==0 {
-            return Err(Error(409,"This email is already registered. Sign in instead.".into()));
-        }
-    } else if recovering {
-        let code = crypto::digest(field(v, "code")?.trim());
-        if tx.execute("UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2 AND email=?3 AND recovery_hash=?4",
-            params![new_hash,id,email,code])?!=1 {return Err(wrong());}
-        tx.execute("DELETE FROM sessions WHERE account_id=?1", [&id])?;
-    } else if !exists(
-        &tx,
-        "SELECT 1 FROM accounts WHERE id=?1 AND email=?2 AND password_hash=?3",
-        params![id, email, original],
-    )? {
-        return Err(wrong());
-    }
-    let token = crypto::random();
-    let age = 30 * 24 * 3600;
-    tx.execute("DELETE FROM sessions WHERE expires<=?1", [now()])?;
-    tx.execute(
-        "INSERT INTO sessions(token_hash,account_id,expires) VALUES (?1,?2,?3)",
-        params![crypto::digest(&token), id, now() + age],
-    )?;
+    let result = admit(&tx, cfg, &id, out)?;
     tx.commit()?;
-    *out = Some(cookie(cfg, &token, age));
+    Ok(result)
+}
+/// Send an email with a link for a new password. The answer never says whether the account
+/// exists.
+pub(super) fn forgot(db: &Connection, cfg: &Config, v: &Value, language: &str) -> Result<Value> {
+    if cfg.firebase.is_none() {
+        return Err(Error(404, t!("server.unknown_endpoint").into()));
+    }
+    let id: Option<String> = db
+        .query_row(
+            "SELECT id FROM accounts WHERE password_hash<>'' AND
+            (email=?1 OR id=(SELECT account_id FROM user_names WHERE name=?1))",
+            [identity(v)?],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = id {
+        mirror::touch(db, "reset", &id, language)?;
+    }
     Ok(json!({}))
 }
 
@@ -166,6 +281,15 @@ pub(super) fn logout(
     Ok(json!({}))
 }
 
+/// Set a new password from outside, and sign out every device that used the old one.
+pub(super) fn reset(db: &Connection, id: &str, hash: &str) -> Result<()> {
+    db.execute(
+        "UPDATE accounts SET password_hash=?1,recovery_hash=NULL WHERE id=?2",
+        params![hash, id],
+    )?;
+    db.execute("DELETE FROM sessions WHERE account_id=?1", [id])?;
+    Ok(())
+}
 /// Delete an account for good. Its regions go on under the computer and the wallet entries stay
 /// for the books, without a name or an address.
 pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<()> {
@@ -176,9 +300,27 @@ pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<(
     for game in games {
         rooms::Room::open(tx, w, &game)?.forget(tx, id)?;
     }
-    for table in ["sessions", "admins", "suspended_accounts"] {
+    let name: String = tx.query_row("SELECT name FROM accounts WHERE id=?1", [id], |r| r.get(0))?;
+    audit::rename(tx, id, &name, t!("lobby.former_player"))?;
+    for table in [
+        "sessions",
+        "admins",
+        "suspended_accounts",
+        "lessons",
+        "user_names",
+    ] {
         tx.execute(&format!("DELETE FROM {table} WHERE account_id=?1"), [id])?;
     }
+    // Firebase forgets the player too, and the payments there lose the name and the address.
+    let paid: Vec<String> = tx
+        .prepare("SELECT purchase_id FROM ledger WHERE account_id=?1 AND purchase_id IS NOT NULL")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for purchase in paid {
+        mirror::touch(tx, "payment", &purchase, "")?;
+    }
+    tx.execute("DELETE FROM outbox WHERE kind<>'payment' AND id=?1", [id])?;
+    mirror::touch(tx, "user", id, "")?;
     tx.execute(
         "UPDATE accounts SET email=?1,name='Former player',password_hash='',recovery_hash=NULL WHERE id=?2",
         params![format!("deleted-{id}"), id],
@@ -186,24 +328,90 @@ pub(super) fn erase(tx: &rusqlite::Transaction, w: &World, id: &str) -> Result<(
     Ok(())
 }
 
+/// Write a new address or name. Whoever had a user name keeps it for signing in. `language` is
+/// the one of the email about the new address, when Firebase can send it.
+pub(super) fn rewrite(
+    tx: &rusqlite::Transaction,
+    id: &str,
+    old: &str,
+    email: &str,
+    name: Option<&str>,
+    language: Option<&str>,
+) -> Result<()> {
+    tx.execute(
+        "UPDATE accounts SET email=?1,name=COALESCE(?2,name) WHERE id=?3",
+        params![email, name, id],
+    )?;
+    if email != old {
+        if !old.contains('@') {
+            tx.execute(
+                "INSERT INTO user_names(name,account_id) VALUES (?1,?2) ON CONFLICT DO NOTHING",
+                params![old, id],
+            )?;
+        }
+        tx.execute("UPDATE identities SET verified=0 WHERE account_id=?1", [id])?;
+        mirror::touch(tx, "admin", id, "")?;
+        if let Some(language) = language {
+            mirror::touch(tx, "verify", id, language)?;
+        }
+    }
+    mirror::touch(tx, "user", id, "")
+}
+/// Change the name and the address of an account, here and at Firebase.
+pub(super) fn profile(
+    db: &mut Connection,
+    cfg: &Config,
+    (id, old, called): (&str, &str, &str),
+    v: &Value,
+    language: &str,
+) -> Result<()> {
+    let (email, name) = (address(v, old)?, name(v)?);
+    let used = |db: &Connection| {
+        exists(
+            db,
+            "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
+            params![email, id],
+        )
+    };
+    let taken = || Error(409, t!("auth.address_already_use").into());
+    if used(db)? {
+        return Err(taken());
+    }
+    if email != old {
+        members::address(db, cfg, id, &email, name)?;
+    }
+    let tx = transaction(db)?;
+    if used(&tx)? {
+        return Err(taken());
+    }
+    let language = cfg.firebase.as_ref().map(|_| language);
+    rewrite(&tx, id, old, &email, Some(name), language)?;
+    audit::rename(&tx, id, called, name)?;
+    tx.commit()?;
+    Ok(())
+}
+
 pub(super) fn change(
     db: &mut Connection,
     w: &World,
+    cfg: &Config,
     u: &User,
     session: &str,
-    path: &str,
-    v: &Value,
+    (path, v): (&str, &Value),
+    language: &str,
 ) -> Result<Value> {
-    let original: String = db.query_row(
-        "SELECT password_hash FROM accounts WHERE id=?1",
-        [&u.id],
-        |r| r.get(0),
-    )?;
-    if !crypto::verify(field(v, "current")?, &original)? {
-        return Err(Error::invalid("Current password is incorrect."));
+    let saved = |db: &Connection| -> Result<String> {
+        let sql = "SELECT password_hash FROM accounts WHERE id=?1";
+        Ok(db.query_row(sql, [&u.id], |r| r.get(0))?)
+    };
+    let original = saved(db)?;
+    members::confirm(db, cfg, u, &original, v)?;
+    if path == "/api/profile" {
+        profile(db, cfg, (&u.id, &u.email, &u.name), v, language)?;
+        return Ok(json!({}));
     }
     let new_hash = if path == "/api/password" {
-        Some(crypto::password(field(v, "password")?)?)
+        Some(members::password(db, cfg, &u.id, field(v, "password")?)?)
     } else {
         None
     };
@@ -216,20 +424,10 @@ pub(super) fn change(
         return Err(Error::login());
     }
     let mut result = json!({});
-    if path == "/api/profile" {
-        let email = email(v)?;
-        if exists(
-            &tx,
-            "SELECT 1 FROM accounts WHERE email=?1 AND id<>?2",
-            params![email, u.id],
-        )? {
-            return Err(Error(409, "That address is already in use.".into()));
+    if path == "/api/delete-account" {
+        if u.admin && !exists(&tx, "SELECT 1 FROM admins WHERE account_id<>?1", [&u.id])? {
+            return Err(Error::invalid(t!("auth.you_only_administrator_give")));
         }
-        tx.execute(
-            "UPDATE accounts SET email=?1,name=?2 WHERE id=?3",
-            params![email, name(v)?, u.id],
-        )?;
-    } else if path == "/api/delete-account" {
         erase(&tx, w, &u.id)?;
         let about = audit::About {
             user: Some(&u.id),
@@ -237,10 +435,10 @@ pub(super) fn change(
         };
         audit::note(
             &tx,
-            "Former player",
+            t!("lobby.former_player"),
             about,
             "erase",
-            "Deleted their own account",
+            t!("auth.deleted_their_own_account"),
         )?;
     } else if path == "/api/recovery-code" {
         let code = crypto::random();

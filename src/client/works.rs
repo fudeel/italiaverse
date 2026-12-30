@@ -8,10 +8,9 @@ use super::{
 };
 use crate::{
     areas::Way,
-    catalog::{GOODS, PRICES, item},
+    catalog::item,
     harbor::{Action, MAX_SHIPS, Phase, Raid, shelling_minutes},
     network::Site,
-    passage::plural,
 };
 use std::fmt::Write;
 
@@ -21,32 +20,42 @@ pub enum Building {
     Town(usize),
     /// The fields around a town.
     Farms(usize),
-    /// The army buildings of an industrial district.
-    Works(usize),
-    /// The mine, well or plant beside an intersection.
-    Deposit(usize),
+    /// A farm, a logging camp, a mine or a plant in one municipality.
+    Worksite(usize),
     /// A structure at an intersection, by its place in the list there.
     Site(usize, usize),
     /// The harbor of a coastal city, with a port or without one.
     Port(usize),
 }
-/// The resource sites in the order of the goods. Food and stone have none.
-const PLANTS: [&str; 8] = [
-    "",
-    "Sawmill",
-    "",
-    "Oil well",
-    "Iron mine",
-    "Gold mine",
-    "Electronics plant",
-    "Silicon quarry",
-];
+/// The production sites in the order of the goods.
+fn plant(k: usize) -> &'static str {
+    [
+        t!("works.farm"),
+        t!("works.logging_camp"),
+        t!("works.quarry"),
+        t!("works.oil_well"),
+        t!("works.iron_mine"),
+        t!("works.gold_mine"),
+        t!("works.electronics_plant"),
+        t!("works.silicon_quarry"),
+    ][k]
+}
 /// One product in the grid of a card.
 fn product(symbol: &str, name: &str, value: &str, note: &str) -> String {
     format!("<div title='{name}'>{symbol}<b>{value}</b><small>{note}</small></div>")
 }
 
 impl App {
+    /// Whether the view on the map is about a building: Region about everything that can be
+    /// built, Troops about what attacks or defends and Economy about what trades.
+    pub fn concerns(&self, site: Site) -> bool {
+        match self.layer {
+            3 => true,
+            TROOPS => site.military(),
+            1 => matches!(site, Site::Market | Site::Warehouse),
+            _ => false,
+        }
+    }
     pub fn building(&self, key: &str) -> Option<Building> {
         let mut parts = key.split(':');
         let kind = parts.next()?;
@@ -55,9 +64,8 @@ impl App {
         match kind {
             "town" if town => Some(Building::Town(id)),
             "farms" if town => Some(Building::Farms(id)),
-            "works" if town => Some(Building::Works(id)),
             "port" if town && self.w.places[id].harbor.is_some() => Some(Building::Port(id)),
-            "deposit" => self.w.deposit(id).map(|_| Building::Deposit(id)),
+            "worksite" if id < self.w.comuni.len() => Some(Building::Worksite(id)),
             "site" if self.w.junction(id) || self.w.town(id) => {
                 Some(Building::Site(id, parts.next()?.parse().ok()?))
             }
@@ -65,11 +73,17 @@ impl App {
         }
     }
     pub fn select_building(&mut self, b: Building) {
+        // Production belongs to the whole province, so its sites lead to the choice of goods.
+        if let Building::Worksite(j) = b {
+            let i = self.w.comuni[j].province;
+            return self.select_action("quick", &format!("stock:{i}"), i);
+        }
         self.open("");
         self.deselect();
         self.selected = match b {
-            Building::Town(i) | Building::Farms(i) | Building::Works(i) | Building::Port(i) => i,
-            Building::Deposit(a) | Building::Site(a, _) => self.w.areas[a].province,
+            Building::Town(i) | Building::Farms(i) | Building::Port(i) => i,
+            Building::Worksite(j) => self.w.comuni[j].province,
+            Building::Site(a, _) => self.w.areas[a].province,
         };
         self.building = Some(b);
         // A port chosen from a list may lie far off.
@@ -89,26 +103,30 @@ impl App {
     fn sign(&self, b: Building) -> Option<(&'static str, String, String)> {
         let g = &self.g;
         let land = |i: usize| REGIONS[g.provinces[i].owner];
-        let daily = |i: usize| format!("{} · Every day", land(i));
+        let daily = |i: usize| format!("{} · {}", land(i), t!("works.every_day"));
         let city = |i: usize| self.w.places[i].city();
         let at = |a: usize| format!("{} · {}", self.place(a), land(self.w.areas[a].province));
         Some(match b {
             Building::Town(i) => ("bank", city(i).into(), daily(i)),
-            Building::Farms(i) => ("food", format!("Farms of {}", city(i)), daily(i)),
-            Building::Works(i) => (
-                "shield",
-                format!("Army works of {}", city(i)),
-                land(i).into(),
-            ),
-            Building::Port(i) => ("anchor", format!("Port of {}", city(i)), land(i).into()),
-            Building::Deposit(a) => {
-                let k = self.w.deposit(a)?;
-                (GOOD_ICONS[k], PLANTS[k].into(), at(a))
+            Building::Farms(i) => ("food", t!("works.farms", city(i)), daily(i)),
+            Building::Port(i) => ("anchor", t!("harbor.port_of", city(i)), land(i).into()),
+            Building::Worksite(j) => {
+                let c = &self.w.comuni[j];
+                if !self.reads(c.province) {
+                    return None;
+                }
+                let k = g.product(&self.w, c.province);
+                let name = t!("works.plant_in", plant(k), c.name);
+                let place = format!("{} · {}", self.w.places[c.province].name, land(c.province));
+                (GOOD_ICONS[k], name, place)
             }
             Building::Site(a, n) => {
                 let site = *g.sites_at(&self.w, a).get(n)?;
                 let (symbol, name) = match site {
-                    Site::Plot(_, b) => ("shield", format!("{} · Lv {}", site.name(), b.level)),
+                    Site::Plot(_, b) => (
+                        "shield",
+                        format!("{} · {}", site.name(), t!("camp.grade", b.level)),
+                    ),
                     Site::Market => ("coins", site.name().into()),
                     Site::Fountains => ("heart", site.name().into()),
                     Site::Warehouse => ("layers", site.name().into()),
@@ -120,27 +138,42 @@ impl App {
     }
     /// What a building makes, as a grid of products.
     fn output(&self, b: Building) -> String {
+        let closed = |i: usize| !self.reads(i);
         let made = match b {
+            Building::Town(i) | Building::Farms(i) if closed(i) => self.unread(),
             Building::Town(i) => return self.town_output(i),
             Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),
-            Building::Works(i) => {
-                let c = &self.g.camps[i];
-                (0..PLOTS)
-                    .filter_map(|slot| Some(self.structure(i, Site::Plot(slot, c.plots[slot]?))))
-                    .collect()
+            Building::Worksite(j) => {
+                let i = self.w.comuni[j].province;
+                let k = self.g.product(&self.w, i);
+                let rate = format!("+{}", number(self.w.yields(i, k)));
+                let note = match self.g.setup_left(i) {
+                    0 => t!("works.every_day_note").into(),
+                    t => t!("production.starts_in", duration(t)),
+                };
+                product(&icon(GOOD_ICONS[k]), good(k), &rate, &note)
             }
-            Building::Deposit(a) => self.w.deposit(a).map_or(String::new(), |k| {
-                let rate = format!("+{}", PRICES.deposit_per_day);
-                product(&icon(GOOD_ICONS[k]), GOODS[k], &rate, "every day")
-            }),
             Building::Site(a, n) => match self.g.sites_at(&self.w, a).get(n) {
-                Some(Site::Warehouse) if !self.g.owns(self.w.areas[a].province) => {
-                    product(&icon("layers"), "Storage", "Goods", "and trucks")
+                // What lies in it is for the Economy view, and only for its owner.
+                Some(Site::Warehouse)
+                    if self.layer != 1 || !self.g.owns(self.w.areas[a].province) =>
+                {
+                    product(
+                        &icon("layers"),
+                        t!("works.storage"),
+                        t!("word.goods"),
+                        t!("works.trucks"),
+                    )
                 }
                 Some(Site::Warehouse) => {
                     let room = number(self.g.storage_room(a));
-                    product(&icon("layers"), "Storage", &room, "spaces free")
+                    product(
+                        &icon("layers"),
+                        t!("works.storage"),
+                        &room,
+                        t!("works.spaces_free"),
+                    )
                 }
                 Some(&site) => self.structure(self.w.areas[a].province, site),
                 None => String::new(),
@@ -148,26 +181,44 @@ impl App {
         };
         format!("<div class='output'>{made}</div>")
     }
+    /// What only friends and spies know about a town.
+    fn unread(&self) -> String {
+        product(
+            &icon("lock"),
+            t!("works.every_day"),
+            "?",
+            t!("espionage.needs_spy"),
+        )
+    }
     /// The gold and the goods a town makes and uses in a day.
     pub fn town_output(&self, i: usize) -> String {
         let g = &self.g;
         let taxes = format!("{:+}", g.province_taxes(i));
-        let spent = format!("{} spent", number(g.province_upkeep(i)));
-        let mut s = product(&icon("coins"), "Gold", &taxes, &spent);
-        for k in 0..SUPPLIES.len() {
+        let spent = t!("works.spent", number(g.province_upkeep(i)));
+        let mut s = product(&icon("coins"), t!("word.gold"), &taxes, &spent);
+        for k in 0..3 {
             s += &self.supply(i, k)
         }
-        format!("<div class='output' aria-label='Every day'>{s}</div>")
+        let k = g.product(&self.w, i);
+        if k >= 3 {
+            let made = format!("+{}", number(g.produced(&self.w, i, k)));
+            let note = t!("works.every_day_note");
+            s += &product(&icon(GOOD_ICONS[k]), good(k), &made, note)
+        }
+        format!(
+            "<div class='output' aria-label='{}'>{s}</div>",
+            t!("works.every_day")
+        )
     }
     fn supply(&self, i: usize, k: usize) -> String {
         let g = &self.g;
-        let made = g.camps[i].hourly(k, g.scale) * 24;
-        let used = g.provinces[i].needs(i, g.scale)[k];
+        let made = g.hourly(&self.w, i, k) * 24;
+        let used = g.used(i, k);
         product(
             &icon(GOOD_ICONS[k]),
-            SUPPLIES[k],
+            good(k),
             &format!("+{}", number(made)),
-            &format!("{} used", number(used)),
+            &t!("works.used", number(used)),
         )
     }
     fn structure(&self, i: usize, site: Site) -> String {
@@ -178,40 +229,64 @@ impl App {
                 Some(u) => {
                     let time = g.camps[i]
                         .quote(Task::Train(slot), g.levels[owner])
-                        .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                        .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                     let mut s = product(
                         &barracks::model(MODELS[u]),
                         site.name(),
-                        &format!("{} {}", g.scale.batch()[u], UNITS[u]),
-                        &format!("in {}", duration(time)),
+                        &units(g.scale.batch()[u], u),
+                        &t!("works.in", duration(time)),
                     );
                     if let Some(v) = b.kind.specialist()
                         && self.trains(owner, v)
                     {
                         let time = g.camps[i]
                             .quote(Task::Special(slot), g.levels[owner])
-                            .map_or(0, |(_, m)| g.network.regions[owner].minutes(m, false));
+                            .map_or(0, |(_, m)| g.work_minutes(owner, m, false));
                         s += &product(
                             &barracks::model(MODELS[v]),
-                            "or",
-                            &format!("{} {}", g.scale.batch()[v], UNITS[v]),
-                            &format!("in {}", duration(time)),
+                            t!("works.or"),
+                            &units(g.scale.batch()[v], v),
+                            &t!("works.in", duration(time)),
                         )
                     }
                     s
                 }
                 None => {
                     let cover = format!("+{}", b.kind.bonus(g.scale) * b.level as u32);
-                    product(&icon("shield"), site.name(), &cover, "defense")
+                    product(&icon("shield"), site.name(), &cover, t!("works.defense"))
                 }
             },
             Site::Market => {
-                product(&icon("jobs"), "Jobs", "+18", "jobs")
-                    + &product(&icon("coins"), "Wealth", "+14", "wealth")
+                product(
+                    &icon("jobs"),
+                    t!("word.jobs"),
+                    "+18",
+                    &t!("word.lower", t!("word.jobs")),
+                ) + &product(
+                    &icon("coins"),
+                    t!("word.wealth"),
+                    "+14",
+                    &t!("word.lower", t!("word.wealth")),
+                )
             }
-            Site::Fountains => product(&icon("happy"), "Happiness", "+8", "happiness"),
-            Site::Barricade => product(&icon("shield"), "Defense", "+15", "defense here"),
-            Site::Trap => product(&icon("alert"), "Trap", "Stops", "one attacker"),
+            Site::Fountains => product(
+                &icon("happy"),
+                t!("word.happiness"),
+                "+8",
+                &t!("word.lower", t!("word.happiness")),
+            ),
+            Site::Barricade => product(
+                &icon("shield"),
+                t!("word.defense"),
+                "+15",
+                t!("works.defense_here"),
+            ),
+            Site::Trap => product(
+                &icon("alert"),
+                t!("site.trap"),
+                t!("works.stops"),
+                t!("works.one_attacker"),
+            ),
             Site::Warehouse => String::new(),
         }
     }
@@ -223,22 +298,29 @@ impl App {
         if let Building::Port(i) = b {
             return Some(s + &self.port_work(i));
         }
+        if let Building::Site(a, n) = b
+            && self.layer == 3
+            && g.holds_town(&self.w, a)
+            && g.sites_at(&self.w, a).get(n) == Some(&Site::Warehouse)
+        {
+            s += &self.garage(self.w.areas[a].province)
+        }
         let go = match b {
-            Building::Town(i) => Some((format!("pick:{i}"), "bank", "Open town")),
-            Building::Farms(i) if g.owns(i) => {
-                Some((format!("quick:workers:{i}"), "people", "Send workers"))
+            Building::Town(i) => Some((format!("pick:{i}"), "bank", t!("works.open_town"))),
+            Building::Farms(i) if g.owns(i) => Some((
+                format!("quick:workers:{i}"),
+                "people",
+                t!("works.send_workers"),
+            )),
+            Building::Site(a, _) if self.layer == 1 && g.holds_town(&self.w, a) => {
+                Some((self.site_link(a), "layers", t!("works.open_warehouse")))
             }
-            Building::Works(i) if g.owns(i) => {
-                Some((format!("quick:build:{i}"), "shield", "Open army works"))
-            }
-            Building::Deposit(a) if g.controls_site(&self.w, a) => {
-                Some((format!("node:{a}"), "plus", "Build here"))
-            }
-            Building::Site(a, _) if g.holds_town(&self.w, a) => {
-                Some((self.site_link(a), "layers", "Open warehouse"))
-            }
-            Building::Site(a, _) if g.controls_site(&self.w, a) => {
-                Some((format!("node:{a}"), "map", "Open"))
+            Building::Site(a, n) if self.layer != 1 && g.controls_site(&self.w, a) => {
+                let cmd = match g.sites_at(&self.w, a).get(n) {
+                    Some(Site::Plot(slot, _)) => format!("site-details:{a}:{slot}"),
+                    _ => format!("inspect-node:{a}"),
+                };
+                Some((cmd, "map", t!("works.manage")))
             }
             _ => None,
         };
@@ -256,17 +338,22 @@ impl App {
     fn port_state(&self, i: usize) -> String {
         let port = self.g.port(i);
         let (state, note) = match port {
-            Some(p) if p.raze.is_some() => ("Burning", "torn down"),
-            Some(p) if p.standing => ("Open", "no enemy lands"),
-            Some(p) if p.ruined => ("Ruins", "enemies can land"),
-            _ => ("None", "enemies can land"),
+            Some(p) if p.raze.is_some() => (t!("works.burning"), t!("works.torn_down")),
+            Some(p) if p.standing => (t!("works.port_open"), t!("works.no_enemy_lands")),
+            Some(p) if p.ruined => (t!("works.ruins"), t!("works.enemies_can_land")),
+            _ => (t!("word.none"), t!("works.enemies_can_land")),
         };
-        let mut s = product(&icon("anchor"), "Port", state, note);
+        let mut s = product(&icon("anchor"), t!("works.port"), state, note);
         // Other governments keep the number of their ships to themselves.
-        if self.g.owns(i) && self.g.has_port(i) {
-            let ships = format!("{} of {MAX_SHIPS}", port.map_or(0, |p| p.ships));
+        if matches!(self.layer, 3 | TROOPS) && self.g.owns(i) && self.g.has_port(i) {
+            let ships = t!("word.of", port.map_or(0, |p| p.ships), MAX_SHIPS);
             let key = barracks::model("siegeship");
-            s += &product(&key, "Siege ships", &ships, "siege ships")
+            s += &product(
+                &key,
+                t!("works.siege_ships"),
+                &ships,
+                t!("works.siege_ships_note"),
+            )
         }
         if let Some(h) = self.w.places[i].harbor {
             let lanes = self.w.areas[h]
@@ -274,17 +361,25 @@ impl App {
                 .iter()
                 .filter(|r| r.way != Way::Road && r.way != Way::Retired)
                 .count();
-            let note = if lanes == 1 { "sea lane" } else { "sea lanes" };
-            s += &product(&icon("map"), "Sea lanes", &lanes.to_string(), note)
+            let note = t!("works.sea_lanes_note", lanes);
+            s += &product(
+                &icon("map"),
+                t!("works.sea_lanes"),
+                &lanes.to_string(),
+                &note,
+            )
         }
         s
     }
-    /// What the player can do with a port: build it and its ships, or bring it down.
+    /// What the player can do with a port: build it and its ships, and in the Troops view also
+    /// send them, or bring it down.
     fn port_work(&self, i: usize) -> String {
         if self.g.owns(i) {
             self.own_port(i)
-        } else {
+        } else if self.layer == TROOPS {
             self.foreign_port(i)
+        } else {
+            String::new()
         }
     }
     fn harbor_button(&self, action: Action, symbol: &str, label: &str, class: &str) -> String {
@@ -298,17 +393,17 @@ impl App {
     /// A port or a siege ship to build, with its price and what is missing.
     fn harbor_offer(&self, i: usize, id: &str) -> String {
         let (mesh, name, detail, action) = if id == "port" {
-            let text = "Troops sail from here. No enemy lands while it stands";
-            ("port", "Port", text, Action::Build(i))
+            let text = t!("works.troops_sail_from_here");
+            ("port", t!("works.port"), text, Action::Build(i))
         } else {
-            let text = "Shells enemy ports from the sea";
-            ("siegeship", "Siege ship", text, Action::Ship(i))
+            let text = t!("works.shells_enemy_ports_from");
+            ("siegeship", t!("works.siege_ship"), text, Action::Ship(i))
         };
         let g = &self.g;
         let p = item(id);
         let why = g.harbor_plan(&self.w, i, id).err();
-        let button = self.harbor_button(action, "plus", "Build", "tiny fill");
-        let time = g.network.regions[g.region].minutes(p.minutes, true);
+        let button = self.harbor_button(action, "plus", t!("barracks.build"), "tiny fill");
+        let time = g.work_minutes(g.region, p.minutes, true);
         format!(
             "<div class='structure'>{}<div><b>{name}</b><small>{detail}</small>{}{}</div>{}</div>",
             barracks::model(mesh),
@@ -332,57 +427,71 @@ impl App {
         }
         let ships = g.port(i).map_or(0, |p| p.ships);
         let detail = match job {
-            Some(j) => format!("Under construction · {}", duration(j.end - g.now)),
-            None => plural(ships as usize, "siege ship"),
+            Some(j) => format!(
+                "{} · {}",
+                t!("region.under_construction"),
+                duration(j.end - g.now)
+            ),
+            None if self.layer == TROOPS => t!("count.siege_ships", ships as usize),
+            None => t!("works.no_enemy_lands").into(),
         };
         format!(
-            "<div class='structure'>{}<div><b>Port</b><small>{detail}</small></div><button class='tiny fill' data-action='building:port:{i}'>Open</button></div>",
-            barracks::model(if g.has_port(i) { "port" } else { "ruins" })
+            "<div class='structure'>{}<div><b>{}</b><small>{detail}</small></div><button class='tiny fill' data-action='building:port:{i}'>{}</button></div>",
+            barracks::model(if g.has_port(i) { "port" } else { "ruins" }),
+            t!("works.port"),
+            t!("word.open")
         )
     }
     fn own_port(&self, i: usize) -> String {
         let g = &self.g;
+        let war = self.layer == TROOPS;
         let mut s = String::new();
-        if let Some(x) = g.port(i).and_then(|p| p.raze) {
+        if let Some(x) = g.port(i).and_then(|p| p.raze).filter(|_| war) {
             write!(
                 s,
-                "<p class='shortage'><b>{} troops tear it down.</b> {} left. Drive them out of the province to save it.</p>",
-                REGIONS[x.region],
-                duration(x.end - g.now)
+                "<p class='shortage'><b>{}</b> {}</p>",
+                t!("works.troops_tear_down", REGIONS[x.region]),
+                t!("works.left_drive_them_out", duration(x.end - g.now))
             )
             .unwrap()
         }
-        for x in g.harbors.raids.iter().filter(|x| x.to == i) {
+        for x in g.harbors.raids.iter().filter(|x| war && x.to == i) {
             write!(
                 s,
-                "<p class='shortage'><b>{} against this port.</b> {} left.</p>",
-                self.raid_text(x),
-                duration(x.end - g.now)
+                "<p class='shortage'><b>{}</b> {}</p>",
+                t!("works.against_port", self.raid_text(x)),
+                t!("works.left", duration(x.end - g.now))
             )
             .unwrap()
         }
         if let Some(job) = g.port(i).and_then(|p| p.job.as_ref()) {
             let name = if job.id == "port" {
-                "Port"
+                t!("works.port")
             } else {
-                "Siege ship"
+                t!("works.siege_ship")
             };
             write!(
                 s,
                 "<div class='job'><div><b>{name}</b><small>{}</small><div class='track'><i style='width:{}%'></i></div></div></div><div class='duo'>{}{}</div>",
                 duration(job.end - g.now),
                 (g.now - job.start) * 100 / (job.end - job.start).max(1),
-                self.harbor_button(Action::Cancel(i, job.key), "close", "Cancel", "secondary"),
+                self.harbor_button(Action::Cancel(i, job.key), "close", t!("word.cancel"), "secondary"),
                 self.harbor_button(
                     Action::Rush(i, job.key),
                     "token",
-                    &format!("Finish · {}", job.paid.rush_tokens),
+                    &format!("{} · {}", t!("word.finish"), job.paid.rush_tokens),
                     "primary"
                 )
             )
             .unwrap()
-        } else {
-            s += &self.harbor_offer(i, if g.has_port(i) { "siege_ship" } else { "port" })
+        } else if !g.has_port(i) {
+            s += &self.harbor_offer(i, "port")
+        } else if war || self.layer == 3 {
+            write!(s, "<h3>{}</h3>", t!("barracks.new_units")).unwrap();
+            s += &self.harbor_offer(i, "siege_ship")
+        }
+        if !war {
+            return s;
         }
         for x in g.harbors.raids.iter().filter(|x| x.from == i) {
             if x.region == g.region {
@@ -393,9 +502,9 @@ impl App {
         if ships > 0 {
             let targets = self.targets(i, ships);
             if targets.is_empty() {
-                s += "<p class='tip'>No enemy port is within reach of these ships.</p>"
+                s += &format!("<p class='tip'>{}</p>", t!("works.no_enemy_port_within"))
             } else {
-                s += "<h3>Ports to shell</h3>"
+                s += &format!("<h3>{}</h3>", t!("works.ports_shell"))
             }
             for (to, time) in targets.into_iter().take(3) {
                 let owner = g.provinces[to].owner;
@@ -406,7 +515,11 @@ impl App {
                     icon("anchor"),
                     self.w.places[to].city(),
                     REGIONS[owner],
-                    if war { " · at war" } else { "" },
+                    if war {
+                        format!(" · {}", t!("works.at_war"))
+                    } else {
+                        String::new()
+                    },
                     duration(time),
                     icon("right")
                 )
@@ -432,21 +545,27 @@ impl App {
         let recall = if x.phase == Phase::Returning {
             String::new()
         } else {
-            self.harbor_button(Action::Recall(x.id), "stop", "Call back", "tiny")
+            self.harbor_button(
+                Action::Recall(x.id),
+                "stop",
+                t!("command.call_back"),
+                "tiny",
+            )
         };
         format!(
-            "<div class='oprow'><span><b>{}</b><br><small>{left} left</small></span>{recall}</div>",
-            self.raid_text(x)
+            "<div class='oprow'><span><b>{}</b><br><small>{}</small></span>{recall}</div>",
+            self.raid_text(x),
+            t!("time.left", left)
         )
     }
     /// What siege ships are doing, in one line.
     pub fn raid_text(&self, x: &Raid) -> String {
-        let ships = plural(x.ships as usize, "siege ship");
+        let ships = t!("count.siege_ships", x.ships as usize);
         let city = |i: usize| self.w.places[i].city();
         match x.phase {
-            Phase::Sailing => format!("{ships} bound for {}", city(x.to)),
-            Phase::Shelling => format!("{ships} shelling {}", city(x.to)),
-            Phase::Returning => format!("{ships} sailing home to {}", city(x.from)),
+            Phase::Sailing => t!("works.bound", ships, city(x.to)),
+            Phase::Shelling => t!("works.shelling", ships, city(x.to)),
+            Phase::Returning => t!("works.sailing_home", ships, city(x.from)),
         }
     }
     /// The ways to bring down a foreign port, or to use it.
@@ -459,13 +578,14 @@ impl App {
         if !g.has_port(i) {
             write!(
                 s,
-                "<p class='tip'>No port protects this shore. Troops from one of your ports can land here when they attack {city}.</p>"
+                "<p class='tip'>{}</p>",
+                t!("works.no_port_protects_shore", city)
             )
             .unwrap();
             return s;
         }
         if g.may_board(r, i) {
-            return "<p class='tip'>Your troops may use this port.</p>".into();
+            return format!("<p class='tip'>{}</p>", t!("works.troops_may_use_port"));
         }
         let raids: Vec<_> = g
             .harbors
@@ -476,21 +596,25 @@ impl App {
         if let Some(x) = g.port(i).and_then(|p| p.raze) {
             write!(
                 s,
-                "<p class='tip'>{} troops tear it down. {} left. They have to stay until it is done.</p>",
-                REGIONS[x.region],
-                duration(x.end - g.now)
+                "<p class='tip'>{}</p>",
+                t!(
+                    "works.troops_tear_down_left",
+                    REGIONS[x.region],
+                    duration(x.end - g.now)
+                )
             )
             .unwrap()
         } else {
             match g.raze_plan(&self.w, i) {
                 Ok((_, time)) => {
-                    let label = format!("Tear it down · {}", duration(time));
+                    let label = format!("{} · {}", t!("works.tear_down"), duration(time));
                     let button = self.harbor_button(Action::Raze(i), "swords", &label, "danger");
                     write!(s, "<div class='duo'>{button}</div>").unwrap()
                 }
                 Err(why) if raids.is_empty() => write!(
                     s,
-                    "<p class='tip'>No troops can land while it stands. {why}.</p>"
+                    "<p class='tip'>{}</p>",
+                    t!("works.no_troops_can_land", why)
                 )
                 .unwrap(),
                 Err(_) => (),
@@ -519,7 +643,7 @@ impl App {
             let missing = match g.hostility_check(r, owner) {
                 Err(why) if any => why,
                 _ if any || bound => String::new(),
-                _ => "Siege ships can shell it from the sea. Build them in a port of yours".into(),
+                _ => t!("works.siege_ships_can_shell").into(),
             };
             if !missing.is_empty() {
                 write!(s, "<p class='tip'>{missing}.</p>").unwrap()
@@ -527,12 +651,14 @@ impl App {
             return s;
         }
         s += &self.war_note(owner);
+        s += &self.peace_note(&[owner]);
         for (from, ships, time) in fleets.into_iter().take(3) {
             let price = g.scale.mission_cost(Mission::Attack, ships).0;
             let label = format!(
-                "Shell it with {ships} from {} · {} · {price} gold",
-                self.w.places[from].city(),
-                duration(time + shelling_minutes(ships))
+                "{} · {} · {}",
+                t!("works.shell_from", ships, self.w.places[from].city()),
+                duration(time + shelling_minutes(ships)),
+                t!("treaty.gold", price)
             );
             let order = Action::Bombard { from, to: i, ships };
             write!(

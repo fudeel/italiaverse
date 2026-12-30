@@ -16,7 +16,14 @@ TABLES = {
     "ledger": "id,account_id,mode,amount,purchase_id,campaign_id,description,created",
     "adjustments": "id,account_id,mode,amount,kind,purchase_id,reason,created",
     "payments": "purchase_id,intent",
+    "orders": "purchase_id,product,price,currency,status,updated",
+    "identities": "account_id,uid,google,verified,password,changed_ms",
+    "user_names": "name,account_id",
+    "outbox": "kind,id,note,due,tries,version",
     "paces": "campaign_id,pace",
+    "speeds": "campaign_id,rate",
+    "public_games": "campaign_id,about,places,boosts,joining",
+    "lessons": "account_id,lesson,goal,state,tick_ms,finished",
     "admins": "account_id,created",
     "settings": "name,value",
     "audit": "id,created,actor,account_id,campaign_id,action,detail",
@@ -36,8 +43,8 @@ def export(source, output):
             raise ValueError("Database integrity check failed")
         with output.open("x", encoding="utf-8", newline="\n") as out:
             out.write("\\set ON_ERROR_STOP on\nBEGIN;\nSET client_encoding='UTF8';\n")
-            out.write("CREATE SCHEMA italiaversalis;\nREVOKE ALL ON SCHEMA italiaversalis FROM PUBLIC;\n")
-            out.write("SET LOCAL search_path=italiaversalis,pg_catalog;\n")
+            out.write("CREATE SCHEMA risorgimento;\nREVOKE ALL ON SCHEMA risorgimento FROM PUBLIC;\n")
+            out.write("SET LOCAL search_path=risorgimento,pg_catalog;\n")
             for schema in SCHEMA:
                 out.write(schema.read_text(encoding="utf-8") + "\n")
             for table, columns in TABLES.items():

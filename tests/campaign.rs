@@ -34,7 +34,7 @@ fn unemployment_poverty_taxes_and_unhappiness_increase_support() {
     p.wealth = 100;
     p.taxes = 0;
     assert_eq!(p.support(0), 0);
-    let high = [Diplomacy, Propaganda, Aid].map(|m| m.gain(&p));
+    let high = [Diplomacy, Propaganda, Aid].map(|m| p.welcomes(m));
     p.jobs = 0;
     assert_eq!(p.support(0), 20);
     p.taxes = 100;
@@ -44,7 +44,7 @@ fn unemployment_poverty_taxes_and_unhappiness_increase_support() {
     p.wealth = 0;
     assert_eq!(p.support(0), 80);
     for (i, k) in [Diplomacy, Propaganda, Aid].iter().enumerate() {
-        assert!(k.gain(&p) > high[i])
+        assert!(p.welcomes(*k) > high[i])
     }
 }
 
@@ -262,10 +262,10 @@ fn admin_region_bulk_edit_keeps_local_troops_local() {
             owner: 11,
             population: 5,
             troops: 345,
-            jobs: 1,
-            happiness: 5,
-            taxes: 92,
-            wealth: 2,
+            jobs: Some(1),
+            happiness: Some(5),
+            taxes: Some(92),
+            wealth: None,
             support: 6,
             whole: true,
         },
@@ -293,9 +293,11 @@ fn daily_budget_and_custom_rules_work_at_midnight() {
     )
     .unwrap();
     let gold = g.regions[r].gold + g.income(r);
+    let power = g.regions[r].power + g.influence_income(r);
+    assert_eq!(g.influence(r).base, 5500);
     g.tick(&w, 1440 - g.now);
     assert_eq!(g.regions[r].gold, gold);
-    assert_eq!(g.regions[r].power, 175);
+    assert_eq!(g.regions[r].power, power);
     g.apply(
         &w,
         Send {

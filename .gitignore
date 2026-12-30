@@ -1,11 +1,15 @@
 /target/
+/deploy/target/
+/risorgimento-deploy.exe
 /saves/
-/ItaliaVersalis.exe
-/ItaliaVersalis
-/ItaliaVersalis-linux.run
-/.iv-linux-version
-/.iv-build.*/
+/risorgimento.exe
+/risorgimento
+/risorgimento-linux.run
+/risorgimento-linux-arm.run
 /.env
+# The key of Firebase, under the names that people and Google give it.
+*firebase*key*.json
+*firebase-adminsdk*.json
 *.sqlite3*
 /release/
 
