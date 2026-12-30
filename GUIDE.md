@@ -117,7 +117,7 @@ Select a foreign province and open **Diplomacy**. Choose **Oppose** (−30), **I
 | --- | --- |
 | State visit | Send 100 gold and spend 8 influence to improve a computer government's opinion by 20. Available once per day per recipient. |
 | Propose a deal to a player | Costs 50 gold when it is sent, whatever the answer, with an optional message of up to 300 characters. Requests for passage cost influence instead. |
-| Sign a trade pact | Make a deal with another player before exchanging goods. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts remove duties and pay both sides 12 gold daily. Negative opinion ends a pact. |
+| Sign a trade pact | Make a deal with another player. A direct pact with a computer requires +30 both ways, open markets and 15 influence. Pacts pay both sides 12 gold daily. Negative opinion ends a pact. |
 | Embargo | Spend 5 influence and close bilateral trade and pacts. Both governments must lift their own restrictions. |
 | Attack | An attack declares war unless already at war. Computer governments can react to an attack on a friend or rival. Players retain control of their stance. |
 
@@ -169,28 +169,28 @@ The panel of **Economy** has three pages: **Market** to buy and sell for gold, *
 
 **Market.** **M**, or **Market** in the menu on the left, opens it from anywhere. It is about your whole region, so there is no province to select first.
 
-1. Under **Buy**, choose a good. Each one shows its lowest price for one unit. The offers of others are below, the cheapest first. Governments that do not trade with you come last.
+1. Under **Buy**, choose a good. Each one shows its lowest price for one unit. The offers of the other players are below, the cheapest first. Players who do not trade with you come last. A dash means that nobody sells it now.
 2. Press **Buy**. A small window opens under the offer with a quantity and what you pay for it. Food, wood and stone also have the town where they go. **OK** or Enter buys. What you leave stays on the market at the same price.
 3. Under **Sell**, choose a good. Each one shows how much of it you have. Enter the quantity and the price in gold, and press **Put up for sale**. Below stands what one unit costs, beside the cheapest offer of the others.
-4. **Sell now** lists towns nearby that buy food, wood or stone right away, with the travel time and what you get.
+4. What you put up stands under **Your offers**. It is sold when another player buys it, at your price.
 
 The seller gets the gold at once when somebody buys, and the goods leave on their own. If the warehouse that sends them has enough trucks at home, they take the goods and come back on arrival. Otherwise other carriers do, and the market never charges freight. Goods come from your warehouses first, then from the regional reserve and, for food, wood and stone, from your fullest towns. What you offer is set aside, so it can always be delivered. An offer stays open until it is sold out or you withdraw it with the cross, which gives back what is left. Every road is open to goods from the market. War, an embargo or an opinion of −50 closes the market between two governments.
 
-**Oil, iron, gold bullion, electronics and silicon** belong to the whole region. Computer governments put part of what they have plenty of up for sale at midnight, for 48 hours, and food, wood and stone as well. The more they have, the less they ask.
+**Only players trade.** Computer governments put nothing on the market and buy nothing, and neither do their towns. To get goods from another region, somebody has to play it and decide to sell. **Oil, iron, gold bullion, electronics and silicon** belong to the whole region, so they have no town.
 
 **Exchange.** On top is the warehouse of the selected province. **It takes a warehouse, in any of your provinces, to pay with goods instead of gold.** The other side needs one too. Then choose with whom:
 
-- **Regions** swaps with everybody. Choose what you give and what you get. The computer governments that sell it are listed below with their price in your good. **Swap** opens the same small window as **Buy**. With other players in the game you can also propose a swap to all of them.
+- **Everyone** offers a swap to all players. Choose what you give and what you get, and press **Propose**. Swaps that others offer stand above.
 - **My provinces** moves food, wood and stone between two of your own provinces. Below each town stand its stock and what it gains or loses in a day, and the map draws the road. Any quantity from 1 to 500 travels. It is free with your own trucks, and otherwise you pay the freight.
 - **Coalition** and every single player get a proposal of their own: a good for another good, or for gold. They see a number on **Market** and accept or decline with one press. Without a coalition the button opens the list of coalitions.
 
 **Warehouse and trucks.** Every province can have one warehouse, and it stands only in the capital of the province, its main town. Build it from **Exchange** or from **Region → Build**. It keeps 2,500 goods that your people do not use. Press it to put goods in or to take them out. It builds up to ten trucks. Each carries 100 units and trades for free, because hired trucks are what freight pays for. A trade uses your trucks when enough of them are at home, and hires trucks for the whole load when not. A daily route keeps its trucks until the last delivery. Trucks lost with a town do not come back.
 
-**Every day** repeats a sale to a town, or a load between your provinces, on the next six midnights at the same price. Lost ownership, a closed market, insufficient funds or unavailable goods or storage end it without charging for the missing shipment. Goods still in transit at midnight cannot meet that night’s demand.
+**Every day** repeats a load between your provinces on the next six midnights at the same price. Lost ownership, insufficient funds or unavailable goods or storage end it without charging for the missing shipment. Goods still in transit at midnight cannot meet that night’s demand.
 
-Towns pay by their stock, demand and wealth, and buy up to two days of demand while they keep 100 gold. Freight costs 2 gold per lot of 50 plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one. Duty uses the lower of the two opinions. A negative value costs 20%, zero through +29 costs 10% and +30 or better costs 4%. A pact removes duty. At −50 or worse either way, markets close. The first eligible foreign arrival per pair each day improves both opinions by 3 if control is unchanged and trade is open.
+Freight costs 2 gold per lot of 50 plus 1 per complete 140 km of the planned route and 1 per voyage at sea. Each completed market hall cuts freight by one gold per lot, to a minimum of one.
 
-**On the way**, at the bottom of both pages, lists what is traveling to you or from you and what leaves every day. Press a load of your own to follow it on the map. The route follows roads between local areas and the sea lanes. Cargo may cross your areas and the partner's. Any other government's areas need its passage, and what is missing stands there with a button to ask for it. A daily route ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Select the gold payment to reverse the itinerary. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. An embargo stops future departures. Goods underway still reach the receiving warehouse, even if it has changed hands. Armored payments always reach the original seller.
+**On the way**, at the bottom of both pages, lists what is traveling to you or from you and what leaves every day. Press a load of your own to follow it on the map. The route follows roads between local areas and the sea lanes. Cargo may cross your areas. Any other government's areas need its passage, and what is missing stands there with a button to ask for it. A daily route ends at midnight when its road closes. **A** marks departure and **B** marks arrival. Trucks carry timber, food and stone on roads, and cargo vessels handle sea legs. **Skip to arrival** pauses the simulation at the selected shipment’s exact delivery time. Goods underway still reach the receiving warehouse, even if it has changed hands.
 
 **Production.** Select a province. On top is the good it works on, with **Change** to pick another one. **Profit and loss a day** lists gold and every good with what the province makes, uses, gains and has. Choose a line to see where the numbers come from, with **Buy**, **Sell** and **Move here** for that good. **Workers** is below the list. The icons under the map show one good for every province.
 
@@ -214,7 +214,7 @@ In **Political** and **Economy**, hover a building to see what it makes and clic
 | Card | Slot | Effect |
 | --- | --- | --- |
 | Tax reform | Economic | +10% tax revenue |
-| Free ports | Economic | Half duty and −1 freight per lot |
+| Free ports | Economic | −2 freight per lot |
 | Public works | Economic | Fund local jobs for 150 gold |
 | Central bank | Economic | Half loan interest, two more loans |
 | Welfare state | Economic | +5 happiness target, −5% tax |
@@ -413,7 +413,7 @@ Run `node tests/portal.mjs`, `node tests/victory_view.mjs`, `node tests/launcher
 | `src/chain.rs`, `tests/chain.rs` | Orders that follow one another: what the next step takes, when the troops leave for it and why they stay |
 | `tests/politics.rs` | Governments, army pay, casus belli, allies, peace and truces, private proposals with their price and message, ceded provinces, loans and bankruptcy, and migration |
 | `src/economy.rs`, `src/client/market.rs` | Civilian demand, shortages, public works, quotes, trade transfers and contracts |
-| `src/logistics.rs`, `src/client/trade.rs`, `src/client/barter.rs`, `tests/market.rs` | Offers of players and computer governments, purchases of a part, goods for goods, who sees what, goods set aside, deliveries on their own, and the pages Market and Exchange |
+| `src/logistics.rs`, `src/client/trade.rs`, `src/client/barter.rs`, `tests/market.rs` | Offers of players, purchases of a part, goods for goods, who sees what, goods set aside, deliveries on their own, and the pages Market and Exchange |
 | `src/client/economy.rs`, `src/client/balance.rs` | The three pages of the Economy panel, and what a province makes and uses |
 | `src/shipping.rs`, `src/client/fleet.rs` | Road routing over local areas, timed trips, protected payments, the shipment inspector and map tracking |
 | `src/areas.rs` | Local areas inside each province, their names, outlines and the road network |

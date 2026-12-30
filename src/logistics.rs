@@ -68,7 +68,7 @@ pub struct Listing {
     pub posted: Option<(i64, i64)>,
     #[serde(default)]
     pub audience: Audience,
-    /// Computer governments renew their sales. A player withdraws a listing or leaves it open.
+    /// Without an end since only players trade: they withdraw a listing or leave it open.
     pub until: i64,
     /// Older campaigns asked for gold by the unit.
     #[serde(default, skip_serializing)]
@@ -610,11 +610,13 @@ impl Game {
     }
     /// Only players trade. In campaigns from before, computer governments sold goods, and their
     /// towns bought and sold on their own. What they still have for sale goes home, and the daily
-    /// deliveries between two governments end. What is on the road arrives and is paid.
+    /// deliveries between two governments end. What is on the road arrives and is paid. Only
+    /// computer governments sold for a time, also in regions that have a player by now.
     pub fn close_stalls(&mut self) {
         let alone = self.players.is_empty();
         for l in std::mem::take(&mut self.network.commerce.listings) {
-            if self.human(l.owner) || alone && l.owner == self.region {
+            let stands = l.until == i64::MAX;
+            if stands && (self.human(l.owner) || alone && l.owner == self.region) {
                 self.network.commerce.listings.push(l)
             } else {
                 self.refund(&l)
@@ -670,7 +672,10 @@ impl Game {
     pub(crate) fn upgrade_market(&mut self) {
         self.log.retain(|e| readable(&e.message));
         for l in &mut self.network.commerce.listings {
-            l.price.amount += std::mem::take(&mut l.unit) * l.qty
+            if l.unit > 0 {
+                l.price.amount += std::mem::take(&mut l.unit) * l.qty;
+                l.until = i64::MAX
+            }
         }
         for i in 0..self.network.commerce.loads.len() {
             let load = &mut self.network.commerce.loads[i];
