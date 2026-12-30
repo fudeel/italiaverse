@@ -4,7 +4,6 @@
 use super::{
     art::{crest, icon},
     economy::{BARTER, coin, strip, sum, title, trade_of},
-    trade::Counter,
     ui::button,
     warehouse::order,
     *,
@@ -26,8 +25,8 @@ const LOAD: i64 = LOT * MAX_LOTS;
 pub enum Partner {
     /// Another province of the player.
     Own,
-    /// Every region: computer governments at once, other players when they accept.
-    Regions,
+    /// All other players. The first one who accepts gets it.
+    Everyone,
     Team,
     Player(usize),
 }
@@ -36,7 +35,7 @@ impl Partner {
     fn code(self) -> usize {
         match self {
             Self::Own => 0,
-            Self::Regions => 1,
+            Self::Everyone => 1,
             Self::Team => 2,
             Self::Player(b) => b + 3,
         }
@@ -44,7 +43,7 @@ impl Partner {
     fn of(n: usize) -> Self {
         match n {
             0 => Self::Own,
-            1 => Self::Regions,
+            1 => Self::Everyone,
             2 => Self::Team,
             n => Self::Player(n - 3),
         }
@@ -68,7 +67,7 @@ pub struct Swap {
 impl Default for Swap {
     fn default() -> Self {
         Self {
-            with: Partner::Regions,
+            with: Partner::Everyone,
             give: 0,
             get: Some(4),
             chosen: false,
@@ -105,23 +104,18 @@ impl App {
             Partner::Own => self.move_form(),
             _ => self.swap_form(),
         };
-        if self.swap.with == Partner::Regions {
-            s += &self.swap_offers()
-        }
         s += &self.own_listings(false);
         s + &self.on_the_road()
     }
-    /// Begin with what the region has most of, for what it has least of among all that is on sale.
+    /// Begin with what the region has most of, for what it has least of.
     pub fn suggest_swap(&mut self) {
         if self.swap.chosen {
             return;
         }
         let held = |k: &usize| self.g.funds(self.g.region, Some(*k));
         let give = (0..GOODS).max_by_key(held).unwrap_or(0);
-        let on_sale = (0..GOODS).filter(|&k| k != give && self.lowest(k).is_some());
-        let get = on_sale.min_by_key(held).unwrap_or(usize::from(give == 0));
         self.swap.give = give;
-        self.swap.get = Some(get)
+        self.swap.get = (0..GOODS).filter(|&k| k != give).min_by_key(held)
     }
     /// Everybody whom the player can exchange goods with, as pictures.
     fn partners(&self) -> String {
@@ -144,7 +138,7 @@ impl App {
             )
             .unwrap()
         };
-        put(Partner::Regions, icon("globe"), t!("word.regions"), true);
+        put(Partner::Everyone, icon("globe"), t!("trade.everyone"), true);
         put(Partner::Own, icon("map"), t!("trade.my_provinces"), true);
         put(Partner::Team, icon("people"), t!("trade.team"), self.team());
         for b in self.rivals() {
@@ -203,12 +197,10 @@ impl App {
         }
         s
     }
-    /// What the player gives, what comes for it, and the button that proposes it. Without other
-    /// players there is nobody to propose anything to, and the offers below do it all.
+    /// What the player gives, what comes for it, and the button that proposes it.
     fn swap_form(&self) -> String {
         let g = &self.g;
         let x = &self.swap;
-        let ask = x.with != Partner::Regions || self.rivals().next().is_some();
         let held = g.funds(g.region, Some(x.give));
         let locked = x.get.is_some() && !g.barters(g.region);
         let slot = |side: usize, label: &str, k: Option<usize>, field: String| {
@@ -221,14 +213,10 @@ impl App {
             )
         };
         let field = |name: &str, most: i64, value: String, hint: String| {
-            if ask {
-                format!(
-                    "<input required type='number' inputmode='numeric' name='{name}' min='1' max='{most}' value='{value}' placeholder='{hint}' data-exact aria-label='{}'>",
-                    t!("trade.quantity")
-                )
-            } else {
-                String::new()
-            }
+            format!(
+                "<input required type='number' inputmode='numeric' name='{name}' min='1' max='{most}' value='{value}' placeholder='{hint}' data-exact aria-label='{}'>",
+                t!("trade.quantity")
+            )
         };
         let most = held.clamp(1, MAX_STOCK);
         let fair = crate::logistics::fair(most.min(100), x.give, x.get);
@@ -260,7 +248,7 @@ impl App {
         );
         if let Some(side) = x.picking {
             // Whoever sells for gold to everybody does it on the market.
-            let gold = side == 1 && x.with != Partner::Regions;
+            let gold = side == 1 && x.with != Partner::Everyone;
             let other = if side == 0 { x.get } else { Some(x.give) };
             let current = if side == 0 { Some(x.give) } else { x.get };
             let goods = (0..GOODS).filter(|&k| Some(k) != other);
@@ -282,7 +270,7 @@ impl App {
                 t!("logistics.needs_warehouse")
             )
             .unwrap()
-        } else if ask {
+        } else {
             write!(
                 s,
                 "<button class='primary' {}>{}</button>",
@@ -311,23 +299,6 @@ impl App {
                 _ => Audience::Market,
             },
         })
-    }
-    /// Computer governments that sell the wanted good and take the other one for it at once.
-    fn swap_offers(&self) -> String {
-        let g = &self.g;
-        let Some(k) = self.swap.get else {
-            return String::new();
-        };
-        let list = self.for_sale(k);
-        let rows: String = list
-            .into_iter()
-            .filter_map(|l| Some((l, g.in_goods(l, self.swap.give)?.unit_price())))
-            .map(|(l, unit)| self.offer_row(l, unit, Counter::Swap(l.id), t!("trade.swap")))
-            .collect();
-        if rows.is_empty() {
-            return format!("<p class='tip'>{}</p>", t!("trade.nobody_sells"));
-        }
-        rows
     }
     /// Where goods come from between own provinces, and where they go: the town that the player
     /// chose, or the one that needs them most.
@@ -432,6 +403,15 @@ impl App {
             t!("word.send")
         )
     }
+    /// Open the exchange with one player chosen.
+    pub fn swap_with(&mut self, b: usize) {
+        self.dialog.clear();
+        self.mode(1);
+        self.swap.with = Partner::Player(b);
+        self.turn_page(BARTER);
+        self.show = true;
+        self.redraw()
+    }
     /// Choose with whom, what and how much on this page.
     pub fn edit_swap(&mut self, cmd: &str, n: usize) {
         self.till = None;
@@ -439,7 +419,7 @@ impl App {
             "partner" => {
                 self.swap.with = Partner::of(n);
                 self.swap.picking = None;
-                if self.swap.with == Partner::Regions && self.swap.get.is_none() {
+                if self.swap.with == Partner::Everyone && self.swap.get.is_none() {
                     self.swap.get = (0..GOODS).find(|&k| k != self.swap.give)
                 }
                 self.frame_route()

@@ -1192,6 +1192,7 @@ impl App {
                     self.panel()
                 }
             }
+            "barter" if self.g.human(id) => self.swap_with(id),
             "stockroom" | "bring" => {
                 if let Some((i, k)) = data.split_once(':')
                     && let (Ok(i), Ok(k)) = (i.parse(), k.parse())

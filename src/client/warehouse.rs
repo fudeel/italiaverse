@@ -1,5 +1,5 @@
 //! The warehouse of a province with its trucks, on top of the page where goods are exchanged and
-//! in the lists of what can be built. Also the best towns nearby to sell to.
+//! in the lists of what can be built.
 use super::{
     art::icon,
     economy::strip,
@@ -10,7 +10,6 @@ use super::{
 };
 use crate::{
     catalog::{GOODS, PRICES, item},
-    economy::{Deal, Quote},
     logistics::Action as Trade,
     network::{Construction, RoadOrder, Site, SiteAction},
     warehouse::{MAX_TRUCKS, TRUCK_LOAD},
@@ -20,9 +19,6 @@ use std::fmt::Write;
 /// The two sides of the market.
 pub const BUY: usize = 0;
 pub const SELL: usize = 2;
-/// Towns that buy, and how many nearby towns are asked for it.
-const OFFERS: usize = 4;
-const ASKED: usize = 12;
 
 pub fn order(cmd: &Command) -> String {
     let json = serde_json::to_string(cmd).unwrap();
@@ -320,52 +316,6 @@ impl App {
             t!("warehouse.must_be_empty_every"),
             button(&order(&raze), "close", t!("barracks.demolish"), "danger")
         )
-    }
-    /// The towns abroad that pay most for goods of an own town, or why none buys.
-    pub fn deals(&self, i: usize, amount: i64, daily: bool) -> Result<Vec<(Deal, Quote)>, String> {
-        let g = &self.g;
-        let k = self.market_good;
-        let seat = self.w.places[i].seat;
-        let mut towns: Vec<usize> = (0..g.provinces.len()).filter(|&j| !g.owns(j)).collect();
-        towns.sort_by_cached_key(|&j| distance(self.w.places[j].seat, seat) as i64);
-        // Leave out whoever needs nothing, before looking for a road.
-        towns.retain(|&j| {
-            let held = g.camps[j].stores[k] / 5;
-            let need = g.provinces[j].needs(j, g.scale)[k];
-            held + g.trade.incoming(j)[k] + amount <= 2 * need
-        });
-        let mut found = vec![];
-        let mut reason = None;
-        for j in towns.into_iter().take(ASKED) {
-            let d = Deal {
-                region: g.region,
-                home: i,
-                other: j,
-                partner: g.provinces[j].owner,
-                good: k,
-                amount,
-                import: false,
-            };
-            let running = |r: &crate::economy::Route| {
-                r.deal.good == d.good && r.deal.endpoints() == d.endpoints()
-            };
-            if daily && g.trade.routes.iter().any(running) {
-                reason.get_or_insert(t!("warehouse.daily_routes_already_run").to_owned());
-                continue;
-            }
-            match g.quote(&self.w, d) {
-                Ok(q) => found.push((d, q)),
-                Err(why) => {
-                    reason.get_or_insert(why);
-                }
-            }
-        }
-        if found.is_empty() {
-            return Err(reason.unwrap_or_else(|| t!("warehouse.no_town_nearby_needs").into()));
-        }
-        found.sort_by_key(|(d, q)| -q.net(*d));
-        found.truncate(OFFERS);
-        Ok(found)
     }
     /// Warehouses beside the main towns, clear of the labels of passing trucks.
     pub fn depot_markers(&self, s: &mut String) {

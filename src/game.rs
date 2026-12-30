@@ -1065,7 +1065,6 @@ impl Game {
             self.finish_harbors(w);
             if self.now == night {
                 self.trade.yesterday = std::mem::take(&mut self.trade.today);
-                self.trade.partners = [0; 20];
             }
             self.unload(w);
             if self.now == night {

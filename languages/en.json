@@ -377,7 +377,7 @@
     "your_offers": "Your offers",
     "price": "Total price in gold",
     "delivered_to": "Delivered to",
-    "nobody_sells": "Nobody sells it now",
+    "nobody_sells": "No player sells it now",
     "withdraw": "Withdraw",
     "daily": "Every day",
     "daily_note": "Repeats at midnight for a week",
@@ -392,8 +392,7 @@
     "others": "Others:",
     "proposals": "Offers to you",
     "propose": "Propose",
-    "sell_now": "Sell now",
-    "swap": "Swap"
+    "everyone": "All players"
   },
   "network": {
     "warehouse_ready": "Warehouse ready",
@@ -592,8 +591,7 @@
     "used": "{0} {1} used",
     "choose_two_different_provinces": "Choose two different provinces and a good",
     "control_changed_choose_new": "Control changed. Choose a new trading partner",
-    "trade_50_500_units": "Trade 50 to 500 units in lots of 50",
-    "negotiate_trade_pact_player": "Negotiate a trade pact with this player before exchanging goods.",
+    "trade_50_500_units": "Move 1 to 500 units",
     "shipment_limit_reached": "Shipment limit reached",
     "only_units_available_at": {
       "one": "Only {0} unit available at origin",
@@ -603,13 +601,7 @@
       "one": "Only {0} space left at destination",
       "other": "Only {0} spaces left at destination"
     },
-    "seller_keeps_units_reserve": "Seller keeps {0} units in reserve",
-    "buyer_already_has_two": "Buyer already has two days of supplies or this sale exceeds that limit",
-    "partner_treasury_full": "Partner treasury full",
-    "buyer_needs_keep_100": "Buyer needs to keep 100 gold in reserve",
-    "freight_exceeds_sale_price": "Freight exceeds the sale price",
     "not_enough_gold_shipment": "Not enough gold for this shipment",
-    "treasury_full": "Your treasury is full",
     "command_region_changed": "Command region changed",
     "price_changed_review_current": "Price changed. Review the current quote",
     "already_scheduled_good_direction": "Already scheduled for this good and direction",
@@ -624,7 +616,8 @@
     "program_stone": "Road repairs",
     "market": "Market",
     "exchange": "Exchange",
-    "production": "Production"
+    "production": "Production",
+    "only_own_provinces": "Trade with other players on the Market"
   },
   "game": {
     "settings_outside_simulation_limits": "Settings outside simulation limits",
@@ -819,7 +812,6 @@
     "trade_league": "Trade league",
     "foreign_service": "Foreign service",
     "10_tax_revenue": "+10% tax revenue",
-    "half_duty_1_freight": "Half duty and −1 freight per lot",
     "fund_local_jobs_150": "Fund local jobs for 150 gold",
     "5_tax_revenue_1": "+5% tax revenue and +1 daily influence",
     "5_happiness_target_5": "+5 happiness target · −5% tax",
@@ -841,14 +833,14 @@
     "changed_its_policies": "{0} changed its policies",
     "5_defense": "+5% defense",
     "10_defense": "+10% defense",
-    "10_attack": "+10% attack"
+    "10_attack": "+10% attack",
+    "less_freight": "−2 freight per lot"
   },
   "shipping": {
     "dispatched": "{0} {1} dispatched",
     "gold": "{0} +{1} gold",
     "cargo_seized_by": "cargo seized by {0}",
-    "delivered": "{0} {1} delivered",
-    "goodwill": "goodwill +{0}"
+    "delivered": "{0} {1} delivered"
   },
   "siege": {
     "troops_joined_siege": {
@@ -922,7 +914,6 @@
     "peace_treaty": "Peace treaty",
     "trade_pact": "Trade pact",
     "end_war_5_day": "End the war · 5-day truce",
-    "no_duties_12_gold": "No duties · +12 gold a day each",
     "troops_cargo_cross_both": "Troops and cargo cross both lands · 10 days",
     "neither_side_may_declare": "Neither side may declare war · 10 days",
     "each_joins_others_defensive": "Each joins the other’s defensive wars · open borders",
@@ -981,7 +972,8 @@
     "proposal_no_longer_open": "This proposal is no longer open",
     "withdrew_proposal": "{0} withdrew a proposal",
     "proposal_from_expired": "A proposal from {0} to {1} expired",
-    "ended_its": "{0} ended its {1} with {2}"
+    "ended_its": "{0} ended its {1} with {2}",
+    "pact_gold": "+12 gold a day each"
   },
   "victory": {
     "trade_leadership": "Trade leadership",
@@ -1211,7 +1203,6 @@
     "ai_governments": "with AI governments",
     "gold_cost_local_jobs": "gold cost of local jobs",
     "gold_freight_per_lot": "gold freight per lot",
-    "trade_duty": "trade duty",
     "choose_goal": "Choose a goal",
     "same_bonuses_as_now": "Same bonuses as now",
     "you_have_about_days": "you have {0}, about {1} days to go",
@@ -1370,7 +1361,6 @@
     "oppose": "Oppose",
     "support": "Support",
     "mutual_support_helps_diplomatic": "Mutual support helps the diplomatic victory. Opposing a partner ends your trade pact.",
-    "player_make_deal_trade": "A player. Make a deal to trade with them.",
     "shipments_transit": "Shipments in transit",
     "they_arrive_even_under": "They arrive even under an embargo",
     "they_stop_defending_you": "They stop defending you",
@@ -1380,13 +1370,14 @@
     "gold_influence": "{0} gold and {1} influence",
     "opinion_20": "opinion +20",
     "once_day": "once a day",
-    "no_duties_12_gold": "no duties, +12 gold a day for both",
     "no_more_trade_them": "no more trade with them",
-    "lose_duty_free_trade": "Lose duty-free trade and 12 gold per day",
     "remove_our_restriction": "Remove our restriction",
     "all_governments": "All governments",
     "if_you_attack": "If you attack",
-    "finisce": "ends {0}"
+    "finisce": "ends {0}",
+    "player_sells_on_market": "A player. They sell their goods on the Market.",
+    "pact_gold": "+12 gold a day for both",
+    "lose_pact_gold": "Lose 12 gold a day"
   },
   "works": {
     "or": "or",
@@ -1995,17 +1986,14 @@
     "stores_goods_runs_own": "Stores {0} goods and runs your own trucks",
     "demolish_warehouse": "Demolish warehouse",
     "must_be_empty_every": "It must be empty, with every truck at home. You get nothing back for it.",
-    "daily_routes_already_run": "Your daily routes already run there",
     "you_have_no_other": "You have no other town",
-    "no_town_nearby_needs": "No town nearby needs that much",
     "take_out": "Take out",
-    "trade_without_duty": "Trade without duty",
-    "needs_trade_pact": "Needs a trade pact",
     "open_trade": "Open to trade",
     "region_needs_province_first_2": "Your region needs a province first.",
     "perk_swap": "Swap goods for goods, without gold",
     "perk_trucks": "Your own trucks: free transport",
-    "perk_stock": "{0} units kept safe"
+    "perk_stock": "{0} units kept safe",
+    "computer": "Run by the computer"
   },
   "peek": {
     "left": "{0}{1} left",

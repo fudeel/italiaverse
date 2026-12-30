@@ -171,7 +171,6 @@ fn load(w: &World) -> Game {
     };
     g.settle_climate(moment());
     g.settle_cipher(moment());
-    g.open_market(w);
     g.speed = 0;
     g
 }
@@ -243,7 +242,6 @@ fn command(
         Command::Reset(n) => {
             next.apply(w, Command::Reset(n)).map_err(|e| (422, e))?;
             next.begin(today());
-            next.open_market(w);
             next.seat(n, g.player(r).map_or("Host", |p| &p.name), true)
                 .map_err(|e| (422, e))?;
             seats.tokens.clear();

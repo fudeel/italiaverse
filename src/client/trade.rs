@@ -1,4 +1,4 @@
-//! The market, where the whole region buys and sells for gold. Whoever buys picks a good and
+//! The market, where players buy from each other and sell for gold. Whoever buys picks a good and
 //! finds what others sell of it, the cheapest first. **Buy** opens a small window with a
 //! quantity, what it costs and OK. The goods travel on their own.
 use super::{
@@ -12,7 +12,6 @@ use super::{
 use crate::{
     camp::MAX_STOCK,
     catalog::GOODS,
-    economy::{Deal, LOT, MAX_LOTS, Quote},
     language::decimal,
     logistics::{Action as Trade, Audience, Listing, Payment},
 };
@@ -38,12 +37,10 @@ impl Default for Bid {
         }
     }
 }
-/// What the small window is about: an offer to pay in gold, an offer to pay in goods, or a good
-/// that goes in or out of the warehouse.
+/// What the small window is about: an offer, or a good that goes in or out of the warehouse.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Counter {
     Buy(u32),
-    Swap(u32),
     Shelf(usize),
 }
 /// The small window with one number.
@@ -72,13 +69,6 @@ impl App {
         let chosen = self.bid.town.filter(|&i| self.g.owns(i));
         chosen.unwrap_or_else(|| self.g.home(&self.w))
     }
-    /// The own town with most of a good. It sells to the towns of others.
-    pub fn fullest(&self, k: usize) -> usize {
-        let g = &self.g;
-        let own = (0..g.provinces.len()).filter(|&i| g.owns(i));
-        own.max_by_key(|&i| g.available_stock(g.region, i, k))
-            .unwrap_or(self.selected)
-    }
     /// Listings for this player alone that wait for an answer.
     pub fn invitations(&self) -> usize {
         let c = &self.g.network.commerce;
@@ -95,6 +85,11 @@ impl App {
     pub fn open_market(&mut self) {
         self.mode(1);
         self.turn_page(self.market_door());
+        // Begin with a good that somebody sells.
+        if self.trade_side == BUY && self.lowest(self.market_good).is_none() {
+            let sold = (0..GOODS).find(|&k| self.lowest(k).is_some());
+            self.market_good = sold.unwrap_or(self.market_good)
+        }
         self.show = true;
         self.redraw()
     }
@@ -144,8 +139,7 @@ impl App {
         if buying {
             s += &self.offer_list()
         } else {
-            s += &self.sell_form();
-            write!(s, "<div id='town-trades'>{}</div>", self.town_trades()).unwrap()
+            s += &self.sell_form()
         }
         s += &self.own_listings(true);
         s + &self.on_the_road()
@@ -180,66 +174,50 @@ impl App {
         }
         let rows = list
             .into_iter()
-            .map(|l| self.offer_row(l, l.unit_price(), Counter::Buy(l.id), t!("warehouse.buy")));
+            .map(|l| self.offer_row(l));
         rows.collect()
     }
     /// Who sells, how much, the price of one, and the button that opens the small window.
-    pub fn offer_row(&self, l: &Listing, unit: f64, counter: Counter, label: &str) -> String {
-        let (key, price) = match counter {
-            Counter::Swap(_) => ("swap", Some(self.swap.give)),
-            _ => ("buy", None),
-        };
-        let open = self.till.as_ref().is_some_and(|t| t.counter == counter);
-        // Without a warehouse the page says once what is missing.
-        let why = match counter {
-            Counter::Swap(_) if !self.g.barters(self.g.region) => Some(String::new()),
-            _ => self
-                .g
-                .diplomacy
-                .block(self.g.region, l.owner)
-                .map(Into::into),
-        };
+    fn offer_row(&self, l: &Listing) -> String {
+        let till = self.till.as_ref();
+        let open = till.is_some_and(|t| t.counter == Counter::Buy(l.id));
+        let why = self.g.diplomacy.block(self.g.region, l.owner);
         let mut s = format!(
-            "<div class='sale' data-open='{open}'>{}<div><b>{}</b><small>{}{}</small></div><strong>{}{}</strong><button type='button' class='tiny fill' data-action='till:{key}:{}' aria-expanded='{open}' {}>{label}</button></div>",
+            "<div class='sale' data-open='{open}'>{}<div><b>{}</b><small>{}{}</small></div><strong>{}{}</strong><button type='button' class='tiny fill' data-action='till:buy:{}' aria-expanded='{open}' {}>{}</button></div>",
             crest(l.owner),
             self.leader(l.owner),
             sum(l.lot()),
-            why.as_ref()
-                .filter(|why| !why.is_empty())
-                .map_or(String::new(), |why| format!(
-                    "<em class='missing'>{why}</em>"
-                )),
-            each(unit),
-            coin(price),
+            why.map_or(String::new(), |why| format!(
+                "<em class='missing'>{why}</em>"
+            )),
+            each(l.unit_price()),
+            coin(None),
             l.id,
-            if why.is_some() { "disabled" } else { "" }
+            if why.is_some() { "disabled" } else { "" },
+            t!("warehouse.buy")
         );
         if open {
             s += &self.till_view()
         }
         s
     }
-    /// The listing of the small window at its quantity, in what the player pays with.
+    /// The listing of the small window at its quantity.
     fn picked(&self, counter: Counter, qty: i64) -> Option<Listing> {
-        let (Counter::Buy(id) | Counter::Swap(id)) = counter else {
+        let Counter::Buy(id) = counter else {
             return None;
         };
         let mut all = self.g.network.commerce.listings.iter();
-        let l = all.find(|l| l.id == id)?.part(qty)?;
-        match counter {
-            Counter::Swap(_) => self.g.in_goods(&l, self.swap.give),
-            _ => Some(l),
-        }
+        all.find(|l| l.id == id)?.part(qty)
     }
     /// The most that the small window takes, and how much of it the player can pay.
     fn reach(&self, counter: Counter) -> (i64, i64) {
         let g = &self.g;
-        let (Counter::Buy(id) | Counter::Swap(id)) = counter else {
-            let Counter::Shelf(k) = counter else {
-                return (0, 0);
-            };
-            let (into, out) = self.shelf_room(k);
-            return (into.max(out), if into > 0 { into } else { out });
+        let id = match counter {
+            Counter::Buy(id) => id,
+            Counter::Shelf(k) => {
+                let (into, out) = self.shelf_room(k);
+                return (into.max(out), if into > 0 { into } else { out });
+            }
         };
         let listings = &g.network.commerce.listings;
         let Some(all) = listings.iter().find(|l| l.id == id).map(|l| l.qty) else {
@@ -266,7 +244,6 @@ impl App {
         };
         let counter = match key {
             "buy" => Counter::Buy(id),
-            "swap" => Counter::Swap(id),
             _ if (id as usize) < GOODS => Counter::Shelf(id as usize),
             _ => return,
         };
@@ -284,7 +261,6 @@ impl App {
         let (most, _) = self.reach(t.counter);
         let (key, id, k) = match t.counter {
             Counter::Buy(id) => ("buy", id, self.market_good),
-            Counter::Swap(id) => ("swap", id, self.swap.get.unwrap_or(0)),
             Counter::Shelf(k) => ("shelf", k as u32, k),
         };
         let mut s = format!(
@@ -325,19 +301,14 @@ impl App {
         let t = self.till.as_ref()?;
         let l = self.picked(t.counter, t.qty)?;
         let (listing, province, qty) = (l.id, self.stall(), l.qty);
-        Some(Command::Trade(match t.counter {
-            Counter::Swap(_) => Trade::Swap {
+        Some(Command::Trade(if qty == self.reach(t.counter).0 {
+            Trade::Take { listing, province }
+        } else {
+            Trade::Buy {
                 listing,
                 province,
                 qty,
-                good: self.swap.give,
-            },
-            _ if qty == self.reach(t.counter).0 => Trade::Take { listing, province },
-            _ => Trade::Buy {
-                listing,
-                province,
-                qty,
-            },
+            }
         }))
     }
     /// What it costs, and OK. This part follows the number while the player writes it.
@@ -528,28 +499,6 @@ impl App {
         }
         s
     }
-    /// Towns nearby buy food, wood and stone at once, in whole lots.
-    fn town_trades(&self) -> String {
-        let k = self.market_good;
-        if k >= 3 {
-            return String::new();
-        }
-        let lots = (self.bid.qty + LOT - 1) / LOT;
-        let mut s = format!("<h3>{}{}</h3>", t!("trade.sell_now"), self.daily_switch());
-        let amount = lots.clamp(1, MAX_LOTS) * LOT;
-        match self.deals(self.fullest(k), amount, self.weekly) {
-            Ok(list) => {
-                for (d, q) in list {
-                    s += &self.town_row(d, q)
-                }
-            }
-            Err(why) => {
-                let why = why.trim_end_matches('.');
-                write!(s, "<p class='tip'>{why}.</p>").unwrap()
-            }
-        }
-        s
-    }
     /// The same trade again on the next six midnights.
     pub fn daily_switch(&self) -> String {
         format!(
@@ -559,28 +508,6 @@ impl App {
             t!("trade.daily_note"),
             icon("repeat"),
             t!("trade.daily")
-        )
-    }
-    fn town_row(&self, d: Deal, q: Quote) -> String {
-        let g = &self.g;
-        let net = q.net(d);
-        let time = g
-            .cargo_route(&self.w, d)
-            .map_or(0, |trip| trip.duration(g.rules.travel_pct));
-        let lot = Payment {
-            good: Some(d.good),
-            amount: d.amount,
-        };
-        format!(
-            "<div class='sale'>{}<div><b>{}</b><small>{}<em>{}</em></small></div><strong class='positive'>+{}{}</strong><button type='button' class='tiny fill' data-action='{}'>{}</button></div>",
-            crest(d.partner),
-            self.w.places[d.other].city(),
-            sum(lot),
-            duration(time),
-            number(net),
-            coin(None),
-            order(&Command::Exchange(d, net, self.weekly)),
-            t!("warehouse.sell")
         )
     }
     /// Change one number or one choice. What depends on it is drawn again, but not the field.
@@ -598,8 +525,7 @@ impl App {
             }
             "bid-qty" => {
                 self.bid.qty = (n as i64).clamp(1, MAX_STOCK);
-                html("bid-unit", &self.unit_hint());
-                html("town-trades", &self.town_trades())
+                html("bid-unit", &self.unit_hint())
             }
             "bid-price" => {
                 self.bid.price = (n as i64).min(crate::game::MAX_FUNDS);

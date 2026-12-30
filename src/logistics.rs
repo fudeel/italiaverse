@@ -2,9 +2,10 @@
 //! whoever sells sets the goods aside. Buyers take as much of an offer as they like. Anyone who
 //! takes the other side settles the trade with one click, and the goods set out on their own.
 //! Everybody trades for gold. A region with a warehouse also trades one good for another.
+//! Only players trade. Computer governments neither sell nor buy anything.
 use crate::{
     camp::MAX_STOCK,
-    catalog::{GOODS, HOURS_48, PRICES, some_good},
+    catalog::{GOODS, PRICES, some_good},
     economy::LOT,
     game::{Game, MAX_FUNDS, number},
     geo::{REGIONS, World},
@@ -18,9 +19,6 @@ use serde::{Deserialize, Serialize};
 pub struct Commerce {
     pub listings: Vec<Listing>,
     pub loads: Vec<Load>,
-    /// The host has opened the market with the first goods of the computer governments.
-    #[serde(default)]
-    pub open: bool,
 }
 /// Gold of the treasury, or units of a good. Nobody trades tokens.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -171,13 +169,6 @@ pub enum Action {
         province: usize,
         qty: i64,
     },
-    /// Pay a computer government for a part of its offer with a good instead of gold.
-    Swap {
-        listing: u32,
-        province: usize,
-        qty: i64,
-        good: usize,
-    },
     /// Withdraw an own listing, or decline one for this player alone.
     Close(u32),
     Claim(usize, usize),
@@ -204,20 +195,14 @@ impl Commerce {
         self.listings.iter().filter(own)
     }
 }
-/// What a computer government keeps of a good before it sells any, and how much it offers.
-const SURPLUS: i64 = 150;
-const PARCEL: i64 = 50;
-/// The most food, wood or stone that a computer government offers at once.
-const BULK: i64 = 500;
 /// Listings that one government keeps open.
 const LISTINGS: usize = 100;
-/// What a computer government counts a good for when somebody pays with it: gold for a number of
-/// units. No computer government ever sells it for less, so nobody gains by going in circles.
+/// What a good is worth: gold for a number of units.
 fn worth(k: usize) -> Option<(i64, i64)> {
     let x = &PRICES.exchange;
     let (gold, units) = match k {
         0..3 => ([x.food_lot, x.wood_lot, x.stone_lot][k], LOT),
-        _ => (*PRICES.surplus_price.get(k)?, 1),
+        _ => (*PRICES.base_price.get(k)?, 1),
     };
     (gold > 0).then_some((gold, units))
 }
@@ -247,22 +232,6 @@ impl Game {
     pub fn barters(&self, r: usize) -> bool {
         let mut depots = self.network.nodes.values().filter(|n| n.warehouse);
         depots.any(|n| self.provinces[n.province].owner == r)
-    }
-    /// An offer of a computer government with its price in a good instead of gold. Players name
-    /// their price themselves.
-    pub fn in_goods(&self, l: &Listing, k: usize) -> Option<Listing> {
-        let (gold, units) = worth(k)?;
-        if l.wanted || l.price.good.is_some() || l.good == k || self.human(l.owner) {
-            return None;
-        }
-        Some(Listing {
-            price: Payment {
-                good: Some(k),
-                amount: (l.price.amount * units + gold - 1) / gold,
-            },
-            posted: None,
-            ..l.clone()
-        })
     }
     /// All that a government can pay with: gold, or a good in its towns, its warehouses and
     /// the reserve of the region.
@@ -476,18 +445,12 @@ impl Game {
                     self.whisper("coins", text, None, &[b])
                 }
             }
-            Take { listing, province } => self.take(w, listing, province, None, None)?,
+            Take { listing, province } => self.take(w, listing, province, None)?,
             Buy {
                 listing,
                 province,
                 qty,
-            } => self.take(w, listing, province, Some(qty), None)?,
-            Swap {
-                listing,
-                province,
-                qty,
-                good,
-            } => self.take(w, listing, province, Some(qty), Some(good))?,
+            } => self.take(w, listing, province, Some(qty))?,
             Close(id) => {
                 let c = &mut self.network.commerce;
                 let mine = |l: &Listing| l.owner == r || l.audience == Audience::Player(r);
@@ -537,16 +500,8 @@ impl Game {
         }
         Ok(())
     }
-    /// Settle a listing with the commanding government, all of it or a part of an offer, for its
-    /// price or for a good instead of gold.
-    fn take(
-        &mut self,
-        w: &World,
-        listing: u32,
-        province: usize,
-        qty: Option<i64>,
-        good: Option<usize>,
-    ) -> Result {
+    /// Settle a listing with the commanding government, all of it or a part of an offer.
+    fn take(&mut self, w: &World, listing: u32, province: usize, qty: Option<i64>) -> Result {
         let r = self.region;
         let gone = t!("logistics.listing_unavailable");
         let listings = &self.network.commerce.listings;
@@ -554,10 +509,6 @@ impl Game {
         let all = &listings[at];
         let l = all.part(qty.unwrap_or(all.qty)).ok_or(gone)?;
         let rest = all.part(all.qty - l.qty);
-        let l = match good {
-            Some(k) => self.in_goods(&l, k).ok_or(gone)?,
-            None => l,
-        };
         self.take_check(&l)?;
         if !self.owns(province) {
             return Err(t!("game.select_province_you_control").into());
@@ -657,87 +608,23 @@ impl Game {
             &[sender, receiver],
         )
     }
-    /// What a computer government can sell of a good: the province it comes from, how much of it
-    /// and the price. The more there is, the less it costs.
-    fn surplus(&self, w: &World, r: usize, k: usize, first: bool) -> Option<(usize, i64, i64)> {
-        let cheaper = |price: i64, held: i64| price * (200 - held.min(1000) / 10) / 100;
-        let mut own = (0..self.provinces.len()).filter(|&i| self.provinces[i].owner == r);
-        if k >= 3 {
-            let held = self.network.regions[r].reserve[k];
-            let price = PRICES.surplus_price[k];
-            let enough = price > 0 && held >= SURPLUS + PARCEL;
-            let unit = cheaper(price, held).max(1);
-            return own
-                .next()
-                .filter(|_| enough)
-                .map(|i| (i, PARCEL, PARCEL * unit));
-        }
-        // Food, wood and stone come from the town that can spare most of them. At midnight it keeps
-        // what its people use now and a day later, and a little more. For the first offers it only
-        // keeps the little, or a young campaign would have none.
-        let spare = |i: usize| {
-            let used = self.used(i, k);
-            let held = self.available_stock(r, i, k);
-            let left = if first {
-                held
-            } else {
-                held.min(self.forecast_stock(w, i, k)) - used
-            };
-            left - used / 5
-        };
-        let (most, i) = own.map(|i| (spare(i), i)).max()?;
-        let lots = most.min(BULK) / PARCEL;
-        let x = &PRICES.exchange;
-        let base = [x.food_lot, x.wood_lot, x.stone_lot][k] + self.provinces[i].wealth as i64 / 15;
-        let lot = cheaper(base, self.available_stock(r, i, k)).max(1);
-        (lots > 0).then_some((i, lots * PARCEL, lots * lot))
-    }
-    /// The first goods for sale, before any midnight brings them. A campaign from before computer
-    /// governments sold food, wood and stone gets them when it loads. A world straight from
-    /// `Game::new` waits for midnight.
-    pub fn open_market(&mut self, w: &World) {
-        if !std::mem::replace(&mut self.network.commerce.open, true) {
-            self.sell_surplus(w, true)
-        }
-    }
-    /// Computer governments offer some of what they have plenty of, so every good is for sale.
-    /// What buyers have left of an offer goes home first, and a full one takes its place.
-    pub(crate) fn sell_surplus(&mut self, w: &World, first: bool) {
+    /// Only players trade. In campaigns from before, computer governments sold goods, and their
+    /// towns bought and sold on their own. What they still have for sale goes home, and the daily
+    /// deliveries between two governments end. What is on the road arrives and is paid.
+    pub fn close_stalls(&mut self) {
+        let alone = self.players.is_empty();
         for l in std::mem::take(&mut self.network.commerce.listings) {
-            if l.posted.is_some() && l.owner != self.region && !self.human(l.owner) {
-                self.refund(&l)
-            } else {
+            if self.human(l.owner) || alone && l.owner == self.region {
                 self.network.commerce.listings.push(l)
+            } else {
+                self.refund(&l)
             }
         }
-        for r in 0..20 {
-            if r == self.region || self.human(r) {
-                continue;
-            }
-            for good in 0..GOODS {
-                let listings = &self.network.commerce.listings;
-                if listings.iter().any(|l| l.owner == r && l.good == good) {
-                    continue;
-                }
-                let Some((province, qty, amount)) = self.surplus(w, r, good, first) else {
-                    continue;
-                };
-                self.take_stock(r, province, good, qty);
-                let id = self.network.key();
-                self.network.commerce.listings.push(Listing {
-                    id,
-                    owner: r,
-                    wanted: false,
-                    province,
-                    good,
-                    qty,
-                    price: Payment { good: None, amount },
-                    audience: Audience::Market,
-                    // Two midnights later, also for the first ones, which come during a day.
-                    until: self.now - self.now % 1440 + HOURS_48,
-                    posted: None,
-                    unit: 0,
-                })
+        for r in std::mem::take(&mut self.trade.routes) {
+            if r.deal.domestic() {
+                self.trade.routes.push(r)
+            } else {
+                self.park(&r)
             }
         }
     }

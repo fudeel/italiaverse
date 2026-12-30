@@ -6,7 +6,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
-pub const HOURS_48: i64 = 2880;
 /// How many goods there are. Food, wood and stone, the first three, are the supplies of a town.
 pub const GOODS: usize = 8;
 /// The name of a good.
@@ -160,18 +159,15 @@ pub struct Boost {
     #[serde(default)]
     pub tokens: i64,
 }
+/// Freight between own provinces, and what 50 units of a good are worth. Older files also have
+/// the duties of the time when towns abroad traded.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Exchange {
     pub food_lot: i64,
     pub wood_lot: i64,
     pub stone_lot: i64,
-    pub spread: i64,
     pub base_freight: i64,
     pub km_per_gold: i64,
-    pub friendly_duty_pct: i64,
-    pub neutral_duty_pct: i64,
-    pub hostile_duty_pct: i64,
 }
 /// Units a province makes in a day of the good it works on. The goods without a common yield are
 /// rare: only the provinces with a deposit make them.
@@ -197,9 +193,9 @@ pub struct Catalog {
     pub warehouse_capacity: i64,
     #[serde(default)]
     pub production: Production,
-    /// Gold for one unit where computer governments sell their surplus. They keep what costs 0.
-    #[serde(default)]
-    pub surplus_price: Stock,
+    /// What one unit is worth in gold, to suggest a price for goods against goods.
+    #[serde(default, alias = "surplus_price")]
+    pub base_price: Stock,
     /// Tokens for a player who completes a tutorial, once for each.
     #[serde(default = "lesson_tokens")]
     pub lesson: i64,
@@ -260,14 +256,10 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
                 x.food_lot,
                 x.wood_lot,
                 x.stone_lot,
-                x.spread,
                 x.base_freight
             ]
             .iter()
-            .all(|v| (0..=1_000_000).contains(v))
-            && [x.friendly_duty_pct, x.neutral_duty_pct, x.hostile_duty_pct]
-                .iter()
-                .all(|v| (0..=100).contains(v)),
+            .all(|v| (0..=1_000_000).contains(v)),
         "Invalid exchange prices"
     );
     // Custom files may leave out research projects.
@@ -290,7 +282,7 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
             && (c.production.common.iter().chain(&c.production.rich))
                 .all(|v| (0..=1_000_000).contains(v))
             && (0..=1_000_000).contains(&c.production.setup_minutes)
-            && c.surplus_price.iter().all(|v| (0..=10_000).contains(v))
+            && c.base_price.iter().all(|v| (0..=10_000).contains(v))
             && (0..=1_000_000).contains(&c.starting_tokens)
             && (0..=1_000_000).contains(&c.lesson)
     );
