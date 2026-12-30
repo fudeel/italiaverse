@@ -1,13 +1,13 @@
 use serde_json::{Value, json};
 use versalis::{
     camp::MAX_STOCK,
-    catalog::HOURS_48,
     coalitions::Action as Group,
     diplomacy::Policy,
     game::{Command, Game, MAX_FUNDS},
     geo::World,
     logistics::{Action, Audience, Payment},
 };
+const HOURS_48: i64 = 2880;
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
 const TOSCANA: usize = 8;
@@ -76,25 +76,6 @@ fn buy(w: &World, g: &mut Game, r: usize, listing: u32, qty: i64) -> Result<(), 
             qty,
         }),
     )
-}
-/// Pay a computer government with goods instead of gold.
-fn swap(
-    w: &World,
-    g: &mut Game,
-    r: usize,
-    listing: u32,
-    lot: i64,
-    good: usize,
-) -> Result<(), String> {
-    g.region = r;
-    let province = g.home(w);
-    let order = Action::Swap {
-        listing,
-        province,
-        qty: lot,
-        good,
-    };
-    g.apply(w, Command::Trade(order))
 }
 /// Goods are paid with goods only by whoever has a warehouse.
 fn depot(w: &World, g: &mut Game, r: usize) {
@@ -238,93 +219,6 @@ fn goods_for_goods_take_a_warehouse_on_both_sides() {
     depot(&w, &mut g, UMBRIA);
     take(&w, &mut g, UMBRIA, id).unwrap();
     assert_eq!(g.network.regions[LAZIO].reserve[IRON], 125);
-}
-#[test]
-fn computer_governments_take_goods_instead_of_gold() {
-    let (w, mut g) = setup();
-    g.open_market(&w);
-    let sale = |g: &Game, k: usize| {
-        let mut all = g.network.commerce.listings.iter();
-        all.find(|l| l.good == k && !g.human(l.owner))
-            .unwrap()
-            .clone()
-    };
-    let wood = sale(&g, 1);
-    let before = g.clone();
-    assert!(swap(&w, &mut g, LAZIO, wood.id, 50, FOOD).is_err());
-    depot(&w, &mut g, LAZIO);
-    // Nor for itself, for a good that does not exist or for more than there is.
-    for (id, qty, good) in [
-        (wood.id, 50, 1),
-        (wood.id, 50, 8),
-        (wood.id, 0, FOOD),
-        (wood.id, wood.qty + 1, FOOD),
-        (999, 50, FOOD),
-    ] {
-        assert!(swap(&w, &mut g, LAZIO, id, qty, good).is_err());
-    }
-    assert_eq!(g.network.commerce, before.network.commerce);
-    let price = g.in_goods(&wood.part(50).unwrap(), FOOD).unwrap().price;
-    let (food, gold) = (g.funds(LAZIO, Some(FOOD)), g.regions[LAZIO].gold);
-    let paid = g.funds(wood.owner, Some(FOOD));
-    swap(&w, &mut g, LAZIO, wood.id, 50, FOOD).unwrap();
-    assert_eq!(price.good, Some(FOOD));
-    assert_eq!(g.funds(LAZIO, Some(FOOD)), food - price.amount);
-    assert_eq!(g.regions[LAZIO].gold, gold);
-    assert!(g.funds(wood.owner, Some(FOOD)) > paid);
-    assert_eq!(g.arriving(g.home(&w), 1), 50);
-    let left = g.network.commerce.listings.iter();
-    assert_eq!(
-        left.clone().find(|l| l.id == wood.id).unwrap().qty,
-        wood.qty - 50
-    );
-    let mut g = reload(&g, &w);
-    // A player names the price of an own offer.
-    let id = post(
-        &w,
-        &mut g,
-        UMBRIA,
-        false,
-        units(OIL, 10),
-        Payment {
-            good: None,
-            amount: 5,
-        },
-        Audience::Market,
-    )
-    .unwrap();
-    assert!(swap(&w, &mut g, LAZIO, id, 10, FOOD).is_err());
-}
-/// Whoever swaps a good away and back has less of it than before.
-#[test]
-fn nobody_gains_by_swapping_in_circles() {
-    let (w, mut g) = setup();
-    g.open_market(&w);
-    for _ in 0..3 {
-        g.tick(&w, 1440 - g.now % 1440);
-    }
-    let sales: Vec<_> = g.network.commerce.listings.clone();
-    let sales = sales.into_iter().filter(|l| !g.human(l.owner));
-    // The least of a good that buys a unit of another.
-    let mut rate = [[f64::MAX; 8]; 8];
-    for l in sales {
-        for (k, row) in rate.iter_mut().enumerate() {
-            if let Some(l) = g.in_goods(&l, k) {
-                row[l.good] = row[l.good].min(l.unit_price())
-            }
-        }
-    }
-    for via in 0..8 {
-        for a in 0..8 {
-            for b in 0..8 {
-                rate[a][b] = rate[a][b].min(rate[a][via] * rate[via][b])
-            }
-        }
-    }
-    assert!(rate[FOOD][1] < f64::MAX);
-    for (k, row) in rate.iter().enumerate() {
-        assert!(row[k] >= 1., "{k} {}", row[k])
-    }
 }
 #[test]
 fn food_comes_from_the_warehouse_and_then_from_the_fullest_town() {
@@ -603,48 +497,86 @@ fn the_trucks_of_the_warehouse_take_a_sale_to_its_buyer() {
     assert!(g.network.commerce.loads.is_empty());
     assert_eq!(g.free_trucks(&w, base), 1);
 }
+/// Computer governments put nothing on the market, whatever they have, and leave the offers of
+/// players alone. A sale waits for another player.
 #[test]
-fn computer_governments_always_sell_food_wood_and_stone() {
-    let w = World::new(include_str!("../data/italy.topo.json"));
-    let mut g = Game::new(&w, LAZIO);
-    let sellers = |g: &Game, k: usize| {
-        let c = &g.network.commerce;
-        c.listings.iter().filter(|l| l.good == k).count()
-    };
-    assert!(g.network.commerce.listings.is_empty());
-    let spare = |g: &Game| -> i64 { (0..20).map(|r| g.funds(r, Some(FOOD))).sum() };
-    let before = spare(&g);
-    g.open_market(&w);
-    assert!((0..3).all(|k| sellers(&g, k) >= 10));
-    // The goods come from their towns, and nobody gets any for free.
-    let food = g
-        .network
-        .commerce
-        .listings
-        .iter()
-        .filter(|l| l.good == FOOD);
-    let offered: i64 = food.map(|l| l.qty).sum();
-    assert_eq!(spare(&g), before - offered);
-    // The market opens once. After that every midnight brings goods.
-    let once = g.clone();
-    g.open_market(&w);
-    assert_eq!(g, once);
-    let first = g.network.commerce.listings[0].clone();
-    buy(&w, &mut g, LAZIO, first.id, 1).unwrap();
-    let mut g = reload(&g, &w);
-    for day in 1..6 {
-        g.tick(&w, 1440 - g.now % 1440);
-        assert!((0..3).all(|k| sellers(&g, k) >= 10), "day {day}");
-        // An offer that somebody bought a part of is full again.
-        assert!(
-            g.network
-                .commerce
-                .listings
-                .iter()
-                .all(|l| l.posted.is_none())
-        );
+fn only_players_trade() {
+    let (w, mut g) = setup();
+    for r in &mut g.network.regions {
+        r.reserve.fill(2000)
+    }
+    let id = post(
+        &w,
+        &mut g,
+        LAZIO,
+        false,
+        units(OIL, 40),
+        gold(1),
+        Audience::Market,
+    )
+    .unwrap();
+    for _ in 0..5 {
+        g.tick(&w, 1440);
+        let listings = &g.network.commerce.listings;
+        assert_eq!(listings.iter().map(|l| l.id).collect::<Vec<_>>(), [id]);
+        assert!(g.network.commerce.loads.is_empty());
         g = reload(&g, &w);
     }
+    take(&w, &mut g, UMBRIA, id).unwrap();
+    assert!(g.network.commerce.listings.is_empty());
+    assert_eq!(g.network.commerce.loads.len(), 1);
+}
+/// In campaigns from before, computer governments sold goods and players had daily deliveries to
+/// their towns.
+#[test]
+fn goods_of_computer_governments_leave_the_market_of_older_campaigns() {
+    let (w, mut g) = setup();
+    const PUGLIA: usize = 15;
+    assert!(!g.human(PUGLIA));
+    let mine = post(
+        &w,
+        &mut g,
+        LAZIO,
+        false,
+        units(OIL, 40),
+        gold(90),
+        Audience::Market,
+    )
+    .unwrap();
+    let held = g.funds(PUGLIA, Some(OIL));
+    let theirs = post(
+        &w,
+        &mut g,
+        PUGLIA,
+        false,
+        units(OIL, 50),
+        gold(300),
+        Audience::Market,
+    )
+    .unwrap();
+    g.region = LAZIO;
+    let mut old: Value = serde_json::to_value(&g).unwrap();
+    old["network"]["commerce"]["open"] = true.into();
+    old["trade"]["next_id"] = 2.into();
+    let route = |id: u32, other: usize, value: i64| {
+        serde_json::json!({
+            "id": id, "left": 3, "quote": {"value": value, "freight": 4, "duty": 0},
+            "deal": {"region": LAZIO, "home": w.id("RM"), "other": other, "good": 0,
+                "partner": g.provinces[other].owner, "amount": 50, "import": false}
+        })
+    };
+    old["trade"]["routes"] = vec![route(0, w.id("RI"), 0), route(1, w.id("AQ"), 30)].into();
+    let mut g: Game = serde_json::from_value(old).unwrap();
+    assert!(g.network.commerce.listings.iter().any(|l| l.id == theirs));
+    g.migrate(&w).unwrap();
+    let listings = &g.network.commerce.listings;
+    assert_eq!(listings.iter().map(|l| l.id).collect::<Vec<_>>(), [mine]);
+    assert_eq!(g.funds(PUGLIA, Some(OIL)), held);
+    let routes = g.trade.routes.iter().map(|r| r.id);
+    assert_eq!(routes.collect::<Vec<_>>(), [0]);
+    let once = g.clone();
+    g.close_stalls();
+    assert_eq!(g, once);
 }
 #[test]
 fn open_offers_and_goods_on_the_road_survive_the_new_market() {
@@ -688,10 +620,6 @@ fn open_offers_and_goods_on_the_road_survive_the_new_market() {
     let (was, listings) = (&g.network.commerce, &now.network.commerce.listings);
     assert_eq!(&was.listings, listings);
     assert_eq!(was.loads.len(), now.network.commerce.loads.len());
-    now.open_market(&w);
-    let listings = &now.network.commerce.listings;
-    assert_eq!(was.listings[..], listings[..3]);
-    assert!(listings.len() > 3);
     let mut now = reload(&now, &w);
     arrive(&w, &mut now);
     assert_eq!(now.network.regions[LAZIO].reserve[OIL], 120);

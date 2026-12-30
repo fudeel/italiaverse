@@ -7,6 +7,7 @@ use crate::{
     diplomacy::FRIEND,
     game::{Game, Mission},
     geo::World,
+    logistics::{Action, Audience, Payment},
     treaty::{Offer, PROPOSAL_MINUTES, Pledge, Proposal},
 };
 
@@ -14,6 +15,8 @@ use crate::{
 pub const REGION: usize = 9;
 /// A friend who signs treaties, and another who asks for one.
 pub const FRIENDS: [usize; 2] = [8, 10];
+/// The player who sells iron in the scene about trade.
+const SELLER: &str = "Giulia";
 /// The provinces of the scenes: the capital, the other one, and the neighbor to attack or to
 /// win over.
 pub const HOME: &str = "PG";
@@ -207,10 +210,24 @@ impl Lesson {
                 c.stores[FOOD] = 40 * 5;
                 c.assigned = [0, 1, 1, 2]
             }
-            // The other governments put their goods on the market at midnight.
+            // Another player has iron for sale.
             Self::Trade => {
-                g.tick(w, 1440 - g.now + 60);
-                g.network.regions[REGION].reserve[IRON] = 6
+                g.network.regions[REGION].reserve[IRON] = 6;
+                g.seat(FRIENDS[0], SELLER, false)?;
+                g.region = FRIENDS[0];
+                let iron = Action::Post {
+                    province: g.capital(g.region),
+                    wanted: false,
+                    good: IRON,
+                    qty: 40,
+                    price: Payment {
+                        good: None,
+                        amount: 240,
+                    },
+                    audience: Audience::Market,
+                };
+                g.trade_order(w, iron)?;
+                g.region = REGION
             }
             // Terni pays too much tax. The usual start already has it so.
             Self::Happiness => (),
@@ -265,7 +282,7 @@ impl Lesson {
             ],
             Self::Trade => vec![
                 act(|_, g| bought(g)),
-                act(|_, g| sold(g)),
+                act(|_, g| moved_goods(g)),
                 act(|_, g| offers(g)),
             ],
             Self::Happiness => vec![
@@ -348,16 +365,12 @@ fn besieged(w: &World, g: &Game) -> bool {
     g.siege(i, REGION).is_some() || g.provinces[i].owner == REGION
 }
 fn bought(g: &Game) -> bool {
-    let c = &g.network.commerce;
-    let mut cargo = g.trade.shipments.iter();
-    c.loads.iter().any(|l| l.terms.receiver == REGION)
-        || cargo.any(|s| s.deal.region == REGION && s.deal.import && s.deal.partner != REGION)
+    let mut loads = g.network.commerce.loads.iter();
+    loads.any(|l| l.terms.receiver == REGION)
 }
-fn sold(g: &Game) -> bool {
-    let c = &g.network.commerce;
+fn moved_goods(g: &Game) -> bool {
     let mut cargo = g.trade.shipments.iter();
-    c.loads.iter().any(|l| l.sender == REGION)
-        || cargo.any(|s| s.deal.region == REGION && !s.deal.import && s.deal.partner != REGION)
+    cargo.any(|s| s.deal.region == REGION && s.deal.domestic())
 }
 fn offers(g: &Game) -> bool {
     let mut listings = g.network.commerce.listings.iter();

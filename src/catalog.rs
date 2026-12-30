@@ -252,14 +252,9 @@ pub static PRICES: LazyLock<Catalog> = LazyLock::new(|| {
     let x = &c.exchange;
     assert!(
         (1..=1_000_000).contains(&x.km_per_gold)
-            && [
-                x.food_lot,
-                x.wood_lot,
-                x.stone_lot,
-                x.base_freight
-            ]
-            .iter()
-            .all(|v| (0..=1_000_000).contains(v)),
+            && [x.food_lot, x.wood_lot, x.stone_lot, x.base_freight]
+                .iter()
+                .all(|v| (0..=1_000_000).contains(v)),
         "Invalid exchange prices"
     );
     // Custom files may leave out research projects.

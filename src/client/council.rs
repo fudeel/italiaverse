@@ -325,11 +325,7 @@ impl App {
         for (key, k, description) in [
             ("visit", Policy::Visit, visit.as_str()),
             if d.pact(a, b) {
-                (
-                    "leave",
-                    Policy::Withdraw,
-                    t!("council.lose_pact_gold"),
-                )
+                ("leave", Policy::Withdraw, t!("council.lose_pact_gold"))
             } else {
                 ("pact", Policy::Pact, pact.as_str())
             },

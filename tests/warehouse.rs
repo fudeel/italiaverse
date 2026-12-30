@@ -255,30 +255,3 @@ fn the_daily_net_matches_what_midnight_changes() {
         assert!(k < 3 || used == 0);
     }
 }
-#[test]
-fn computer_governments_sell_what_they_have_plenty_of() {
-    let (w, mut g) = setup();
-    g.network.regions[UMBRIA].reserve[3] = 600;
-    g.network.regions[UMBRIA].reserve[4] = 0;
-    g.tick(&w, 1440);
-    let listings = &g.network.commerce.listings;
-    assert!(listings.iter().all(|l| l.owner != LAZIO));
-    // Food, wood and stone are always for sale by somebody.
-    assert!((0..3).all(|k| listings.iter().any(|l| l.good == k)));
-    let own: Vec<_> = listings.iter().filter(|l| l.owner == UMBRIA).collect();
-    assert!(own.iter().all(|l| l.good != 4));
-    let oil = own.iter().find(|l| l.good == 3).unwrap();
-    let (listing, qty, price) = (oil.id, oil.qty, oil.price.amount);
-    let gold = g.regions[LAZIO].gold;
-    let held = g.network.regions[LAZIO].reserve[3];
-    let province = w.id("RM");
-    let buy = versalis::logistics::Action::Take { listing, province };
-    g.apply(&w, Command::Trade(buy)).unwrap();
-    assert_eq!(g.regions[LAZIO].gold, gold - price);
-    assert_eq!(g.arriving(province, 3), qty);
-    let mut g = reload(&g, &w);
-    g.tick(&w, 4320);
-    assert!(g.network.regions[LAZIO].reserve[3] >= held + qty);
-    // What nobody bought goes back without a word.
-    assert!(g.log.iter().all(|e| !e.message.contains("came_back")));
-}

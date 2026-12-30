@@ -1,9 +1,10 @@
 use versalis::{
     camp::MAX_STOCK,
     diplomacy::{CLOSED, ENEMY, FRIEND, Policy::*},
-    economy::Deal,
+    economy::{Deal, Quote},
     game::{Command::*, Game, Mission::*, SAVE_VERSION},
     geo::World,
+    shipping::Shipment,
 };
 const LAZIO: usize = 11;
 const UMBRIA: usize = 9;
@@ -22,6 +23,44 @@ fn start() -> (World, Game, Deal) {
         import: true,
     };
     (w, g, d)
+}
+/// Between two own provinces.
+fn domestic(w: &World, d: Deal) -> Deal {
+    Deal {
+        other: w.id("RI"),
+        partner: LAZIO,
+        ..d
+    }
+}
+/// A load that a campaign from before has on the road: towns abroad still traded for a price.
+fn legacy(w: &World, g: &Game, d: Deal, value: i64) -> Game {
+    let (from, to) = d.endpoints();
+    let trip = w.itinerary(from, to);
+    let quote = Quote {
+        value,
+        freight: 6,
+        duty: 5,
+    };
+    let mut g = g.clone();
+    g.camps[from].stores[d.good] -= 5 * d.amount;
+    g.regions[d.buyer()].gold -= quote.payment(d);
+    let id = g.trade.shipments.len() as u32;
+    g.trade.shipments.push(Shipment {
+        id,
+        deal: d,
+        quote,
+        start: g.now,
+        end: g.now + trip.duration(g.rules.travel_pct),
+        trip,
+        trucks: 0,
+    });
+    let mut old = serde_json::to_value(&g).unwrap();
+    old["trade"]["next_shipment"] = (id + 1).into();
+    // Fields that no longer exist do no harm.
+    old["trade"]["partners"] = vec![0; 20].into();
+    let mut g: Game = serde_json::from_value(old).unwrap();
+    g.migrate(w).unwrap();
+    g
 }
 fn execute(w: &World, g: &mut Game, d: Deal, weekly: bool) -> i64 {
     let net = g.quote(w, d).unwrap().net(d);
@@ -46,19 +85,13 @@ fn every_foreign_government_starts_neutral() {
     assert!(g.approval(d.home, g.region) < before)
 }
 #[test]
-fn even_a_failed_attack_costs_friends_pacts_and_routes_on_dispatch() {
+fn even_a_failed_attack_costs_friends_and_pacts_on_dispatch() {
     let (w, mut g, d) = start();
     g.diplomacy.opinion[TOSCANA][UMBRIA] = 42;
     g.diplomacy.opinion[ABRUZZO][UMBRIA] = ENEMY;
     g.diplomacy.opinion[LAZIO][TOSCANA] = FRIEND;
     g.diplomacy.opinion[TOSCANA][LAZIO] = FRIEND;
     g.apply(&w, ForeignPolicy(TOSCANA, Pact)).unwrap();
-    let friend = Deal {
-        other: w.id("FI"),
-        partner: TOSCANA,
-        ..d
-    };
-    execute(&w, &mut g, friend, true);
     let before = g.clone();
     let predicted = g.reactions(LAZIO, UMBRIA);
     let attack = |men| Send {
@@ -76,9 +109,9 @@ fn even_a_failed_attack_costs_friends_pacts_and_routes_on_dispatch() {
     assert!(g.diplomacy.opinion[UMBRIA][LAZIO] <= -70);
     assert!(g.diplomacy.opinion[TOSCANA][LAZIO] <= CLOSED);
     assert!(g.diplomacy.opinion[ABRUZZO][LAZIO] > before.diplomacy.opinion[ABRUZZO][LAZIO]);
-    assert!(g.approval(friend.other, LAZIO) < 0);
-    assert!(g.trade.routes.is_empty() && g.diplomacy.pacts.is_empty());
-    assert!(g.quote(&w, friend).is_err());
+    assert!(g.approval(w.id("FI"), LAZIO) < 0);
+    assert!(g.diplomacy.pacts.is_empty());
+    assert!(g.diplomacy.block(LAZIO, TOSCANA).is_some());
     let ties = g.diplomacy.clone();
     g.apply(&w, Switch(TOSCANA)).unwrap();
     g.apply(&w, Next).unwrap();
@@ -113,15 +146,12 @@ fn missions_use_the_original_sender_and_the_actual_government_at_arrival() {
 }
 #[test]
 fn pact_visit_and_embargo_change_both_treasuries_and_access() {
-    let (w, mut g, d) = start();
+    let (w, mut g, _) = start();
     g.diplomacy.opinion[UMBRIA][LAZIO] = FRIEND;
     g.diplomacy.opinion[LAZIO][UMBRIA] = FRIEND;
     let income = g.income(LAZIO);
-    let duty = g.quote(&w, d).unwrap().duty;
-    assert!(duty > 0);
     g.apply(&w, ForeignPolicy(UMBRIA, Pact)).unwrap();
     assert_eq!(g.income(LAZIO), income + 12);
-    assert_eq!(g.quote(&w, d).unwrap().duty, 0);
     g.tick(&w, 1440 - g.now);
     assert_eq!(g.regions[LAZIO].gold, 2450 + income + 12);
     let buyer = g.regions[LAZIO].gold;
@@ -132,7 +162,6 @@ fn pact_visit_and_embargo_change_both_treasuries_and_access() {
     assert!(g.apply(&w, ForeignPolicy(UMBRIA, Visit)).is_err());
     g.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
     assert_eq!(g.pact_income(UMBRIA), 0);
-    assert!(g.quote(&w, d).is_err());
     g.apply(&w, Switch(UMBRIA)).unwrap();
     assert!(g.apply(&w, ForeignPolicy(LAZIO, Lift)).is_err());
     assert!(g.diplomacy.block(UMBRIA, LAZIO).is_some());
@@ -142,41 +171,28 @@ fn pact_visit_and_embargo_change_both_treasuries_and_access() {
     g.tick(&w, 1440);
     g.apply(&w, ForeignPolicy(UMBRIA, Visit)).unwrap();
 }
+/// Only players trade, on the market. A town abroad does not sell or buy on its own, whoever
+/// governs it and however friendly it is.
 #[test]
-fn both_sides_pay_real_gold_and_transfer_real_goods_without_round_trip_profit() {
-    let (w, mut g, mut d) = start();
-    g.tick(&w, 3);
-    g.rules.travel_pct = 10;
-    for k in 0..3 {
-        d.good = k;
-        d.import = true;
-        let mut old = g.clone();
-        let q = g.quote(&w, d).unwrap();
-        let n = execute(&w, &mut g, d, false);
-        assert_eq!(g.regions[LAZIO].gold, old.regions[LAZIO].gold + n);
-        assert_eq!(g.regions[UMBRIA].gold, old.regions[UMBRIA].gold);
-        assert_eq!(g.camps[d.home].stores[k], old.camps[d.home].stores[k]);
-        assert_eq!(g.trade.incoming(d.home)[k], 100);
-        g.apply(&w, Next).unwrap();
-        // Compare with the production of the same towns without cargo.
-        old.tick(&w, g.now - old.now);
-        assert_eq!(g.regions[UMBRIA].gold, old.regions[UMBRIA].gold + q.value);
-        assert_eq!(g.camps[d.home].stores[k], old.camps[d.home].stores[k] + 500);
-        assert_eq!(
-            g.camps[d.other].stores[k],
-            old.camps[d.other].stores[k] - 500
-        );
-        d.import = false;
-        assert!(n + execute(&w, &mut g, d, false) < 0);
-        g.apply(&w, Next).unwrap();
-        old.tick(&w, g.now - old.now);
-        assert_eq!(g.camps, old.camps);
+fn towns_abroad_neither_sell_nor_buy() {
+    let (w, mut g, d) = start();
+    g.seat(LAZIO, "One", true).unwrap();
+    g.diplomacy.pacts.push((UMBRIA, LAZIO));
+    for seated in [false, true] {
+        if seated {
+            g.seat(UMBRIA, "Two", false).unwrap()
+        }
+        let before = g.clone();
+        for (good, import) in [(0, true), (1, true), (2, true), (0, false), (1, false)] {
+            let d = Deal { good, import, ..d };
+            assert!(g.quote(&w, d).is_err());
+            for net in [-50, 0, 50] {
+                assert!(g.apply(&w, Exchange(d, net, false)).is_err());
+                assert!(g.apply(&w, Exchange(d, net, true)).is_err());
+            }
+        }
+        assert_eq!(g, before);
     }
-    assert_eq!(g.diplomacy.opinion[LAZIO][UMBRIA], 3);
-    assert_eq!(g.diplomacy.opinion[UMBRIA][LAZIO], 3);
-    assert_eq!(g.trade.today[LAZIO], g.regions[LAZIO].gold - 2450);
-    g.tick(&w, 1440 - g.now);
-    assert!(g.goodwill_available(d));
 }
 #[test]
 fn domestic_routes_and_public_works_use_local_stores() {
@@ -213,6 +229,7 @@ fn domestic_routes_and_public_works_use_local_stores() {
 #[test]
 fn invalid_deals_and_stale_quotes_leave_all_state_intact() {
     let (w, mut g, d) = start();
+    let d = domestic(&w, d);
     let n = g.quote(&w, d).unwrap().net(d);
     let before = g.clone();
     for cmd in [
@@ -269,7 +286,8 @@ fn invalid_deals_and_stale_quotes_leave_all_state_intact() {
     g.regions[LAZIO].gold = 0;
     assert!(g.quote(&w, d).is_err());
     g.regions[LAZIO].gold = 2450;
-    g.camps[d.other].stores[0] = 500;
+    assert!(g.quote(&w, d).is_ok());
+    g.camps[d.other].stores[0] = 499;
     assert!(g.quote(&w, d).is_err());
 }
 #[test]
@@ -307,23 +325,20 @@ fn seven_deliveries_replay_at_exact_midnights_across_save_and_switch() {
     );
 }
 #[test]
-fn failed_delivery_capture_and_embargo_stop_the_contract_before_payment() {
+fn failed_delivery_and_capture_stop_the_contract_before_payment() {
     let (w, mut g, d) = start();
+    let d = domestic(&w, d);
     execute(&w, &mut g, d, true);
     let mut next = g.clone();
     next.change_owner(d.other, ABRUZZO);
     assert!(next.trade.routes.is_empty());
-    let mut embargo = g.clone();
-    embargo.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
-    assert!(embargo.trade.routes.is_empty());
     let mut cancelled = g.clone();
-    cancelled.apply(&w, Switch(UMBRIA)).unwrap();
     cancelled.apply(&w, EndRoute(0)).unwrap();
     assert!(cancelled.trade.routes.is_empty());
     let expected = g.regions[LAZIO].gold + g.income(LAZIO);
     g.apply(&w, Next).unwrap();
     assert_eq!(g.trade.routes[0].left, 6);
-    // Empty the warehouse just before the contract renews, after local production.
+    // Empty the town just before the contract renews, after local production.
     g.tick(&w, 1439 - g.now);
     g.camps[d.other].stores[0] = 0;
     g.apply(&w, Next).unwrap();
@@ -372,15 +387,14 @@ fn version_three_preserves_territory_stores_and_funds_and_initializes_ties() {
 
 #[test]
 fn road_and_ferry_legs_are_shared_by_goods_and_armored_payment() {
-    let (w, mut g, d) = start();
+    let (w, g, d) = start();
     let d = Deal {
         other: w.id("CA"),
         partner: 19,
         good: 1,
         ..d
     };
-    let q = g.quote(&w, d).unwrap();
-    execute(&w, &mut g, d, false);
+    let mut g = legacy(&w, &g, d, 60);
     let s = &g.trade.shipments[0];
     assert!(s.trip.crossings(&w) > 0);
     assert_eq!(*s.trip.stops.first().unwrap(), w.depot(d.other));
@@ -391,7 +405,7 @@ fn road_and_ferry_legs_are_shared_by_goods_and_armored_payment() {
     g.apply(&w, Switch(19)).unwrap();
     g.tick(&w, dt - 1);
     assert_eq!(g.trade.incoming(d.home)[1], 100);
-    assert_eq!(g.trade.receivable(19), q.value);
+    assert_eq!(g.trade.receivable(19), 60);
     let mut copy: Game = serde_json::from_slice(&serde_json::to_vec(&g).unwrap()).unwrap();
     copy.migrate(&w).unwrap();
     copy.apply(&w, Next).unwrap();
@@ -404,29 +418,28 @@ fn road_and_ferry_legs_are_shared_by_goods_and_armored_payment() {
 fn storage_is_reserved_and_embargo_preserves_a_dispatched_load() {
     let (w, mut g, d) = start();
     g.camps[d.home].stores[0] = 5 * (MAX_STOCK - 100);
-    let q = g.quote(&w, d).unwrap();
-    execute(&w, &mut g, d, true);
-    assert!(g.quote(&w, d).is_err());
+    let own = domestic(&w, d);
+    assert!(g.quote(&w, own).is_ok());
+    let mut g = legacy(&w, &g, d, 60);
+    assert!(g.quote(&w, own).is_err());
     let dt = g.next_event().unwrap();
     g.tick(&w, dt - 1);
     assert_eq!(g.camps[d.home].stores[0], 5 * (MAX_STOCK - 100));
     g.apply(&w, ForeignPolicy(UMBRIA, Embargo)).unwrap();
-    assert!(g.trade.routes.is_empty());
     g.tick(&w, 1);
     assert_eq!(g.camps[d.home].stores[0], 5 * MAX_STOCK);
-    assert_eq!(g.regions[UMBRIA].gold, 2450 + q.value);
-    assert!(g.goodwill_available(d));
+    assert_eq!(g.regions[UMBRIA].gold, 2450 + 60);
 }
 #[test]
 fn captured_warehouse_receives_cargo_but_never_redirects_protected_payment() {
-    let (w, mut g, d) = start();
-    let q = g.quote(&w, d).unwrap();
-    execute(&w, &mut g, d, false);
+    let (w, g, d) = start();
+    let mut g = legacy(&w, &g, d, 60);
     g.change_owner(d.home, ABRUZZO);
     let dt = g.next_event().unwrap();
     g.apply(&w, Next).unwrap();
-    assert_eq!(g.regions[UMBRIA].gold, 2450 + q.value);
+    assert_eq!(g.regions[UMBRIA].gold, 2450 + 60);
     assert_eq!(g.regions[ABRUZZO].gold, 2450);
+    assert!(g.victory.progress.iter().all(|p| p.goods == 0));
     assert_eq!(g.camps[d.home].stores[0], 1800 + 4 * dt + 500);
     assert!(g.log[0].message.contains("seized"));
     assert_eq!(g.log[0].receipt, Some([LAZIO, UMBRIA]));
@@ -434,6 +447,7 @@ fn captured_warehouse_receives_cargo_but_never_redirects_protected_payment() {
 #[test]
 fn invalid_shipment_or_excess_inbound_fails_validation() {
     let (w, mut g, d) = start();
+    let d = domestic(&w, d);
     execute(&w, &mut g, d, false);
     let mut invalid = g.clone();
     invalid.trade.shipments[0].trip.stops[0] = usize::MAX;
@@ -447,8 +461,8 @@ fn invalid_shipment_or_excess_inbound_fails_validation() {
 
 #[test]
 fn tracking_skips_to_the_exact_delivery_even_after_time_has_moved() {
-    let (w, mut g, d) = start();
-    execute(&w, &mut g, d, false);
+    let (w, g, d) = start();
+    let mut g = legacy(&w, &g, d, 60);
     let s = g.trade.shipments[0].clone();
     g.apply(&w, Speed(5)).unwrap();
     g.tick(&w, 7);
@@ -466,12 +480,14 @@ fn tracking_skips_to_the_exact_delivery_even_after_time_has_moved() {
 #[test]
 fn new_freight_quotes_charge_for_actual_route_and_ferry_legs() {
     let (w, mut g, mut d) = start();
-    d.other = w.id("OT");
-    d.partner = g.provinces[d.other].owner;
-    let trip = w.itinerary(d.other, d.home);
-    assert_eq!(trip.crossings(&w), 1);
+    d.other = w.id("CA");
+    d.partner = LAZIO;
+    g.change_owner(d.other, LAZIO);
+    let trip = g.cargo_route(&w, d).unwrap();
+    let voyages = trip.crossings(&w) as i64;
+    assert!(voyages > 0);
     let quote = g.quote(&w, d).unwrap();
-    assert_eq!(quote.freight, 2 * (3 + trip.km as i64 / 140));
+    assert_eq!(quote.freight, 2 * (2 + voyages + trip.km as i64 / 140));
     execute(&w, &mut g, d, true);
     g.provinces[d.home].civic.market = true;
     assert_eq!(g.trade.routes[0].quote, quote);
@@ -479,11 +495,10 @@ fn new_freight_quotes_charge_for_actual_route_and_ferry_legs() {
 }
 
 #[test]
-fn players_choose_their_own_stance_and_consent_to_trade() {
-    let (w, mut g, d) = start();
+fn players_choose_their_own_stance() {
+    let (w, mut g, _) = start();
     g.seat(LAZIO, "One", true).unwrap();
     g.seat(UMBRIA, "Two", false).unwrap();
-    assert!(g.quote(&w, d).is_err());
     assert!(g.apply(&w, ForeignPolicy(UMBRIA, Visit)).is_err());
     assert!(g.apply(&w, ForeignPolicy(UMBRIA, Stance(100))).is_err());
     g.apply(&w, ForeignPolicy(UMBRIA, Stance(60))).unwrap();

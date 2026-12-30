@@ -547,7 +547,7 @@
     "others": "Gli altri:",
     "proposals": "Proposte ricevute",
     "propose": "Proponi",
-    "everyone": "Tutti i giocatori"
+    "everyone": "Tutti"
   },
   "network": {
     "warehouse_ready": "Magazzino pronto",
@@ -3422,14 +3422,13 @@
     "trade_line": "Compra quello che manca e vendi quello che avanza.",
     "trade_about": "All’Umbria manca il ferro ma avanzano legno e pietra. Con il commercio trasformi le merci in oro, e l’oro in quello che ti serve.",
     "trade_1": "Compra del ferro",
-    "trade_1_why": "Altri governi vendono qui le loro merci. Il prezzo sta accanto a ogni offerta.",
-    "trade_2": "Vendi legno a una città vicina",
-    "trade_2_why": "Le città vicine comprano subito. L’oro arriva con la consegna.",
+    "trade_1_why": "Gli altri giocatori vendono qui le loro merci. Il prezzo sta accanto a ogni offerta.",
+    "trade_2": "Sposta legno tra le tue province",
+    "trade_2_why": "Una provincia aiuta l’altra quando le manca qualcosa. Il costo sta accanto al pulsante.",
     "trade_3": "Metti in vendita la tua pietra",
     "trade_3_why": "Decidi tu il prezzo. Gli altri giocatori vedono l’offerta e possono accettarla.",
     "trade_end": "Le merci viaggiano sulle strade: un carico può essere fermato in guerra. Puoi anche comprare solo una parte di un’offerta.",
     "buy_this": "Compra questa offerta",
-    "sell_this": "Vendi qui",
     "type_price": "Scrivi quanto oro vuoi, per esempio 300",
     "happiness": "Rendere felice la gente",
     "happiness_line": "Abbassa le tasse e costruisci servizi pubblici.",

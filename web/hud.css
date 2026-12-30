@@ -704,7 +704,6 @@ body:not([data-mode="4"]) #sky-toggle,[data-view="2d"] #sky-toggle{display:none}
 .sale small{display:flex;flex-wrap:wrap;gap:1px 8px;margin-top:2px;font:550 12.5px DM;color:#a9c0d2}
 .sale em{font-style:normal}
 .sale strong{display:flex;align-items:center;gap:4px;font:700 15px DM;color:#ffdf9e;font-variant-numeric:tabular-nums}
-.sale strong.positive{color:#74efbd}
 .details .sale .tiny.fill{min-height:38px;padding:0 13px;border-radius:11px;font:700 13.5px DM}
 .sale .tiny:disabled{background:#2b3f50}
 .sale[data-open=true]{margin:0;border-radius:13px 13px 0 0;background:#ffffff17}

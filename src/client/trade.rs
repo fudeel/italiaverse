@@ -172,9 +172,7 @@ impl App {
         if list.is_empty() {
             return format!("<p class='tip'>{}</p>", t!("trade.nobody_sells"));
         }
-        let rows = list
-            .into_iter()
-            .map(|l| self.offer_row(l));
+        let rows = list.into_iter().map(|l| self.offer_row(l));
         rows.collect()
     }
     /// Who sells, how much, the price of one, and the button that opens the small window.
