@@ -1,6 +1,6 @@
 // What is filmed in the real game: each take sets the scene, moves the camera and the pointer,
 // and lets time run. Lengths are in bars of the music, as in film/cut.js.
-import {campaign,LAZIO,P} from "./campaign.mjs";
+import {campaign,market,welcome,P} from "./campaign.mjs";
 
 // Camera places: [x, z] on the map, pixels per kilometre, bearing and elevation.
 const smooth=u=>u<=0?0:u>=1?1:u*u*(3-2*u),mix=(a,b,k)=>a+(b-a)*k;
@@ -11,9 +11,16 @@ const glide=(a,b,ease=u=>u)=>u=>{
 // Falls towards the ground: most of the way in the middle, no jolt at either end.
 const dive=u=>{const s=smooth(u);return .35*s+.65*smooth(s)};
 
+// The number of the view of the troops.
+const TROOPS=5;
+// How many frames a long press takes, and how many each letter that is typed.
+const HOLD=32,KEY=6;
+
 export const TAKES=[
   {name:"zoom",bars:3,hide:"#minimap,#notes,#action",async set(c) {
-    await c.send("mode:0");
+    await welcome(c);
+    await c.news();
+    await c.send("mode:3");
     await c.send("key:Escape");
   },
   // From the whole country to the rooftops of Rome.
@@ -24,15 +31,18 @@ export const TAKES=[
     return [mix(14,-1,f),mix(66,12,f),s,yaw,tilt];
   }},
   {name:"economy",bars:2,hide:"#minimap",async set(c) {
+    await market(c);
+    await c.news();
     await c.send("mode:1");
     await c.send("home");
-    await c.send("goods:0");
-    await c.send("trade-side:2");
+    await c.send("lens-goods:1");
+    // Until 29 December 2026 only the page of the trade had a button to sell.
+    if(!await c.spot('#panel [data-action="sell:1"]'))await c.send("economy_tab:1");
   },
   look:glide([-14,8,4.6,-10,43],[-12,4,5.1,-6,41]),
   minutes:()=>1,
-  hand:[[0,[1250,700]],[46,'#panel [data-action="goods:1"]','click'],[112,'#panel [data-action="trade-qty:200"]','click'],
-    [176,'#panel [data-action^="act:{\\"Exchange"]','click'],[250,[1330,560]]]},
+  hand:[[0,[1250,700]],[46,'#panel [data-action="sell:1"],#panel [data-action="trade-side:2"]','click'],[88,'#panel form.post [name="qty"]','click','2000'],
+    [134,'#panel form.post [name="price"]','click','1150'],[182,'#panel form.post button','click'],[250,[1330,760]]]},
   {name:"research",bars:2,hide:"#minimap,#notes,#action",css:"#overlay{padding-left:640px!important}",async set(c) {
     await c.send("mode:3");
     await c.send("home");
@@ -42,15 +52,17 @@ export const TAKES=[
   hand:[[0,[1130,930]],[40,'#overlay [data-action="study:naval_gunnery"]','click'],[88,'#overlay [data-action^="act:"]:last-of-type','click'],
     [142,'#overlay [data-action="study:weathercraft"]','click'],[190,'#overlay [data-action^="act:"]:last-of-type','click'],[250,[1560,900]]]},
   {name:"hearts",bars:2,hide:"#minimap,#notes,#action",async set(c) {
-    await c.order({Edit:{target:P.TR,owner:9,population:5,troops:3,jobs:60,happiness:58,taxes:30,wealth:52,support:58,whole:false}});
+    await c.order({Edit:{target:P.TR,owner:9,population:5,troops:3,jobs:60,happiness:58,taxes:30,wealth:52,support:35,whole:false}});
     await c.news();
-    await c.send("mode:2");
+    await c.send("mode:0");
     await c.send("pick:"+P.TR);
   },
   look:glide([-2,-18,7.2,-8,42],[4,-30,8.4,2,40]),
   minutes:i=>i<62?0:i<150?4:2,
   hand:[[0,[1330,820]],[54,'#panel [data-action="order:aid"]','click'],[110,[1230,1010]]]},
   {name:"weather",bars:2,hide:"#minimap,#notes,#action",async set(c) {
+    await welcome(c);
+    await c.news();
     await c.send("mode:4");
     await c.send("key:Escape");
   },
@@ -58,27 +70,30 @@ export const TAKES=[
   // Three hours of the campaign for every beat of the music, so the sky turns with it.
   minutes:i=>Math.floor((i+1)*180/32)-Math.floor(i*180/32)},
   {name:"sight",bars:2,hide:"#minimap,#notes,#action",async set(c) {
-    // A column on its way through foreign land, given with the same clicks as a player's.
-    for(const step of ["mode:3","pick:"+P.VT,"soldiers:"+P.VT,"command:pick:"+P.FI])await c.send(step);
+    // A column on its way through foreign land, given with the same orders as a player's.
+    for(const step of ["mode:"+TROOPS,"soldiers:"+P.VT,"orders:pick:"+P.FI])await c.send(step);
+    await c.send(await c.page.eval(`document.querySelector('#orders [data-action^="attack-now:"]').dataset.action`));
     await c.send("key:Enter");
     await c.settle();
-    await c.send("mode:3");
     await c.send("key:Escape");
   },
   look:glide([-30,-52,6.4,-18,40],[-58,-104,6.0,-6,42]),
   minutes:()=>5},
   {name:"attack",bars:2,hide:"#minimap,#notes,#action",async set(c) {
-    await c.send("mode:3");
+    await c.send("mode:"+TROOPS);
     await c.send("key:Escape");
   },
   look:glide([44,-26,8.2,-12,40],[52,-30,9.2,-6,39]),
-  minutes:i=>i<206?0:3,
-  hand:[[0,[700,860]],[40,'[data-action="soldiers:'+P.RI+'"]','click'],[96,'#labels [data-action="pick:'+P.AQ+'"]','click'],
-    [196,'[data-action="launch"],[data-action="trespass"]','click'],[250,[1240,700]]]}
+  minutes:i=>i<218?0:3,
+  // The troops and the place they go to are held for half a second, the orders are clicked.
+  hand:[[0,[700,860]],[26,'[data-action="soldiers:'+P.RI+'"]','hold'],[84,'#labels [data-action="pick:'+P.AQ+'"]','hold'],
+    [146,'#orders [data-action^="attack-now:"]','click'],[208,'[data-action="launch"],[data-action="trespass"]','click'],[250,[1240,700]]]}
 ];
 
 export async function record(crew,take,save,{frames=take.bars*128,every=1,only}={}) {
   const {page}=crew;
+  // The clock stops before the scene is set, so the page draws nothing while it is not needed.
+  await page.eval("__crew.freeze()");
   await campaign(crew);
   await crew.news();
   await crew.send("dismiss:all");
@@ -99,13 +114,13 @@ export async function record(crew,take,save,{frames=take.bars*128,every=1,only}=
   }`);
   const place=take.look(0);
   await page.eval(`__crew.look(${place})`);
-  // Let the light of the hour settle before the clock stops.
-  await new Promise(done=>setTimeout(done,only?900:1800));
-  await page.eval("__crew.freeze();__crew.tick(16.667)");
+  // Let the light of the hour settle.
+  for(let i=0;i<24;i++)await page.eval("__crew.tick(80)");
+  await page.eval("__crew.tick(16.667)");
   const hand=take.hand||[];
   let spot=hand[0]?.[1]||[0,0],from=spot,to=spot,leg=0,pressed=-99;
   // For a quick look at single frames, the frames in between only move the clock.
-  const busy=i=>!only||only.includes(i)||hand.some(([at,,act])=>at===i||act&&at===i-1);
+  const busy=i=>!only||only.includes(i)||hand.some(([at,,act,text=""])=>at===i||act&&at===i-1||act==="hold"&&(at+HOLD===i||at+HOLD-1===i)||(i-at)%KEY===0&&i>at&&i<=at+text.length*KEY);
   let minutes=0,ticks=0;
   for(let i=0;i<frames;i++) {
     const u=i/(frames-1);
@@ -118,7 +133,7 @@ export async function record(crew,take,save,{frames=take.bars*128,every=1,only}=
     if(hand.length) {
       const next=hand[leg+1];
       if(next) {
-        const [start]=hand[leg],[end,goal,act]=next,travel=Math.min(end-start,34);
+        const [start,,last]=hand[leg],[end,goal,act,text]=next,travel=Math.min(end-start-(last==="hold"?HOLD:0),34);
         if(i>=end-travel&&i<=end) {
           // Follow the target, which may move with the map.
           const now=typeof goal==="string"?await crew.spot(goal):goal;
@@ -130,13 +145,21 @@ export async function record(crew,take,save,{frames=take.bars*128,every=1,only}=
         }
         if(i===end) {
           if(act) {
-            await crew.mouse("mousePressed",...spot,{button:"left",clickCount:1});
-            await crew.mouse("mouseReleased",...spot,{button:"left",clickCount:1});
+            await crew.press(...spot);
+            if(act!=="hold")await crew.lift(...spot);
             await crew.settle();
             pressed=i;
           }
           from=spot;
           leg++;
+        }
+      }
+      for(const [at,,act,text=""] of hand) {
+        if(act==="hold"&&i===at+HOLD){await crew.lift(...spot);await crew.settle()}
+        const key=(i-at)/KEY;
+        if(key>0&&key<=text.length&&Number.isInteger(key)) {
+          if(key===1)await page.eval("document.activeElement.select()");
+          await crew.write(text[key-1]);
         }
       }
       const show=Math.min(1,i/14)*Math.min(1,(frames-i)/14);

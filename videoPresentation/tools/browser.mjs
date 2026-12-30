@@ -60,7 +60,8 @@ export async function browser(work,name="film",flags=[]) {
     const cdp=(method,params)=>call(method,params,sessionId);
     const on=(event,then)=>ears.add(m=>{if(m.sessionId===sessionId&&m.method===event)then(m.params)});
     const errors=[];
-    on("Runtime.exceptionThrown",({exceptionDetails:d})=>errors.push(d.exception?.description||d.text));
+    let broken;
+    on("Runtime.exceptionThrown",({exceptionDetails:d})=>{broken??=d.exception?.description||d.text;errors.push(d.exception?.description||d.text)});
     on("Runtime.consoleAPICalled",m=>{if(m.type==="error"||m.type==="warning")errors.push(m.args.map(a=>a.value??a.description).join(" "))});
     await Promise.all([cdp("Runtime.enable"),cdp("Page.enable"),
       cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:scale,mobile:false})]);
@@ -70,8 +71,12 @@ export async function browser(work,name="film",flags=[]) {
         if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
         return r.result.value;
       },
-      async until(expression,limit=60000) {
-        for(const end=Date.now()+limit;Date.now()<end;await wait(50))if(await this.eval(expression))return;
+      // `strict` gives up at the first error of the page, instead of waiting for nothing.
+      async until(expression,limit=60000,strict=false) {
+        for(const end=Date.now()+limit;Date.now()<end;await wait(50)) {
+          if(await this.eval(expression))return;
+          if(strict&&broken)throw Error(broken);
+        }
         throw Error("Waited too long for "+expression+"\n"+errors.join("\n"));
       },
       go(url){return cdp("Page.navigate",{url})},

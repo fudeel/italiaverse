@@ -4,16 +4,16 @@
 //   node make.mjs --lang it       the same film with the words of texts/it.json
 //   node make.mjs --size 1080     a lighter file (720, 1080, 1440 or 2160)
 //   node make.mjs --stills        one picture of every scene, to check a language quickly
-//   node make.mjs --fresh         film the game again, after the game has changed
-import {existsSync,readdirSync,readFileSync} from "node:fs";
+//   node make.mjs --keep          use the filmed pictures although the game has changed
+//   node make.mjs --fresh         film the game again in any case
+import {existsSync,readFileSync} from "node:fs";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {TAKES} from "./tools/takes.mjs";
-import {film} from "./tools/record.mjs";
+import {current,film,filmed,version} from "./tools/record.mjs";
 import {compose} from "./music/score.js";
 import {render,stills,SIZES} from "./tools/render.mjs";
 import {check} from "./tools/check.mjs";
-import {BAR} from "./film/cut.js";
 
 const folder=dirname(fileURLToPath(import.meta.url));
 const has=name=>process.argv.includes("--"+name),arg=(name,usual)=>{const i=process.argv.indexOf("--"+name);return i<0?usual:process.argv[i+1]};
@@ -31,9 +31,10 @@ try {
   if(!existsSync(join(folder,"texts",lang+".json")))throw Error(`There is no texts/${lang}.json yet. Copy texts/en.json and translate it.`);
   if(!SIZES[size])throw Error("Choose --size "+Object.keys(SIZES).join(", "));
   words();
-  const shot=take=>{const at=join(folder,"work","footage",take.name);return existsSync(at)&&readdirSync(at).length===take.bars*BAR};
-  const takes=TAKES.filter(take=>has("fresh")||!shot(take)).map(take=>take.name);
-  if(takes.length){console.log("Filming the game: "+takes.join(", "));await film({takes,workers})}
+  const now=version(),old=TAKES.filter(take=>filmed(take)&&!current(take,now));
+  const takes=TAKES.filter(take=>has("fresh")||!filmed(take)||!has("keep")&&old.includes(take)).map(take=>take.name);
+  if(old.length&&!has("fresh")&&!has("keep"))console.log("The game has changed since it was filmed.");
+  if(takes.length){console.log("Filming the game, which takes some minutes: "+takes.join(", "));await film({takes,workers})}
   if(has("stills"))await stills(folder,{lang});
   else {
     console.log("Playing the music");

@@ -13,6 +13,12 @@
 <body>
 <canvas id="film"></canvas>
 <input id="bar" type="range" min="0" value="0" aria-label="Time">
-<script type="module" src="/film/film.js"></script>
+<!-- The scripts of the game read their words from the page. Its front page has them. -->
+<script type="application/json" id="words"></script>
+<script type="module">
+  const front=new DOMParser().parseFromString(await (await fetch("/")).text(),"text/html");
+  document.getElementById("words").textContent=front.getElementById("words")?.textContent||"{}";
+  await import("/film/film.js");
+</script>
 </body>
 </html>
