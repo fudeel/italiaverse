@@ -278,6 +278,14 @@ impl App {
     pub fn reads(&self, i: usize) -> bool {
         self.g.books_open(self.g.region, self.g.provinces[i].owner)
     }
+    /// Whether the player may know what a government has in its treasury.
+    pub fn funds(&self, b: usize) -> bool {
+        self.g.books_open(self.g.region, b)
+    }
+    /// Whether the player may know how the people of a province feel.
+    pub fn feels(&self, i: usize) -> bool {
+        self.g.knows_mood(self.g.region, i)
+    }
     /// In place of something that only a spy can tell.
     pub fn spy_lock(&self) -> String {
         button(

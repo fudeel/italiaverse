@@ -116,6 +116,9 @@ pub struct Province {
     /// Who may cross the province, apart from what the treaties say.
     #[serde(default)]
     pub border: crate::borders::Border,
+    /// In a player's world, what the host tells instead of a mood and a wealth that are secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub veil: Option<crate::books::Veil>,
 }
 impl Province {
     pub(crate) fn revenue(&self, scale: Scale) -> i64 {
@@ -126,12 +129,7 @@ impl Province {
     /// Hardship and the campaign points of a foreign government, less the trust of the people in
     /// their own. `Game::reputation` caps it at 100.
     pub fn support(&self, r: usize) -> u32 {
-        let hardship = ((100 - self.happiness) * 30
-            + (100 - self.jobs) * 20
-            + self.taxes * 20
-            + (100 - self.wealth) * 10)
-            / 100;
-        (hardship + self.influence[r]).saturating_sub(self.loyalty())
+        (self.hardship() + self.influence[r]).saturating_sub(self.loyalty())
     }
     pub fn target(&self) -> u32 {
         self.target_with(0)
@@ -200,14 +198,6 @@ impl Mission {
             Self::Diplomacy => crate::catalog::item("diplomacy").cost(),
             Self::Propaganda => crate::catalog::item("propaganda").cost(),
             Self::Aid => crate::catalog::item("aid").cost(),
-        }
-    }
-    pub fn gain(self, p: &Province) -> u32 {
-        match self {
-            Self::Diplomacy => 20 + p.taxes / 5,
-            Self::Propaganda => 14 + (100 - p.happiness) / 4,
-            Self::Aid => 18 + (100 - p.jobs) / 4 + (100 - p.wealth) / 6,
-            _ => 0,
         }
     }
     pub fn duration(self, w: &World, from: usize, to: usize) -> i64 {
@@ -487,10 +477,15 @@ pub enum Command {
         owner: usize,
         population: u32,
         troops: u32,
-        jobs: u32,
-        happiness: u32,
-        taxes: u32,
-        wealth: u32,
+        /// These four stay as they are without a number, for whoever cannot read them.
+        #[serde(default)]
+        jobs: Option<u32>,
+        #[serde(default)]
+        happiness: Option<u32>,
+        #[serde(default)]
+        taxes: Option<u32>,
+        #[serde(default)]
+        wealth: Option<u32>,
         support: u32,
         whole: bool,
     },
@@ -573,6 +568,7 @@ impl Game {
                     guard: 0,
                     cared: [None; 2],
                     border: Default::default(),
+                    veil: None,
                 };
                 match p.code.as_str() {
                     "RM" => {
@@ -993,8 +989,9 @@ impl Game {
                 valid(target)?;
                 region(owner)?;
                 check(
-                    [jobs, happiness, taxes, wealth, support]
+                    [jobs, happiness, taxes, wealth, Some(support)]
                         .into_iter()
+                        .flatten()
                         .all(|v| v <= 100),
                     t!("game.percentages_campaign_points_must"),
                 )?;
@@ -1016,10 +1013,10 @@ impl Game {
                             p.population = population;
                             p.influence[r] = support
                         }
-                        p.jobs = jobs;
-                        p.happiness = happiness;
-                        p.taxes = taxes;
-                        p.wealth = wealth;
+                        p.jobs = jobs.unwrap_or(p.jobs);
+                        p.happiness = happiness.unwrap_or(p.happiness);
+                        p.taxes = taxes.unwrap_or(p.taxes);
+                        p.wealth = wealth.unwrap_or(p.wealth);
                     }
                 }
                 let name = if whole {

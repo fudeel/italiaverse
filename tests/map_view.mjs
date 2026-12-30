@@ -160,9 +160,11 @@ assert.equal(attributes.get("world.data-sites"),undefined);
 send("comuni:"+readFileSync("data/comuni.topo.json","utf8"));
 assert.doesNotMatch(markup.get("shapes"),/NaN|Infinity/);
 const sites=JSON.parse(attributes.get("world.data-sites"));
-assert.ok(sites.length > 110*2 && sites.length <= 110*5, sites.length+" production sites");
+// What other regions make is their secret, so only the player's own sites are there.
+const own=5;
+assert.ok(sites.length > own*2 && sites.length <= own*5, sites.length+" production sites");
 assert.equal(new Set(sites.map(s=>s[3])).size,sites.length);
-assert.deepEqual([...new Set(sites.map(s=>s[2]))].sort(),[0,1,2,3,4,5,6,7]);
+assert.ok(new Set(sites.map(s=>s[2])).size > 1 && sites.every(s=>s[2]>=0&&s[2]<8));
 for (let i = 0; i < 12; i++) send("pinch",600,400,2);
 assert.equal(attributes.get("stage.data-detail"),"2");
 // Over Rome, which lies at the origin of the projection, a tenth of a degree south of 42°.

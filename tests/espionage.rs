@@ -2,6 +2,7 @@
 //! missions, and what happens when one is caught.
 use versalis::{
     catalog::{TREE, item},
+    economy::Deal,
     espionage::{
         Assignment, DAILY, FOCUSES, Focus, OPERATIONS, Operation::*, POST, REVOLT, RISKS, SPIES,
         SUPPORT, WINDOW,
@@ -435,7 +436,12 @@ fn every_focus_tells_its_own_side_and_nothing_else() {
         let known = v.network.regions[LOMBARDIA].completed.is_empty();
         assert_eq!(!known, sees(Focus::Region));
         assert_eq!(v.books_open(LAZIO, LOMBARDIA), sees(Focus::Economy));
-        assert_eq!(v.books.is_empty(), !sees(Focus::Economy));
+        assert_eq!(v.books.regions.is_empty(), !sees(Focus::Economy));
+        assert_eq!(v.books.influence.is_empty(), !sees(Focus::Politics));
+        if focus == Focus::Politics {
+            let daily = |g: &Game| g.influence_income(LOMBARDIA);
+            assert_eq!(daily(&v), daily(&g));
+        }
         assert!(!v.books_open(LAZIO, UMBRIA), "Only the region of the spy");
     }
 }
@@ -487,6 +493,70 @@ fn profit_and_loss_is_for_the_owner_friends_and_spies() {
     assert_eq!(g.open_books(LAZIO), [UMBRIA]);
     // The host itself keeps no copy.
     assert!(g.books.is_empty());
+}
+#[test]
+fn mood_and_wealth_abroad_stay_secret_without_a_spy() {
+    let (w, mut g) = setup();
+    let (tr, pg) = (w.id("TR"), w.id("PG"));
+    g.camps[tr].product = Some(2);
+    let feels = |g: &Game, i: usize| g.provinces[i].happiness;
+    let lives = |g: &Game, i: usize| {
+        let p = &g.provinces[i];
+        [p.jobs, p.wealth, p.taxes]
+    };
+    // What a player may work out stays right to the last number, whatever is left out.
+    let look = |g: &Game| {
+        let v = g.look(&w, LAZIO);
+        for i in 0..w.places.len() {
+            assert_eq!(v.reputation(i, LAZIO), g.reputation(i, LAZIO));
+            assert_eq!(v.conquest_pct(i, LAZIO), g.conquest_pct(i, LAZIO));
+            assert_eq!(v.propaganda_pct(i), g.propaganda_pct(i));
+            for k in [Mission::Diplomacy, Mission::Propaganda, Mission::Aid] {
+                assert_eq!(v.mission_gain(i, LAZIO, k), g.mission_gain(i, LAZIO, k));
+            }
+            if g.provinces[i].owner != LAZIO && v.provinces[i].veil.is_some() {
+                for good in 0..3 {
+                    let deal = Deal {
+                        region: LAZIO,
+                        home: w.id("RI"),
+                        other: i,
+                        partner: g.provinces[i].owner,
+                        good,
+                        amount: 50,
+                        import: false,
+                    };
+                    assert_eq!(v.quote(&w, deal), g.quote(&w, deal));
+                }
+            }
+            if g.provinces[i].owner == LAZIO {
+                assert_eq!((feels(&v, i), lives(&v, i)), (feels(g, i), lives(g, i)));
+                assert!(v.provinces[i].veil.is_none());
+            }
+        }
+        v
+    };
+    let v = look(&g);
+    for i in (0..w.places.len()).filter(|&i| g.provinces[i].owner != LAZIO) {
+        assert_eq!((feels(&v, i), lives(&v, i)), (0, [0; 3]));
+        assert_eq!(v.camps[i].product, None);
+    }
+    g.apply(&w, Command::PostSpy(tr, Focus::Happiness)).unwrap();
+    g.tick(&w, item(POST).minutes);
+    let v = look(&g);
+    assert_eq!(
+        (feels(&v, tr), lives(&v, tr)),
+        (feels(&g, tr), lives(&g, tr))
+    );
+    assert_eq!((feels(&v, pg), lives(&v, pg)), (0, [0; 3]));
+    // The economy of the whole region, and nothing about how people feel.
+    g.apply(&w, Command::Refocus(tr, Focus::Economy)).unwrap();
+    let v = look(&g);
+    for i in [tr, pg] {
+        assert_eq!((feels(&v, i), lives(&v, i)), (0, lives(&g, i)));
+    }
+    assert_eq!(v.camps[tr].product, Some(2));
+    // The host itself hides nothing, and neither does a saved campaign.
+    assert!(g.provinces.iter().all(|p| p.veil.is_none()));
 }
 #[test]
 fn what_a_spy_watches_decides_its_daily_risk() {

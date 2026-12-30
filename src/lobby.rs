@@ -178,7 +178,15 @@ impl Game {
             if !self.books_open(r, owner) {
                 c.assigned = [0; 4];
                 c.fishing = 0;
+                c.product = None;
+                c.product_from = 0;
             }
+        }
+        for (i, p) in g.provinces.iter_mut().enumerate() {
+            // Whoever knows why people are happy knows how they live, too.
+            let mood = self.knows_mood(r, i);
+            let needs = self.provinces[i].needs(i, self.scale);
+            p.cover_up(needs, !mood, !mood && !self.books_open(r, p.owner))
         }
         let known = |i: usize| {
             self.provinces[i].owner == r || self.insight(i, r) == crate::sight::View::Troops

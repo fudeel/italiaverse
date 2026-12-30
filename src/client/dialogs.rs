@@ -12,6 +12,12 @@ fn field(name: &str, title: &str, v: impl std::fmt::Display, min: u32, max: u32)
         r#"<label>{title}<input required type="number" name="{name}" min="{min}" max="{max}" value="{v}"></label>"#
     )
 }
+/// A number that nobody has to write.
+fn blank(name: &str, title: &str, max: u32) -> String {
+    format!(
+        r#"<label>{title}<input type="number" name="{name}" min="0" max="{max}" placeholder="?"></label>"#
+    )
+}
 fn form(key: &str, fields: String, submit: &str) -> String {
     format!(
         r#"<form><input type="hidden" name="form" value="{key}"><div class="fields">{fields}</div><button class="primary" type="submit">{submit}</button></form>"#
@@ -364,7 +370,12 @@ impl App {
                     ("tax", t!("dialogs.tax_rate"), p.taxes),
                     ("wealth", t!("dialogs.prosperity"), p.wealth),
                 ] {
-                    fields += &field(key, label, v, 0, 100)
+                    // What the player may not read stays as it is, unless a number is written.
+                    fields += &if p.veil.is_some() {
+                        blank(key, label, 100)
+                    } else {
+                        field(key, label, v, 0, 100)
+                    }
                 }
                 write!(
                     fields,

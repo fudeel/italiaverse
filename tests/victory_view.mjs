@@ -435,6 +435,28 @@ try {
   send("pick:"+spyTarget);
   assert.match(html.get("panel"),/Send spy/);
   assert.deepEqual(completed.camps[spyTarget].army,[0,0,0,0,0]);
+  // How people feel and live abroad, and what they make, is a secret until a spy tells it.
+  {
+    const life=g=>["happiness","jobs","wealth","taxes"].map(k=>g.provinces[spyTarget][k]);
+    assert.deepEqual(life(completed),[0,0,0,0]);
+    // The allies in the coalition tell each other.
+    const known=completed.provinces.filter(p=>!p.veil),read=known.length;
+    assert.deepEqual([...new Set(known.map(p=>p.owner))],[1,2]);
+    send("mode:2");
+    assert.match(html.get("panel"),/data-action=.open:espionage/);
+    assert.doesNotMatch(html.get("panel"),/class='mood'|class='reasons'/);
+    const badges=[...html.values()].join("").match(/class="unitcount"[^>]*>\d+%/g)||[];
+    assert.ok(badges.length>0&&badges.length<=read);
+    assert.equal(html.get("provinces").match(/fill="#4c6074"/g).length,completed.provinces.length-read);
+    send("mode:1");
+    assert.match(html.get("panel"),/data-action=.open:espionage/);
+    assert.doesNotMatch(html.get("panel"),/class='sheet'|class='develops'|class='figures'/);
+    assert.equal(html.get("provinces").match(/fill="#4c6074"/g).length,completed.provinces.length-read);
+    send("open:rankings");
+    // The rule of the score, then the treasuries of the two allies.
+    assert.equal(overlay().match(/\d gold/g).length,3);
+    send("open:");
+  }
   send("mode:0");
   send("pick:"+spyTarget);
   send("open:espionage");

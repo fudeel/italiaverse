@@ -1304,6 +1304,7 @@ impl App {
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or_default()
         };
+        let known = |s: &str| f.get(s).and_then(|v| v.parse::<u32>().ok());
         let id = self.selected;
         let amount = |s: &str| {
             let n = f.get(s).and_then(|v| v.parse::<i64>().ok());
@@ -1350,10 +1351,10 @@ impl App {
                 owner: v("owner") as usize,
                 population: v("pop"),
                 troops: v("men"),
-                jobs: v("jobs"),
-                happiness: v("happy"),
-                taxes: v("tax"),
-                wealth: v("wealth"),
+                jobs: known("jobs"),
+                happiness: known("happy"),
+                taxes: known("tax"),
+                wealth: known("wealth"),
                 support: v("support"),
                 whole: f.contains_key("whole"),
             },

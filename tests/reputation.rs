@@ -196,10 +196,13 @@ fn a_happy_capital_shields_its_region_from_propaganda() {
     let shielded = g.mission_gain(tr, LAZIO, Propaganda);
     g.provinces[pg].happiness = 0;
     let open = g.mission_gain(tr, LAZIO, Propaganda);
-    assert_eq!(open, Propaganda.gain(&g.provinces[tr]));
+    assert_eq!(open, g.provinces[tr].welcomes(Propaganda));
     assert_eq!(shielded, open * 75 / 100);
     // Diplomats and aid are not propaganda.
-    assert_eq!(g.mission_gain(pg, LAZIO, Aid), Aid.gain(&g.provinces[pg]));
+    assert_eq!(
+        g.mission_gain(pg, LAZIO, Aid),
+        g.provinces[pg].welcomes(Aid)
+    );
 }
 
 #[test]

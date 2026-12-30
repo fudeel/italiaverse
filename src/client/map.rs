@@ -496,7 +496,7 @@ impl App {
                     .unwrap();
                     opinion_color(v)
                 }
-                1 if self.goods.is_some() && !self.reads(i) => UNREAD,
+                1 if !self.reads(i) => UNREAD,
                 1 if let Some(k) = self.goods => {
                     let v = self.g.daily_net(&self.w, i, k);
                     write!(
@@ -513,7 +513,8 @@ impl App {
                     write!(title, " · {}", sky.name()).unwrap();
                     super::sky::TONES[sky as usize]
                 }
-                2 => hue(p.happiness),
+                2 if self.feels(i) => hue(p.happiness),
+                2 => UNREAD,
                 _ => PALETTE[p.owner],
             };
             write!(s, r##"<use href="#p{i}" fill="{color}" stroke="#0c3341" stroke-width=".85" vector-effect="non-scaling-stroke" data-action="pick:{i}" data-drop="pick:{i}"><title>{title}</title></use>"##).unwrap()
@@ -817,7 +818,9 @@ impl App {
             // has the border there, where somebody opened or closed it.
             let line = match self.layer {
                 0 => self.gate(i),
-                1 if self.goods.is_none() => Some(art::GOOD_ICONS[self.g.product(&self.w, i)]),
+                1 if self.goods.is_none() && self.reads(i) => {
+                    Some(art::GOOD_ICONS[self.g.product(&self.w, i)])
+                }
                 _ => None,
             };
             let front = if line.is_some() { 17. } else { 0. };
@@ -859,7 +862,7 @@ impl App {
             ));
             names += &group;
             if model {
-                let (key, action) = if self.layer == 0 {
+                let (key, action) = if self.layer == 0 || !self.reads(i) {
                     (settlement(p), "pick")
                 } else {
                     // What the province makes, or the good that the view compares.
@@ -1210,7 +1213,7 @@ impl App {
                     .unwrap()
                 }
             }
-            if draw && self.layer == 2 {
+            if draw && self.layer == 2 && self.feels(i) {
                 let value = format!("{}%", state.happiness);
                 let width = (value.len() as i32 * 7 + 14).max(43);
                 let dy = if town { -scale * 79. } else { 0. };

@@ -112,7 +112,7 @@ impl Game {
     /// What the friends of a garrison add to it against an attacker, from the same shelter.
     pub(crate) fn backing(&self, i: usize, attacker: usize, when: i64) -> Force {
         let foes = self.rivals(i, None, attacker);
-        let shelter = (110 + self.provinces[i].happiness / 5) as u64;
+        let shelter = u64::from(self.provinces[i].shelter());
         let mut all = Force::default();
         for g in &self.network.guests {
             if (g.province, g.junction) == (i, None) && foes.contains(&g.region) {

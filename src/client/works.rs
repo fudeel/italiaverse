@@ -112,6 +112,9 @@ impl App {
             Building::Port(i) => ("anchor", t!("harbor.port_of", city(i)), land(i).into()),
             Building::Worksite(j) => {
                 let c = &self.w.comuni[j];
+                if !self.reads(c.province) {
+                    return None;
+                }
                 let k = g.product(&self.w, c.province);
                 let name = t!("works.plant_in", plant(k), c.name);
                 let place = format!("{} · {}", self.w.places[c.province].name, land(c.province));
@@ -138,7 +141,6 @@ impl App {
         let closed = |i: usize| !self.reads(i);
         let made = match b {
             Building::Town(i) | Building::Farms(i) if closed(i) => self.unread(),
-            Building::Worksite(j) if closed(self.w.comuni[j].province) => self.unread(),
             Building::Town(i) => return self.town_output(i),
             Building::Port(i) => self.port_state(i),
             Building::Farms(i) => self.supply(i, 0),

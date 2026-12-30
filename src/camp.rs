@@ -706,7 +706,7 @@ impl Game {
         } else {
             let f = Force::new(c.army, self.levels[p.owner], [100; BRANCHES]);
             let [men, vehicles] = [f.total(), f.vehicles]
-                .map(|v| v / points(self.scale) * (110 + p.happiness / 5) as u64 / 100);
+                .map(|v| v / points(self.scale) * u64::from(p.shelter()) / 100);
             (men + c.cover(self.scale) as u64, vehicles)
         };
         Force {

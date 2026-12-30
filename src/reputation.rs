@@ -45,9 +45,7 @@ impl Game {
     /// Time a government needs for every stage of a conquest, in percent: the happiness of the
     /// province, the reputation of the attacker and twice as long for a capital.
     pub fn conquest_pct(&self, i: usize, r: usize) -> i64 {
-        let pct = crate::catalog::conquest_pct(self.provinces[i].happiness)
-            * siege_pct(self.reputation(i, r))
-            / 100
+        let pct = self.provinces[i].pace() * siege_pct(self.reputation(i, r)) / 100
             * (100 + self.mods(r).siege)
             / 100;
         let pct = if self.is_capital(i) {
@@ -66,7 +64,7 @@ impl Game {
         let heard = if seat == i {
             crate::capital::PROPAGANDA_PCT
         } else {
-            100 - self.provinces[seat].happiness.min(100) / 4
+            self.provinces[seat].heard()
         };
         heard * (100 - self.mods(owner).shield.clamp(0, 100) as u32) / 100
     }
@@ -107,7 +105,7 @@ impl Game {
         } else {
             0
         };
-        let gain = (k.gain(p) as i16 + bonus).max(1) as u32;
+        let gain = (p.welcomes(k) as i16 + bonus).max(1) as u32;
         let heard = if k == Mission::Propaganda {
             (gain * self.propaganda_pct(id) / 100).max(1)
         } else {

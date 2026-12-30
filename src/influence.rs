@@ -150,6 +150,7 @@ impl Game {
     }
     /// Influence a region gains at the next midnight.
     pub fn influence_income(&self, r: usize) -> i64 {
-        self.influence(r).total
+        let count = || self.influence(r).total;
+        self.books.influence.get(&r).copied().unwrap_or_else(count)
     }
 }

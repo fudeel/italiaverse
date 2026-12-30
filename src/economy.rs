@@ -106,6 +106,9 @@ impl Camp {
 impl Province {
     /// Each town has a different mix of households, workshops and building demand.
     pub fn needs(&self, id: usize, scale: Scale) -> [i64; 3] {
+        if let Some(v) = &self.veil {
+            return v.needs;
+        }
         let (people, troops) = (self.population as i64, self.troops as i64);
         let (people, troops) = match scale {
             Scale::Units => (people * 25, troops * 8),
@@ -340,9 +343,8 @@ impl Game {
                 let step = LOT * lot + LOT / 2;
                 let mid = stock + if d.import { -step } else { step };
                 let scarcity = ((demand - mid) * 12 / demand).clamp(-12, 12);
-                let base = [x.food_lot, x.wood_lot, x.stone_lot][d.good]
-                    + merchant.wealth as i64 / 15
-                    + scarcity;
+                let base =
+                    [x.food_lot, x.wood_lot, x.stone_lot][d.good] + merchant.purse() + scarcity;
                 q.value += (base + if d.import { x.spread } else { -x.spread }).max(1);
             }
             let ties = &self.diplomacy;

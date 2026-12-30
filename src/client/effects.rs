@@ -218,7 +218,7 @@ impl App {
             let seat = self.at(i);
             let seed = i as u64 * 977;
             let delay = |k: u64| noise(seed + k) * 6.;
-            if self.layer == 2 && p.happiness >= FESTIVE {
+            if self.layer == 2 && self.feels(i) && p.happiness >= FESTIVE {
                 // One sign tells it on the flat map.
                 if self.solid || p.happiness < JUBILANT {
                     beside(

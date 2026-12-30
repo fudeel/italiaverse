@@ -251,7 +251,7 @@ The game opens on **Region**, where you build. **Troops** is for war, and the ot
 | 2 · Troops | Armies, who is friend and foe, attack and defense, the army buildings, barricades, traps and ports, and what the weather does to each kind of troops | Hold a troop marker until the ring is full, then hold a city or an intersection. |
 | 3 · Political | Opinion of your rule, treaties, envoys, your reputation abroad and the borders of your provinces | Click Terni as Lazio and send missions. At 100% it joins you without a fight. |
 | 4 · Economy | Wealth, goods, production sites, shipments and workers | Select Roma, choose Food and check tonight's demand. |
-| 5 · Happiness | How people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
+| 5 · Happiness | How your people feel, and the taxes, services, welfare and capital that change it | Click your unhappiest province and lower its taxes. |
 | 6 · Weather | The sky over every province and the next 24 hours, with clouds, rain, snow and fog on the 3D map | Click a province you want to attack and wait for a clear day. |
 
 ### Line of sight
@@ -434,15 +434,15 @@ A spy stays in a province until you recall it or somebody catches it. Choose wha
 
 | It watches | What you read | Risk per day |
 | --- | --- | ---: |
-| Happiness | Where the mood of the province is heading, and why | 1% |
+| Happiness | How people feel, where that is heading, and why | 1% |
 | Region | Buildings, works under way, traps, research and tokens | 2% |
 | Political | Government, influence, whom it likes, and whom the people there prefer | 3% |
-| Economy | What the whole region makes, uses, earns and spends in a day, and its reserves | 4% |
+| Economy | What the whole region makes, uses, earns and spends in a day, its wealth, its treasury and its reserves | 4% |
 | Troops | Every soldier in the province and on its roads, and what it trains | 6% |
 
 If you change what a spy watches, the riskiest side of the day counts. Even the best counter-espionage never brings the risk above 15% a day.
 
-**Profits and losses** are private. You read those of your own region, of your allies and of the regions where a spy of yours watches the economy. One such spy is enough for the whole region. Every other province shows a lock in their place.
+**Happiness and the economy of others** are secret. You read those of your own region and of your allies, and what a spy of yours watches. A spy on happiness tells about its province. One on the economy is enough for the whole region: wealth, jobs, taxes, what each province makes, profits and losses, and the treasury. All other provinces are gray in **Economy** and **Happiness**, and their panel shows a lock.
 
 A mission is different. It keeps a spy busy until it is over, and its card shows the risk of being caught before you send anyone.
 
